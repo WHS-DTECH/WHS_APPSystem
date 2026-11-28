@@ -188,6 +188,14 @@
 .whs-planner .junior-library-tabs button { margin: 0; padding: 8px 12px; }
 .whs-planner .junior-library-tabs button[aria-selected="true"] { color: #fff; background: #173e54; }
 .junior-library-group { margin-bottom: 10px; }
+.junior-unit-library { display: grid; gap: 12px; margin-top: 12px; }
+.junior-unit-library .junior-library-group { padding: 12px; margin: 0; border: 1px solid #b3cbd6; border-left: 3px solid #008b85; border-radius: 6px; background: #fff; }
+.junior-unit-library .junior-library-tile { width: 100%; grid-template-columns: minmax(0, 1fr); text-align: left; margin: 0; }
+.junior-unit-library .junior-library-tile small { grid-column: 1; }
+.junior-unit-library p { font-size: 13px; color: #526a77; }
+.junior-unit-lessons { display: grid; gap: 14px; padding-left: 22px; }
+.junior-unit-lessons > li { padding: 10px; border-left: 3px solid #008b85; background: #edf6fa; }
+.junior-unit-lessons a { display: inline-block; margin: 5px 10px 5px 0; }
 .junior-library-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; padding: 14px; border: 1px solid #b3cbd6; border-radius: 6px; background: #fff; color: #173e54; cursor: pointer; overflow-wrap: anywhere; }
 .junior-library-tile small { grid-column: 2; }
 .junior-library-group[open] > .junior-library-tile { background: #e5f2f7; border-color: #008b85; }

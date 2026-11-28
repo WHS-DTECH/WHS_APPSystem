@@ -6,7 +6,7 @@ async function migrate({ connectionString = process.env.DATABASE_URL,
   ssl = process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } } = {}) {
   if (!connectionString) throw new Error('A separate module DATABASE_URL is required.');
   const client = new Client({
-    connectionString, ssl
+    connectionString, ssl, connectionTimeoutMillis: 10000, statement_timeout: 60000
   });
   await client.connect();
   try {

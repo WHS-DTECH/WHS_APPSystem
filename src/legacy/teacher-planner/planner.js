@@ -128,7 +128,8 @@ function validContent(section, content) {
   return Buffer.byteLength(JSON.stringify(content)) <= 300000;
 }
 function createPlannerRouter({ query, searchStandards = searchNzqaStandards, loadStaff, loadSchoolCalendar, loadClasses,
-  loadAdminTeachers, authorizeAttendanceTarget, findReferences = findNzqaReferences, env = process.env, teachingSessions, teachingDayTrello }) {
+  loadAdminTeachers, authorizeAttendanceTarget, findReferences = findNzqaReferences, env = process.env, teachingSessions, teachingDayTrello,
+  readTeachingCatalogue }) {
   const router = express.Router();
   router.use('/moderation/import/:type', express.raw({ type: DOCX, limit: '8mb' }));
   router.use(express.json({ limit: '320kb' }));
@@ -151,7 +152,8 @@ function createPlannerRouter({ query, searchStandards = searchNzqaStandards, loa
   router.use('/todo-trello', require('./todoTrello').createTodoTrelloRouter({ env }));
   router.use('/teaching-day-trello', require('./teachingDayTrello').createTeachingDayTrelloRouter({ ...teachingDayTrello, env }));
   router.use('/junior-teaching', require('./juniorTeaching').createJuniorTeachingRouter({ ...teachingDayTrello, env, query }));
-  router.use('/middle-teaching', require('./juniorTeaching').createJuniorTeachingRouter({ ...teachingDayTrello, env, query, middle: true }));
+  router.use('/middle-teaching', require('./juniorTeaching').createJuniorTeachingRouter({
+    ...teachingDayTrello, env, query, middle: true, readTeachingCatalogue }));
   router.use('/sessions', require('./teachingSessions').createTeachingSessionsRouter({ ...teachingSessions, query }));
   router.use('/duty-roster', require('./dutyRoster').createDutyRosterRouter({ query, loadStaff }));
   router.use('/attendance', require('./attendance').createAttendanceRouter({ query, loadClasses }));

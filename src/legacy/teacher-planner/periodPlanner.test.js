@@ -284,6 +284,95 @@ test('selecting and refreshing readiness keeps Decoding in the shared order and 
   assert.deepEqual(calls, ['catalogue', 'catalogue', 'catalogue'], 'selecting or verifying readiness never writes Trello or progress');
 });
 const typingCopy = 'Students practice their keyboarding skills by logging their results from TypingTest.com.';
+test('Middle Unit Library previews, draft moves and failed saves stay scoped while semesters show their own saved units', async () => {
+  const context = { URL, confirm: () => true };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
+  const units = [
+    { id: 'binary', kind: 'unit', title: 'Binary & Data', yearLevel: 'Years 9-10', sequence: 'Years 9-10',
+      description: 'Data representation.', url: '/dtech-hub/learning-pathways/?type=unit#card-binary', planUrl: null,
+      lessons: [{ id: 'piano', title: 'Binary Piano', summary: 'Build a piano.',
+        cardUrl: '/dtech-hub/learning-pathways/?type=lesson#card-piano',
+        url: '/dtech-hub/learning-pathways/lesson-binary-piano.html',
+        activities: [{ title: 'Theory Notes - Number System', status: 'active', url: '/dtech-hub/learning-pathways/activity-number-system.html' }] }] },
+    { id: 'networks', kind: 'unit', title: 'Infrastructure & Networking', yearLevel: 'Year 10', sequence: 'Year 10',
+      description: 'Networks.', url: '/dtech-hub/learning-pathways/?type=unit#card-networks', planUrl: null, lessons: [] }
+  ];
+  const orders = new Map(), calls = [];
+  let failSave = false;
+  const request = async (path, options) => {
+    calls.push({ path, options });
+    const semester = Number(path.split('/')[1]);
+    assert.match(path, /^2026\/[12]\/order$/);
+    if (options) {
+      assert.equal(options.method, 'PUT');
+      if (failSave) throw new Error('Trello did not confirm the save');
+      orders.set(semester, options.body.unitIds.map(id => ({ id: 'saved-' + id, kind: 'unit',
+        title: units.find(unit => unit.id === id).title, sequence: units.find(unit => unit.id === id).yearLevel,
+        source: units.find(unit => unit.id === id) })));
+    }
+    return { year: 2026, semester, entries: orders.get(semester) || [], libraries: { units, kits: [] },
+      issues: [], drafts: [{ name: 'Mixed Media — Image Design' }], orderVersion: 'a'.repeat(64) };
+  };
+  const host = node();
+  context.plannerJuniorTeaching.mountPage(host, { el: node, year: 2026, name: 'MiddleDTECH', semester: 1,
+    request, openTeachingDay() {}, loadClasses: async () => [],
+    verifyResource: async url => !url.includes('number-system') });
+  await flush();
+  const find = predicate => slotDescendants(host).find(predicate);
+  const byLabel = label => find(item => item.attrs['aria-label'] === label);
+  const rows = () => slotDescendants(host).filter(item => item.attrs.class?.startsWith('junior-order-card '));
+  const titles = () => rows().map(row => row.children[2].children[0].textContent);
+  byLabel('Preview Binary & Data').events.click();
+  const pane = byLabel('Selected teaching activity');
+  assert.ok(slotDescendants(pane).some(item => item.attrs.href?.endsWith('lesson-binary-piano.html')));
+  assert.ok(slotDescendants(pane).some(item => item.textContent.includes('Unfinished activity')));
+  const search = byLabel('Search Unit Library');
+  search.value = 'network'; search.events.input();
+  assert.equal(byLabel('Preview Binary & Data'), undefined);
+  search.value = ''; search.events.input();
+  byLabel('Add Binary & Data to teaching order').events.click();
+  byLabel('Add Infrastructure & Networking to teaching order').events.click();
+  byLabel('Move up unit 2').events.click();
+  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data']);
+  assert.equal(calls.filter(call => call.options).length, 0, 'adding and moving never write');
+  const save = find(item => item.textContent === 'Save order');
+  failSave = true; await save.events.click();
+  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data']);
+  assert.equal(save.hidden, false);
+  const semester = byLabel('Semester');
+  semester.value = '2'; await semester.events.change();
+  assert.deepEqual(titles(), []);
+  assert.ok(!slotDescendants(pane).some(item => item.attrs.href), 'the previous unit preview is cleared');
+  semester.value = '1'; await semester.events.change();
+  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data'], 'the failed draft survives a semester switch');
+  failSave = false; await save.events.click();
+  assert.equal(save.hidden, true);
+  assert.deepEqual(Array.from(calls.filter(call => call.options).at(-1).options.body.unitIds), ['networks', 'binary']);
+  await find(item => item.textContent === 'Refresh from Trello').events.click();
+  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data']);
+  semester.value = '2'; await semester.events.change();
+  byLabel('Add Binary & Data to teaching order').events.click();
+  await save.events.click();
+  assert.deepEqual(titles(), ['Binary & Data']);
+  semester.value = '1'; await semester.events.change();
+  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data']);
+  assert.ok(find(item => item.textContent.includes('Unapproved draft; not used for planning')));
+});
+
+test('approved Middle units provide an initial future draft but never replace a saved class position needing review', () => {
+  const context = { URL };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
+  const entries = [{ id: 'first', kind: 'unit', sequenceKey: 'unit:Binary' },
+    { id: 'second', kind: 'unit', sequenceKey: 'unit:Binary' }];
+  const data = { entries, unitOrderSaved: true, progress: [] };
+  assert.deepEqual(Array.from(context.plannerJuniorTeaching.proposedEntries(data, { kits: [] }, '91D'), entry => entry.id), ['first']);
+  data.progress = [{ class_key: '91D', sequence_key: 'unit:Binary', entry_id: 'second' }];
+  assert.deepEqual(Array.from(context.plannerJuniorTeaching.proposedEntries(data, { kits: [] }, '91D'), entry => entry.id), ['second']);
+  data.progress[0].entry_id = 'removed';
+  assert.deepEqual(Array.from(context.plannerJuniorTeaching.proposedEntries(data, { kits: [] }, '91D')), []);
+  data.unitOrderSaved = false; data.progress = [];
+  assert.deepEqual(Array.from(context.plannerJuniorTeaching.proposedEntries(data, { kits: [] }, '91D')), [], 'unapproved drafts never enter future planning');
+});
 test('Junior session order stays shared across views while reminders and saved outcomes belong to the selected class', async () => {
   const context = { URL, plannerSessionSchema: require('./public/session-schema') };
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8') +

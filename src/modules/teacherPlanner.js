@@ -10,6 +10,7 @@ const { loadSchoolCalendar } = require('../schoolCalendar');
 const { createModuleRouter } = require('../legacy/teacher-planner/app');
 const { pickerPolicy } = require('../legacy/teacher-planner/googleDrive');
 const { selectRegionalHolidays } = require('../legacy/teacher-planner/regionalHolidays');
+const { migrate } = require('../legacy/teacher-planner/migrate');
 
 const PREFIX = '/teacher-planner';
 const CONFIGURATION_ERRORS = new Set([
@@ -43,7 +44,7 @@ function databaseOptions(env = process.env, coreUrl = config.databaseUrl) {
 }
 
 function createTeacherPlannerRouter({ env = process.env, dbQuery = coreQuery, directoryQuery = kamarQuery,
-  plannerQuery, schoolCalendar = loadSchoolCalendar } = {}) {
+  plannerQuery, schoolCalendar = loadSchoolCalendar, readTeachingCatalogue, migratePlanner = migrate } = {}) {
   const router = express.Router();
   let database, ready, module;
   const query = plannerQuery || ((...args) => {
@@ -87,9 +88,13 @@ function createTeacherPlannerRouter({ env = process.env, dbQuery = coreQuery, di
   function initialize() {
     if (!ready) ready = Promise.resolve().then(async () => {
       if (!plannerQuery) {
-        try { databaseOptions(env); }
+        try {
+          const options = databaseOptions(env);
+          await migratePlanner(options);
+        }
         catch (error) {
-          throw configurationFailure(error, 'Check TEACHER_PLANNER_DATABASE_URL and the Core/Kamar database URL formats. Do not share their values.');
+          const code = typeof error.code === 'string' && /^[A-Z0-9_]{2,30}$/.test(error.code) ? ` (${error.code})` : '';
+          throw configurationFailure(error, 'Teacher Planner schema migrations could not complete on its separate database. Check connection access and migration logs; Core and Kamar must not be used.' + code);
         }
       }
       for (const table of ['planner_sections', 'school_planner_settings', 'teacher_calendar_settings',
@@ -110,7 +115,7 @@ function createTeacherPlannerRouter({ env = process.env, dbQuery = coreQuery, di
         module = createModuleRouter({ query, env: plannerEnv, loadSchoolCalendar: calendar,
           loadStaff: (req, options) => staffDirectory(req.user, options, directoryQuery, dbQuery),
           loadClasses: (req, year, term, juniorAudit) => attendanceClasses(req.user, year, directoryQuery, term, juniorAudit),
-          loadAdminTeachers, authorizeAttendanceTarget });
+          loadAdminTeachers, authorizeAttendanceTarget, readTeachingCatalogue });
       } catch (error) {
         throw configurationFailure(error, 'Planner Google integration setup failed. Check APP_BASE_URL and the linked Google Calendar environment group.');
       }

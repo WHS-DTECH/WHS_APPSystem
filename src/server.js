@@ -107,7 +107,7 @@ app.get('/launchpad/apps/:moduleKey', createLaunchApp());
 const { faults: faultReports, helpdesk } = createHelpdeskRouters();
 app.use('/faults', faultReports);
 app.use(createModuleAccessGuard());
-const teacherPlanner = createTeacherPlannerRouter();
+const teacherPlanner = createTeacherPlannerRouter({ readTeachingCatalogue: () => dtechHub.readPublishedCatalogue() });
 app.use('/teacher-planner', teacherPlanner);
 app.use('/whs-assessment-manager', createAssessmentManagerRouter());
 app.use('/relief-plan', createReliefLibraryRouter());

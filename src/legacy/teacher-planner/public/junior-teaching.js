@@ -16,6 +16,10 @@
       const entry = entries.find(item => item.id === saved?.entry_id);
       if (entry) chosen.add(entry.id);
     }
+    if (data.unitOrderSaved && !data.progress.some(row => row.class_key === classKey && row.sequence_key.startsWith('unit:'))) {
+      const first = data.entries.find(entry => entry.kind === 'unit');
+      if (first) chosen.add(first.id);
+    }
     return data.entries.filter(entry => chosen.has(entry.id));
   }
   function textWithLinks(el, text) {
@@ -257,7 +261,9 @@
     for (const activity of missingActivities) activity.url = null;
     return { status, label: labels[status], gap, unit: units.length === 1 ? units[0] : null, lesson, planUrl, activities, errors };
   }
-  function mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource }) {
+  function mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource,
+    name = 'JuniorDTECH', semester: initialSemester = 1, loadClasses }) {
+    const middle = name === 'MiddleDTECH';
     const page = el('section', '', { class: 'junior-teaching junior-order-editor', 'data-planner-navigation': '' });
     const tools = el('div', '', { class: 'junior-order-tools' });
     const back = el('button', 'Teaching Day', { type: 'button' });
@@ -265,12 +271,19 @@
     const save = el('button', 'Save order', { type: 'button', hidden: '' });
     const status = el('p', 'Reading the teaching order...', { role: 'status', 'aria-live': 'polite' });
     tools.append(back, refresh, save);
+    const semester = el('select', '', { 'aria-label': 'Semester' });
+    semester.append(el('option', 'Semester 1', { value: '1' }), el('option', 'Semester 2', { value: '2' }));
+    semester.value = String(initialSemester);
+    if (middle) tools.append(semester);
+    const orderPath = () => middle ? year + '/' + semester.value + '/order' : 'catalogue';
     const columns = el('div', '', { class: 'junior-order-columns' });
-    const order = el('section', '', { 'aria-label': 'JuniorDTECH teaching order', class: 'junior-order-main' });
+    const order = el('section', '', { 'aria-label': name + ' teaching order', class: 'junior-order-main' });
     const orderList = el('ol', '', { class: 'junior-order-list' });
-    order.append(el('h3', 'Teaching order'), orderList);
-    const library = el('section', '', { 'aria-label': 'Add to teaching order', class: 'junior-order-library' });
-    library.append(el('h3', 'Add to teaching order'));
+    const orderHeading = el('h3', 'Teaching order');
+    order.append(orderHeading, orderList);
+    const library = el('section', '', { 'aria-label': middle ? 'WHS Unit Library' : 'Add to teaching order', class: 'junior-order-library' });
+    library.append(el('h3', middle ? 'WHS Unit Library' : 'Add to teaching order'));
+    if (middle) library.append(el('p', 'DTECH-HUB unit catalogue'));
     const libraryBody = el('div');
     library.append(libraryBody);
     const selectedDetail = el('section', '', { class: 'teaching-slot-detail junior-selected-detail',
@@ -283,14 +296,17 @@
     progress.append(el('summary', 'Class progress'), progressBody);
     progress.addEventListener('toggle', () => {
       if (progress.open && !progressBody.children.length) {
-        mountPage(progressBody, { el, year, request, openTeachingDay, progressOnly: true });
+        mountPage(progressBody, { el, year, request, openTeachingDay, progressOnly: true,
+          name, semester: Number(semester.value), loadClasses });
       }
     });
     columns.append(order, side);
-    page.append(el('h2', 'JuniorDTECH', { class: 'paper-heading' }), tools, status, columns, checks, progress);
+    page.append(el('h2', name, { class: 'paper-heading' }), tools, status, columns, checks, progress);
     host.append(page);
     const types = { routine: ['↻', 'Routine'], unit: ['▤', 'Unit lesson'], kit: ['◆', 'Licence Kit activity'] };
     let data, draft = [], busy = false, dirty = false, dragged, addButtons = [], selectedId, selections = [], pathways, pathwayError, verification;
+    const semesterDrafts = new Map();
+    let searchText = '';
     function announce(message, error = false) {
       status.setAttribute('role', error ? 'alert' : 'status');
       status.textContent = message;
@@ -298,12 +314,13 @@
     function updateControls() {
       save.hidden = !dirty; save.disabled = busy;
       refresh.disabled = busy; back.disabled = busy;
+      semester.disabled = busy;
       page.setAttribute('data-teaching-order-dirty', String(dirty));
       page.setAttribute('data-preferences-busy', String(busy));
       for (const { button, source } of addButtons) {
         const added = draft.some(entry => entry.source.id === source.id);
         button.disabled = busy || added;
-        button.textContent = added ? 'Added' : 'Add';
+        button.textContent = added ? 'Added' : middle ? 'Add to teaching order' : 'Add';
       }
     }
     function details(source, referencesOnly = false) {
@@ -337,13 +354,58 @@
       return el('span', icon, { class: 'junior-type-icon', 'aria-label': label, title: label });
     }
     function renderSelected() {
-      const entry = draft.find(item => item.source.id === selectedId);
+      const entry = draft.find(item => item.source.id === selectedId) ||
+        (middle && data?.libraries.units.find(source => source.id === selectedId) ? {
+          source: data.libraries.units.find(source => source.id === selectedId)
+        } : null);
       for (const { card, button, id } of selections) {
         button.setAttribute('aria-pressed', String(id === selectedId));
         card.setAttribute('data-selected', String(id === selectedId));
       }
       selectedDetail.replaceChildren();
-      if (!entry) { selectedDetail.append(el('p', 'Select an activity to see its teaching resources.')); return; }
+      if (!entry) { selectedDetail.append(el('p', middle ? 'Select a unit to preview its lessons and activities.' :
+        'Select an activity to see its teaching resources.')); return; }
+      if (middle) {
+        const source = entry.source;
+        selectedDetail.append(el('h3', source.title), el('p', source.yearLevel), el('p', source.description));
+        function link(label, url) {
+          if (!url) return;
+          const result = verification?.get(url);
+          if (result?.error) selectedDetail.append(el('p', result.error, { role: 'alert' }));
+          if (result?.available === false) selectedDetail.append(el('p', label + ' — Unfinished resource.'));
+          else selectedDetail.append(el('a', label, { href: url, target: '_blank', rel: 'noopener noreferrer' }));
+        }
+        link('Open unit plan', source.planUrl);
+        link('Open unit library card', source.url);
+        const lessons = el('ol', '', { class: 'junior-unit-lessons' });
+        for (const lesson of source.lessons) {
+          const row = el('li');
+          row.append(el('strong', lesson.title), el('p', lesson.summary));
+          lessons.append(row);
+          const target = el('div');
+          if (lesson.url && verification?.get(lesson.url)?.available !== false) {
+            target.append(el('a', 'Open lesson', { href: lesson.url, target: '_blank', rel: 'noopener noreferrer' }));
+          } else target.append(el('span', 'Teaching link unfinished or unavailable.'));
+          target.append(el('a', 'Open lesson card', { href: lesson.cardUrl, target: '_blank', rel: 'noopener noreferrer' }));
+          row.append(target);
+          const activities = el('ul');
+          for (const activity of lesson.activities) {
+            const result = verification?.get(activity.url), item = el('li');
+            item.append(activity.url && result?.available !== false ?
+              el('a', activity.title, { href: activity.url, target: '_blank', rel: 'noopener noreferrer' }) :
+              el('span', activity.title + ' — Unfinished activity.'));
+            if (activity.status !== 'active' && activity.url && result?.available !== false) item.append(el('span', ' — Unfinished activity.'));
+            if (result?.error) item.append(el('p', result.error, { role: 'alert' }));
+            activities.append(item);
+          }
+          if (lesson.activities.length) row.append(activities);
+          else row.append(el('p', 'No linked activities.'));
+          if (verification?.get(lesson.url)?.error) row.append(el('p', verification.get(lesson.url).error, { role: 'alert' }));
+        }
+        if (source.lessons.length) selectedDetail.append(lessons);
+        else selectedDetail.append(el('p', 'No linked lessons or activities.'));
+        return;
+      }
       const source = entry.source, evidence = lessonReadiness(source, pathways, verification);
       selectedDetail.append(el('h3', entry.title), el('p', entry.sequence),
         el('p', evidence.label, { class: 'junior-readiness-label', 'data-readiness': evidence.status }));
@@ -385,7 +447,8 @@
       orderList.replaceChildren(); selections = [];
       if (!draft.some(entry => entry.source.id === selectedId)) selectedId = draft[0]?.source.id;
       for (const [index, entry] of draft.entries()) {
-        const evidence = lessonReadiness(entry.source, pathways, verification);
+        const evidence = middle ? { status: 'unconfirmed', label: dirty ? 'Draft unit' : 'Saved unit' } :
+          lessonReadiness(entry.source, pathways, verification);
         const card = el('li', '', { class: 'junior-order-card junior-kind-' + entry.kind, 'data-readiness': evidence.status });
         const handle = el('button', '⠿', { type: 'button', draggable: 'true', class: 'junior-drag-handle',
           'aria-label': 'Drag ' + entry.title + ' to reorder', title: 'Drag to reorder, or use Move up and Move down' });
@@ -411,21 +474,60 @@
         text.addEventListener('click', () => { selectedId = entry.source.id; renderSelected(); });
         const actions = el('div', '', { class: 'junior-order-actions' });
         for (const [label, to] of [['Move up', index - 1], ['Move down', index + 1]]) {
-          const aria = label + ' activity ' + (index + 1);
+          const aria = label + (middle ? ' unit ' : ' activity ') + (index + 1);
           const button = el('button', label, { type: 'button', 'aria-label': aria });
           button.disabled = busy || to < 0 || to >= draft.length;
-          button.addEventListener('click', () => move(index, to, label + ' activity ' + (to + 1)));
+          button.addEventListener('click', () => move(index, to, label + (middle ? ' unit ' : ' activity ') + (to + 1)));
           actions.append(button);
+        }
+        if (middle) {
+          const remove = el('button', 'Remove', { type: 'button', 'aria-label': 'Remove ' + entry.title + ' from draft' });
+          remove.disabled = busy;
+          remove.addEventListener('click', () => {
+            if (busy) return;
+            draft.splice(index, 1); dirty = true; renderOrder(); updateControls();
+            announce(entry.title + ' removed from draft. Save order to apply.');
+          });
+          actions.append(remove);
         }
         card.append(handle, badge(entry.kind), text, actions);
         selections.push({ card, button: text, id: entry.source.id });
         orderList.append(card);
       }
-      if (!draft.length) orderList.append(el('li', 'No JuniorDTECH teaching order has been set.'));
+      if (!draft.length) orderList.append(el('li', 'No ' + name + ' teaching order has been set.'));
       renderSelected();
     }
     function renderLibrary() {
       libraryBody.replaceChildren(); addButtons = [];
+      if (middle) {
+        const search = el('input', '', { type: 'search', 'aria-label': 'Search Unit Library', placeholder: 'Search units' });
+        search.value = searchText;
+        const tiles = el('div', '', { class: 'junior-unit-library' });
+        function renderTiles() {
+          tiles.replaceChildren(); addButtons = [];
+          const query = searchText.trim().toLocaleLowerCase('en-NZ');
+          for (const source of data.libraries.units.filter(unit =>
+            [unit.title, unit.yearLevel, unit.description].join(' ').toLocaleLowerCase('en-NZ').includes(query))) {
+            const tile = el('article', '', { class: 'junior-library-group' });
+            const preview = el('button', '', { type: 'button', class: 'junior-library-tile', 'aria-label': 'Preview ' + source.title });
+            preview.append(el('strong', source.title), el('small', source.yearLevel));
+            preview.addEventListener('click', () => { selectedId = source.id; renderSelected(); });
+            const add = el('button', 'Add to teaching order', { type: 'button', 'aria-label': 'Add ' + source.title + ' to teaching order' });
+            add.addEventListener('click', () => {
+              if (busy || draft.some(entry => entry.source.id === source.id)) return;
+              draft.push({ ...source, id: null, source }); dirty = true; selectedId = source.id;
+              renderOrder(); updateControls(); announce(source.title + ' added to draft. Save order to apply.');
+            });
+            addButtons.push({ button: add, source });
+            tile.append(preview, el('p', source.description.slice(0, 220)), add); tiles.append(tile);
+          }
+          if (!tiles.children.length) tiles.append(el('p', data.libraries.units.length ? 'No units match your search.' : 'No units are available in the DTECH-HUB catalogue.'));
+          updateControls();
+        }
+        search.addEventListener('input', () => { searchText = search.value; renderTiles(); });
+        libraryBody.append(search, tiles); renderTiles();
+        return;
+      }
       const tabs = el('div', '', { role: 'tablist', 'aria-label': 'Teaching libraries', class: 'junior-library-tabs' });
       const panels = [];
       for (const [index, [label, items]] of [['Unit Plans', data.libraries.units], ['Licence Kits', data.libraries.kits]].entries()) {
@@ -483,29 +585,43 @@
     }
     function render() {
       renderOrder(); renderLibrary();
-      checks.replaceChildren(el('summary', 'Items to check (' + data.issues.length + ')'));
-      checks.hidden = data.issues.length === 0;
+      const draftCount = data.drafts?.length || 0;
+      checks.replaceChildren(el('summary', 'Items to check (' + (data.issues.length + draftCount) + ')'));
+      checks.hidden = data.issues.length + draftCount === 0;
       warnings(el, checks, data.issues);
+      for (const item of data.drafts || []) checks.append(el('p', item.name + ' — Unapproved draft; not used for planning.'));
       updateControls();
     }
-    async function load() {
-      if (busy || dirty && !confirm('Refresh Trello and keep your draft? Review any changes before saving.')) return;
+    async function load(switchingSemester = false) {
+      if (busy || !switchingSemester && dirty && !confirm('Refresh Trello and keep your draft? Review any changes before saving.')) return;
+      if (switchingSemester) {
+        if (dirty && data) semesterDrafts.set(String(data.semester), { draft: [...draft], version: data.orderVersion, selectedId });
+        draft = []; dirty = false; data = undefined;
+        orderList.replaceChildren(); selectedDetail.replaceChildren(); libraryBody.replaceChildren();
+        progress.open = false; progressBody.replaceChildren();
+      }
       busy = true; updateControls();
+      if (middle) orderHeading.textContent = 'Teaching order — ' + year + ', Semester ' + semester.value;
+      announce('Reading ' + name + (middle ? ' ' + year + ', Semester ' + semester.value : '') + '...');
       try {
-        const [current, hub] = await Promise.all([request('catalogue'), readPathways ? readPathways().then(cards => {
+        const [current, hub] = await Promise.all([request(orderPath()), !middle && readPathways ? readPathways().then(cards => {
           if (!Array.isArray(cards) || !cards.every(card => card && typeof card.id === 'string' &&
             typeof card.title === 'string' && typeof card.cardType === 'string')) throw new Error('The DTECH-HUB catalogue is invalid.');
           return { cards };
         }).catch(error => ({ error: 'DTECH-HUB resources unavailable: ' + error.message })) :
-          Promise.resolve({ error: 'DTECH-HUB resource verification is unavailable.' })]);
+          Promise.resolve(middle ? {} : { error: 'DTECH-HUB resource verification is unavailable.' })]);
         if (!page.isConnected) return;
         pathways = hub.cards; pathwayError = hub.error;
         verification = new Map();
-        if (pathways && verifyResource) {
+        if ((pathways || middle) && verifyResource) {
           const links = new Set();
           for (const source of current.libraries.units.filter(source => !source.parent)) {
             const evidence = lessonReadiness(source, pathways);
             for (const url of [evidence.planUrl, ...evidence.activities.map(activity => activity.url)].filter(Boolean)) links.add(url);
+          }
+          if (middle) for (const source of current.libraries.units) {
+            for (const url of [source.planUrl, ...source.lessons.flatMap(lesson =>
+              [lesson.url, ...lesson.activities.map(activity => activity.url)])].filter(Boolean)) links.add(url);
           }
           await Promise.all([...links].map(async url => {
             try { verification.set(url, { available: await verifyResource(url) }); }
@@ -513,14 +629,19 @@
           }));
           if (!page.isConnected) return;
         }
-        if (dirty) {
+        const kept = switchingSemester && semesterDrafts.get(semester.value);
+        if (kept) {
+          draft = kept.draft; dirty = true; selectedId = kept.selectedId;
+          current.orderVersion = kept.version;
+        } else if (dirty) {
           const sources = [...current.libraries.units, ...current.libraries.kits];
           draft = draft.map(entry => current.entries.find(item => item.source.id === entry.source.id) ||
             { ...entry, source: sources.find(source => source.id === entry.source.id) || entry.source });
-          for (const entry of current.entries) if (!draft.some(item => item.source.id === entry.source.id)) draft.push(entry);
+          if (!middle) for (const entry of current.entries) if (!draft.some(item => item.source.id === entry.source.id)) draft.push(entry);
         } else draft = [...current.entries];
         data = current; render();
-        announce(dirty ? 'Trello refreshed. Your draft is retained; review it before saving.' : 'Live Trello teaching order.');
+        announce(dirty ? 'Your draft is retained; review it before saving.' : 'Live Trello teaching order' +
+          (middle ? ' — ' + year + ', Semester ' + semester.value : '') + '.');
       } catch (error) { announce(error.message, true); }
       finally { busy = false; renderOrder(); updateControls(); }
     }
@@ -528,10 +649,11 @@
       if (busy || !dirty) return;
       busy = true; updateControls(); renderOrder(); announce('Saving order to Trello...');
       try {
-        const saved = await request('order', { method: 'PUT',
-          body: { version: data.orderVersion, sourceIds: draft.map(entry => entry.source.id) } });
+        const saved = await request(middle ? orderPath() : 'order', { method: 'PUT',
+          body: { version: data.orderVersion, [middle ? 'unitIds' : 'sourceIds']: draft.map(entry => entry.source.id) } });
         if (!page.isConnected) return;
         data = saved; draft = [...saved.entries]; dirty = false; render();
+        if (middle) semesterDrafts.delete(semester.value);
         progress.open = false; progressBody.replaceChildren();
         announce('Teaching order saved and verified in Trello.');
       } catch (error) {
@@ -540,12 +662,14 @@
       } finally { busy = false; renderOrder(); updateControls(); }
     }
     back.addEventListener('click', openTeachingDay);
-    refresh.addEventListener('click', load);
+    refresh.addEventListener('click', () => load());
+    semester.addEventListener('change', () => load(true));
     save.addEventListener('click', saveOrder);
     load();
   }
   function mountPage(host, { el, year, request, openTeachingDay, readPathways, verifyResource, name = 'JuniorDTECH', semester: initialSemester = 1, loadClasses, progressOnly = false }) {
-    if (name === 'JuniorDTECH' && !progressOnly) return mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource });
+    if (!progressOnly) return mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource,
+      name, semester: initialSemester, loadClasses });
     const page = el('section', '', { 'data-planner-navigation': '', class: 'junior-teaching' });
     const heading = el('div', '', { class: 'planner-nav-buttons' });
     const back = el('button', 'Teaching Day', { type: 'button' });
@@ -558,7 +682,7 @@
     if (middle) {
       semester.append(el('option', 'Semester 1', { value: '1' }), el('option', 'Semester 2', { value: '2' }));
       semester.value = String(initialSemester);
-      heading.append(semester);
+      if (!progressOnly) heading.append(semester);
     }
     const status = el('p', 'Loading ' + name + '...', { role: 'status' });
     const body = el('div');

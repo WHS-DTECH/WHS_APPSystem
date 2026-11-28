@@ -3223,7 +3223,7 @@
           name, semester: Number(term) >= 3 ? 2 : 1, loadClasses: middleTimetableClasses,
           openTeachingDay: () => navigatePlannerSection('timetable') });
         loaded = true;
-        notice(middle ? 'MiddleDTECH reads Trello; class progress is confirmed separately.' :
+        notice(middle ? 'Edit your year and semester unit order here. Dated plans and class progress stay separate.' :
           'Edit the shared JuniorDTECH sequence here. Dated plans and class progress stay separate.');
         return;
       }
