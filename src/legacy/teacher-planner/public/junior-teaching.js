@@ -262,7 +262,7 @@
     return { status, label: labels[status], gap, unit: units.length === 1 ? units[0] : null, lesson, planUrl, activities, errors };
   }
   function mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource,
-    name = 'JuniorDTECH', semester: initialSemester = 1, loadClasses }) {
+    name = 'JuniorDTECH', semester: initialSemester = 1, loadClasses, onSemesterChange }) {
     const middle = name === 'MiddleDTECH';
     const page = el('section', '', { class: 'junior-teaching junior-order-editor', 'data-planner-navigation': '' });
     const tools = el('div', '', { class: 'junior-order-tools' });
@@ -663,13 +663,14 @@
     }
     back.addEventListener('click', openTeachingDay);
     refresh.addEventListener('click', () => load());
-    semester.addEventListener('change', () => load(true));
+    semester.addEventListener('change', () => { onSemesterChange?.(Number(semester.value)); return load(true); });
     save.addEventListener('click', saveOrder);
     load();
   }
-  function mountPage(host, { el, year, request, openTeachingDay, readPathways, verifyResource, name = 'JuniorDTECH', semester: initialSemester = 1, loadClasses, progressOnly = false }) {
+  function mountPage(host, { el, year, request, openTeachingDay, readPathways, verifyResource, name = 'JuniorDTECH',
+    semester: initialSemester = 1, loadClasses, onSemesterChange, progressOnly = false }) {
     if (!progressOnly) return mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource,
-      name, semester: initialSemester, loadClasses });
+      name, semester: initialSemester, loadClasses, onSemesterChange });
     const page = el('section', '', { 'data-planner-navigation': '', class: 'junior-teaching' });
     const heading = el('div', '', { class: 'planner-nav-buttons' });
     const back = el('button', 'Teaching Day', { type: 'button' });

@@ -297,7 +297,7 @@ test('Middle Unit Library previews, draft moves and failed saves stay scoped whi
     { id: 'networks', kind: 'unit', title: 'Infrastructure & Networking', yearLevel: 'Year 10', sequence: 'Year 10',
       description: 'Networks.', url: '/dtech-hub/learning-pathways/?type=unit#card-networks', planUrl: null, lessons: [] }
   ];
-  const orders = new Map(), calls = [];
+  const orders = new Map(), calls = [], semesterSelections = [];
   let failSave = false;
   const request = async (path, options) => {
     calls.push({ path, options });
@@ -316,6 +316,7 @@ test('Middle Unit Library previews, draft moves and failed saves stay scoped whi
   const host = node();
   context.plannerJuniorTeaching.mountPage(host, { el: node, year: 2026, name: 'MiddleDTECH', semester: 1,
     request, openTeachingDay() {}, loadClasses: async () => [],
+    onSemesterChange: value => semesterSelections.push(value),
     verifyResource: async url => !url.includes('number-system') });
   await flush();
   const find = predicate => slotDescendants(host).find(predicate);
@@ -357,6 +358,19 @@ test('Middle Unit Library previews, draft moves and failed saves stay scoped whi
   semester.value = '1'; await semester.events.change();
   assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data']);
   assert.ok(find(item => item.textContent.includes('Unapproved draft; not used for planning')));
+  assert.deepEqual(semesterSelections, [2, 1, 2, 1]);
+});
+
+test('Planner URL restores the selected Middle semester without leaking it into JuniorDTECH', () => {
+  const context = { URLSearchParams, section: 'middleTeaching', year: 2026, week: '2026-11-23',
+    term: 4, selectedDay: 4, middleSemester: 1, dashboardMode: false };
+  vm.runInNewContext(source.slice(source.indexOf('  function viewFragment('), source.indexOf('  function offerSignin(')), context);
+  const restored = new URLSearchParams(context.viewFragment());
+  assert.equal(restored.get('semester'), '1', 'an explicit Semester 1 survives a Term 4 reload');
+  context.middleSemester = null;
+  assert.equal(new URLSearchParams(context.viewFragment()).get('semester'), '2', 'the first visit still uses the timetable term default');
+  context.section = 'juniorTeaching';
+  assert.equal(new URLSearchParams(context.viewFragment()).get('semester'), null);
 });
 
 test('approved Middle units provide an initial future draft but never replace a saved class position needing review', () => {
