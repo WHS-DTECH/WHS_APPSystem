@@ -169,41 +169,69 @@ test('JuniorDTECH editor adds, moves and saves library identities while keeping 
     assert.ok(!slotDescendants(row).some(child => child.tag === 'a'), 'resource links are in the selected detail pane');
   }
 });
-test('lesson readiness requires recorded verification and usable HUB plan and activity links, not an Active badge or older document', () => {
+test('explicit Trello readiness is authoritative despite missing or unavailable HUB resources', () => {
   const context = { URL };
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
-  const source = { kind: 'unit', sequence: 'Binary & Data', title: 'Decoding Binary', readiness: { status: 'ready', gap: '' } };
+  const source = { kind: 'unit', sequence: 'Binary & Data', title: 'Binary Piano', readiness: { status: 'ready', explicit: true, gap: '' } };
   const unit = { id: 'binary', cardType: 'unit', title: source.sequence };
   const lesson = { id: 'decoding', cardType: 'lesson', title: source.title, unit: unit.id, status: 'active',
     href: 'https://docs.google.com/document/d/older-lesson/edit' };
-  const activity = { id: 'practice', cardType: 'activity', title: 'Decoding practice', lesson: lesson.id, status: 'active',
+  const activity = { id: 'practice', cardType: 'activity', title: 'Theory Notes - Number System', lesson: lesson.id, status: 'active',
     href: '/dtech-hub/learning-pathways/activity-decoding.html' };
   const readiness = context.plannerJuniorTeaching.lessonReadiness;
-  assert.equal(readiness(source, [unit, lesson, activity]).status, 'development');
+  assert.equal(readiness(source, [unit, lesson, activity]).status, 'ready');
   const built = { ...lesson, href: '/dtech-hub/learning-pathways/lesson-decoding-binary.html' };
   const verified = new Map([[built.href, { available: true }], [activity.href, { available: true }]]);
   assert.equal(readiness(source, [unit, built, activity], verified).status, 'ready');
-  assert.equal(readiness(source, [unit, built, activity]).status, 'unconfirmed', 'catalogue links alone cannot verify live resources');
+  assert.equal(readiness(source, [unit, built, activity]).status, 'ready');
   const missing = new Map(verified); missing.set(activity.href, { available: false });
-  assert.equal(readiness(source, [unit, built, activity], missing).status, 'development');
+  assert.equal(readiness(source, [unit, built, activity], missing).status, 'ready');
   assert.equal(readiness(source, [unit, built, activity], missing).activities[0].url, null);
+  assert.equal(readiness(source, [unit, built, activity], missing).activities[0].unfinished, true);
+  assert.equal(readiness(source, [unit, built, { ...activity, required: true }], missing).status, 'ready');
   const failed = new Map(verified); failed.set(built.href, { error: 'HTTP 503' });
-  assert.equal(readiness(source, [unit, built, activity], failed).status, 'unconfirmed');
+  assert.equal(readiness(source, [unit, built, activity], failed).status, 'ready');
   assert.deepEqual(Array.from(readiness(source, [unit, built, activity], failed).errors), ['HTTP 503']);
   assert.equal(readiness({ ...source, readiness: undefined }, [unit, built, activity]).status, 'unconfirmed');
-  assert.equal(readiness(source, [unit, built, { ...activity, href: '' }]).status, 'unconfirmed');
-  assert.equal(readiness(source, [unit, built]).status, 'unconfirmed');
-  assert.equal(readiness(source, undefined).status, 'unconfirmed');
-  assert.equal(readiness(source, [unit, { ...unit, id: 'duplicate' }, built, activity]).status, 'unconfirmed');
-  assert.equal(readiness({ ...source, readiness: { status: 'development', gap: 'Activities unfinished.' } },
+  assert.equal(readiness(source, [unit, built, { ...activity, href: '' }]).status, 'ready');
+  assert.equal(readiness(source, [unit, built]).status, 'ready');
+  assert.equal(readiness(source, undefined).status, 'ready');
+  assert.equal(readiness(source, [unit, { ...unit, id: 'duplicate' }, built, activity]).status, 'ready');
+  assert.equal(readiness({ ...source, readiness: { status: 'development', explicit: true, gap: 'Activities unfinished.' } },
     [unit, built, activity]).status, 'development');
+});
+test('without recorded readiness only explicitly required unfinished activities infer development', () => {
+  const context = { URL };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
+  const readiness = context.plannerJuniorTeaching.lessonReadiness;
+  const { normalizeCards } = require('../dtech-hub/learning-pathways/library-store');
+  const source = { kind: 'unit', sequence: 'Binary & Data', title: 'Binary Piano',
+    readiness: { status: 'unconfirmed', explicit: false, gap: '' } };
+  const unit = { id: 'binary', cardType: 'unit', title: source.sequence };
+  const lesson = { id: 'piano', cardType: 'lesson', title: source.title, unit: unit.id, status: 'active', href: '' };
+  const activity = { id: 'theory', cardType: 'activity', title: 'Theory Notes - Number System',
+    lesson: lesson.id, summary: 'Supplementary theory notes.', status: 'active',
+    href: '/dtech-hub/learning-pathways/activity-number-system.html' };
+  const missing = new Map([[activity.href, { available: false }]]);
+  assert.equal(readiness(source, [unit, lesson]).status, 'unconfirmed', 'a missing plan is not a required activity');
+  assert.equal(readiness(source, [unit, lesson, activity], missing).status, 'unconfirmed');
+  const optional = normalizeCards([{ ...activity, required: false }])[0];
+  assert.equal(readiness(source, [unit, lesson, optional], missing).status, 'unconfirmed');
+  const required = normalizeCards([{ ...activity, required: true }])[0];
+  assert.equal(readiness(source, [unit, lesson, required], missing).status, 'development');
+  assert.match(readiness(source, [unit, lesson, required], missing).gap, /Required activities still to build: Theory Notes/);
+  assert.equal(readiness(source, [unit, lesson, { ...required, href: '' }]).status, 'development');
+  assert.equal(readiness(source, [unit, lesson, { ...required, status: 'planning' }]).status, 'development');
+  assert.equal(readiness(source, [unit, lesson, required], new Map([[required.href, { error: 'HTTP 503' }]])).status, 'unconfirmed');
+  assert.equal(readiness({ ...source, readiness: { status: 'unconfirmed', explicit: true } },
+    [unit, lesson, required], missing).status, 'unconfirmed', 'explicit unconfirmed also overrides inference');
 });
 test('selecting and refreshing readiness keeps Decoding in the shared order and shows HUB resources before reference documents', async () => {
   const context = { URL, confirm: () => true };
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
   const source = (id, title, kind = 'unit') => ({ id, title, kind, sequence: 'Binary & Data',
     url: 'https://trello.com/c/' + id, description: 'Source: https://docs.google.com/document/d/older-lesson/edit',
-    readiness: { status: title === 'Decoding Binary' ? 'development' : 'unconfirmed', gap: 'Lesson plan and activities still to build.' } });
+    readiness: { status: title === 'Decoding Binary' ? 'development' : 'unconfirmed', explicit: true, gap: 'Lesson plan and activities still to build.' } });
   const sources = [source('typing', 'Typing Kit', 'routine'), source('encoding', 'Encoding Binary'), source('decoding', 'Decoding Binary')];
   let data = { entries: sources.map(item => ({ ...item, id: 'order-' + item.id, source: item })),
     libraries: { units: sources.slice(1), kits: [sources[0]] }, issues: [], orderVersion: 'a'.repeat(64) };
@@ -211,7 +239,7 @@ test('selecting and refreshing readiness keeps Decoding in the shared order and 
     { id: 'decoding', cardType: 'lesson', title: 'Decoding Binary', unit: 'binary', status: 'active', href: '' }];
   const host = node(), calls = [];
   context.plannerJuniorTeaching.mountPage(host, { el: node, year: 2026, openTeachingDay() {},
-    readPathways: async () => cards, verifyResource: async () => true,
+    readPathways: async () => cards, verifyResource: async url => !url.includes('activity-number-system'),
     request: async (path, options) => { calls.push(path); assert.equal(options, undefined); return data; } });
   await flush();
   const find = predicate => slotDescendants(host).find(predicate);
@@ -222,17 +250,20 @@ test('selecting and refreshing readiness keeps Decoding in the shared order and 
   find(item => item.attrs['aria-label'] === 'Select Decoding Binary').events.click();
   const pane = find(item => item.attrs['aria-label'] === 'Selected teaching activity');
   assert.ok(slotDescendants(pane).some(item => item.textContent === 'Open DTECH-HUB lesson card'));
+  assert.ok(slotDescendants(pane).some(item => item.textContent === 'Teaching plan link still to build.'));
   assert.ok(slotDescendants(pane).some(item => item.textContent === 'Reference documents'));
   assert.ok(slotDescendants(pane).some(item => item.textContent === 'Older lesson document'));
   find(item => item.attrs['aria-label'] === 'Move up activity 3').events.click();
   assert.equal(rows()[1].attrs['data-selected'], 'true');
   find(item => item.attrs['aria-label'] === 'Move down activity 2').events.click();
   assert.deepEqual(titles(), ['Typing Kit', 'Encoding Binary', 'Decoding Binary']);
-  const ready = { ...sources[2], readiness: { status: 'ready', gap: '' } };
+  const ready = { ...sources[2], readiness: { status: 'ready', explicit: true, gap: '' } };
   data = { ...data, entries: data.entries.map(entry => entry.source.id === ready.id ? { ...entry, source: ready } : entry) };
   cards = [cards[0], { ...cards[1], href: '/dtech-hub/learning-pathways/lesson-decoding-binary.html' },
     { id: 'practice', cardType: 'activity', title: 'Decoding practice', lesson: 'decoding', status: 'active', sequence: 1,
-      href: '/dtech-hub/learning-pathways/activity-decoding.html' }];
+      href: '/dtech-hub/learning-pathways/activity-decoding.html' },
+    { id: 'theory', cardType: 'activity', title: 'Theory Notes - Number System', lesson: 'decoding', status: 'active',
+      href: '/dtech-hub/learning-pathways/activity-number-system.html' }];
   await find(item => item.textContent === 'Refresh from Trello').events.click();
   assert.deepEqual(titles(), ['Typing Kit', 'Encoding Binary', 'Decoding Binary']);
   assert.equal(rows()[2].attrs['data-readiness'], 'ready');
@@ -242,9 +273,12 @@ test('selecting and refreshing readiness keeps Decoding in the shared order and 
   const references = pane.children.findIndex(item => item.tag === 'details');
   assert.ok(plan >= 0 && references > plan);
   assert.ok(slotDescendants(pane).some(item => item.attrs.href === cards[2].href));
+  assert.ok(slotDescendants(pane).some(item => item.textContent === 'Theory Notes - Number System'));
+  assert.ok(slotDescendants(pane).some(item => item.textContent.includes('Unfinished activity')));
+  assert.ok(!slotDescendants(pane).some(item => item.attrs.href === cards[3].href));
   cards = [null];
   await find(item => item.textContent === 'Refresh from Trello').events.click();
-  assert.equal(rows()[2].attrs['data-readiness'], 'unconfirmed');
+  assert.equal(rows()[2].attrs['data-readiness'], 'ready');
   assert.ok(slotDescendants(pane).some(item => item.attrs.role === 'alert' && item.textContent.includes('catalogue is invalid')));
   assert.deepEqual(titles(), ['Typing Kit', 'Encoding Binary', 'Decoding Binary']);
   assert.deepEqual(calls, ['catalogue', 'catalogue', 'catalogue'], 'selecting or verifying readiness never writes Trello or progress');

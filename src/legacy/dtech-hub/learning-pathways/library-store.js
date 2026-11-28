@@ -73,6 +73,10 @@ function normalizeCards(cards) {
             if (lesson) normalized.lesson = lesson;
             const sequence = Number(card?.sequence);
             if (Number.isInteger(sequence) && sequence > 0 && sequence < 1000) normalized.sequence = sequence;
+            if (card.required != null) {
+                if (typeof card.required !== "boolean") throw new Error(`Card ${index + 1} required must be a boolean.`);
+                normalized.required = card.required;
+            }
         }
         return normalized;
     });

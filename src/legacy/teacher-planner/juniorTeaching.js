@@ -31,7 +31,8 @@ function metadata(description, parentName) {
   const recorded = result['teaching readiness']?.toLowerCase();
   if (recorded && !Object.hasOwn(readiness, recorded)) throw new Error('Teaching readiness must be Needs development, Ready to teach or Readiness unconfirmed.');
   if ((result['development gap'] || '').length > 500) throw new Error('Development gap must be at most 500 characters.');
-  result.readiness = { status: recorded ? readiness[recorded] : 'unconfirmed', gap: result['development gap'] || '' };
+  result.readiness = { status: recorded ? readiness[recorded] : 'unconfirmed',
+    explicit: Boolean(recorded), gap: result['development gap'] || '' };
   return { ...result, kind: type, sequence, title, sequenceKey: type + ':' + sequence, parent };
 }
 function shortLink(url) {

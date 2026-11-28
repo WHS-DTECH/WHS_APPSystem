@@ -123,10 +123,18 @@ test('teaching readiness is read from the source library card, independently of 
     unit('Decoding Binary') + '\nLibrary card: https://trello.com/c/decoding\nTeaching readiness: Ready to teach', 'orderdecoding'));
   const before = await (await call('catalogue')).json();
   const decoding = before.entries.find(entry => entry.title === 'Decoding Binary');
-  assert.deepEqual(decoding.source.readiness, { status: 'development', gap: 'Lesson plan and activities still to build.' });
+  assert.deepEqual(decoding.source.readiness, { status: 'development', explicit: true, gap: 'Lesson plan and activities still to build.' });
   state.cards.find(item => item.id === '7'.repeat(24)).desc = unit('Decoding Binary') + '\nTeaching readiness: Ready to teach';
   const refreshed = await (await call('catalogue')).json();
   assert.equal(refreshed.entries.find(entry => entry.title === 'Decoding Binary').source.readiness.status, 'ready');
+  state.cards.find(item => item.id === '7'.repeat(24)).desc = unit('Decoding Binary') + '\nTeaching readiness: Readiness unconfirmed';
+  const unconfirmed = await (await call('catalogue')).json();
+  assert.deepEqual(unconfirmed.entries.find(entry => entry.title === 'Decoding Binary').source.readiness,
+    { status: 'unconfirmed', explicit: true, gap: '' });
+  state.cards.find(item => item.id === '7'.repeat(24)).desc = unit('Decoding Binary');
+  const absent = await (await call('catalogue')).json();
+  assert.deepEqual(absent.entries.find(entry => entry.title === 'Decoding Binary').source.readiness,
+    { status: 'unconfirmed', explicit: false, gap: '' });
   assert.deepEqual(refreshed.entries.map(entry => entry.id), before.entries.map(entry => entry.id));
   assert.ok(!state.requests.some(item => ['POST', 'PUT'].includes(item.options.method)));
   state.cards.find(item => item.id === '7'.repeat(24)).desc = unit('Decoding Binary') + '\nTeaching readiness: Active';
