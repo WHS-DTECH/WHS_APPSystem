@@ -181,7 +181,15 @@ test('lesson readiness requires recorded verification and usable HUB plan and ac
   const readiness = context.plannerJuniorTeaching.lessonReadiness;
   assert.equal(readiness(source, [unit, lesson, activity]).status, 'development');
   const built = { ...lesson, href: '/dtech-hub/learning-pathways/lesson-decoding-binary.html' };
-  assert.equal(readiness(source, [unit, built, activity]).status, 'ready');
+  const verified = new Map([[built.href, { available: true }], [activity.href, { available: true }]]);
+  assert.equal(readiness(source, [unit, built, activity], verified).status, 'ready');
+  assert.equal(readiness(source, [unit, built, activity]).status, 'unconfirmed', 'catalogue links alone cannot verify live resources');
+  const missing = new Map(verified); missing.set(activity.href, { available: false });
+  assert.equal(readiness(source, [unit, built, activity], missing).status, 'development');
+  assert.equal(readiness(source, [unit, built, activity], missing).activities[0].url, null);
+  const failed = new Map(verified); failed.set(built.href, { error: 'HTTP 503' });
+  assert.equal(readiness(source, [unit, built, activity], failed).status, 'unconfirmed');
+  assert.deepEqual(Array.from(readiness(source, [unit, built, activity], failed).errors), ['HTTP 503']);
   assert.equal(readiness({ ...source, readiness: undefined }, [unit, built, activity]).status, 'unconfirmed');
   assert.equal(readiness(source, [unit, built, { ...activity, href: '' }]).status, 'unconfirmed');
   assert.equal(readiness(source, [unit, built]).status, 'unconfirmed');
@@ -203,7 +211,8 @@ test('selecting and refreshing readiness keeps Decoding in the shared order and 
     { id: 'decoding', cardType: 'lesson', title: 'Decoding Binary', unit: 'binary', status: 'active', href: '' }];
   const host = node(), calls = [];
   context.plannerJuniorTeaching.mountPage(host, { el: node, year: 2026, openTeachingDay() {},
-    readPathways: async () => cards, request: async (path, options) => { calls.push(path); assert.equal(options, undefined); return data; } });
+    readPathways: async () => cards, verifyResource: async () => true,
+    request: async (path, options) => { calls.push(path); assert.equal(options, undefined); return data; } });
   await flush();
   const find = predicate => slotDescendants(host).find(predicate);
   const rows = () => slotDescendants(host).filter(item => item.attrs.class?.startsWith('junior-order-card '));

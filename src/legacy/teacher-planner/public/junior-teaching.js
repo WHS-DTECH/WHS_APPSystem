@@ -222,7 +222,7 @@
       ensureCurrentVisible
     };
   }
-  function lessonReadiness(source, cards) {
+  function lessonReadiness(source, cards, verification) {
     const labels = { development: 'Needs development', ready: 'Ready to teach', unconfirmed: 'Readiness unconfirmed', routine: 'Routine' };
     const normal = value => String(value || '').trim().toLocaleLowerCase('en-NZ');
     const hubLink = value => typeof value === 'string' &&
@@ -234,20 +234,31 @@
     const activities = lesson ? cards.filter(card => card.cardType === 'activity' && card.lesson === lesson.id)
       .map((card, position) => ({ ...card, position, url: hubLink(card.href) }))
       .sort((a, b) => (a.sequence || a.position + 1) - (b.sequence || b.position + 1)) : [];
-    const planUrl = lesson && hubLink(lesson.href);
+    let planUrl = lesson && hubLink(lesson.href);
+    const missingPlan = planUrl && verification?.get(planUrl)?.available === false;
+    const missingActivities = activities.filter(activity => activity.url && verification?.get(activity.url)?.available === false);
+    const errors = [planUrl, ...activities.map(activity => activity.url)].filter(Boolean)
+      .map(url => verification?.get(url)?.error).filter(Boolean);
     let status = source.kind === 'routine' ? 'routine' : source.readiness?.status || 'unconfirmed';
     let gap = source.kind === 'unit' ? source.readiness?.gap || '' : '';
     if (source.kind === 'unit') {
       if (lesson && !planUrl) { status = 'development'; gap = 'Lesson plan and activities still to build.'; }
+      else if (missingPlan) { status = 'development'; gap = 'DTECH-HUB teaching plan still to build.'; }
+      else if (missingActivities.length) {
+        status = 'development'; gap = 'Activities still to build: ' + missingActivities.map(activity => activity.title).join('; ');
+      }
       else if (status === 'ready' && (!planUrl || lesson.status !== 'active' || !activities.length ||
-        activities.some(activity => !activity.url || activity.status !== 'active'))) {
+        verification?.get(planUrl)?.available !== true ||
+        activities.some(activity => !activity.url || activity.status !== 'active' || verification?.get(activity.url)?.available !== true))) {
         status = 'unconfirmed'; gap = 'Recorded readiness needs verification against the DTECH-HUB plan and activities.';
       }
       else if (status === 'development' && !gap) gap = 'Teaching plan or required activities still to build.';
     } else if (source.kind !== 'routine') status = 'unconfirmed';
-    return { status, label: labels[status], gap, unit: units.length === 1 ? units[0] : null, lesson, planUrl, activities };
+    if (missingPlan) planUrl = null;
+    for (const activity of missingActivities) activity.url = null;
+    return { status, label: labels[status], gap, unit: units.length === 1 ? units[0] : null, lesson, planUrl, activities, errors };
   }
-  function mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways }) {
+  function mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource }) {
     const page = el('section', '', { class: 'junior-teaching junior-order-editor', 'data-planner-navigation': '' });
     const tools = el('div', '', { class: 'junior-order-tools' });
     const back = el('button', 'Teaching Day', { type: 'button' });
@@ -280,7 +291,7 @@
     page.append(el('h2', 'JuniorDTECH', { class: 'paper-heading' }), tools, status, columns, checks, progress);
     host.append(page);
     const types = { routine: ['↻', 'Routine'], unit: ['▤', 'Unit lesson'], kit: ['◆', 'Licence Kit activity'] };
-    let data, draft = [], busy = false, dirty = false, dragged, addButtons = [], selectedId, selections = [], pathways, pathwayError;
+    let data, draft = [], busy = false, dirty = false, dragged, addButtons = [], selectedId, selections = [], pathways, pathwayError, verification;
     function announce(message, error = false) {
       status.setAttribute('role', error ? 'alert' : 'status');
       status.textContent = message;
@@ -334,11 +345,12 @@
       }
       selectedDetail.replaceChildren();
       if (!entry) { selectedDetail.append(el('p', 'Select an activity to see its teaching resources.')); return; }
-      const source = entry.source, evidence = lessonReadiness(source, pathways);
+      const source = entry.source, evidence = lessonReadiness(source, pathways, verification);
       selectedDetail.append(el('h3', entry.title), el('p', entry.sequence),
         el('p', evidence.label, { class: 'junior-readiness-label', 'data-readiness': evidence.status }));
       if (evidence.gap) selectedDetail.append(el('p', evidence.gap));
       if (pathwayError && source.kind === 'unit') selectedDetail.append(el('p', pathwayError, { role: 'alert' }));
+      for (const error of evidence.errors) selectedDetail.append(el('p', error, { role: 'alert' }));
       if (source.kind === 'unit') {
         selectedDetail.append(el('h4', 'DTECH-HUB lesson and activities'));
         if (evidence.lesson) {
@@ -372,7 +384,7 @@
       orderList.replaceChildren(); selections = [];
       if (!draft.some(entry => entry.source.id === selectedId)) selectedId = draft[0]?.source.id;
       for (const [index, entry] of draft.entries()) {
-        const evidence = lessonReadiness(entry.source, pathways);
+        const evidence = lessonReadiness(entry.source, pathways, verification);
         const card = el('li', '', { class: 'junior-order-card junior-kind-' + entry.kind, 'data-readiness': evidence.status });
         const handle = el('button', '⠿', { type: 'button', draggable: 'true', class: 'junior-drag-handle',
           'aria-label': 'Drag ' + entry.title + ' to reorder', title: 'Drag to reorder, or use Move up and Move down' });
@@ -487,6 +499,19 @@
           Promise.resolve({ error: 'DTECH-HUB resource verification is unavailable.' })]);
         if (!page.isConnected) return;
         pathways = hub.cards; pathwayError = hub.error;
+        verification = new Map();
+        if (pathways && verifyResource) {
+          const links = new Set();
+          for (const source of current.libraries.units.filter(source => !source.parent)) {
+            const evidence = lessonReadiness(source, pathways);
+            for (const url of [evidence.planUrl, ...evidence.activities.map(activity => activity.url)].filter(Boolean)) links.add(url);
+          }
+          await Promise.all([...links].map(async url => {
+            try { verification.set(url, { available: await verifyResource(url) }); }
+            catch (error) { verification.set(url, { error: 'DTECH-HUB resource verification failed: ' + error.message }); }
+          }));
+          if (!page.isConnected) return;
+        }
         if (dirty) {
           const sources = [...current.libraries.units, ...current.libraries.kits];
           draft = draft.map(entry => current.entries.find(item => item.source.id === entry.source.id) ||
@@ -518,8 +543,8 @@
     save.addEventListener('click', saveOrder);
     load();
   }
-  function mountPage(host, { el, year, request, openTeachingDay, readPathways, name = 'JuniorDTECH', semester: initialSemester = 1, loadClasses, progressOnly = false }) {
-    if (name === 'JuniorDTECH' && !progressOnly) return mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways });
+  function mountPage(host, { el, year, request, openTeachingDay, readPathways, verifyResource, name = 'JuniorDTECH', semester: initialSemester = 1, loadClasses, progressOnly = false }) {
+    if (name === 'JuniorDTECH' && !progressOnly) return mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource });
     const page = el('section', '', { 'data-planner-navigation': '', class: 'junior-teaching' });
     const heading = el('div', '', { class: 'planner-nav-buttons' });
     const back = el('button', 'Teaching Day', { type: 'button' });
