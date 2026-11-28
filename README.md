@@ -2288,6 +2288,10 @@ verification plus a uniquely matched active DTECH-HUB lesson teaching page and
 usable active activity links belonging to that lesson. Record it only after
 checking the plan and all required activities. Otherwise readiness is neutral
 and unconfirmed, with resource-read failures reported explicitly.
+The editor checks linked DTECH-HUB pages with same-origin HEAD requests.
+Missing pages are marked as development gaps instead of becoming broken links;
+failed checks cannot qualify a lesson as ready. An HTTP-successful page alone
+still does not establish readiness without the recorded content verification.
 **Refresh from Trello** rereads readiness and the current DTECH-HUB catalogue
 without changing the order, selected source identity, dated plans or progress.
 

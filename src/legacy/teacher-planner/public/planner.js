@@ -3214,6 +3214,12 @@
         if (!globalThis.plannerJuniorTeaching) throw new Error(name + ' assets are unavailable.');
         globalThis.plannerJuniorTeaching.mountPage(content, { el, year, request: middle ? middleTeachingRequest : juniorTeachingRequest,
           readPathways: () => request('/dtech-hub/learning-pathways/library.json'),
+          verifyResource: async path => {
+            const response = await fetch(path, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', redirect: 'manual' });
+            if (response.status === 404) return false;
+            if (!response.ok) throw new Error(path + ' (HTTP ' + response.status + ')');
+            return true;
+          },
           name, semester: Number(term) >= 3 ? 2 : 1, loadClasses: middleTimetableClasses,
           openTeachingDay: () => navigatePlannerSection('timetable') });
         loaded = true;
