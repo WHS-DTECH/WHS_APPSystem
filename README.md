@@ -2334,7 +2334,8 @@ remain explicitly labelled; named content without a link is not guessed.
 Add, remove and move units in a draft, then click **Save order**. Only a confirmed
 Trello save changes the approved order. Failures keep the draft and supply a
 verified retry version where possible. Unsaved semester drafts remain available
-when switching semesters; changing the Planner year uses the existing
+when switching semesters. The selected semester is retained in the Planner URL
+on reload; changing the Planner year uses the existing
 save-before-navigation/discard guard.
 
 Approved unit cards use the existing `MiddleDTECH` list

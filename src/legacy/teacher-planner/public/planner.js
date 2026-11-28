@@ -87,6 +87,7 @@
   }
   let week = monday(localDate.startsWith('2026') ? localDate : '2026-01-05');
   const restored = new URLSearchParams(location.hash.slice(1));
+  let middleSemester = ['1', '2'].includes(restored.get('semester')) ? Number(restored.get('semester')) : null;
   let dashboardMode = restored.get('dashboard') === '1', dashboardTrello = restored.get('view') === 'trello',
     dashboardRoll = restored.get('view') === 'roll';
   let dashboardNoSession = dashboardMode && restored.get('noSession') === '1';
@@ -143,6 +144,7 @@
   function viewFragment(overrides = {}) {
     return new URLSearchParams({ section, year, week, term, day: selectedDay,
       ...(section === 'setup' ? { setupTab } : {}),
+      ...(section === 'middleTeaching' ? { semester: middleSemester || (Number(term) >= 3 ? 2 : 1) } : {}),
       ...(['period', 'activity'].includes(section) ? { date: periodDate, slot: periodSlot } : {}),
       ...(dashboardMode && section === 'period' ? { dashboard: '1', view: dashboardRoll ? 'roll' : dashboardTrello ? 'trello' : 'notes',
         ...(selectedTeachingCard ? { card: selectedTeachingCard } : {}),
@@ -3220,7 +3222,8 @@
             if (!response.ok) throw new Error(path + ' (HTTP ' + response.status + ')');
             return true;
           },
-          name, semester: Number(term) >= 3 ? 2 : 1, loadClasses: middleTimetableClasses,
+          name, semester: middle && middleSemester || (Number(term) >= 3 ? 2 : 1), loadClasses: middleTimetableClasses,
+          onSemesterChange: value => { middleSemester = value; history.replaceState(null, '', '#' + viewFragment()); },
           openTeachingDay: () => navigatePlannerSection('timetable') });
         loaded = true;
         notice(middle ? 'Edit your year and semester unit order here. Dated plans and class progress stay separate.' :
