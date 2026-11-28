@@ -2281,18 +2281,20 @@ Lesson readiness is read from the **source Unit Plans library card**, not a
 dated card or the order card. Record `Teaching readiness: Needs development`,
 `Teaching readiness: Ready to teach` or `Teaching readiness: Readiness unconfirmed`.
 An optional `Development gap:` supplies the specific unfinished work.
-The Planner shows development lessons in pale red with a red edge; a missing
-DTECH-HUB teaching page is explicitly labelled **Lesson plan and activities
-still to build**. A Pathway Lesson card, Active badge or older Google document
-does not establish readiness. **Ready to teach** requires the recorded
-verification plus a uniquely matched active DTECH-HUB lesson teaching page and
-usable active activity links belonging to that lesson. Record it only after
-checking the plan and all required activities. Otherwise readiness is neutral
-and unconfirmed, with resource-read failures reported explicitly.
+The explicit Trello value is authoritative, including **Readiness unconfirmed**.
+Record **Ready to teach** only after checking the teaching plan and required
+activities. Supplementary resource gaps do not override that recorded value.
+Without an explicit value, only an unfinished activity marked `required: true`
+in the DTECH-HUB catalogue triggers **Needs development**; otherwise the lesson
+is **Readiness unconfirmed**. The catalogue preserves this optional boolean
+without treating unmarked or optional activities as required. A Pathway Lesson
+card, Active badge or older Google document alone does not establish readiness.
+Development lessons appear in pale red with a red edge.
 The editor checks linked DTECH-HUB pages with same-origin HEAD requests.
-Missing pages are marked as development gaps instead of becoming broken links;
-failed checks cannot qualify a lesson as ready. An HTTP-successful page alone
-still does not establish readiness without the recorded content verification.
+Missing and unfinished activities remain visible in Details as unfinished,
+without broken links. Resource-read failures are reported explicitly in Details
+but do not change an explicit Trello readiness value. An HTTP-successful page
+alone does not establish readiness.
 **Refresh from Trello** rereads readiness and the current DTECH-HUB catalogue
 without changing the order, selected source identity, dated plans or progress.
 

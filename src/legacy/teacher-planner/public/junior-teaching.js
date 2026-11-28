@@ -239,20 +239,19 @@
     const missingActivities = activities.filter(activity => activity.url && verification?.get(activity.url)?.available === false);
     const errors = [planUrl, ...activities.map(activity => activity.url)].filter(Boolean)
       .map(url => verification?.get(url)?.error).filter(Boolean);
+    for (const activity of activities) {
+      activity.unfinished = !activity.url || activity.status !== 'active' || missingActivities.includes(activity);
+    }
     let status = source.kind === 'routine' ? 'routine' : source.readiness?.status || 'unconfirmed';
-    let gap = source.kind === 'unit' ? source.readiness?.gap || '' : '';
+    let gap = '';
     if (source.kind === 'unit') {
-      if (lesson && !planUrl) { status = 'development'; gap = 'Lesson plan and activities still to build.'; }
-      else if (missingPlan) { status = 'development'; gap = 'DTECH-HUB teaching plan still to build.'; }
-      else if (missingActivities.length) {
-        status = 'development'; gap = 'Activities still to build: ' + missingActivities.map(activity => activity.title).join('; ');
+      if (source.readiness?.explicit) {
+        if (status === 'development') gap = source.readiness.gap || 'Teaching plan or required activities still to build.';
+      } else {
+        const requiredMissing = activities.filter(activity => activity.required === true && activity.unfinished);
+        status = requiredMissing.length ? 'development' : 'unconfirmed';
+        if (requiredMissing.length) gap = 'Required activities still to build: ' + requiredMissing.map(activity => activity.title).join('; ');
       }
-      else if (status === 'ready' && (!planUrl || lesson.status !== 'active' || !activities.length ||
-        verification?.get(planUrl)?.available !== true ||
-        activities.some(activity => !activity.url || activity.status !== 'active' || verification?.get(activity.url)?.available !== true))) {
-        status = 'unconfirmed'; gap = 'Recorded readiness needs verification against the DTECH-HUB plan and activities.';
-      }
-      else if (status === 'development' && !gap) gap = 'Teaching plan or required activities still to build.';
     } else if (source.kind !== 'routine') status = 'unconfirmed';
     if (missingPlan) planUrl = null;
     for (const activity of missingActivities) activity.url = null;
@@ -357,12 +356,14 @@
           const url = evidence.planUrl || '/dtech-hub/learning-pathways/?type=lesson#card-' + encodeURIComponent(evidence.lesson.id);
           selectedDetail.append(el('a', evidence.planUrl ? 'Open DTECH-HUB teaching plan' : 'Open DTECH-HUB lesson card',
             { href: url, target: '_blank', rel: 'noopener noreferrer' }));
+          if (!evidence.planUrl) selectedDetail.append(el('p', 'Teaching plan link still to build.'));
         } else selectedDetail.append(el('p', 'No unique DTECH-HUB lesson link could be verified.'));
         const list = el('ul', '', { class: 'junior-detail-activities' });
         for (const activity of evidence.activities) {
           const row = el('li');
           row.append(activity.url ? el('a', activity.title, { href: activity.url, target: '_blank', rel: 'noopener noreferrer' }) :
-            el('span', activity.title + ' — Activity link still to build.'));
+            el('span', activity.title));
+          if (activity.unfinished) row.append(el('span', ' — Unfinished activity.'));
           list.append(row);
         }
         if (evidence.activities.length) selectedDetail.append(list);
