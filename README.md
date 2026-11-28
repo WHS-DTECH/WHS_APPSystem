@@ -2322,26 +2322,60 @@ read-only Trello token, and Planner writes use CSRF and revision checks.
 
 #### MiddleDTECH shared teaching order
 
-Open **Teaching Dashboard → MiddleDTECH** to read the `MiddleDTECH` order list
-(`6b09e4b9be7e645cfc6b9650`) beside the same separate Unit Plans and Licence Kit
-Plans libraries. Order cards use the same library references and validation as
-JuniorDTECH. The `MDTECH` list remains the source for dated session cards.
+Open **Teaching Dashboard → MiddleDTECH** to edit a unit order for the selected
+Planner year and semester. The left panel reuses JuniorDTECH's stacked cards,
+drag handles and keyboard Move up / Move down controls. The right-hand **WHS
+Unit Library** uses the live published **DTECH-HUB unit catalogue**, not an
+invented curriculum or the separate Library app's Learning Site assessment
+names. Search titles, year levels and summaries; preview a unit's linked lessons,
+activities and teaching pages before adding it. Missing or unfinished resources
+remain explicitly labelled; named content without a link is not guessed.
+
+Add, remove and move units in a draft, then click **Save order**. Only a confirmed
+Trello save changes the approved order. Failures keep the draft and supply a
+verified retry version where possible. Unsaved semester drafts remain available
+when switching semesters; changing the Planner year uses the existing
+save-before-navigation/discard guard.
+
+Approved unit cards use the existing `MiddleDTECH` list
+(`6b09e4b9be7e645cfc6b9650`) with the exact metadata:
+
+```text
+Planner order: MiddleDTECH units v1
+Year: 2026
+Semester: 1
+Unit ID: binary-and-data
+Approval: Approved
+```
+
+Each selected unit appears once per year/semester in its saved order. Other
+scopes and legacy cards are not modified. The four existing Mixed Media cards
+are unapproved drafts, shown under **Items to check**, never inferred as an
+approved unit selection. The `MDTECH` list remains the source for dated cards.
 
 Choose a semester to see the `MDTECH (class)` classes in that semester's
 personal KAMAR timetable. Published school term dates determine semesters:
 terms 1–2 and 3–4. Progress is stored separately by Planner year, semester,
-class and unit or kit sequence, using stable order-card IDs. Reordering the
-shared list does not change any class's current activity; Set current and Ready
+class and unit or kit sequence. Approved unit lesson positions use stable
+IDs derived from the DTECH-HUB unit and lesson IDs, independent of card order.
+Existing progress is retained; unavailable old positions require review rather
+than being silently reassigned. Reordering units does not change any class's
+current activity; Set current and Ready
 to move on require explicit confirmation. Timetable or term-date errors are
 shown rather than guessing classes or semesters.
 
 For a verified MiddleDTECH timetable session, a matching dated `MDTECH` card
 takes precedence. Otherwise the session uses the shared order and that class's
-saved progress, with kits included only when selected for the session. An empty
+saved progress, with kits included only when selected for the session. With no
+saved unit position, the first approved unit supplies an initial draft reference;
+it does not confirm teaching or replace a saved position needing review. An empty
 order shows “No MiddleDTECH teaching order has been set”; Notes remain separate
-and available. Apply `018_middle_teaching.sql` using
-`npm run db:migrate:planner` in the Render service shell before using this
-feature. This migration affects only the separate Teacher Planner database.
+and available. The integrated Planner applies its versioned schema migrations
+once during initialization on the guarded `TEACHER_PLANNER_DATABASE_URL`,
+including `018_middle_teaching.sql`. Migration transactions retain the advisory
+lock, with bounded connection/statement waits and explicit setup failures.
+`npm run db:migrate:planner` remains available for manual deployment checks.
+Schema migration never imports data or uses the Core or Kamar database.
 
 For today and future JuniorDTECH and MiddleDTECH sessions without a dated
 card, verified shared routines and confirmed current activities appear as a

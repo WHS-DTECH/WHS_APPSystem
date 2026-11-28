@@ -6,7 +6,8 @@ const { loadCalendar, loadCalendarYear, deriveTermDates } = require('./kamarCale
 
 // Embedded hosting supplies req.user from Global Control; never trust identity headers.
 function createModuleRouter({ query, searchStandards, loadStaff, loadSchoolCalendar, loadClasses,
-  loadAdminTeachers, authorizeAttendanceTarget, loadKamarCalendarYear = loadCalendarYear, env = process.env, teachingSessions, teachingDayTrello } = {}) {
+  loadAdminTeachers, authorizeAttendanceTarget, loadKamarCalendarYear = loadCalendarYear, env = process.env, teachingSessions, teachingDayTrello,
+  readTeachingCatalogue } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -48,7 +49,7 @@ function createModuleRouter({ query, searchStandards, loadStaff, loadSchoolCalen
     }
   });
   if (query) router.use('/api/planner', createPlannerRouter({ query, searchStandards, loadStaff,
-    loadSchoolCalendar, loadClasses, loadAdminTeachers, authorizeAttendanceTarget, env, teachingSessions, teachingDayTrello }));
+    loadSchoolCalendar, loadClasses, loadAdminTeachers, authorizeAttendanceTarget, env, teachingSessions, teachingDayTrello, readTeachingCatalogue }));
   router.get('/', (req, res) => {
     const standalone = Boolean(req.moduleStandalone);
     const coreUrl = standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '';

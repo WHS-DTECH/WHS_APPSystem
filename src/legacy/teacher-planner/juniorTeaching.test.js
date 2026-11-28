@@ -34,9 +34,15 @@ function cards() {
 async function fixture(t) {
   const state = { user: { id: owner, roles: [] }, lists: lists.map(item => ({ ...item })),
     cards: cards(), progress: new Map(), sessions: new Map(), middleProgress: new Map(), middleSessions: new Map(), requests: [], queries: [] };
+  state.pathways = [
+    { id: 'binary-and-data', cardType: 'unit', title: 'Binary & Data', summary: 'Representing data.', yearLevel: 'Years 9-10', status: 'active', href: '/learning-pathways/binary-and-data.html' },
+    { id: 'infrastructure', cardType: 'unit', title: 'Infrastructure', summary: 'Networks.', yearLevel: 'Year 10', status: 'planning', href: '' },
+    { id: 'piano', cardType: 'lesson', title: 'Binary Piano', summary: 'Build a place-value model.', unit: 'binary-and-data', sequence: 1, status: 'active', href: '/learning-pathways/lesson-binary-piano.html' },
+    { id: 'encoding', cardType: 'lesson', title: 'Encoding Binary', summary: 'Encode data.', unit: 'binary-and-data', sequence: 2, status: 'active', href: '/learning-pathways/lesson-encoding-binary.html' }
+  ];
   const env = { TEACHER_PLANNER_TRELLO_OWNER_ID: owner, TEACHER_PLANNER_TEACHING_TRELLO_BOARD_ID: board,
     TEACHER_PLANNER_TRELLO_API_KEY: 'a'.repeat(32), TEACHER_PLANNER_TRELLO_TOKEN: 'c'.repeat(64),
-    TEACHER_PLANNER_TRELLO_WRITE_TOKEN: 'w'.repeat(64) };
+    TEACHER_PLANNER_TRELLO_WRITE_TOKEN: 'w'.repeat(64), APP_BASE_URL: 'https://school.example.test' };
   async function query(sql, params) {
     state.queries.push(sql);
     if (state.missingMiddleTables && sql.includes('planner_middle_')) throw Object.assign(new Error('Missing table'), { code: '42P01' });
@@ -73,7 +79,7 @@ async function fixture(t) {
     if (path === '/1/boards/' + board) return Response.json({ id: board, closed: false });
     if (path === '/1/boards/' + board + '/lists') return Response.json(state.lists);
     const list = state.lists.find(item => path === '/1/lists/' + item.id + '/cards');
-    if (list) return Response.json(state.cards.filter(item => item.idList === list.id));
+    if (list) return Response.json(state.cards.filter(item => item.idList === list.id && !item.closed));
     const existing = state.cards.find(item => path === '/1/cards/' + item.id);
     if (existing && options.method === 'GET') return Response.json({ ...existing, idBoard: board });
     if (options.method === 'PUT' || options.method === 'POST') {
@@ -81,13 +87,17 @@ async function fixture(t) {
       if (state.failWrite === state.writeCount) return Response.json({}, { status: 500 });
       const fields = JSON.parse(options.body);
       if (existing && options.method === 'PUT') {
-        assert.equal(existing.idList, lists[0].id, 'writes never reach dated cards or another list');
-        assert.deepEqual(Object.keys(fields), ['pos']);
-        existing.pos = fields.pos;
+        assert.ok([lists[0].id, '6b09e4b9be7e645cfc6b9650'].includes(existing.idList), 'writes never reach dated cards or another list');
+        if (existing.idList === lists[0].id) assert.deepEqual(Object.keys(fields), ['pos']);
+        else {
+          assert.match(existing.desc, /Planner order: MiddleDTECH units v1/);
+          assert.ok(['pos', 'closed'].includes(Object.keys(fields).join(',')));
+        }
+        Object.assign(existing, fields);
         return Response.json(existing);
       }
       if (path === '/1/cards' && options.method === 'POST') {
-        assert.equal(fields.idList, lists[0].id);
+        assert.ok([lists[0].id, '6b09e4b9be7e645cfc6b9650'].includes(fields.idList));
         const created = { ...fields, id: '9'.repeat(23) + (state.newCards = (state.newCards || 0) + 1),
           closed: false, url: 'https://trello.com/c/new' + state.newCards };
         state.cards.push(created);
@@ -100,7 +110,11 @@ async function fixture(t) {
   const app = express();
   app.use(session({ secret: 'junior-test-secret', resave: false, saveUninitialized: false }));
   app.use((req, _res, next) => { req.user = state.user; next(); });
-  app.use(createPlannerRouter({ query, env, teachingDayTrello: { fetchImpl } }));
+  app.use(createPlannerRouter({ query, env, teachingDayTrello: { fetchImpl },
+    readTeachingCatalogue: async () => {
+      if (state.libraryError) throw new Error('Library unavailable');
+      return { pathways: state.pathways };
+    } }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
@@ -235,33 +249,37 @@ test('MiddleDTECH keeps class, sequence, year and semester progress stable acros
     const middleList = { id: '6b09e4b9be7e645cfc6b9650', idBoard: board, name: 'MiddleDTECH', closed: false };
     state.lists.push(middleList);
     const entries = [
-      card('7', middleList, 'Binary Piano', unit('Binary Piano') + '\nLibrary card: https://trello.com/c/piano', 'middlepiano'),
-      card('8', middleList, 'Encoding Binary', unit('Encoding Binary') + '\nLibrary card: https://trello.com/c/encoding', 'middleencoding'),
+      card('7', middleList, 'Binary & Data', 'Planner order: MiddleDTECH units v1\nYear: 2026\nSemester: 1\nUnit ID: binary-and-data\nApproval: Approved', 'middlepiano'),
+      card('8', middleList, 'Infrastructure', 'Planner order: MiddleDTECH units v1\nYear: 2026\nSemester: 1\nUnit ID: infrastructure\nApproval: Approved', 'middleencoding'),
       card('9', middleList, 'Blueprint', kit('Blueprint') + '\nLibrary card: https://trello.com/c/blueprint', 'middleblueprint'),
       card('a', middleList, 'Walkthrough', kit('Walkthrough') + '\nLibrary card: https://trello.com/c/walkthrough', 'middlewalkthrough')
     ].map((item, index) => ({ ...item, id: (index + 7).toString(16).repeat(24), pos: (index + 1) * 100 }));
     state.cards.push(...entries);
+    state.cards.push(card('b', middleList, 'Binary & Data', 'Planner order: MiddleDTECH units v1\nYear: 2026\nSemester: 2\nUnit ID: binary-and-data\nApproval: Approved', 'semester2'));
     const request = (path, body) => call(path, body, undefined, 'middle');
+    const initial = await (await request('2026/1')).json();
+    const piano = initial.entries.find(entry => entry.title === 'Binary Piano').id;
+    const encoding = initial.entries.find(entry => entry.title === 'Encoding Binary').id;
     const change = (scope, classKey, sequenceKey, id, revision, action = 'set') =>
-      request(scope + '/progress', { classKey, sequenceKey, entryId: id.repeat(24), revision, action });
+      request(scope + '/progress', { classKey, sequenceKey, entryId: id.length === 24 ? id : id.repeat(24), revision, action });
     const unitKey = 'unit:Binary & Data', kitKey = 'kit:Minecraft Builder Kit';
-    assert.equal((await change('2026/1', '91D', unitKey, '7', 0)).status, 200);
-    assert.equal((await change('2026/1', '101D', unitKey, '8', 0)).status, 200);
+    assert.equal((await change('2026/1', '91D', unitKey, piano, 0)).status, 200);
+    assert.equal((await change('2026/1', '101D', unitKey, encoding, 0)).status, 200);
     assert.equal((await change('2026/1', '91D', kitKey, '9', 0)).status, 200);
     assert.equal((await change('2026/1', '101D', kitKey, '9', 0)).status, 200);
     [entries[0].pos, entries[1].pos] = [entries[1].pos, entries[0].pos];
     assert.equal((await change('2026/1', '91D', kitKey, 'a', 1, 'advance')).status, 200);
     const data = await (await request('2026/1')).json();
     const saved = (classKey, key) => data.progress.find(row => row.class_key === classKey && row.sequence_key === key).entry_id;
-    assert.equal(saved('91D', unitKey), '7'.repeat(24));
-    assert.equal(saved('101D', unitKey), '8'.repeat(24));
+    assert.equal(saved('91D', unitKey), piano);
+    assert.equal(saved('101D', unitKey), encoding);
     assert.equal(saved('91D', kitKey), 'a'.repeat(24));
     assert.equal(saved('101D', kitKey), '9'.repeat(24));
-    assert.deepEqual(data.entries.filter(entry => entry.kind === 'unit').map(entry => entry.id), ['8'.repeat(24), '7'.repeat(24)]);
+    assert.deepEqual(data.entries.filter(entry => entry.sequenceKey === unitKey).map(entry => entry.id), [piano, encoding]);
     assert.deepEqual((await (await request('2026/2')).json()).progress, []);
     assert.deepEqual((await (await request('2027/1')).json()).progress, []);
-    assert.equal((await change('2026/2', '91D', unitKey, '8', 0)).status, 200);
-    assert.equal((await change('2026/1', '91D', unitKey, '8', 0)).status, 409);
+    assert.equal((await change('2026/2', '91D', unitKey, encoding, 0)).status, 200);
+    assert.equal((await change('2026/1', '91D', unitKey, encoding, 0)).status, 409);
     assert.equal((await request('2026/3')).status, 400);
     const session = 'session/2026-05-01/p2/91D';
     assert.equal((await request(session, { kits: [kitKey], revision: 0 })).status, 200);
@@ -284,6 +302,64 @@ test('MiddleDTECH order can be checked without reading unavailable progress tabl
   const response = await request('catalogue');
   assert.equal(response.status, 200);
   assert.equal((await response.json()).orderCardCount, 0);
+});
+
+test('Middle unit orders save IDs by year and semester without approving legacy drafts or changing Planner records', async t => {
+  const { state, call } = await fixture(t);
+  const list = { id: '6b09e4b9be7e645cfc6b9650', idBoard: board, name: 'MiddleDTECH', closed: false };
+  state.lists.push(list);
+  const draft = card('7', list, 'Mixed Media — Image Design', unit('Image Design'), 'mixed-draft');
+  state.cards.push(draft);
+  const request = (scope, body) => call(scope + '/order', body, undefined, 'middle');
+  const initial = await (await request('2026/1')).json();
+  assert.deepEqual(initial.entries, []);
+  assert.equal(initial.drafts[0].id, draft.id);
+  let response = await request('2026/1', { version: initial.orderVersion, unitIds: ['binary-and-data', 'infrastructure'] });
+  assert.equal(response.status, 200);
+  let saved = await response.json();
+  assert.deepEqual(saved.entries.map(entry => entry.source.id), ['binary-and-data', 'infrastructure']);
+  assert.ok(saved.libraries.units[0].lessons[0].url.startsWith('/dtech-hub/'));
+  response = await request('2026/1', { version: saved.orderVersion, unitIds: ['infrastructure', 'binary-and-data'] });
+  saved = await response.json();
+  assert.equal(response.status, 200);
+  const reloaded = await (await request('2026/1')).json();
+  assert.deepEqual(reloaded.entries.map(entry => entry.source.id), ['infrastructure', 'binary-and-data']);
+  const semester2 = await (await request('2026/2')).json();
+  assert.deepEqual(semester2.entries, []);
+  response = await request('2026/2', { version: semester2.orderVersion, unitIds: ['binary-and-data'] });
+  assert.equal(response.status, 200);
+  assert.deepEqual((await (await request('2026/1')).json()).entries.map(entry => entry.source.id), ['infrastructure', 'binary-and-data']);
+  assert.deepEqual((await (await request('2027/1')).json()).entries, []);
+  assert.equal(state.cards.find(card => card.id === draft.id).desc, draft.desc);
+  assert.equal(draft.closed, false);
+  assert.equal(state.queries.length, 0, 'unit-order writes never query or change private Planner records');
+  const current = await (await request('2026/1')).json();
+  response = await request('2026/1', { version: current.orderVersion, unitIds: ['binary-and-data'] });
+  assert.equal(response.status, 200);
+  assert.deepEqual((await (await request('2026/2')).json()).entries.map(entry => entry.source.id), ['binary-and-data']);
+});
+
+test('Middle unit save rejects stale, unknown or unauthorised selections and supports retry after partial Trello failure', async t => {
+  const { state, call } = await fixture(t);
+  state.lists.push({ id: '6b09e4b9be7e645cfc6b9650', idBoard: board, name: 'MiddleDTECH', closed: false });
+  const request = body => call('2026/1/order', body, undefined, 'middle');
+  const initial = await (await request()).json();
+  assert.equal((await request({ version: initial.orderVersion, unitIds: ['unknown'] })).status, 409);
+  assert.equal((await request({ version: '0'.repeat(64), unitIds: ['binary-and-data'] })).status, 409);
+  state.writerGrant = false;
+  assert.equal((await request({ version: initial.orderVersion, unitIds: ['binary-and-data'] })).status, 403);
+  assert.equal(state.writeCount, undefined);
+  state.writerGrant = true; state.failWrite = 2;
+  const failed = await request({ version: initial.orderVersion, unitIds: ['binary-and-data', 'infrastructure'] });
+  assert.equal(failed.status, 502);
+  const result = await failed.json();
+  assert.match(result.error, /draft is retained/);
+  state.failWrite = null;
+  const retry = await request({ version: result.recovery.orderVersion, unitIds: ['binary-and-data', 'infrastructure'] });
+  assert.equal(retry.status, 200);
+  assert.deepEqual((await retry.json()).entries.map(entry => entry.source.id), ['binary-and-data', 'infrastructure']);
+  state.user.id = '22222222-2222-4222-8222-222222222222';
+  assert.equal((await request()).status, 403);
 });
 
 test('verified lists use Trello order and current library content without any progress writes', async t => {

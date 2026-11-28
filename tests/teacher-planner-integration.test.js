@@ -83,7 +83,7 @@ test('senior audit reads only the connected workbook with the existing read-only
   await assert.rejects(readDepartmentAudit({ user: { id: owner }, input, query, env, fetchImpl }), { status: 409 });
 });
 
-async function fixture(t, { env = {}, useRealDatabase = false } = {}) {
+async function fixture(t, { env = {}, useRealDatabase = false, migratePlanner } = {}) {
   const owner = crypto.randomUUID();
   const state = { signedIn: true, allowed: true, unavailable: false, failureCode: null, roles: ['Teacher'], revision: 4,
     content: { professional: 'Original private planner' }, plannerCalls: [], coreCalls: [], directoryCalls: [] };
@@ -138,7 +138,7 @@ async function fixture(t, { env = {}, useRealDatabase = false } = {}) {
     assert.fail('Unexpected directory query: ' + sql);
   };
   app.use('/teacher-planner', createTeacherPlannerRouter({ dbQuery, ...(useRealDatabase ? {} : { plannerQuery }), directoryQuery,
-    env: { APP_BASE_URL: origin, ...env }, schoolCalendar: async year => ({ year, terms: [], holidays: [] }) }));
+    env: { APP_BASE_URL: origin, ...env }, migratePlanner, schoolCalendar: async year => ({ year, terms: [], holidays: [] }) }));
   app.use((error, req, res, next) => res.status(500).json({ error: error.message }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -261,6 +261,28 @@ test('shared Planner navigation links role management without offering unrelated
     { locals: {}, set() {}, json: value => { model = value; } }, error => { throw error; });
   assert.equal(model.assignRolesUrl, '/hubs/teacher-planner/roles');
   assert.deepEqual(model.roleViews, []);
+});
+
+test('schema migration uses only the guarded Planner connection and reports failures without exposing connection details', async t => {
+  const connectionString = 'postgresql://planner.example.test/planner', calls = [];
+  const migratePlanner = async options => {
+    calls.push(options);
+    throw Object.assign(new Error('private database connection details'), { code: '57014' });
+  };
+  const setup = await fixture(t, { useRealDatabase: true,
+    env: { TEACHER_PLANNER_DATABASE_URL: connectionString }, migratePlanner });
+  setup.state.roles = ['ADMIN'];
+  const response = await setup.call('/');
+  assert.equal(response.status, 503);
+  assert.equal(calls[0].connectionString, connectionString);
+  const body = await response.json();
+  assert.match(body.diagnostic, /schema migrations.*57014/);
+  assert.doesNotMatch(JSON.stringify(body), /private database connection|planner\.example\.test/);
+  const denied = await fixture(t, { useRealDatabase: true,
+    env: { TEACHER_PLANNER_DATABASE_URL: connectionString }, migratePlanner });
+  denied.state.allowed = false;
+  assert.equal((await denied.call('/')).status, 403);
+  assert.equal(calls.length, 1, 'unauthorised requests cannot start a schema migration');
 });
 
 test('readiness diagnostics distinguish configuration and schema failures without exposing secrets', async t => {

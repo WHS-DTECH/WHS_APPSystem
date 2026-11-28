@@ -91,7 +91,7 @@ function catalogueFromLists(lists, orderName = 'JuniorDTECH') {
   return { entries: unique, libraries, issues, orderCardCount: lists[orderName].length };
 }
 
-function createJuniorTeachingRouter({ query, env = process.env, fetchImpl = globalThis.fetch, middle = false }) {
+function createJuniorTeachingRouter({ query, env = process.env, fetchImpl = globalThis.fetch, middle = false, readTeachingCatalogue }) {
   const router = express.Router();
   const orderName = middle ? 'MiddleDTECH' : 'JuniorDTECH';
   const listNames = [orderName, 'Unit Plans', 'Licence Kit Plans'];
@@ -105,7 +105,7 @@ function createJuniorTeachingRouter({ query, env = process.env, fetchImpl = glob
     if (req.user?.id !== owner) return res.status(403).json({ error: 'This teaching board is available only to its authorised account.' });
     next();
   });
-  async function catalogue() {
+  async function readLists(orderOnly = false) {
     const board = env.TEACHER_PLANNER_TEACHING_TRELLO_BOARD_ID;
     const key = env.TEACHER_PLANNER_TRELLO_API_KEY, token = env.TEACHER_PLANNER_TRELLO_TOKEN;
     if (!ID.test(board || '') || !/^[0-9a-f]{32}$/i.test(key || '') ||
@@ -126,7 +126,7 @@ function createJuniorTeachingRouter({ query, env = process.env, fetchImpl = glob
       list.name.length <= 200 && typeof list.closed === 'boolean')) {
       throw new Error('Invalid teaching-board list response.');
     }
-    const selected = listNames.map(name => {
+    const selected = (orderOnly ? [orderName] : listNames).map(name => {
       const matches = allLists.filter(list => !list.closed && list.name.trim().toLowerCase() === name.toLowerCase());
       if (matches.length !== 1) throw publicFailure(409, 'Expected one ' + name + ' list on the teaching board.');
       if (middle && name === orderName && matches[0].id !== MIDDLE_LIST_ID) {
@@ -149,11 +149,43 @@ function createJuniorTeachingRouter({ query, env = process.env, fetchImpl = glob
       }
       lists[listNames[i]] = [...cards].sort((a, b) => a.pos - b.pos);
     }
-    return { ...catalogueFromLists(lists, orderName), orderListId: selected[0].id,
+    return { lists, orderListId: selected[0].id,
       orderVersion: createHash('sha256').update(JSON.stringify(lists[orderName])).digest('hex') };
   }
+  async function catalogue() {
+    const data = await readLists();
+    return { ...catalogueFromLists(data.lists, orderName), orderListId: data.orderListId, orderVersion: data.orderVersion };
+  }
+  async function writer() {
+    const key = env.TEACHER_PLANNER_TRELLO_API_KEY, token = env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN;
+    if (!/^[0-9a-f]{32}$/i.test(key || '') || !/^[A-Za-z0-9_-]{32,512}$/.test(token || '')) {
+      throw publicFailure(503, 'Trello order saving needs the server-side write credential. Your draft remains available.');
+    }
+    const read = createTrelloReader({ key, token, fetchImpl });
+    const grant = await read('tokens/' + encodeURIComponent(token), { fields: 'permissions,dateExpires' });
+    if (!writeGrantStatus(grant, env.TEACHER_PLANNER_TEACHING_TRELLO_BOARD_ID).writeAvailable) {
+      throw publicFailure(403, 'The Trello write credential is not authorised for the teaching board. Your draft remains available.');
+    }
+    const write = async (path, method, body) => {
+      const response = await fetchImpl('https://api.trello.com/1/' + path, {
+        method, redirect: 'error', signal: AbortSignal.timeout(10000),
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json',
+          Authorization: `OAuth oauth_consumer_key="${key}", oauth_token="${token}"` },
+        body: JSON.stringify(body)
+      });
+      if (!response.ok) throw new Error('Trello order write failed.');
+      return response.json();
+    };
+    return { read, write };
+  }
+  const unitOrder = middle && require('./middleUnitOrder').createMiddleUnitOrder({
+    readOrder: async () => { const data = await readLists(true); return { cards: data.lists[orderName], orderVersion: data.orderVersion }; },
+    readTeachingCatalogue, writer, listId: MIDDLE_LIST_ID,
+    boardId: env.TEACHER_PLANNER_TEACHING_TRELLO_BOARD_ID, origin: env.APP_BASE_URL
+  });
   function failure(error, res, next) {
-    if (error.juniorPublic) return res.status(error.status).json({ error: error.message });
+    if (error.juniorPublic) return res.status(error.status).json({ error: error.message,
+      ...(error.recovery ? { recovery: error.recovery } : {}) });
     if (error.code === '42P01') return res.status(503).json({ error: orderName + ' needs the Teacher Planner database migration before it can load.' });
     console.error(orderName + ' data could not be read or saved.');
     return res.status(502).json({ error: orderName + ' Trello data or saved progress could not be verified. Refresh to check the saved state; Notes are separate.' });
@@ -166,6 +198,21 @@ function createJuniorTeachingRouter({ query, env = process.env, fetchImpl = glob
     try { return res.json(await catalogue()); }
     catch (error) { return failure(error, res, next); }
   });
+  if (middle) {
+    router.get(progressPath + '/order', async (req, res, next) => {
+      if (!validScope(req)) return res.status(400).json({ error: 'Choose a valid Planner year and semester.' });
+      try { res.json(await unitOrder.load(Number(req.params.year), Number(req.params.semester))); }
+      catch (error) { return failure(error, res, next); }
+    });
+    router.put(progressPath + '/order', async (req, res, next) => {
+      if (!validScope(req)) return res.status(400).json({ error: 'Choose a valid Planner year and semester.' });
+      if (savingOrder) return res.status(409).json({ error: 'Another teaching order save is in progress. Keep your draft and retry.' });
+      savingOrder = true;
+      try { res.json(await unitOrder.save(Number(req.params.year), Number(req.params.semester), req.body)); }
+      catch (error) { return failure(error, res, next); }
+      finally { savingOrder = false; }
+    });
+  }
   if (!middle) router.put('/order', async (req, res, next) => {
     const { version, sourceIds } = req.body || {};
     if (!/^[0-9a-f]{64}$/.test(version || '') || !Array.isArray(sourceIds) || sourceIds.length > 200 ||
@@ -190,25 +237,7 @@ function createJuniorTeachingRouter({ query, env = process.env, fetchImpl = glob
           !sourceIds.every(id => sources.filter(item => item.id === id).length === 1)) {
         throw publicFailure(409, 'The order contains missing, duplicate or unverified activities. No order was saved.');
       }
-      const key = env.TEACHER_PLANNER_TRELLO_API_KEY, token = env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN;
-      if (!/^[0-9a-f]{32}$/i.test(key || '') || !/^[A-Za-z0-9_-]{32,512}$/.test(token || '')) {
-        throw publicFailure(503, 'Trello order saving needs the server-side write credential. Your draft remains available.');
-      }
-      const read = createTrelloReader({ key, token, fetchImpl });
-      const grant = await read('tokens/' + encodeURIComponent(token), { fields: 'permissions,dateExpires' });
-      if (!writeGrantStatus(grant, env.TEACHER_PLANNER_TEACHING_TRELLO_BOARD_ID).writeAvailable) {
-        throw publicFailure(403, 'The Trello write credential is not authorised for the teaching board. Your draft remains available.');
-      }
-      const write = async (path, method, body) => {
-        const response = await fetchImpl('https://api.trello.com/1/' + path, {
-          method, redirect: 'error', signal: AbortSignal.timeout(10000),
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json',
-            Authorization: `OAuth oauth_consumer_key="${key}", oauth_token="${token}"` },
-          body: JSON.stringify(body)
-        });
-        if (!response.ok) throw new Error('Trello order write failed.');
-        return response.json();
-      };
+      const { read, write } = await writer();
       const targetIds = [];
       for (const [index, sourceId] of sourceIds.entries()) {
         const source = sources.find(item => item.id === sourceId);
@@ -261,6 +290,13 @@ function createJuniorTeachingRouter({ query, env = process.env, fetchImpl = glob
         FROM ${progressTable} WHERE owner_id=$1 AND year=$2 ${middle ? 'AND semester=$3' : ''} ORDER BY class_key,sequence_key`,
       middle ? [req.user.id, Number(req.params.year), Number(req.params.semester)] :
       [req.user.id, Number(req.params.year)])]);
+      if (middle) {
+        const order = await unitOrder.load(Number(req.params.year), Number(req.params.semester));
+        data.entries = [...unitOrder.planningEntries(order), ...data.entries.filter(entry => entry.kind !== 'unit')];
+        data.issues = order.issues;
+        data.orderCardCount = order.entries.length;
+        data.unitOrderSaved = order.entries.length > 0;
+      }
       return res.json({ ...data, progress: result.rows });
     } catch (error) { return failure(error, res, next); }
   });
@@ -273,6 +309,11 @@ function createJuniorTeachingRouter({ query, env = process.env, fetchImpl = glob
     }
     try {
       const data = await catalogue();
+      if (middle) {
+        const order = await unitOrder.load(Number(req.params.year), Number(req.params.semester));
+        data.entries = [...unitOrder.planningEntries(order), ...data.entries.filter(entry => entry.kind !== 'unit')];
+        data.issues = order.issues;
+      }
       const entries = data.entries.filter(entry => entry.sequenceKey === sequenceKey && entry.kind !== 'routine');
       const target = entries.find(entry => entry.id === entryId);
       if (!target) return res.status(409).json({ error: 'The selected entry is unavailable or needs review. No progress changed.' });
