@@ -1901,7 +1901,8 @@ Only uniquely linked lessons, source links or exact routines establish
 **Completed**, **Partially taught** and **Not taught** come from saved outcomes,
 never from the dated plan alone or current shared progress. A reminder uses the
 latest earlier saved session for that class in the same year. Notes and Trello
-Planner share this panel; it scrolls independently, stacks at narrow widths
+Planner share this panel; it displays the full order without an internal
+scrollbar, stacks at narrow widths
 and has its own Show/Hide JuniorDTECH order control. Other programmes do not
 show it. Lesson selection remains with ChatGPT.
 
