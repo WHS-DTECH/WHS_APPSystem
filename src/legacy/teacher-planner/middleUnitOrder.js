@@ -1,24 +1,44 @@
 const { createHash } = require('node:crypto');
 
-const MARKER = 'Planner order: MiddleDTECH units v1';
+const LEGACY = 'Planner order: MiddleDTECH units v1';
+const MANIFEST = 'Planner order: MiddleDTECH lessons v2';
 const UNIT_ID = /^[a-z0-9][a-z0-9_-]{0,119}$/i;
 const problem = (message, status = 409) => Object.assign(new Error(message), { status, juniorPublic: true });
 
-function orderMetadata(card) {
+function metadata(card) {
   const lines = card.desc.split(/\r?\n/);
-  if (!lines.includes(MARKER)) return null;
+  const marker = lines.includes(MANIFEST) ? MANIFEST : lines.includes(LEGACY) ? LEGACY : null;
+  if (!marker) return null;
   const fields = {};
   for (const line of lines) {
-    const match = /^(Year|Semester|Unit ID|Approval):\s*(.*?)\s*$/.exec(line);
+    const match = /^(Year|Semester|Unit ID|Approval|Selection):\s*(.*?)\s*$/.exec(line);
     if (!match) continue;
-    if (Object.hasOwn(fields, match[1])) throw problem('Duplicate unit-order metadata.');
+    if (Object.hasOwn(fields, match[1])) throw problem('Duplicate MiddleDTECH order metadata.');
     fields[match[1]] = match[2];
   }
   if (!/^(?:20\d\d|2100)$/.test(fields.Year || '') || !['1', '2'].includes(fields.Semester) ||
-      !UNIT_ID.test(fields['Unit ID'] || '') || fields.Approval !== 'Approved') {
-    throw problem('The saved unit order has invalid year, semester, unit or approval metadata.');
+      fields.Approval !== 'Approved') throw problem('The saved MiddleDTECH order has invalid scope or approval metadata.');
+  const scope = { year: Number(fields.Year), semester: Number(fields.Semester) };
+  if (marker === LEGACY) {
+    if (!UNIT_ID.test(fields['Unit ID'] || '')) throw problem('The saved unit has an invalid ID.');
+    return { ...scope, unitId: fields['Unit ID'], legacy: true };
   }
-  return { year: Number(fields.Year), semester: Number(fields.Semester), unitId: fields['Unit ID'] };
+  let selection;
+  try { selection = JSON.parse(fields.Selection); } catch { throw problem('The saved lesson order is invalid.'); }
+  if (!validSelection(selection)) throw problem('The saved lesson order is invalid.');
+  return { ...scope, ...selection, legacy: false };
+}
+
+function validSelection(value) {
+  return value && Object.keys(value).sort().join(',') === 'lessons,units' &&
+    Array.isArray(value.units) && value.units.length <= 200 &&
+    value.units.every(id => typeof id === 'string' && UNIT_ID.test(id)) &&
+    new Set(value.units).size === value.units.length &&
+    Array.isArray(value.lessons) && value.lessons.length <= 200 &&
+    value.lessons.every(item => item && Object.keys(item).sort().join(',') === 'lessonId,unitId' &&
+      typeof item.unitId === 'string' && typeof item.lessonId === 'string' &&
+      UNIT_ID.test(item.unitId) && UNIT_ID.test(item.lessonId) && value.units.includes(item.unitId)) &&
+    new Set(value.lessons.map(item => item.unitId + ':' + item.lessonId)).size === value.lessons.length;
 }
 
 function teachingLink(value) {
@@ -56,110 +76,109 @@ function unitLibrary(cards) {
 }
 
 function createMiddleUnitOrder({ readOrder, readTeachingCatalogue, writer, listId, boardId, origin }) {
+  function entry(unit, lesson) {
+    const id = createHash('sha256').update('middle-unit:' + unit.id + ':' + lesson.id).digest('hex').slice(0, 24);
+    return { id, title: lesson.title, kind: 'unit', sequence: unit.title, sequenceKey: 'unit:' + unit.title,
+      source: { ...lesson, lessonUrl: lesson.url, id: lesson.id, unitId: unit.id, title: lesson.title, kind: 'unit', sequence: unit.title,
+        url: new URL(lesson.cardUrl || unit.url, origin).href,
+        description: [lesson.summary, lesson.url ? 'Lesson plan: ' + new URL(lesson.url, origin).href : '',
+          ...lesson.activities.filter(activity => activity.url).map(activity =>
+            activity.title + ': ' + new URL(activity.url, origin).href)].filter(Boolean).join('\n') } };
+  }
   async function load(year, semester) {
     if (!readTeachingCatalogue) throw problem('The DTECH-HUB Unit Library reader is not configured.', 503);
     const [order, catalogue] = await Promise.all([readOrder(), readTeachingCatalogue()]);
-    const units = unitLibrary(catalogue.pathways), entries = [], issues = [], drafts = [];
+    const units = unitLibrary(catalogue.pathways), issues = [], drafts = [], legacy = [], manifests = [];
     for (const card of order.cards) {
-      let metadata;
-      try { metadata = orderMetadata(card); }
+      let info;
+      try { info = metadata(card); }
       catch (error) { issues.push({ list: 'MiddleDTECH', name: card.name, message: error.message }); continue; }
-      if (!metadata) { drafts.push({ id: card.id, name: card.name, url: card.url }); continue; }
-      if (metadata.year !== year || metadata.semester !== semester) continue;
-      const source = units.find(unit => unit.id === metadata.unitId);
-      if (!source || entries.some(entry => entry.source.id === source.id)) {
-        issues.push({ list: 'MiddleDTECH', name: card.name, message: 'The selected unit is missing or duplicated in this scope.' });
-        continue;
-      }
-      entries.push({ id: card.id, title: source.title, kind: 'unit', sequence: source.yearLevel, source });
+      if (!info) { drafts.push({ id: card.id, name: card.name, url: card.url }); continue; }
+      if (info.year !== year || info.semester !== semester) continue;
+      (info.legacy ? legacy : manifests).push({ card, info });
     }
-    return { entries, libraries: { units, kits: [] }, issues, drafts, year, semester,
-      orderCardCount: entries.length, orderVersion: order.orderVersion };
+    if (manifests.length > 1) issues.push({ list: 'MiddleDTECH', name: 'Lesson order', message: 'Duplicate saved lesson orders require review.' });
+    const selection = manifests[0]?.info || {
+      units: legacy.map(item => item.info.unitId),
+      lessons: legacy.flatMap(item => {
+        const unit = units.find(source => source.id === item.info.unitId);
+        return (unit?.lessons || []).map(lesson => ({ unitId: unit.id, lessonId: lesson.id }));
+      })
+    };
+    if (new Set(selection.units).size !== selection.units.length) issues.push({ list: 'MiddleDTECH', name: 'Units', message: 'Duplicate selected units require review.' });
+    const selectedUnits = selection.units.map(id => units.find(unit => unit.id === id)).filter(Boolean);
+    for (const id of selection.units) if (!units.some(unit => unit.id === id)) {
+      issues.push({ list: 'MiddleDTECH', name: id, message: 'The selected unit is missing from the library.' });
+    }
+    const entries = [];
+    for (const item of selection.lessons) {
+      const unit = selectedUnits.find(source => source.id === item.unitId);
+      const lesson = unit?.lessons.find(source => source.id === item.lessonId);
+      if (!unit || !lesson) issues.push({ list: 'MiddleDTECH', name: item.lessonId, message: 'A saved lesson is missing from the selected unit.' });
+      else entries.push(entry(unit, lesson));
+    }
+    return { entries, selectedUnits, libraries: { units, kits: [] }, issues, drafts, year, semester,
+      orderCardCount: entries.length, orderVersion: order.orderVersion, manifestId: manifests[0]?.card.id || null };
   }
   async function save(year, semester, body) {
-    const { version, unitIds } = body || {};
-    if (!/^[0-9a-f]{64}$/.test(version || '') || !Array.isArray(unitIds) || unitIds.length > 200 ||
-        !unitIds.every(id => typeof id === 'string' && UNIT_ID.test(id)) ||
-        new Set(unitIds).size !== unitIds.length || Object.keys(body || {}).sort().join(',') !== 'unitIds,version') {
-      throw problem('The selected unit order is invalid. Your draft has not been saved.', 400);
-    }
+    const { version, unitIds, lessons } = body || {};
+    if (!/^[0-9a-f]{64}$/.test(version || '') || Object.keys(body || {}).sort().join(',') !== 'lessons,unitIds,version' ||
+        !validSelection({ units: unitIds, lessons })) throw problem('The selected lesson order is invalid. Your draft has not been saved.', 400);
     const original = await load(year, semester);
     if (original.orderVersion !== version) throw problem('The Trello order changed. Refresh and review your draft before saving.');
-    if (original.issues.length || !unitIds.every(id => original.libraries.units.some(unit => unit.id === id))) {
-      throw problem('Review the missing or invalid units before saving. Your draft has not been saved.');
+    if (original.issues.length || !unitIds.every(id => original.libraries.units.some(unit => unit.id === id)) ||
+        !lessons.every(item => original.libraries.units.find(unit => unit.id === item.unitId)?.lessons.some(lesson => lesson.id === item.lessonId))) {
+      throw problem('Review missing or invalid units and lessons before saving. Your draft has not been saved.');
     }
     const { read, write } = await writer();
+    const desc = [MANIFEST, 'Year: ' + year, 'Semester: ' + semester, 'Approval: Approved',
+      'Selection: ' + JSON.stringify({ units: unitIds, lessons })].join('\n');
+    if (desc.length > 16384) throw problem('This order exceeds Trello’s card description limit. Your draft has not been saved.', 400);
     let started = false;
-    async function verifyCard(entry) {
-      const card = await read('cards/' + entry.id, { fields: 'id,idBoard,idList,closed,desc' });
-      const metadata = orderMetadata(card);
-      if (card.id !== entry.id || card.idBoard !== boardId || card.idList !== listId || card.closed !== false ||
-          metadata?.year !== year || metadata.semester !== semester || metadata.unitId !== entry.source.id) {
-        throw problem('The unit card changed or moved. No further order changes were made.');
-      }
-    }
     try {
-      const targetIds = [];
-      for (const [index, id] of unitIds.entries()) {
-        const source = original.libraries.units.find(unit => unit.id === id);
-        let entry = original.entries.find(item => item.source.id === id);
-        const pos = (index + 1) * 16384;
-        if (entry) {
-          await verifyCard(entry);
-          started = true;
-          await write('cards/' + entry.id, 'PUT', { pos });
-        } else {
-          started = true;
-          entry = await write('cards', 'POST', { idList: listId, name: source.title,
-            desc: [MARKER, 'Year: ' + year, 'Semester: ' + semester, 'Unit ID: ' + id,
-              'Approval: Approved', 'Source: ' + new URL(source.url, origin).href].join('\n'), pos });
-          if (!/^[a-f0-9]{24}$/.test(entry?.id || '') || entry.idList !== listId) throw problem('The created unit card could not be verified.');
+      if ((await readOrder()).orderVersion !== version) throw problem('The Trello order changed. Refresh and review your draft before saving.');
+      if (original.manifestId) {
+        const card = await read('cards/' + original.manifestId, { fields: 'id,idBoard,idList,closed,desc' });
+        const info = metadata(card);
+        if (card.id !== original.manifestId || card.idBoard !== boardId || card.idList !== listId || card.closed !== false ||
+            info?.legacy !== false || info.year !== year || info.semester !== semester ||
+            JSON.stringify(info.units) !== JSON.stringify(original.selectedUnits.map(unit => unit.id)) ||
+            JSON.stringify(info.lessons) !== JSON.stringify(original.entries.map(item => ({ unitId: item.source.unitId, lessonId: item.source.id })))) {
+          throw problem('The lesson order card changed or moved.');
         }
-        targetIds.push(entry.id);
-      }
-      for (const entry of original.entries.filter(item => !unitIds.includes(item.source.id))) {
-        await verifyCard(entry);
         started = true;
-        await write('cards/' + entry.id, 'PUT', { closed: true });
+        await write('cards/' + card.id, 'PUT', { desc });
+      } else {
+        started = true;
+        const card = await write('cards', 'POST', { idList: listId, name: 'MiddleDTECH ' + year + ' Semester ' + semester + ' lesson order', desc });
+        if (!/^[a-f0-9]{24}$/.test(card?.id || '') || card.idList !== listId) throw problem('The lesson order card could not be verified.');
       }
       const saved = await load(year, semester);
-      if (saved.issues.length || JSON.stringify(saved.entries.map(entry => entry.id)) !== JSON.stringify(targetIds) ||
-          JSON.stringify(saved.entries.map(entry => entry.source.id)) !== JSON.stringify(unitIds)) {
-        throw problem('Trello did not confirm the complete unit order.');
+      if (saved.issues.length || JSON.stringify(saved.selectedUnits.map(unit => unit.id)) !== JSON.stringify(unitIds) ||
+          JSON.stringify(saved.entries.map(item => ({ unitId: item.source.unitId, lessonId: item.source.id }))) !== JSON.stringify(lessons)) {
+        throw problem('Trello did not confirm the complete lesson order.');
       }
       return saved;
     } catch (error) {
       if (!started) throw error;
-      console.error('MiddleDTECH unit order save failed or could not be verified.');
+      console.error('MiddleDTECH lesson order save failed or could not be verified.');
       let recovery;
       try {
         const current = await load(year, semester);
-        if (!current.issues.length && current.entries.every(entry => unitIds.includes(entry.source.id) ||
-            original.entries.some(item => item.id === entry.id && item.source.id === entry.source.id))) {
+        const savedUnits = current.selectedUnits.map(unit => unit.id);
+        const savedLessons = current.entries.map(item => ({ unitId: item.source.unitId, lessonId: item.source.id }));
+        const matches = (units, items) => JSON.stringify(savedUnits) === JSON.stringify(units) &&
+          JSON.stringify(savedLessons) === JSON.stringify(items);
+        const oldLessons = original.entries.map(item => ({ unitId: item.source.unitId, lessonId: item.source.id }));
+        if (!current.issues.length && (matches(unitIds, lessons) || matches(original.selectedUnits.map(unit => unit.id), oldLessons))) {
           recovery = { orderVersion: current.orderVersion };
         }
-      } catch { console.error('MiddleDTECH partial unit order could not be read.'); }
-      throw Object.assign(problem('Trello did not confirm the complete order. Your draft is retained; ' +
-        (recovery ? 'retry Save order to complete it.' : 'refresh and review before retrying.'), 502), { recovery });
+      } catch { console.error('MiddleDTECH lesson order recovery could not be read.'); }
+      throw Object.assign(problem('Trello did not confirm the order. Your draft is retained; ' +
+        (recovery ? 'retry Save order to verify it.' : 'refresh and review the saved order before retrying.'), 502), { recovery });
     }
   }
-  function planningEntries(order) {
-    return order.entries.flatMap(entry => {
-      const unit = entry.source;
-      const lessons = unit.lessons.length ? unit.lessons : [{ id: unit.id, title: unit.title, summary: unit.description,
-        url: unit.planUrl, activities: [] }];
-      return lessons.map(lesson => ({
-        id: createHash('sha256').update('middle-unit:' + unit.id + ':' + lesson.id).digest('hex').slice(0, 24),
-        name: lesson.title, title: lesson.title, kind: 'unit', sequence: unit.title, sequenceKey: 'unit:' + unit.title,
-        source: { id: lesson.id, unitId: unit.id, title: lesson.title, kind: 'unit', sequence: unit.title,
-          url: new URL(lesson.cardUrl || unit.url, origin).href,
-          description: [lesson.summary, lesson.url ? 'Lesson plan: ' + new URL(lesson.url, origin).href : '',
-            ...lesson.activities.filter(activity => activity.url).map(activity =>
-              activity.title + ': ' + new URL(activity.url, origin).href)].filter(Boolean).join('\n') }
-      }));
-    });
-  }
-  return { load, save, planningEntries };
+  return { load, save, planningEntries: order => order.entries };
 }
 
 module.exports = { createMiddleUnitOrder };

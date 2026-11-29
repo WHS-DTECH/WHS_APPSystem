@@ -287,7 +287,7 @@
     semester.value = String(initialSemester);
     if (middle) tools.append(semester);
     const orderPath = () => middle ? year + '/' + semester.value + '/order' : 'catalogue';
-    const columns = el('div', '', { class: 'junior-order-columns' });
+    const columns = el('div', '', { class: 'junior-order-columns' + (middle ? ' middle-order-columns' : '') });
     const order = el('section', '', { 'aria-label': name + ' teaching order', class: 'junior-order-main' });
     const orderList = el('ol', '', { class: 'junior-order-list' });
     const orderHeading = el('h3', 'Teaching order');
@@ -300,7 +300,9 @@
     const selectedDetail = el('section', '', { class: 'teaching-slot-detail junior-selected-detail',
       'aria-label': 'Selected teaching activity', 'aria-live': 'polite' });
     const side = el('aside', '', { class: 'junior-order-side' });
-    side.append(selectedDetail, library);
+    const selectedUnitsPanel = el('section', '', { 'aria-label': 'Selected Units', class: 'middle-selected-units' });
+    if (middle) { order.append(selectedDetail); side.append(library); }
+    else side.append(selectedDetail, library);
     const checks = el('details', '', { class: 'junior-order-checks', hidden: '' });
     const progress = el('details', '', { class: 'junior-order-progress' });
     const progressBody = el('div');
@@ -311,11 +313,12 @@
           name, semester: Number(semester.value), loadClasses });
       }
     });
-    columns.append(order, side);
+    if (middle) columns.append(order, selectedUnitsPanel, side);
+    else columns.append(order, side);
     page.append(el('h2', name, { class: 'paper-heading' }), tools, status, columns, checks, progress);
     host.append(page);
     const types = { routine: ['↻', 'Routine'], unit: ['▤', 'Unit lesson'], kit: ['◆', 'Licence Kit activity'] };
-    let data, draft = [], busy = false, dirty = false, dragged, addButtons = [], selectedId, selections = [], pathways, pathwayError, kitCards, kitError, verification;
+    let data, draft = [], selectedUnits = [], busy = false, dirty = false, dragged, addButtons = [], selectedId, selections = [], pathways, pathwayError, kitCards, kitError, verification;
     const semesterDrafts = new Map();
     let searchText = '';
     function announce(message, error = false) {
@@ -328,10 +331,12 @@
       semester.disabled = busy;
       page.setAttribute('data-teaching-order-dirty', String(dirty));
       page.setAttribute('data-preferences-busy', String(busy));
-      for (const { button, source } of addButtons) {
-        const added = draft.some(entry => entry.source.id === source.id);
+      for (const { button, source, unitSelection } of addButtons) {
+        const added = unitSelection ? selectedUnits.some(unit => unit.id === source.id) :
+          draft.some(entry => entry.source.id === source.id);
         button.disabled = busy || added;
-        button.textContent = added ? 'Added' : middle ? 'Add to teaching order' : 'Add';
+        button.textContent = added ? (unitSelection ? 'Selected' : 'Added') :
+          unitSelection ? 'Select unit' : middle ? 'Add to teaching order' : 'Add';
       }
     }
     function details(source, referencesOnly = false) {
@@ -378,6 +383,26 @@
         'Select an activity to see its teaching resources.')); return; }
       if (middle) {
         const source = entry.source;
+        if (!source.parent) {
+          selectedDetail.append(el('h3', source.title), el('p', source.sequence), el('p', source.summary));
+          if (source.lessonUrl && verification?.get(source.lessonUrl)?.available !== false) {
+            selectedDetail.append(el('a', 'Open DTECH-HUB teaching plan', { href: source.lessonUrl, target: '_blank', rel: 'noopener noreferrer' }));
+          } else selectedDetail.append(el('p', 'Planned — teaching page not yet available.'));
+          if (verification?.get(source.lessonUrl)?.error) selectedDetail.append(el('p', verification.get(source.lessonUrl).error, { role: 'alert' }));
+          selectedDetail.append(el('a', 'Open lesson card', { href: source.cardUrl, target: '_blank', rel: 'noopener noreferrer' }));
+          const activities = el('ul', '', { class: 'junior-detail-activities' });
+          for (const activity of source.activities) {
+            const checked = verification?.get(activity.url), row = el('li');
+            row.append(activity.url && checked?.available !== false ?
+              el('a', activity.title, { href: activity.url, target: '_blank', rel: 'noopener noreferrer' }) : el('span', activity.title));
+            if (!activity.url || checked?.available === false || activity.status !== 'active') row.append(el('span', ' — Unfinished activity.'));
+            if (checked?.error) row.append(el('p', checked.error, { role: 'alert' }));
+            activities.append(row);
+          }
+          if (source.activities.length) selectedDetail.append(el('h4', 'Linked activities'), activities);
+          else selectedDetail.append(el('p', 'No linked activities.'));
+          return;
+        }
         selectedDetail.append(el('h3', source.title), el('p', source.yearLevel), el('p', source.description));
         function link(label, url) {
           if (!url) return;
@@ -459,7 +484,8 @@
       orderList.replaceChildren(); selections = [];
       if (!draft.some(entry => entry.source.id === selectedId)) selectedId = draft[0]?.source.id;
       for (const [index, entry] of draft.entries()) {
-        const evidence = middle ? { status: 'unconfirmed', label: dirty ? 'Draft unit' : 'Saved unit' } :
+        const evidence = middle ? { status: 'unconfirmed', label: !entry.source.lessonUrl || verification?.get(entry.source.lessonUrl)?.available === false ?
+          'Planned' : (dirty ? 'Draft lesson' : 'Saved lesson') } :
           lessonReadiness(entry.source, pathways, verification, kitCards);
         const card = el('li', '', { class: 'junior-order-card junior-kind-' + entry.kind, 'data-readiness': evidence.status });
         const handle = el('button', '⠿', { type: 'button', draggable: 'true', class: 'junior-drag-handle',
@@ -486,10 +512,10 @@
         text.addEventListener('click', () => { selectedId = entry.source.id; renderSelected(); });
         const actions = el('div', '', { class: 'junior-order-actions' });
         for (const [label, to] of [['Move up', index - 1], ['Move down', index + 1]]) {
-          const aria = label + (middle ? ' unit ' : ' activity ') + (index + 1);
+          const aria = label + (middle ? ' lesson ' : ' activity ') + (index + 1);
           const button = el('button', label, { type: 'button', 'aria-label': aria });
           button.disabled = busy || to < 0 || to >= draft.length;
-          button.addEventListener('click', () => move(index, to, label + (middle ? ' unit ' : ' activity ') + (to + 1)));
+          button.addEventListener('click', () => move(index, to, label + (middle ? ' lesson ' : ' activity ') + (to + 1)));
           actions.append(button);
         }
         if (middle) {
@@ -509,6 +535,35 @@
       if (!draft.length) orderList.append(el('li', 'No ' + name + ' teaching order has been set.'));
       renderSelected();
     }
+    function renderSelectedUnits() {
+      if (!middle) return;
+      addButtons = addButtons.filter(item => item.unitSelection);
+      selectedUnitsPanel.replaceChildren(el('h3', 'Selected Units'));
+      if (!selectedUnits.length) selectedUnitsPanel.append(el('p', 'Select a unit from the library.'));
+      for (const unit of selectedUnits) {
+        const group = el('article', '', { class: 'junior-library-group middle-selected-unit' });
+        group.append(el('h4', unit.title), el('p', unit.yearLevel));
+        const lessons = el('ol', '', { class: 'junior-unit-lessons' });
+        for (const lesson of unit.lessons) {
+          const item = el('li');
+          item.append(el('strong', lesson.title));
+          if (!lesson.url || verification?.get(lesson.url)?.available === false) item.append(el('p', 'Planned'));
+          const add = el('button', 'Add to teaching order', { type: 'button', 'aria-label': 'Add ' + lesson.title + ' to teaching order' });
+          add.addEventListener('click', () => {
+            if (busy || draft.some(entry => entry.source.id === lesson.id)) return;
+            const source = { ...lesson, lessonUrl: lesson.url, unitId: unit.id, kind: 'unit', sequence: unit.title };
+            draft.push({ id: null, title: lesson.title, kind: 'unit', sequence: unit.title, source });
+            dirty = true; selectedId = lesson.id; renderOrder(); updateControls();
+            announce(lesson.title + ' added to draft. Save order to apply.');
+          });
+          addButtons.push({ button: add, source: lesson });
+          item.append(add); lessons.append(item);
+        }
+        if (unit.lessons.length) group.append(lessons);
+        else group.append(el('p', 'No published lessons are available for this unit.'));
+        selectedUnitsPanel.append(group);
+      }
+    }
     function renderLibrary() {
       libraryBody.replaceChildren(); addButtons = [];
       if (middle) {
@@ -516,7 +571,7 @@
         search.value = searchText;
         const tiles = el('div', '', { class: 'junior-unit-library' });
         function renderTiles() {
-          tiles.replaceChildren(); addButtons = [];
+          tiles.replaceChildren(); addButtons = addButtons.filter(item => !item.unitSelection);
           const query = searchText.trim().toLocaleLowerCase('en-NZ');
           for (const source of data.libraries.units.filter(unit =>
             [unit.title, unit.yearLevel, unit.description].join(' ').toLocaleLowerCase('en-NZ').includes(query))) {
@@ -524,13 +579,14 @@
             const preview = el('button', '', { type: 'button', class: 'junior-library-tile', 'aria-label': 'Preview ' + source.title });
             preview.append(el('strong', source.title), el('small', source.yearLevel));
             preview.addEventListener('click', () => { selectedId = source.id; renderSelected(); });
-            const add = el('button', 'Add to teaching order', { type: 'button', 'aria-label': 'Add ' + source.title + ' to teaching order' });
+            const add = el('button', 'Select unit', { type: 'button', 'aria-label': 'Select unit ' + source.title });
             add.addEventListener('click', () => {
-              if (busy || draft.some(entry => entry.source.id === source.id)) return;
-              draft.push({ ...source, id: null, source }); dirty = true; selectedId = source.id;
-              renderOrder(); updateControls(); announce(source.title + ' added to draft. Save order to apply.');
+              if (busy || selectedUnits.some(unit => unit.id === source.id)) return;
+              selectedUnits.push(source); dirty = true; selectedId = source.id;
+              renderLibrary(); renderSelectedUnits(); renderSelected(); updateControls();
+              announce(source.title + ' selected. Save order to apply.');
             });
-            addButtons.push({ button: add, source });
+            addButtons.push({ button: add, source, unitSelection: true });
             tile.append(preview, el('p', source.description.slice(0, 220)), add); tiles.append(tile);
           }
           if (!tiles.children.length) tiles.append(el('p', data.libraries.units.length ? 'No units match your search.' : 'No units are available in the DTECH-HUB catalogue.'));
@@ -596,7 +652,7 @@
       libraryBody.append(tabs, ...panels.map(item => item.panel));
     }
     function render() {
-      renderOrder(); renderLibrary();
+      renderOrder(); renderLibrary(); renderSelectedUnits();
       const draftCount = data.drafts?.length || 0;
       checks.replaceChildren(el('summary', 'Items to check (' + (data.issues.length + draftCount) + ')'));
       checks.hidden = data.issues.length + draftCount === 0;
@@ -607,9 +663,9 @@
     async function load(switchingSemester = false) {
       if (busy || !switchingSemester && dirty && !confirm('Refresh Trello and keep your draft? Review any changes before saving.')) return;
       if (switchingSemester) {
-        if (dirty && data) semesterDrafts.set(String(data.semester), { draft: [...draft], version: data.orderVersion, selectedId });
-        draft = []; dirty = false; data = undefined;
-        orderList.replaceChildren(); selectedDetail.replaceChildren(); libraryBody.replaceChildren();
+        if (dirty && data) semesterDrafts.set(String(data.semester), { draft: [...draft], selectedUnits: [...selectedUnits], version: data.orderVersion, selectedId });
+        draft = []; selectedUnits = []; dirty = false; data = undefined;
+        orderList.replaceChildren(); selectedDetail.replaceChildren(); libraryBody.replaceChildren(); selectedUnitsPanel.replaceChildren();
         progress.open = false; progressBody.replaceChildren();
       }
       busy = true; updateControls();
@@ -652,14 +708,15 @@
         }
         const kept = switchingSemester && semesterDrafts.get(semester.value);
         if (kept) {
-          draft = kept.draft; dirty = true; selectedId = kept.selectedId;
+          draft = kept.draft; selectedUnits = kept.selectedUnits; dirty = true; selectedId = kept.selectedId;
           current.orderVersion = kept.version;
         } else if (dirty) {
           const sources = [...current.libraries.units, ...current.libraries.kits];
           draft = draft.map(entry => current.entries.find(item => item.source.id === entry.source.id) ||
             { ...entry, source: sources.find(source => source.id === entry.source.id) || entry.source });
+          if (middle) selectedUnits = selectedUnits.map(unit => current.libraries.units.find(source => source.id === unit.id) || unit);
           if (!middle) for (const entry of current.entries) if (!draft.some(item => item.source.id === entry.source.id)) draft.push(entry);
-        } else draft = [...current.entries];
+        } else { draft = [...current.entries]; if (middle) selectedUnits = [...current.selectedUnits]; }
         data = current; render();
         announce(dirty ? 'Your draft is retained; review it before saving.' : 'Live Trello teaching order' +
           (middle ? ' — ' + year + ', Semester ' + semester.value : '') + '.');
@@ -671,9 +728,11 @@
       busy = true; updateControls(); renderOrder(); announce('Saving order to Trello...');
       try {
         const saved = await request(middle ? orderPath() : 'order', { method: 'PUT',
-          body: { version: data.orderVersion, [middle ? 'unitIds' : 'sourceIds']: draft.map(entry => entry.source.id) } });
+          body: middle ? { version: data.orderVersion, unitIds: selectedUnits.map(unit => unit.id),
+            lessons: draft.map(entry => ({ unitId: entry.source.unitId, lessonId: entry.source.id })) } :
+            { version: data.orderVersion, sourceIds: draft.map(entry => entry.source.id) } });
         if (!page.isConnected) return;
-        data = saved; draft = [...saved.entries]; dirty = false; render();
+        data = saved; draft = [...saved.entries]; if (middle) selectedUnits = [...saved.selectedUnits]; dirty = false; render();
         if (middle) semesterDrafts.delete(semester.value);
         progress.open = false; progressBody.replaceChildren();
         announce('Teaching order saved and verified in Trello.');

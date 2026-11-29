@@ -352,20 +352,22 @@ test('selecting and refreshing readiness keeps Decoding in the shared order and 
   assert.deepEqual(calls, ['catalogue', 'catalogue', 'catalogue'], 'selecting or verifying readiness never writes Trello or progress');
 });
 const typingCopy = 'Students practice their keyboarding skills by logging their results from TypingTest.com.';
-test('Middle Unit Library previews, draft moves and failed saves stay scoped while semesters show their own saved units', async () => {
+test('Middle selected units and lesson order remain distinct through refresh, failures and semester switches', async () => {
   const context = { URL, confirm: () => true };
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
   const units = [
-    { id: 'binary', kind: 'unit', title: 'Binary & Data', yearLevel: 'Years 9-10', sequence: 'Years 9-10',
+    { id: 'binary', kind: 'unit', parent: true, title: 'Binary & Data', yearLevel: 'Years 9-10', sequence: 'Years 9-10',
       description: 'Data representation.', url: '/dtech-hub/learning-pathways/?type=unit#card-binary', planUrl: null,
-      lessons: [{ id: 'piano', title: 'Binary Piano', summary: 'Build a piano.',
+      lessons: [{ id: 'piano', title: 'Binary Piano', summary: 'Build a piano.', status: 'active',
         cardUrl: '/dtech-hub/learning-pathways/?type=lesson#card-piano',
         url: '/dtech-hub/learning-pathways/lesson-binary-piano.html',
-        activities: [{ title: 'Theory Notes - Number System', status: 'active', url: '/dtech-hub/learning-pathways/activity-number-system.html' }] }] },
-    { id: 'networks', kind: 'unit', title: 'Infrastructure & Networking', yearLevel: 'Year 10', sequence: 'Year 10',
+        activities: [{ title: 'Theory Notes - Number System', status: 'active', url: '/dtech-hub/learning-pathways/activity-number-system.html' }] },
+        { id: 'decoding', title: 'Decoding Binary', summary: 'Decode.', status: 'planning', url: null,
+          cardUrl: '/dtech-hub/learning-pathways/?type=lesson#card-decoding', activities: [] }] },
+    { id: 'networks', kind: 'unit', parent: true, title: 'Infrastructure & Networking', yearLevel: 'Year 10', sequence: 'Year 10',
       description: 'Networks.', url: '/dtech-hub/learning-pathways/?type=unit#card-networks', planUrl: null, lessons: [] }
   ];
-  const orders = new Map(), calls = [], semesterSelections = [];
+  const orders = new Map([[2, { unitIds: ['binary'], lessons: [] }]]), calls = [], semesterSelections = [];
   let failSave = false;
   const request = async (path, options) => {
     calls.push({ path, options });
@@ -374,11 +376,16 @@ test('Middle Unit Library previews, draft moves and failed saves stay scoped whi
     if (options) {
       assert.equal(options.method, 'PUT');
       if (failSave) throw new Error('Trello did not confirm the save');
-      orders.set(semester, options.body.unitIds.map(id => ({ id: 'saved-' + id, kind: 'unit',
-        title: units.find(unit => unit.id === id).title, sequence: units.find(unit => unit.id === id).yearLevel,
-        source: units.find(unit => unit.id === id) })));
+      orders.set(semester, options.body);
     }
-    return { year: 2026, semester, entries: orders.get(semester) || [], libraries: { units, kits: [] },
+    const saved = orders.get(semester) || { unitIds: [], lessons: [] };
+    const selectedUnits = saved.unitIds.map(id => units.find(unit => unit.id === id));
+    const entries = saved.lessons.map(({ unitId, lessonId }) => {
+      const unit = units.find(item => item.id === unitId), lesson = unit.lessons.find(item => item.id === lessonId);
+      return { id: 'saved-' + lesson.id, kind: 'unit', title: lesson.title, sequence: unit.title,
+        source: { ...lesson, lessonUrl: lesson.url, unitId, sequence: unit.title } };
+    });
+    return { year: 2026, semester, entries, selectedUnits, libraries: { units, kits: [] },
       issues: [], drafts: [{ name: 'Mixed Media — Image Design' }], orderVersion: 'a'.repeat(64) };
   };
   const host = node();
@@ -399,32 +406,46 @@ test('Middle Unit Library previews, draft moves and failed saves stay scoped whi
   search.value = 'network'; search.events.input();
   assert.equal(byLabel('Preview Binary & Data'), undefined);
   search.value = ''; search.events.input();
-  byLabel('Add Binary & Data to teaching order').events.click();
-  byLabel('Add Infrastructure & Networking to teaching order').events.click();
-  byLabel('Move up unit 2').events.click();
-  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data']);
+  byLabel('Select unit Binary & Data').events.click();
+  byLabel('Select unit Infrastructure & Networking').events.click();
+  byLabel('Add Binary Piano to teaching order').events.click();
+  byLabel('Add Decoding Binary to teaching order').events.click();
+  assert.ok(slotDescendants(byLabel('Selected Units')).some(item => item.textContent === 'Added'));
+  assert.ok(slotDescendants(byLabel('Selected Units')).some(item => item.textContent === 'Planned'));
+  byLabel('Move up lesson 2').events.click();
+  assert.deepEqual(titles(), ['Decoding Binary', 'Binary Piano']);
+  byLabel('Select Binary Piano').events.click();
+  assert.ok(slotDescendants(pane).some(item => item.textContent === 'Open DTECH-HUB teaching plan'));
+  assert.ok(slotDescendants(pane).some(item => item.textContent.includes('Unfinished activity')));
   assert.equal(calls.filter(call => call.options).length, 0, 'adding and moving never write');
   const save = find(item => item.textContent === 'Save order');
   failSave = true; await save.events.click();
-  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data']);
+  assert.deepEqual(titles(), ['Decoding Binary', 'Binary Piano']);
   assert.equal(save.hidden, false);
   const semester = byLabel('Semester');
   semester.value = '2'; await semester.events.change();
   assert.deepEqual(titles(), []);
   assert.ok(!slotDescendants(pane).some(item => item.attrs.href), 'the previous unit preview is cleared');
   semester.value = '1'; await semester.events.change();
-  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data'], 'the failed draft survives a semester switch');
+  assert.deepEqual(titles(), ['Decoding Binary', 'Binary Piano'], 'the failed draft survives a semester switch');
   failSave = false; await save.events.click();
   assert.equal(save.hidden, true);
-  assert.deepEqual(Array.from(calls.filter(call => call.options).at(-1).options.body.unitIds), ['networks', 'binary']);
+  assert.deepEqual(Array.from(calls.filter(call => call.options).at(-1).options.body.unitIds), ['binary', 'networks']);
+  assert.deepEqual(Array.from(calls.filter(call => call.options).at(-1).options.body.lessons, item => item.lessonId), ['decoding', 'piano']);
   await find(item => item.textContent === 'Refresh from Trello').events.click();
-  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data']);
-  semester.value = '2'; await semester.events.change();
-  byLabel('Add Binary & Data to teaching order').events.click();
+  assert.deepEqual(titles(), ['Decoding Binary', 'Binary Piano']);
+  byLabel('Remove Decoding Binary from draft').events.click();
+  assert.deepEqual(titles(), ['Binary Piano']);
   await save.events.click();
-  assert.deepEqual(titles(), ['Binary & Data']);
+  await find(item => item.textContent === 'Refresh from Trello').events.click();
+  assert.deepEqual(titles(), ['Binary Piano']);
+  semester.value = '2'; await semester.events.change();
+  assert.ok(slotDescendants(byLabel('Selected Units')).some(item => item.textContent === 'Binary & Data'));
+  byLabel('Add Binary Piano to teaching order').events.click();
+  await save.events.click();
+  assert.deepEqual(titles(), ['Binary Piano']);
   semester.value = '1'; await semester.events.change();
-  assert.deepEqual(titles(), ['Infrastructure & Networking', 'Binary & Data']);
+  assert.deepEqual(titles(), ['Binary Piano']);
   assert.ok(find(item => item.textContent.includes('Unapproved draft; not used for planning')));
   assert.deepEqual(semesterSelections, [2, 1, 2, 1]);
 });

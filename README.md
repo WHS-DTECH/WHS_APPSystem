@@ -2369,35 +2369,38 @@ read-only Trello token, and Planner writes use CSRF and revision checks.
 
 #### MiddleDTECH shared teaching order
 
-Open **Teaching Dashboard → MiddleDTECH** to edit a unit order for the selected
-Planner year and semester. The left panel reuses JuniorDTECH's stacked cards,
-drag handles and keyboard Move up / Move down controls. The right-hand **WHS
-Unit Library** uses the live published **DTECH-HUB unit catalogue**, not an
-invented curriculum or the separate Library app's Learning Site assessment
-names. Search titles, year levels and summaries; preview a unit's linked lessons,
-activities and teaching pages before adding it. Missing or unfinished resources
-remain explicitly labelled; named content without a link is not guessed.
+Open **Teaching Dashboard → MiddleDTECH** for the selected Planner year and
+semester. The left **Teaching order** lists individual lessons with JuniorDTECH's
+drag, Move up, Move down and Remove controls; selecting a lesson shows its plan
+and linked activities. The middle **Selected Units** lists each selected unit's
+lessons in published sequence, with individual Add buttons. **Added** marks
+queued lessons and **Planned** marks lessons without an available teaching page.
+The searchable right-hand **WHS Unit Library** uses the published DTECH-HUB
+catalogue; **Select unit** adds a unit to the middle panel, not its lessons to
+the queue. Missing resources remain visible without inventing links.
 
-Add, remove and move units in a draft, then click **Save order**. Only a confirmed
+Select units and add, remove or move lessons in a draft, then click **Save order**. Only a confirmed
 Trello save changes the approved order. Failures keep the draft and supply a
 verified retry version where possible. Unsaved semester drafts remain available
 when switching semesters. The selected semester is retained in the Planner URL
 on reload; changing the Planner year uses the existing
 save-before-navigation/discard guard.
 
-Approved unit cards use the existing `MiddleDTECH` list
-(`6b09e4b9be7e645cfc6b9650`) with the exact metadata:
+The existing `MiddleDTECH` list (`6b09e4b9be7e645cfc6b9650`) stores one
+approved lesson-order manifest per year and semester, for example:
 
 ```text
-Planner order: MiddleDTECH units v1
+Planner order: MiddleDTECH lessons v2
 Year: 2026
-Semester: 1
-Unit ID: binary-and-data
+Semester: 2
 Approval: Approved
+Selection: {"units":["binary-and-data"],"lessons":[{"unitId":"binary-and-data","lessonId":"piano"}]}
 ```
 
-Each selected unit appears once per year/semester in its saved order. Other
-scopes and legacy cards are not modified. The four existing Mixed Media cards
+Existing approved v1 unit selections remain selected, and their published
+lessons retain their previously implicit planning order until an explicit v2
+order is saved. Selecting a new unit does not implicitly queue lessons. Other
+scopes and the original v1 cards are not modified. The four existing Mixed Media cards
 are unapproved drafts, shown under **Items to check**, never inferred as an
 approved unit selection. The `MDTECH` list remains the source for dated cards.
 
@@ -2407,7 +2410,7 @@ terms 1–2 and 3–4. Progress is stored separately by Planner year, semester,
 class and unit or kit sequence. Approved unit lesson positions use stable
 IDs derived from the DTECH-HUB unit and lesson IDs, independent of card order.
 Existing progress is retained; unavailable old positions require review rather
-than being silently reassigned. Reordering units does not change any class's
+than being silently reassigned. Reordering lessons does not change any class's
 current activity; Set current and Ready
 to move on require explicit confirmation. Timetable or term-date errors are
 shown rather than guessing classes or semesters.
@@ -2415,7 +2418,7 @@ shown rather than guessing classes or semesters.
 For a verified MiddleDTECH timetable session, a matching dated `MDTECH` card
 takes precedence. Otherwise the session uses the shared order and that class's
 saved progress, with kits included only when selected for the session. With no
-saved unit position, the first approved unit supplies an initial draft reference;
+saved unit position, the first queued lesson supplies an initial draft reference;
 it does not confirm teaching or replace a saved position needing review. An empty
 order shows “No MiddleDTECH teaching order has been set”; Notes remain separate
 and available. The integrated Planner applies its versioned schema migrations
