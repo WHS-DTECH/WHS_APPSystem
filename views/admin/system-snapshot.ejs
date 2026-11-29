@@ -1,0 +1,10 @@
+<%- include('../partials/header') %>
+<section class="page-title"><p class="eyebrow">Core Administration</p><h1>System snapshot <%= snapshot.id %></h1>
+  <a href="/admin/system-manager">System Manager</a></section>
+<section class="panel">
+  <% if (saved) { %><p role="status">Snapshot saved successfully.</p><% } %>
+  <p><%= snapshot.kind %> · <%= new Date(snapshot.recorded_at).toISOString() %> · Retained for seven days.</p>
+  <p>This is an observation, not a diagnosis. Configuration includes presence flags only.</p>
+  <pre class="system-json"><%= JSON.stringify(snapshot.details, null, 2) %></pre>
+</section>
+<%- include('../partials/footer') %>

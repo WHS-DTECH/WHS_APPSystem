@@ -1,0 +1,11 @@
+<form method="post" action="<%= action %>" class="system-incident-form">
+  <input type="hidden" name="csrf" value="<%= csrf %>">
+  <% if (version) { %><input type="hidden" name="version" value="<%= version %>"><% } %>
+  <label>Title<input name="title" maxlength="200" required value="<%= details.title || '' %>"></label>
+  <label>Occurred at (include timezone)<input name="occurredAt" maxlength="30" required placeholder="2026-11-30T07:51:00+13:00" value="<%= details.occurredAt || '' %>"></label>
+  <label>Status<select name="status"><% statuses.forEach(status => { %><option <%= details.status === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label>
+  <% for (const [key, label] of [['symptoms', 'Symptoms and impact'], ['cause', 'Cause and evidence (mark unverified suspicions)'], ['actions', 'Actions taken'], ['outcome', 'Verified outcome and follow-up']]) { %>
+    <label><%= label %><textarea name="<%= key %>" rows="3" maxlength="4000" <%= key === 'symptoms' ? 'required' : '' %>><%= details[key] || '' %></textarea></label>
+  <% } %>
+  <button type="submit">Save incident</button>
+</form>

@@ -25,6 +25,43 @@ The shared school calendar validates public holidays against govt.nz, with the o
 
 DTECH-HUB activates its one-test-per-attended-week requirement only once its server connection is configured, starting at **Typing Kit Week 5**. Fully absent weeks are excused without catch-up. Confirm the connection and student-visible marks before using these exemptions. These are private Teacher Planner records, not the official KAMAR register.
 
+## Core Admin System Manager
+
+**Administration -> System Manager** (`/admin/system-manager`) is restricted to
+global ADMIN users. It records a startup snapshot and five-minute diagnostic
+samples in Core PostgreSQL, retaining snapshots for seven days. Administrators
+can also record an immediate snapshot and maintain a version-protected incident
+journal with symptoms, evidence, actions and verified outcomes. Incident history
+does not automatically expire; resolving an incident requires an outcome.
+Migration `067_system_manager.sql` creates its storage during normal startup.
+
+The dashboard distinguishes whole-container cgroup memory (including charged
+cache) from Node RSS/heap and Core's descendant processes, including hosted
+Python workers. Process RSS is not additive because pages can be shared; Render
+metrics may use a different accounting method. Container usage at 80% or above
+shows a headroom warning, not a diagnosis of a leak. Unavailable counters and
+recording failures are explicit. Automatic recording skips overlapping work;
+sampling gaps and new process instances are not connected on the memory chart.
+A sudden memory-limit termination cannot reliably save a final observation.
+Use retained snapshots alongside Render logs to establish the restart cause.
+
+Deployment identity, applied Core migrations, module destinations and
+configuration-presence checks help locate the relevant service. Only Core's
+database connection is tested: configured module databases, OAuth callbacks and
+started hosted apps are not proof of live health or successful token renewal.
+**The operational DTECH-HUB is external.** Core's legacy `/dtech-hub/` integration
+and its catalogue MCP must not be mistaken for that operational service.
+
+No environment values, credentials, process command lines or student/session
+records are captured automatically. Do not paste sensitive data or raw logs into
+the journal; basic credential-pattern rejection is not comprehensive redaction.
+The dashboard does not restart services, change paid plans or monitor external
+systems. Snapshots begin with this deployment; earlier observations cannot be
+reconstructed. Run focused checks with
+`node --test tests/system-manager.test.js tests/security-notices.test.js`.
+The PostgreSQL storage test is enabled only by an explicit
+`SYSTEM_MANAGER_TEST_DATABASE_URL` pointing to an isolated test database.
+
 ## What is included
 
 - Google OAuth login using shared Render environment variables.

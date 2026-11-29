@@ -30,6 +30,7 @@ const { describeModules } = require('./moduleDocs');
 const { createModuleBuilderRouter } = require('./moduleBuilder');
 const { createInfrastructureCostsRouter } = require('./infrastructureCosts');
 const { createSecurityNoticesRouter } = require('./securityNotices');
+const { createSystemDiagnostics, createSystemManagerRouter } = require('./systemManager');
 const { createModuleIdentityRouter } = require('./moduleIdentity');
 const { createContactRouter } = require('./contact');
 const { createHelpdeskRouters } = require('./helpdesk');
@@ -51,6 +52,7 @@ const { createAssessmentManagerMcpRouter } = require('./assessmentManagerMcp');
 
 const app = express();
 const dtechHub = createDtechRouter();
+const systemDiagnostics = createSystemDiagnostics();
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
@@ -338,6 +340,7 @@ app.get('/admin', ensureAuthenticated, ensureRole('ADMIN'), async (req, res, nex
 app.use('/admin/users', createAdminUsersRouter());
 app.use('/admin/infrastructure-costs', createInfrastructureCostsRouter());
 app.use('/admin/security-notices', createSecurityNoticesRouter());
+app.use('/admin/system-manager', createSystemManagerRouter({ diagnostics: systemDiagnostics }));
 app.use('/admin/launchpad', createLaunchpadAdminRouter());
 app.use('/admin/helpdesk', helpdesk);
 app.use('/admin/student-builders', ensureAuthenticated, createStudentBuildersRouter());
@@ -595,6 +598,7 @@ async function start() {
     console.log(`WHS APPSystem listening on port ${config.port}`);
     require('./hostedApps').start();
     if (config.databaseUrl) {
+      systemDiagnostics.start();
       maintenanceNotifications.startMaintenanceScheduler();
       console.log('Legacy Food Room import: starting in background...');
       importLegacyFoodRoom()
