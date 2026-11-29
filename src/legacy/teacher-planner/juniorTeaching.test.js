@@ -90,15 +90,15 @@ async function fixture(t) {
         assert.ok([lists[0].id, '6b09e4b9be7e645cfc6b9650'].includes(existing.idList), 'writes never reach dated cards or another list');
         if (existing.idList === lists[0].id) assert.deepEqual(Object.keys(fields), ['pos']);
         else {
-          assert.match(existing.desc, /Planner order: MiddleDTECH units v1/);
-          assert.ok(['pos', 'closed'].includes(Object.keys(fields).join(',')));
+          assert.match(existing.desc, /Planner order: MiddleDTECH lessons v2/);
+          assert.deepEqual(Object.keys(fields), ['desc']);
         }
         Object.assign(existing, fields);
         return Response.json(existing);
       }
       if (path === '/1/cards' && options.method === 'POST') {
         assert.ok([lists[0].id, '6b09e4b9be7e645cfc6b9650'].includes(fields.idList));
-        const created = { ...fields, id: '9'.repeat(23) + (state.newCards = (state.newCards || 0) + 1),
+        const created = { pos: 1000000, ...fields, id: '9'.repeat(23) + (state.newCards = (state.newCards || 0) + 1),
           closed: false, url: 'https://trello.com/c/new' + state.newCards };
         state.cards.push(created);
         if (state.loseCreateResponse) { state.loseCreateResponse = false; throw new Error('Lost create response'); }
@@ -267,6 +267,10 @@ test('MiddleDTECH keeps class, sequence, year and semester progress stable acros
     assert.equal((await change('2026/1', '101D', unitKey, encoding, 0)).status, 200);
     assert.equal((await change('2026/1', '91D', kitKey, '9', 0)).status, 200);
     assert.equal((await change('2026/1', '101D', kitKey, '9', 0)).status, 200);
+    const savedOrder = await (await request('2026/1/order')).json();
+    assert.equal((await request('2026/1/order', { version: savedOrder.orderVersion,
+      unitIds: savedOrder.selectedUnits.map(unit => unit.id),
+      lessons: [{ unitId: 'binary-and-data', lessonId: 'encoding' }, { unitId: 'binary-and-data', lessonId: 'piano' }] })).status, 200);
     [entries[0].pos, entries[1].pos] = [entries[1].pos, entries[0].pos];
     assert.equal((await change('2026/1', '91D', kitKey, 'a', 1, 'advance')).status, 200);
     const data = await (await request('2026/1')).json();
@@ -275,7 +279,7 @@ test('MiddleDTECH keeps class, sequence, year and semester progress stable acros
     assert.equal(saved('101D', unitKey), encoding);
     assert.equal(saved('91D', kitKey), 'a'.repeat(24));
     assert.equal(saved('101D', kitKey), '9'.repeat(24));
-    assert.deepEqual(data.entries.filter(entry => entry.sequenceKey === unitKey).map(entry => entry.id), [piano, encoding]);
+    assert.deepEqual(data.entries.filter(entry => entry.sequenceKey === unitKey).map(entry => entry.id), [encoding, piano]);
     assert.deepEqual((await (await request('2026/2')).json()).progress, []);
     assert.deepEqual((await (await request('2027/1')).json()).progress, []);
     assert.equal((await change('2026/2', '91D', unitKey, encoding, 0)).status, 200);
@@ -304,7 +308,26 @@ test('MiddleDTECH order can be checked without reading unavailable progress tabl
   assert.equal((await response.json()).orderCardCount, 0);
 });
 
-test('Middle unit orders save IDs by year and semester without approving legacy drafts or changing Planner records', async t => {
+test('legacy 2026 semester 2 Project Management selection survives refresh without writing Trello', async t => {
+  const { state, call } = await fixture(t);
+  const list = { id: '6b09e4b9be7e645cfc6b9650', idBoard: board, name: 'MiddleDTECH', closed: false };
+  state.lists.push(list);
+  state.pathways.push(
+    { id: 'project-management', cardType: 'unit', title: 'Project Management', summary: 'Projects', yearLevel: 'Year 10', status: 'active', href: '' },
+    { id: 'project-plan', cardType: 'lesson', unit: 'project-management', title: 'Project Plan', summary: 'Plan', sequence: 2, status: 'planning', href: '' },
+    { id: 'project-intro', cardType: 'lesson', unit: 'project-management', title: 'Introduction', summary: 'Intro', sequence: 1, status: 'active', href: '' }
+  );
+  state.cards.push(card('7', list, 'Project Management', 'Planner order: MiddleDTECH units v1\nYear: 2026\nSemester: 2\nUnit ID: project-management\nApproval: Approved', 'project'));
+  const request = () => call('2026/2/order', undefined, undefined, 'middle');
+  for (let i = 0; i < 2; i++) {
+    const data = await (await request()).json();
+    assert.deepEqual(data.selectedUnits.map(item => item.title), ['Project Management']);
+    assert.deepEqual(data.entries.map(item => item.title), ['Introduction', 'Project Plan']);
+  }
+  assert.equal(state.writeCount, undefined);
+});
+
+test('Middle selected units and individual lessons persist independently by year and semester', async t => {
   const { state, call } = await fixture(t);
   const list = { id: '6b09e4b9be7e645cfc6b9650', idBoard: board, name: 'MiddleDTECH', closed: false };
   state.lists.push(list);
@@ -314,50 +337,62 @@ test('Middle unit orders save IDs by year and semester without approving legacy 
   const initial = await (await request('2026/1')).json();
   assert.deepEqual(initial.entries, []);
   assert.equal(initial.drafts[0].id, draft.id);
-  let response = await request('2026/1', { version: initial.orderVersion, unitIds: ['binary-and-data', 'infrastructure'] });
+  const piano = { unitId: 'binary-and-data', lessonId: 'piano' };
+  const encoding = { unitId: 'binary-and-data', lessonId: 'encoding' };
+  let response = await request('2026/1', { version: initial.orderVersion, unitIds: ['binary-and-data', 'infrastructure'], lessons: [encoding, piano] });
   assert.equal(response.status, 200);
   let saved = await response.json();
-  assert.deepEqual(saved.entries.map(entry => entry.source.id), ['binary-and-data', 'infrastructure']);
+  assert.deepEqual(saved.selectedUnits.map(unit => unit.id), ['binary-and-data', 'infrastructure']);
+  assert.deepEqual(saved.entries.map(entry => entry.source.id), ['encoding', 'piano']);
   assert.ok(saved.libraries.units[0].lessons[0].url.startsWith('/dtech-hub/'));
-  response = await request('2026/1', { version: saved.orderVersion, unitIds: ['infrastructure', 'binary-and-data'] });
+  response = await request('2026/1', { version: saved.orderVersion, unitIds: ['binary-and-data', 'infrastructure'], lessons: [piano] });
   saved = await response.json();
   assert.equal(response.status, 200);
   const reloaded = await (await request('2026/1')).json();
-  assert.deepEqual(reloaded.entries.map(entry => entry.source.id), ['infrastructure', 'binary-and-data']);
+  assert.deepEqual(reloaded.entries.map(entry => entry.source.id), ['piano']);
+  assert.deepEqual(reloaded.selectedUnits.map(unit => unit.id), ['binary-and-data', 'infrastructure']);
   const semester2 = await (await request('2026/2')).json();
   assert.deepEqual(semester2.entries, []);
-  response = await request('2026/2', { version: semester2.orderVersion, unitIds: ['binary-and-data'] });
+  response = await request('2026/2', { version: semester2.orderVersion, unitIds: ['binary-and-data'], lessons: [encoding] });
   assert.equal(response.status, 200);
-  assert.deepEqual((await (await request('2026/1')).json()).entries.map(entry => entry.source.id), ['infrastructure', 'binary-and-data']);
+  assert.deepEqual((await (await request('2026/1')).json()).entries.map(entry => entry.source.id), ['piano']);
   assert.deepEqual((await (await request('2027/1')).json()).entries, []);
   assert.equal(state.cards.find(card => card.id === draft.id).desc, draft.desc);
   assert.equal(draft.closed, false);
   assert.equal(state.queries.length, 0, 'unit-order writes never query or change private Planner records');
   const current = await (await request('2026/1')).json();
-  response = await request('2026/1', { version: current.orderVersion, unitIds: ['binary-and-data'] });
+  response = await request('2026/1', { version: current.orderVersion, unitIds: ['binary-and-data'], lessons: [] });
   assert.equal(response.status, 200);
-  assert.deepEqual((await (await request('2026/2')).json()).entries.map(entry => entry.source.id), ['binary-and-data']);
+  assert.deepEqual((await (await request('2026/2')).json()).entries.map(entry => entry.source.id), ['encoding']);
 });
 
-test('Middle unit save rejects stale, unknown or unauthorised selections and supports retry after partial Trello failure', async t => {
+test('Middle save preserves legacy selections and rejects stale, unknown or unauthorised edits', async t => {
   const { state, call } = await fixture(t);
   state.lists.push({ id: '6b09e4b9be7e645cfc6b9650', idBoard: board, name: 'MiddleDTECH', closed: false });
   const request = body => call('2026/1/order', body, undefined, 'middle');
+  const list = state.lists.at(-1);
+  const legacy = card('7', list, 'Project Management', 'Planner order: MiddleDTECH units v1\nYear: 2026\nSemester: 1\nUnit ID: binary-and-data\nApproval: Approved', 'old');
+  state.cards.push(legacy);
   const initial = await (await request()).json();
-  assert.equal((await request({ version: initial.orderVersion, unitIds: ['unknown'] })).status, 409);
-  assert.equal((await request({ version: '0'.repeat(64), unitIds: ['binary-and-data'] })).status, 409);
+  assert.deepEqual(initial.selectedUnits.map(item => item.id), ['binary-and-data']);
+  assert.deepEqual(initial.entries.map(item => item.source.id), ['piano', 'encoding']);
+  assert.equal((await request({ version: initial.orderVersion, unitIds: ['unknown'], lessons: [] })).status, 409);
+  assert.equal((await request({ version: '0'.repeat(64), unitIds: ['binary-and-data'], lessons: [] })).status, 409);
   state.writerGrant = false;
-  assert.equal((await request({ version: initial.orderVersion, unitIds: ['binary-and-data'] })).status, 403);
+  assert.equal((await request({ version: initial.orderVersion, unitIds: ['binary-and-data'], lessons: [] })).status, 403);
   assert.equal(state.writeCount, undefined);
-  state.writerGrant = true; state.failWrite = 2;
-  const failed = await request({ version: initial.orderVersion, unitIds: ['binary-and-data', 'infrastructure'] });
+  state.writerGrant = true; state.loseCreateResponse = true;
+  const failed = await request({ version: initial.orderVersion, unitIds: ['binary-and-data'], lessons: [] });
   assert.equal(failed.status, 502);
   const result = await failed.json();
   assert.match(result.error, /draft is retained/);
-  state.failWrite = null;
-  const retry = await request({ version: result.recovery.orderVersion, unitIds: ['binary-and-data', 'infrastructure'] });
+  const retry = await request({ version: result.recovery.orderVersion, unitIds: ['binary-and-data'], lessons: [] });
   assert.equal(retry.status, 200);
-  assert.deepEqual((await retry.json()).entries.map(entry => entry.source.id), ['binary-and-data', 'infrastructure']);
+  assert.deepEqual((await retry.json()).entries, []);
+  assert.deepEqual((await (await request()).json()).selectedUnits.map(unit => unit.id), ['binary-and-data']);
+  assert.equal(legacy.closed, false);
+  assert.match(legacy.desc, /units v1/);
+  assert.equal(state.newCards, 1);
   state.user.id = '22222222-2222-4222-8222-222222222222';
   assert.equal((await request()).status, 403);
 });

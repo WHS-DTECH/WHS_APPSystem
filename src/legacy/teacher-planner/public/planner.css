@@ -152,6 +152,10 @@
 .junior-order-tools, .junior-library-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .junior-order-tools > button:last-child { margin-left: auto; }
 .junior-order-columns { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
+.middle-order-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.middle-selected-unit { padding: 12px; margin-bottom: 12px; border: 1px solid #b3cbd6; border-radius: 6px; background: #fff; overflow-wrap: anywhere; }
+.middle-selected-unit h4 { margin: 0; }
+.middle-order-columns .junior-selected-detail { margin-top: 16px; }
 .junior-order-columns > section { min-width: 0; padding: 16px; border: 1px solid #b3cbd6; border-radius: 8px; background: #f3f8fb; }
 .junior-order-columns h3 { margin: 0 0 14px; color: #173e54; }
 .junior-order-list { list-style: none; display: grid; gap: 8px; padding: 0; margin: 0; }
