@@ -384,7 +384,7 @@
       if (middle) {
         const source = entry.source;
         if (!source.parent) {
-          selectedDetail.append(el('h3', source.title), el('p', source.sequence), el('p', source.summary));
+          selectedDetail.append(el('h3', source.title), el('p', source.sequence), textWithLinks(el, source.summary || ''));
           if (source.lessonUrl && verification?.get(source.lessonUrl)?.available !== false) {
             selectedDetail.append(el('a', 'Open DTECH-HUB teaching plan', { href: source.lessonUrl, target: '_blank', rel: 'noopener noreferrer' }));
           } else selectedDetail.append(el('p', 'Planned — teaching page not yet available.'));
