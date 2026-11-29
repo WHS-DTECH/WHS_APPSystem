@@ -169,6 +169,72 @@ test('JuniorDTECH editor adds, moves and saves library identities while keeping 
     assert.ok(!slotDescendants(row).some(child => child.tag === 'a'), 'resource links are in the selected detail pane');
   }
 });
+test('Licence Kit readiness requires a unique active activity linked to the matching live kit', () => {
+  const context = { URL };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
+  const readiness = context.plannerJuniorTeaching.lessonReadiness;
+  const source = { kind: 'kit', sequence: 'Minecraft Builder Kit', title: 'The Blueprint Mission' };
+  const kit = { id: 'kit-builder', title: source.sequence, status: 'active',
+    href: '/dtech-hub/practical-skills/kit-worksheet.html?kit=kit-builder' };
+  const activity = { id: 'activity-builder-1', title: source.title, status: 'active',
+    href: kit.href + '&activity=1' };
+  const status = (cards, item = source) => readiness(item, [], undefined, cards).status;
+  assert.equal(status([kit, activity]), 'ready');
+  assert.equal(status([kit, activity], { ...source, title: ' the blueprint mission ', sequence: 'minecraft builder kit' }), 'ready');
+  assert.equal(status([kit]), 'unconfirmed');
+  assert.equal(status([kit, { ...activity, href: activity.href.replace('kit-builder', 'kit-other') }]), 'unconfirmed');
+  assert.equal(status([kit, { ...activity, status: 'archived' }]), 'unconfirmed');
+  assert.equal(status([{ ...kit, status: 'planning' }, activity]), 'unconfirmed');
+  assert.equal(status([kit, activity, { ...activity, id: 'duplicate' }]), 'unconfirmed');
+  assert.equal(status([kit, { ...kit, id: 'kit-other', href: kit.href.replace('kit-builder', 'kit-other') }, activity]), 'unconfirmed');
+  assert.equal(status([kit, { ...activity, href: activity.href + '&kit=kit-other' }]), 'unconfirmed');
+  assert.equal(status([kit, { ...activity, href: 'https://example.com' + activity.href }]), 'unconfirmed');
+  assert.equal(status([kit, activity], { ...source, parent: true }), 'unconfirmed');
+  assert.equal(status(undefined), 'unconfirmed');
+});
+test('Refresh from Trello reloads kit readiness without changing order or Unit lesson readiness', async () => {
+  const context = { URL };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
+  const sources = [
+    { id: 'blueprint', title: 'The Blueprint Mission', kind: 'kit', sequence: 'Minecraft Builder Kit' },
+    { id: 'decoding', title: 'Decoding Binary', kind: 'unit', sequence: 'Binary & Data',
+      readiness: { status: 'development', explicit: true, gap: 'Lesson plan and activities still to build.' } },
+    { id: 'typing', title: 'Typing Kit', kind: 'routine', sequence: 'Typing Kit' }
+  ].map(source => ({ ...source, url: 'https://trello.com/c/' + source.id, description: '' }));
+  const data = { entries: sources.map(source => ({ ...source, id: 'order-' + source.id, source })),
+    libraries: { units: [sources[1]], kits: [sources[0], sources[2]] }, issues: [], orderVersion: 'a'.repeat(64) };
+  let cards = [], failure = false, kitReads = 0;
+  const calls = [], host = node();
+  context.plannerJuniorTeaching.mountPage(host, { el: node, year: 2026, openTeachingDay() {},
+    readPathways: async () => [],
+    readKits: async () => { kitReads++; if (failure) throw new Error('HTTP 503'); return cards; },
+    request: async (path, options) => { calls.push(path); assert.equal(options, undefined); return data; } });
+  await flush();
+  const find = predicate => slotDescendants(host).find(predicate);
+  const rows = () => slotDescendants(host).filter(item => item.attrs.class?.startsWith('junior-order-card '));
+  const statuses = () => rows().map(row => row.attrs['data-readiness']);
+  const titles = () => rows().map(row => row.children[2].children[0].textContent);
+  assert.deepEqual(statuses(), ['unconfirmed', 'development', 'routine']);
+  cards = [
+    { id: 'kit-builder', title: 'Minecraft Builder Kit', status: 'active',
+      href: '/dtech-hub/practical-skills/kit-worksheet.html?kit=kit-builder' },
+    { id: 'activity-builder-1', title: 'The Blueprint Mission', status: 'active',
+      href: '/dtech-hub/practical-skills/kit-worksheet.html?kit=kit-builder&activity=1' }
+  ];
+  await find(item => item.textContent === 'Refresh from Trello').events.click();
+  assert.deepEqual(statuses(), ['ready', 'development', 'routine']);
+  assert.deepEqual(titles(), sources.map(source => source.title));
+  const pane = find(item => item.attrs['aria-label'] === 'Selected teaching activity');
+  assert.ok(slotDescendants(pane).some(item => item.textContent === 'Ready to teach'));
+  assert.equal(rows()[0].attrs['data-selected'], 'true');
+  failure = true;
+  await find(item => item.textContent === 'Refresh from Trello').events.click();
+  assert.deepEqual(statuses(), ['unconfirmed', 'development', 'routine']);
+  assert.ok(slotDescendants(pane).some(item => item.attrs.role === 'alert' && item.textContent.includes('HTTP 503')));
+  assert.deepEqual(titles(), sources.map(source => source.title));
+  assert.equal(kitReads, 3);
+  assert.deepEqual(calls, ['catalogue', 'catalogue', 'catalogue']);
+});
 test('explicit Trello readiness is authoritative despite missing or unavailable HUB resources', () => {
   const context = { URL };
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);

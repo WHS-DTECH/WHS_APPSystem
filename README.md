@@ -2298,6 +2298,14 @@ alone does not establish readiness.
 **Refresh from Trello** rereads readiness and the current DTECH-HUB catalogue
 without changing the order, selected source identity, dated plans or progress.
 
+Licence Kit activities show **Ready to teach** when their kit title and activity
+title uniquely match active entries in the live DTECH-HUB Practical Skills
+catalogue, with the activity linked to that same kit ID. A kit match alone or an
+activity with the same title in another kit does not qualify. Missing, inactive
+or ambiguous matches remain **Readiness unconfirmed**. **Refresh from Trello**
+also reloads this catalogue; read failures are shown in the activity's Details.
+This rule does not change Unit lesson readiness.
+
 Expand the separate **Class progress** control and use **Set current** to
 confirm or correct a homeroom's current activity, and
 **Ready to move on** to explicitly advance to the next item in that sequence.
