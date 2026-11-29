@@ -129,15 +129,6 @@
         scheduledSessions.some(item => item.date === session.date && item.slot === session.slot &&
           item.classKey === session.classKey && item.source === 'KAMAR' && item.title === session.title);
     }
-    function ensureSelectedVisible() {
-      if (typeof sessions.querySelector !== 'function') return;
-      const selected = sessions.querySelector('[data-selected="true"]');
-      if (!selected || typeof sessions.getBoundingClientRect !== 'function') return;
-      const container = sessions.getBoundingClientRect(), card = selected.getBoundingClientRect();
-      const top = container.top + sessions.clientTop, bottom = top + sessions.clientHeight;
-      if (card.top < top || card.height > sessions.clientHeight) sessions.scrollTop += card.top - top;
-      else if (card.bottom > bottom) sessions.scrollTop += card.bottom - bottom;
-    }
     function updateControls() {
       const dateDisabled = switching || dateChanging;
       dateInput.disabled = dateDisabled;
@@ -191,7 +182,6 @@
         actions.append(trelloButton);
         item.append(actions); sessions.append(item);
       }
-      ensureSelectedVisible();
     }
     function selectSession(next) {
       if (['date', 'slot', 'classKey'].some(key => Object.hasOwn(next, key) && next[key] !== context[key])) {
@@ -488,7 +478,7 @@
       chooseDate(value.toISOString().slice(0, 10));
     }
     refresh.addEventListener('click', load); renderSchedule(); load();
-    return { get date() { return context.date; }, workspace, selectSession, setBusy, ensureSelectedVisible,
+    return { get date() { return context.date; }, workspace, selectSession, setBusy,
       setDate, readSchedule, noSessions, refresh: load,
       updateSavedSession: (content, revision) => { if (context.savedSession) Object.assign(context.savedSession, { content, revision }); },
       plannedTitles: callback => { plannedTitles = callback; updatePlannedTitles(); },

@@ -1229,7 +1229,6 @@
         if (!dashboardMode) return;
         dashboardRoll = view === 'roll';
         if (!dashboardRoll) dashboardTrello = !useNotes;
-        dashboard?.ensureSelectedVisible();
         history.replaceState(null, '', '#' + viewFragment());
       },
       openRoutine: async id => {

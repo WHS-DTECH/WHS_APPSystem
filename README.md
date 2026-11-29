@@ -2212,7 +2212,7 @@ Pacific/Auckland and displays the selected date in NZ format. Selecting a
 timetable session opens its saved default view on the right. Unselected sessions
 remain in timetable order as compact rows; only the selected date, period and
 class expands to show preparation and one-off Notes / Trello buttons. The
-Teaching Day list scrolls independently to keep the selected session visible.
+Teaching Day list expands to show all sessions without an internal scrollbar.
 **Notes / Trello
 Planner** switches between editable private Session Plans and the selected card's
 read-only original title, description and named resource links. The selected
