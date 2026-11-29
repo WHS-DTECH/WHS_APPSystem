@@ -327,6 +327,61 @@ test('legacy 2026 semester 2 Project Management selection survives refresh witho
   assert.equal(state.writeCount, undefined);
 });
 
+test('Middle Trello lesson cards are scoped, ordered, enriched only by unique Hub matches and saved without modifying the cards', async t => {
+  const { state, call } = await fixture(t);
+  const list = { id: '6b09e4b9be7e645cfc6b9650', idBoard: board, name: 'MiddleDTECH', closed: false };
+  state.lists.push(list);
+  state.pathways.push(
+    { id: 'project-management', cardType: 'unit', title: 'Project Management', summary: 'Projects', yearLevel: 'MiddleDTECH', status: 'active', href: '' },
+    { id: 'hub-trello', cardType: 'lesson', unit: 'project-management', title: 'Trello', summary: 'Hub', sequence: 9, status: 'active', href: '/learning-pathways/lesson-trello.html' },
+    { id: 'hub-activity', cardType: 'activity', lesson: 'hub-trello', title: 'Practice', summary: 'Practice', status: 'active', href: '/learning-pathways/activity-trello.html' }
+  );
+  const description = (title, sequence, semester = 2, year = 2026) =>
+    `Type: Unit lesson\nUnit: Project Management\nLesson: ${title}\nSemester: ${semester}\nYear: ${year}\nUnit ID: project-management\nLesson sequence: ${sequence}\n\nTeaching notes.`;
+  const unitCard = card('7', list, 'Project Management', 'Planner order: MiddleDTECH units v1\nYear: 2026\nSemester: 2\nUnit ID: project-management\nApproval: Approved', 'selected');
+  const trelloCard = card('8', list, 'Project Management — Trello', description('Trello', 1), 'trello');
+  const githubCard = card('9', list, 'Project Management — GitHub', description('GitHub', 2), 'github');
+  const otherSemester = card('a', list, 'Other semester', description('Other semester', 3, 1), 'other');
+  const otherYear = card('b', list, 'Other year', description('Other year', 4, 2, 2027), 'year');
+  const draft = card('c', list, 'Mixed Media', 'Type: Unit lesson\nUnit: Mixed Media\nLesson: Image Design', 'draft');
+  state.cards.push(unitCard, githubCard, otherSemester, trelloCard, otherYear, draft);
+  const request = body => call('2026/2/order', body, undefined, 'middle');
+  let data = await (await request()).json();
+  const project = data.selectedUnits[0];
+  assert.deepEqual(project.lessons.map(item => item.title), ['Trello', 'GitHub']);
+  assert.equal(project.lessons[0].url, '/dtech-hub/learning-pathways/lesson-trello.html');
+  assert.equal(project.lessons[0].activities[0].title, 'Practice');
+  assert.equal(project.lessons[1].url, null);
+  assert.ok(data.drafts.some(item => item.name === 'Mixed Media'));
+  assert.ok(!data.drafts.some(item => item.name === 'Project Management — Trello'));
+  assert.ok(!data.entries.some(item => item.source.id === trelloCard.id), 'new Trello cards are not automatically approved');
+  const original = JSON.stringify([unitCard, trelloCard, githubCard, otherSemester, otherYear, draft]);
+  const lesson = { unitId: 'project-management', lessonId: trelloCard.id };
+  const duplicate = { unitId: 'project-management', lessonId: 'hub-trello' };
+  assert.equal((await request({ version: data.orderVersion, unitIds: ['project-management'], lessons: [lesson, duplicate] })).status, 400);
+  const saved = await request({ version: data.orderVersion, unitIds: ['project-management'], lessons: [lesson] });
+  assert.equal(saved.status, 200);
+  data = await saved.json();
+  assert.deepEqual(data.entries.map(item => [item.title, item.sequence]), [['Trello', 'Project Management']]);
+  assert.equal(data.entries[0].source.cardUrl, trelloCard.url);
+  assert.match(data.entries[0].source.description, /Teaching notes/);
+  const refreshed = await (await request()).json();
+  assert.deepEqual(refreshed.entries.map(item => item.source.id), [trelloCard.id]);
+  assert.equal(JSON.stringify([unitCard, trelloCard, githubCard, otherSemester, otherYear, draft]), original);
+  assert.equal(state.queries.length, 0);
+});
+
+test('Middle scoped lesson cards with duplicate sequence are reported rather than guessed', async t => {
+  const { state, call } = await fixture(t);
+  const list = { id: '6b09e4b9be7e645cfc6b9650', idBoard: board, name: 'MiddleDTECH', closed: false };
+  state.lists.push(list);
+  const desc = title => `Type: Unit lesson\nUnit ID: binary-and-data\nLesson: ${title}\nYear: 2026\nSemester: 2\nLesson sequence: 1`;
+  state.cards.push(card('7', list, 'First', desc('First'), 'first'), card('8', list, 'Second', desc('Second'), 'second'));
+  const data = await (await call('2026/2/order', undefined, undefined, 'middle')).json();
+  assert.ok(data.issues.some(item => /Duplicate lesson sequence/.test(item.message)));
+  assert.deepEqual(data.libraries.units.find(item => item.id === 'binary-and-data').lessons, []);
+});
+
 test('Middle selected units and individual lessons persist independently by year and semester', async t => {
   const { state, call } = await fixture(t);
   const list = { id: '6b09e4b9be7e645cfc6b9650', idBoard: board, name: 'MiddleDTECH', closed: false };

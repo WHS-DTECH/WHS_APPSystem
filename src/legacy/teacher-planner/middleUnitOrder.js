@@ -1,4 +1,5 @@
 const { createHash } = require('node:crypto');
+const { cardLink } = require('./trelloRead');
 
 const LEGACY = 'Planner order: MiddleDTECH units v1';
 const MANIFEST = 'Planner order: MiddleDTECH lessons v2';
@@ -75,25 +76,53 @@ function unitLibrary(cards) {
   }));
 }
 
+function lessonMetadata(card) {
+  const fields = {};
+  for (const line of card.desc.split(/\r?\n/)) {
+    const match = /^(Type|Unit ID|Lesson|Lesson sequence|Year|Semester):\s*(.*?)\s*$/i.exec(line);
+    if (!match) continue;
+    const key = match[1].toLowerCase();
+    if (Object.hasOwn(fields, key)) throw problem('Duplicate lesson metadata.');
+    fields[key] = match[2];
+  }
+  if ((fields.type || '').toLowerCase() !== 'unit lesson' ||
+      (!Object.hasOwn(fields, 'unit id') && !Object.hasOwn(fields, 'lesson sequence'))) return null;
+  if (!UNIT_ID.test(fields['unit id'] || '') || !fields.lesson || fields.lesson.length > 200 ||
+      !/^(?:20\d\d|2100)$/.test(fields.year || '') || !['1', '2'].includes(fields.semester) ||
+      !/^[1-9]\d{0,5}$/.test(fields['lesson sequence'] || '')) {
+    throw problem('Lesson requires a valid Unit ID, Lesson, Year, Semester and Lesson sequence.');
+  }
+  return { unitId: fields['unit id'], title: fields.lesson, year: Number(fields.year),
+    semester: Number(fields.semester), sequence: Number(fields['lesson sequence']) };
+}
+
 function createMiddleUnitOrder({ readOrder, readTeachingCatalogue, writer, listId, boardId, origin }) {
   function entry(unit, lesson) {
     const id = createHash('sha256').update('middle-unit:' + unit.id + ':' + lesson.id).digest('hex').slice(0, 24);
     return { id, title: lesson.title, kind: 'unit', sequence: unit.title, sequenceKey: 'unit:' + unit.title,
       source: { ...lesson, lessonUrl: lesson.url, id: lesson.id, unitId: unit.id, title: lesson.title, kind: 'unit', sequence: unit.title,
         url: new URL(lesson.cardUrl || unit.url, origin).href,
-        description: [lesson.summary, lesson.url ? 'Lesson plan: ' + new URL(lesson.url, origin).href : '',
+        description: [lesson.description || lesson.summary, lesson.url ? 'Lesson plan: ' + new URL(lesson.url, origin).href : '',
           ...lesson.activities.filter(activity => activity.url).map(activity =>
             activity.title + ': ' + new URL(activity.url, origin).href)].filter(Boolean).join('\n') } };
   }
   async function load(year, semester) {
     if (!readTeachingCatalogue) throw problem('The DTECH-HUB Unit Library reader is not configured.', 503);
     const [order, catalogue] = await Promise.all([readOrder(), readTeachingCatalogue()]);
-    const units = unitLibrary(catalogue.pathways), issues = [], drafts = [], legacy = [], manifests = [];
+    const catalogueUnits = unitLibrary(catalogue.pathways), issues = [], drafts = [], legacy = [], manifests = [], lessonCards = [];
     for (const card of order.cards) {
       let info;
       try { info = metadata(card); }
       catch (error) { issues.push({ list: 'MiddleDTECH', name: card.name, message: error.message }); continue; }
-      if (!info) { drafts.push({ id: card.id, name: card.name, url: card.url }); continue; }
+      if (!info) {
+        let lesson;
+        try { lesson = lessonMetadata(card); }
+        catch (error) { issues.push({ list: 'MiddleDTECH', name: card.name, message: error.message }); continue; }
+        if (lesson) {
+          if (lesson.year === year && lesson.semester === semester) lessonCards.push({ card, lesson });
+        } else drafts.push({ id: card.id, name: card.name, url: card.url });
+        continue;
+      }
       if (info.year !== year || info.semester !== semester) continue;
       (info.legacy ? legacy : manifests).push({ card, info });
     }
@@ -101,11 +130,33 @@ function createMiddleUnitOrder({ readOrder, readTeachingCatalogue, writer, listI
     const selection = manifests[0]?.info || {
       units: legacy.map(item => item.info.unitId),
       lessons: legacy.flatMap(item => {
-        const unit = units.find(source => source.id === item.info.unitId);
+        const unit = catalogueUnits.find(source => source.id === item.info.unitId);
         return (unit?.lessons || []).map(lesson => ({ unitId: unit.id, lessonId: lesson.id }));
       })
     };
     if (new Set(selection.units).size !== selection.units.length) issues.push({ list: 'MiddleDTECH', name: 'Units', message: 'Duplicate selected units require review.' });
+    const normal = value => value.trim().toLocaleLowerCase('en-NZ');
+    const units = catalogueUnits.map(unit => {
+      const cards = lessonCards.filter(item => item.lesson.unitId === unit.id);
+      if (!cards.length) return unit;
+      const counts = new Map();
+      for (const item of cards) counts.set(item.lesson.sequence, (counts.get(item.lesson.sequence) || 0) + 1);
+      const lessons = cards.sort((a, b) => a.lesson.sequence - b.lesson.sequence).flatMap(({ card, lesson }) => {
+        if (counts.get(lesson.sequence) !== 1) {
+          issues.push({ list: 'MiddleDTECH', name: card.name, message: 'Duplicate lesson sequence within this unit requires review.' });
+          return [];
+        }
+        const matches = unit.lessons.filter(item => normal(item.title) === normal(lesson.title));
+        const hub = matches.length === 1 ? matches[0] : null;
+        return [{ id: card.id, catalogueId: hub?.id || null, title: lesson.title, summary: card.desc.split(/\r?\n\r?\n/).slice(1).join('\n\n'),
+          description: card.desc, status: hub?.status || 'planning', url: hub?.url || null,
+          cardUrl: cardLink(card.url), activities: hub?.activities || [] }];
+      });
+      return { ...unit, lessons };
+    });
+    const findLesson = (unitId, lessonId) =>
+      units.find(unit => unit.id === unitId)?.lessons.find(lesson => lesson.id === lessonId) ||
+      catalogueUnits.find(unit => unit.id === unitId)?.lessons.find(lesson => lesson.id === lessonId);
     const selectedUnits = selection.units.map(id => units.find(unit => unit.id === id)).filter(Boolean);
     for (const id of selection.units) if (!units.some(unit => unit.id === id)) {
       issues.push({ list: 'MiddleDTECH', name: id, message: 'The selected unit is missing from the library.' });
@@ -113,12 +164,13 @@ function createMiddleUnitOrder({ readOrder, readTeachingCatalogue, writer, listI
     const entries = [];
     for (const item of selection.lessons) {
       const unit = selectedUnits.find(source => source.id === item.unitId);
-      const lesson = unit?.lessons.find(source => source.id === item.lessonId);
+      const lesson = unit && findLesson(item.unitId, item.lessonId);
       if (!unit || !lesson) issues.push({ list: 'MiddleDTECH', name: item.lessonId, message: 'A saved lesson is missing from the selected unit.' });
       else entries.push(entry(unit, lesson));
     }
     return { entries, selectedUnits, libraries: { units, kits: [] }, issues, drafts, year, semester,
-      orderCardCount: entries.length, orderVersion: order.orderVersion, manifestId: manifests[0]?.card.id || null };
+      orderCardCount: entries.length, orderVersion: order.orderVersion, manifestId: manifests[0]?.card.id || null,
+      catalogueUnits };
   }
   async function save(year, semester, body) {
     const { version, unitIds, lessons } = body || {};
@@ -127,9 +179,16 @@ function createMiddleUnitOrder({ readOrder, readTeachingCatalogue, writer, listI
     const original = await load(year, semester);
     if (original.orderVersion !== version) throw problem('The Trello order changed. Refresh and review your draft before saving.');
     if (original.issues.length || !unitIds.every(id => original.libraries.units.some(unit => unit.id === id)) ||
-        !lessons.every(item => original.libraries.units.find(unit => unit.id === item.unitId)?.lessons.some(lesson => lesson.id === item.lessonId))) {
+        !lessons.every(item => [original.libraries.units, original.catalogueUnits].some(units =>
+          units.find(unit => unit.id === item.unitId)?.lessons.some(lesson => lesson.id === item.lessonId)))) {
       throw problem('Review missing or invalid units and lessons before saving. Your draft has not been saved.');
     }
+    const identities = lessons.map(item => {
+      const current = original.libraries.units.find(unit => unit.id === item.unitId)?.lessons || [];
+      const matched = current.find(lesson => lesson.id === item.lessonId || lesson.catalogueId === item.lessonId);
+      return item.unitId + ':' + (matched?.id || item.lessonId);
+    });
+    if (new Set(identities).size !== identities.length) throw problem('A lesson appears more than once in the order. Your draft has not been saved.', 400);
     const { read, write } = await writer();
     const desc = [MANIFEST, 'Year: ' + year, 'Semester: ' + semester, 'Approval: Approved',
       'Selection: ' + JSON.stringify({ units: unitIds, lessons })].join('\n');
