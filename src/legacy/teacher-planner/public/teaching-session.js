@@ -72,12 +72,15 @@
     main.append(notes, roll, trello);
     layout.append(main);
     let orderPanel;
-    if (helpers.juniorOrderRequest && globalThis.plannerJuniorTeaching?.isJuniorSession(data.event)) {
-      const aside = el('aside', '', { class: 'session-junior-order', 'aria-label': 'JuniorDTECH teaching order for selected class',
+    const middleOrder = helpers.middleOrderRequest && globalThis.plannerJuniorTeaching?.isMiddleSession(data.event);
+    if (middleOrder || helpers.juniorOrderRequest && globalThis.plannerJuniorTeaching?.isJuniorSession(data.event)) {
+      const name = middleOrder ? 'MiddleDTECH' : 'JuniorDTECH';
+      const aside = el('aside', '', { class: 'session-junior-order', 'aria-label': name + ' teaching order for selected class',
         'data-planner-navigation': '' });
       layout.append(aside);
       layout.setAttribute('class', 'session-content-layout session-with-junior-order');
-      orderPanel = globalThis.plannerJuniorTeaching.mountOrderPanel(aside, data, { el, request: helpers.juniorOrderRequest });
+      orderPanel = globalThis.plannerJuniorTeaching.mountOrderPanel(aside, data, { el,
+        request: middleOrder ? helpers.middleOrderRequest : helpers.juniorOrderRequest, name, semesterForDate: helpers.semesterForDate });
     }
     page.append(toggle, layout);
     function section(title) {

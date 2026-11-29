@@ -2425,7 +2425,13 @@ to move on require explicit confirmation. Timetable or term-date errors are
 shown rather than guessing classes or semesters.
 
 For a verified MiddleDTECH timetable session, a matching dated `MDTECH` card
-takes precedence. Otherwise the session uses the shared order and that class's
+takes precedence. Cards using `class_key: MDTECH` identify the timetable class
+with a title such as `11:20 — MDTECH | 81D — Trello`; the title time must agree
+with the metadata and period, and the class must match the unambiguous timetable.
+Duplicate or unclear references are reported rather than guessed. The collapsible
+MiddleDTECH sidebar reads the order for the session's year and semester; its
+planned and completed labels reflect dated slots and saved Notes, not the current
+shared position. Otherwise the session uses the shared order and that class's
 saved progress, with kits included only when selected for the session. With no
 saved unit position, the first queued lesson supplies an initial draft reference;
 it does not confirm teaching or replace a saved position needing review. An empty

@@ -52,13 +52,16 @@
   function warnings(el, host, issues) {
     for (const issue of issues) host.append(el('p', issue.name + ': ' + issue.message, { role: 'alert' }));
   }
-  function draftSlot(entry, number) {
+  function draftSlot(entry, number, middle = false) {
     const source = entry.source;
-    const details = source.description.split(/\r?\n/)
-      .filter(line => !/^(?:Type|Unit|Lesson|Plan|Activity|Scheduling|Library card):/i.test(line)).join('\n').trim();
+    const lines = source.description.split(/\r?\n/);
+    const details = lines.filter(line => !/^(?:Type|Unit|Lesson|Plan|Activity|Scheduling|Library card):/i.test(line) &&
+      (!middle || !/^(?:Unit ID|Lesson sequence|Year|Semester|Teaching readiness|Source|Unit Plan|Lesson Plan|Print Resources?|Preparation(?: & reminders)?|Continuation):/i.test(line)))
+      .map(line => middle ? line.replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()]+/g, '').trimEnd() : line)
+      .filter(line => !middle || !/^[^:]{1,100}:\s*$/.test(line)).join('\n').trim();
     const resources = [{ category: 'Web Links', resource: 'Open library card in Trello', resourceUrl: source.url }];
     const links = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()]+)/g;
-    for (const line of details.split('\n')) {
+    for (const line of (middle ? lines : details.split('\n'))) {
       for (const match of line.matchAll(links)) {
         const label = match[1] || line.slice(0, match.index).replace(/[:\s-]+$/, '').trim() || 'Resource';
         const category = /^unit plan$/i.test(label) ? 'Unit Plan' : /^lesson plan$/i.test(label) ? 'Lesson Plan' :
@@ -69,13 +72,18 @@
     const type = { routine: 'Routine', unit: 'Unit Library', kit: 'Kit' }[entry.kind];
     return { number: String(number), type, colour: { routine: 'routine', unit: 'unit-library', kit: 'kit' }[entry.kind],
       title: entry.title, unit: entry.kind === 'unit' ? entry.sequence : '', lesson: entry.kind === 'unit' ? entry.title : '',
-      details, reminder: '', resource: '', resourceUrl: '', resources };
+      details, reminder: middle && entry.kind === 'unit' && !source.lessonUrl ? 'Planned' : '',
+      resource: '', resourceUrl: '', resources };
   }
   function isJuniorSession(event) {
     if (!event.classKey || event.source === 'ambiguous' || event.source === 'manual') return false;
     if (/^JuniorDTECH(?:\s|\(|$)/i.test(event.course || '')) return true;
     const match = /^(?:PIDTECH|SRDTECH|JUNIORDTECH)\s*\(([A-Z0-9_-]+)\)$/i.exec(event.title || '');
     return event.source === 'KAMAR' && match?.[1].toUpperCase() === event.classKey;
+  }
+  function isMiddleSession(event) {
+    const match = /^MDTECH\s*\(([A-Z0-9_-]+)\)$/i.exec(event.title || '');
+    return event.source === 'KAMAR' && Boolean(event.classKey) && match?.[1].toUpperCase() === event.classKey;
   }
   function orderEvidence(entries, slots, content, dated) {
     const normal = value => String(value || '').trim().toLocaleLowerCase('en-NZ');
@@ -129,14 +137,14 @@
       return { entry, planned, labels };
     });
   }
-  function mountOrderPanel(host, session, { el, request }) {
+  function mountOrderPanel(host, session, { el, request, name = 'JuniorDTECH', semesterForDate }) {
     const header = el('div', '', { class: 'session-order-heading' });
-    const heading = el('h3', 'JuniorDTECH teaching order');
-    const toggle = el('button', 'Hide JuniorDTECH order', { type: 'button', 'aria-expanded': 'true',
+    const heading = el('h3', name + ' teaching order');
+    const toggle = el('button', 'Hide ' + name + ' order', { type: 'button', 'aria-expanded': 'true',
       'aria-controls': 'session-junior-sequence' });
     const body = el('div', '', { id: 'session-junior-sequence' });
     const reminder = el('div', '', { class: 'session-order-reminder' });
-    const list = el('ol', '', { class: 'session-order-scroll', 'aria-label': 'Shared JuniorDTECH order', tabindex: '0' });
+    const list = el('ol', '', { class: 'session-order-scroll', 'aria-label': 'Shared ' + name + ' order', tabindex: '0' });
     body.append(reminder, list);
     header.append(heading, toggle); host.append(header, body);
     let catalogue, slots = [], dated = false, planError, orderError, content = session.revision > 0 ? session.content : {};
@@ -150,7 +158,7 @@
     }
     toggle.addEventListener('click', () => {
       body.hidden = !body.hidden;
-      toggle.textContent = body.hidden ? 'Show JuniorDTECH order' : 'Hide JuniorDTECH order';
+      toggle.textContent = (body.hidden ? 'Show ' : 'Hide ') + name + ' order';
       toggle.setAttribute('aria-expanded', String(!body.hidden));
       ensureCurrentVisible();
     });
@@ -203,7 +211,7 @@
         }
         list.append(row);
       }
-      if (!evidence.length) list.append(el('li', 'No JuniorDTECH teaching order has been set.'));
+      if (!evidence.length) list.append(el('li', 'No ' + name + ' teaching order has been set.'));
       if (catalogue.issues.length) {
         const checks = el('details');
         checks.append(el('summary', 'Items to check (' + catalogue.issues.length + ')'));
@@ -212,12 +220,15 @@
       ensureCurrentVisible();
     }
     render();
-    request('catalogue').then(data => {
+    const orderRequest = name === 'MiddleDTECH' ?
+      semesterForDate(session.event.date).then(semester => request(session.event.date.slice(0, 4) + '/' + semester)) :
+      request('catalogue');
+    orderRequest.then(data => {
       if (!host.isConnected) return;
       catalogue = data; render();
     }).catch(error => {
       if (!host.isConnected) return;
-      orderError = 'JuniorDTECH order unavailable: ' + error.message;
+      orderError = name + ' order unavailable: ' + error.message;
       render();
     });
     return {
@@ -506,8 +517,8 @@
         });
         const text = el('button', '', { type: 'button', class: 'junior-order-title',
           'aria-label': 'Select ' + entry.title, 'aria-pressed': String(entry.source.id === selectedId) });
-        text.append(el('strong', entry.title), el('small', entry.sequence),
-          el('span', evidence.label, { class: 'junior-readiness-label' }));
+        text.append(el('strong', entry.title), el('small', entry.sequence));
+        if (!middle || evidence.label === 'Planned') text.append(el('span', evidence.label, { class: 'junior-readiness-label' }));
         if (evidence.gap) text.append(el('span', evidence.gap, { class: 'junior-order-gap', title: evidence.gap }));
         text.addEventListener('click', () => { selectedId = entry.source.id; renderSelected(); });
         const actions = el('div', '', { class: 'junior-order-actions' });
@@ -971,7 +982,7 @@
         const slot = globalThis.plannerSessionSchema.slots.find(item => item[0] === context.slot);
         const plan = { metadata: { class_key: context.classKey, display_title: name + ' proposed session',
           teaching_date: context.date, start_time: slot[2], room: context.location || '' },
-          slots: entries.map((entry, index) => draftSlot(entry, index + 1)),
+          slots: entries.map((entry, index) => draftSlot(entry, index + 1, name === 'MiddleDTECH')),
           preparation: entries.flatMap(entry => entry.source.description.split(/\r?\n/)
             .filter(line => /^Preparation(?: & reminders)?:\s*\S/i.test(line)).map(line => line.replace(/^[^:]+:\s*/, ''))).join('\n'),
           continuation: [...continuation, ...entries.flatMap(entry => entry.source.description.split(/\r?\n/)
@@ -985,5 +996,5 @@
     load();
     return { dispose() { disposed = true; } };
   }
-  globalThis.plannerJuniorTeaching = { mountPage, mountSession, proposedEntries, draftSlot, isJuniorSession, orderEvidence, mountOrderPanel, lessonReadiness };
+  globalThis.plannerJuniorTeaching = { mountPage, mountSession, proposedEntries, draftSlot, isJuniorSession, isMiddleSession, orderEvidence, mountOrderPanel, lessonReadiness };
 })();

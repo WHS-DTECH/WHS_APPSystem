@@ -121,6 +121,14 @@
       switching = false, reading = false, dateChanging = false;
     let scheduledSessions = [];
     let selectedDate = context.date;
+    function matchesSession(card, session) {
+      if (!session.classKey || card.metadata.teaching_date !== session.date || card.metadata.session_slot !== session.slot) return false;
+      if (card.metadata.class_key === session.classKey) return true;
+      return card.mappedClassKey === session.classKey && card.metadata.class_key === 'MDTECH' &&
+        /^MDTECH\s*\(([A-Z0-9_-]+)\)$/i.exec(session.title || '')?.[1].toUpperCase() === session.classKey &&
+        scheduledSessions.some(item => item.date === session.date && item.slot === session.slot &&
+          item.classKey === session.classKey && item.source === 'KAMAR' && item.title === session.title);
+    }
     function ensureSelectedVisible() {
       if (typeof sessions.querySelector !== 'function') return;
       const selected = sessions.querySelector('[data-selected="true"]');
@@ -146,8 +154,7 @@
         'Select a class row to open your saved default view. Notes and Trello buttons open a one-off view.' :
         'No teaching sessions are scheduled for this date.');
       for (const session of scheduledSessions) {
-        const card = result?.cards.find(item => item.metadata.session_slot === session.slot &&
-          session.classKey && item.metadata.class_key === session.classKey);
+        const card = result?.cards.find(item => matchesSession(item, session));
         const selected = selectedDate === session.date && context.slot === session.slot && context.classKey === session.classKey;
         const item = el('article', '', { class: 'teaching-day-session', 'data-selected': String(selected) });
         const openTrello = () => { if (!switching && !dateChanging) return card ? select(card, true) : openTrelloSession(session); };
@@ -204,9 +211,8 @@
       updatePlannedTitles();
     }
     function selectedCard() {
-      return result?.cards.find(card => card.metadata.teaching_date === context.date &&
-        card.metadata.session_slot === context.slot && (context.classKey ?
-          card.metadata.class_key === context.classKey : context.cardId === card.id));
+      return result?.cards.find(card => context.classKey ? matchesSession(card, context) :
+        card.metadata.teaching_date === context.date && card.metadata.session_slot === context.slot && context.cardId === card.id);
     }
     function updatePlannedTitles() {
       if (!plannedTitles) return;
@@ -238,7 +244,7 @@
         const [catalogue, kits] = await Promise.all([read(scope), read('session/' + selected.date + '/' + selected.slot + '/' + selected.classKey)]);
         if (current !== titlesGeneration || callback !== plannedTitles || !page.isConnected) return;
         const entries = globalThis.plannerJuniorTeaching.proposedEntries(catalogue, kits, selected.classKey);
-        const slots = entries.map((entry, index) => globalThis.plannerJuniorTeaching.draftSlot(entry, index + 1));
+        const slots = entries.map((entry, index) => globalThis.plannerJuniorTeaching.draftSlot(entry, index + 1, middle));
         callback(entries.map(entry => entry.title), 'Shared sequence draft (reference only):', '', slots);
       })().catch(failure => {
         if (current !== titlesGeneration || callback !== plannedTitles || !page.isConnected) return;
@@ -408,11 +414,17 @@
           feed.cards.length ? 'Read-only preparation. Select a session.' : 'No teaching cards are available for this date.';
         const matched = new Set();
         for (const session of scheduledSessions) {
-          const card = feed.cards.find(item => item.metadata.session_slot === session.slot &&
-            session.classKey && item.metadata.class_key === session.classKey);
+          const card = feed.cards.find(item => matchesSession(item, session));
           if (card) matched.add(card.id);
         }
-        for (const card of feed.cards) if (!matched.has(card.id)) sessionCard(card);
+        for (const card of feed.cards) if (!matched.has(card.id)) {
+          if (card.mappedClassKey) {
+            const warning = el('p', 'The MDTECH card for ' + card.mappedClassKey + ' does not match an unambiguous timetable session. ',
+              { role: 'alert' });
+            warning.append(el('a', 'Open Trello', { href: card.url, target: '_blank', rel: 'noopener noreferrer' }));
+            cards.append(warning);
+          } else sessionCard(card);
+        }
         if (feed.unassigned?.length) {
           cards.append(el('h3', 'Other cards in CURRENT TEACHING DAY'),
             el('p', 'Dates and sessions are not verified for these cards. They are shown read-only, not assigned to this day or class.'));
