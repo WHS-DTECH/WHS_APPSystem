@@ -359,7 +359,7 @@ test('Middle selected units and lesson order remain distinct through refresh, fa
     { id: 'binary', kind: 'unit', parent: true, title: 'Binary & Data', yearLevel: 'Years 9-10', sequence: 'Years 9-10',
       description: 'Data representation.', url: '/dtech-hub/learning-pathways/?type=unit#card-binary', planUrl: null,
       lessons: [{ id: 'piano', title: 'Binary Piano', summary: 'Build a piano.', status: 'active',
-        cardUrl: '/dtech-hub/learning-pathways/?type=lesson#card-piano',
+        cardUrl: 'https://trello.com/c/piano',
         url: '/dtech-hub/learning-pathways/lesson-binary-piano.html',
         activities: [{ title: 'Theory Notes - Number System', status: 'active', url: '/dtech-hub/learning-pathways/activity-number-system.html' }] },
         { id: 'decoding', title: 'Decoding Binary', summary: 'Decode.', status: 'planning', url: null,
@@ -416,6 +416,7 @@ test('Middle selected units and lesson order remain distinct through refresh, fa
   assert.deepEqual(titles(), ['Decoding Binary', 'Binary Piano']);
   byLabel('Select Binary Piano').events.click();
   assert.ok(slotDescendants(pane).some(item => item.textContent === 'Open DTECH-HUB teaching plan'));
+  assert.ok(slotDescendants(pane).some(item => item.attrs.href === 'https://trello.com/c/piano'));
   assert.ok(slotDescendants(pane).some(item => item.textContent.includes('Unfinished activity')));
   assert.equal(calls.filter(call => call.options).length, 0, 'adding and moving never write');
   const save = find(item => item.textContent === 'Save order');

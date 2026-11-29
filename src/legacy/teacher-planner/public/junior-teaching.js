@@ -333,7 +333,7 @@
       page.setAttribute('data-preferences-busy', String(busy));
       for (const { button, source, unitSelection } of addButtons) {
         const added = unitSelection ? selectedUnits.some(unit => unit.id === source.id) :
-          draft.some(entry => entry.source.id === source.id);
+          draft.some(entry => entry.source.id === source.id || source.catalogueId && entry.source.id === source.catalogueId);
         button.disabled = busy || added;
         button.textContent = added ? (unitSelection ? 'Selected' : 'Added') :
           unitSelection ? 'Select unit' : middle ? 'Add to teaching order' : 'Add';
@@ -550,7 +550,8 @@
           if (!lesson.url || verification?.get(lesson.url)?.available === false) item.append(el('p', 'Planned'));
           const add = el('button', 'Add to teaching order', { type: 'button', 'aria-label': 'Add ' + lesson.title + ' to teaching order' });
           add.addEventListener('click', () => {
-            if (busy || draft.some(entry => entry.source.id === lesson.id)) return;
+            if (busy || draft.some(entry => entry.source.id === lesson.id ||
+                lesson.catalogueId && entry.source.id === lesson.catalogueId)) return;
             const source = { ...lesson, lessonUrl: lesson.url, unitId: unit.id, kind: 'unit', sequence: unit.title };
             draft.push({ id: null, title: lesson.title, kind: 'unit', sequence: unit.title, source });
             dirty = true; selectedId = lesson.id; renderOrder(); updateControls();

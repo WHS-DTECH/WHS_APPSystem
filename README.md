@@ -2379,6 +2379,15 @@ The searchable right-hand **WHS Unit Library** uses the published DTECH-HUB
 catalogue; **Select unit** adds a unit to the middle panel, not its lessons to
 the queue. Missing resources remain visible without inventing links.
 
+For selected units, MiddleDTECH lesson cards in the shared list are matched by
+`Unit ID`, `Year` and `Semester`, then sorted by `Lesson sequence`. Their `Lesson`
+field is the displayed title; the Trello card remains unchanged and is linked in
+the detail pane. A lesson is enriched with Hub teaching and activity links only
+when its unit ID and title identify one catalogue lesson. Duplicate sequence
+numbers require review. Units with no scoped Trello lesson cards retain their
+existing catalogue lesson list, and previously saved catalogue lesson IDs remain
+usable. Discovering a Trello card does not automatically add it to the saved order.
+
 Select units and add, remove or move lessons in a draft, then click **Save order**. Only a confirmed
 Trello save changes the approved order. Failures keep the draft and supply a
 verified retry version where possible. Unsaved semester drafts remain available
