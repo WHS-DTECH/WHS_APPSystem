@@ -1,0 +1,112 @@
+<%- include('../partials/header') %>
+<section class="page-title">
+  <p class="eyebrow">Core Administration</p>
+  <h1>System Manager</h1>
+  <p>WHS APPSystem diagnostics and incident history. Observed <%= current.observedAt %>.</p>
+  <a href="/admin">Administrator Dashboard</a>
+</section>
+<% if (saved) { %><p role="status">Incident saved.</p><% } %>
+<% if (recorder.lastError) { %><p class="system-warning" role="alert"><%= recorder.lastError %></p><% } %>
+<% if (current.container.percent !== null && current.container.percent >= 80) { %>
+  <p class="system-warning" role="alert">Container memory is at <%= current.container.percent %>%. Limited headroom can cause an automatic restart and 502 errors. This does not identify a memory leak or its cause.</p>
+<% } %>
+<section class="stats">
+  <article><strong><%= mib(current.container.usedBytes) %></strong><span>Whole container memory</span><span>Limit: <%= mib(current.container.limitBytes) %> · <%= current.container.status %></span></article>
+  <article><strong><%= mib(current.node.rssBytes) %></strong><span>Node process RSS</span><span>Heap used: <%= mib(current.node.heapUsedBytes) %></span></article>
+  <article><strong><%= Math.floor(current.uptimeSeconds / 60) %> min</strong><span>Current Node uptime</span><span>Core database: <%= current.core.status %><%= current.core.latencyMs !== null ? ' (' + current.core.latencyMs + ' ms)' : '' %></span></article>
+</section>
+<section class="panel">
+  <h2>Recording and deployment</h2>
+  <p>Five-minute samples and startup snapshots are recorded automatically. Diagnostic snapshots are retained for seven days; incident notes are kept until explicitly managed. Missed samples are gaps, not zero memory.</p>
+  <p>Last snapshot in this process: <%= recorder.lastSaved || 'Not yet recorded' %> · <%= recorder.recording ? 'Recording' : 'Idle' %></p>
+  <p>Instance: <code><%= current.instanceId %></code> · <%= current.deployment.nodeVersion %> · <%= current.deployment.platform %> · Commit: <code><%= current.deployment.commit || 'Not supplied by host' %></code></p>
+  <p>Startup records identify new processes, not whether a restart was caused by deployment, memory pressure or another event. Use Render logs to establish the cause.</p>
+  <form method="post" action="/admin/system-manager/snapshots">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <button type="submit">Record snapshot now</button>
+    <a class="button" href="/admin/system-manager">Refresh live diagnostics</a>
+    <a class="button" href="/admin/infrastructure-costs">GitHub &amp; Render Costs</a>
+    <% if (current.deployment.renderServiceId) { %><a class="button" href="https://dashboard.render.com/web/<%= current.deployment.renderServiceId %>/metrics" target="_blank" rel="noopener noreferrer">Render metrics</a><% } %>
+  </form>
+  <details><summary>Latest Core migrations</summary><ul>
+    <% migrations.forEach(item => { %><li><code><%= item.id %></code> · <%= new Date(item.applied_at).toISOString() %></li><% }) %>
+  </ul></details>
+</section>
+<section class="panel">
+  <h2>Memory history</h2>
+  <p>Container counters include Node, Python workers and charged filesystem cache. Render may calculate its displayed memory differently. Process RSS values can share memory and must not be added as an exact container total.</p>
+  <% const measured = samples.filter(sample => Number.isFinite(sample.container?.percent)).slice().reverse();
+     const firstTime = measured.length ? new Date(measured[0].recorded_at).getTime() : 0;
+     const lastTime = measured.length ? new Date(measured[measured.length - 1].recorded_at).getTime() : 0;
+     const segments = [];
+     measured.forEach((sample, index) => {
+       const previous = measured[index - 1];
+       if (!previous || previous.instance_id !== sample.instance_id || new Date(sample.recorded_at) - new Date(previous.recorded_at) > 600000) segments.push([]);
+       segments[segments.length - 1].push(sample);
+     });
+  %>
+  <% if (measured.length > 1) { %>
+    <svg class="system-memory-chart" viewBox="0 0 640 150" role="img" aria-label="Recorded container memory percentage. Separate lines indicate restart or sampling gaps.">
+      <line x1="40" y1="20" x2="630" y2="20" class="system-chart-limit"/><text x="0" y="24">100%</text>
+      <line x1="40" y1="120" x2="630" y2="120" class="system-chart-limit"/><text x="8" y="124">0%</text>
+      <% segments.forEach(segment => { const points = segment.map(sample => {
+        const x = 40 + 590 * (new Date(sample.recorded_at).getTime() - firstTime) / Math.max(lastTime - firstTime, 1);
+        const y = 120 - Math.min(100, Math.max(0, sample.container.percent));
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' '); %><polyline points="<%= points %>" class="system-chart-line"/><% }) %>
+    </svg>
+    <p><%= measured[0].recorded_at.toISOString ? measured[0].recorded_at.toISOString() : measured[0].recorded_at %> to <%= current.observedAt %> (UTC)</p>
+  <% } else { %><p>Not enough container samples for a chart yet. Samples begin with this deployment; earlier memory usage cannot be reconstructed.</p><% } %>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Recorded (UTC)</th><th>Kind</th><th>Container</th><th>Node RSS</th><th>Snapshot</th></tr></thead>
+    <tbody><% samples.slice(0, 24).forEach(sample => { %><tr>
+      <td><%= new Date(sample.recorded_at).toISOString() %></td><td><%= sample.kind %></td>
+      <td><%= mib(sample.container?.usedBytes) %><%= sample.container?.percent != null ? ' (' + sample.container.percent + '%)' : '' %></td>
+      <td><%= mib(sample.node?.rssBytes) %></td><td><a href="/admin/system-manager/snapshots/<%= sample.id %>">View snapshot</a></td>
+    </tr><% }) %></tbody>
+  </table></div>
+</section>
+<section class="panel">
+  <h2>Processes in this service</h2>
+  <p><%= current.processes.status %>. No process command lines, environment values or tokens are collected.</p>
+  <div class="table-scroll"><table><thead><tr><th>Process</th><th>PID</th><th>Parent PID</th><th>RSS</th></tr></thead><tbody>
+    <% current.processes.rows.forEach(item => { %><tr><td><%= item.name %></td><td><%= item.pid %></td><td><%= item.parentPid %></td><td><%= mib(item.rssBytes) %></td></tr><% }) %>
+  </tbody></table></div>
+  <h3>Hosted Python apps</h3>
+  <ul><% current.hostedApps.forEach(item => { %><li><strong><%= item.name || item.slug %></strong> · <code><%= item.mountPath %></code> · <%= item.workers %> configured workers · <%= item.state %><%= item.pid ? ' · PID ' + item.pid : '' %></li><% }) %></ul>
+  <p>This view reads existing process state only. It does not start, stop or probe hosted applications.</p>
+</section>
+<section class="panel">
+  <h2>System boundaries and registered modules</h2>
+  <p class="system-warning"><strong>Operational DTECH-HUB is external to WHS APPSystem.</strong> Core's <code>/dtech-hub/</code> is the legacy integration attempt. Its catalogue MCP and Planner catalogue reader target the embedded copy, not the external operational Hub. External Hub health is not checked here.</p>
+  <div class="table-scroll"><table><thead><tr><th>Module</th><th>Registered destination</th><th>Boundary</th><th>Registry</th></tr></thead><tbody>
+    <% modules.forEach(item => { const destination = String(item.path || '');
+       const safeDestination = /^(?:\/(?!\/)[^\s\\?#]*|https:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[^\s?#]*)?)$/.test(destination) ? destination : 'Destination withheld: review in App Modules';
+    %><tr><td><%= item.display_name %></td><td><code><%= safeDestination %></code></td>
+      <td><%= item.module_key === 'dtech-hub' ? 'Legacy embedded DTECH integration' : destination.startsWith('https://') ? 'External address; health not checked' : 'Core route; readiness not checked' %></td>
+      <td><%= item.is_active ? 'Active' : 'Inactive' %></td></tr><% }) %>
+  </tbody></table></div>
+  <a href="/admin/modules">App Module Management</a>
+</section>
+<section class="panel">
+  <h2>Configuration checks</h2>
+  <p>Presence is not proof that credentials work or databases are healthy. Only Core's connection was tested. Separate module databases are not queried by this dashboard.</p>
+  <p>Google school sign-in: <%= current.configuration.google %></p>
+  <h3>Core MCP OAuth providers</h3><ul>
+    <% current.configuration.oauth.forEach(item => { %><li><strong><%= item.integration %></strong> · <%= item.status %> · <%= item.refresh %></li><% }) %>
+  </ul>
+  <% current.configuration.modules.forEach(item => { %><details>
+    <summary><%= item.key %> configuration</summary><ul>
+      <% item.variables.forEach(variable => { %><li><code><%= variable.name %></code> · <%= variable.configured ? 'Configured' : variable.optional ? 'Optional; not configured' : 'Not configured' %></li><% }) %>
+    </ul>
+  </details><% }) %>
+</section>
+<section class="panel">
+  <h2>Incident journal</h2>
+  <p>Record symptoms, distinguish suspected causes from verified findings, and keep actions and outcomes. Do not paste student records, credentials, tokens or raw environment/log dumps.</p>
+  <% if (!incidents.length) { %><p>No incidents recorded yet.</p><% } %>
+  <ul><% incidents.forEach(item => { %><li><a href="/admin/system-manager/incidents/<%= item.id %>"><%= item.details.title %></a> · <%= item.details.status %> · <%= item.details.occurredAt %></li><% }) %></ul>
+  <h3>Record an incident</h3>
+  <%- include('system-incident-form', { action: '/admin/system-manager/incidents', details: {}, version: null, csrf, statuses }) %>
+</section>
+<%- include('../partials/footer') %>

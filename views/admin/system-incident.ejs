@@ -1,0 +1,12 @@
+<%- include('../partials/header') %>
+<section class="page-title"><p class="eyebrow">Core Administration</p><h1><%= incident.details.title %></h1><a href="/admin/system-manager">System Manager</a></section>
+<section class="panel">
+  <p>Version <%= incident.version %> · Updated <%= new Date(incident.updated_at).toISOString() %> · <%= incident.updated_by %></p>
+  <p>Do not include student records, passwords, tokens or raw environment dumps.</p>
+  <%- include('system-incident-form', { action: '/admin/system-manager/incidents/' + incident.id, details: incident.details, version: incident.version, csrf, statuses }) %>
+  <details><summary>Previous versions (<%= incident.history.length %>)</summary>
+    <p>Showing up to 20 latest previous versions.</p>
+    <% incident.history.slice(-20).reverse().forEach(item => { %><article><h3>Version <%= item.version %> · <%= item.updated_at %></h3><pre class="system-json"><%= JSON.stringify(item.details, null, 2) %></pre></article><% }) %>
+  </details>
+</section>
+<%- include('../partials/footer') %>

@@ -150,4 +150,14 @@ function validProxyToken(value) {
     && crypto.timingSafeEqual(Buffer.from(value), Buffer.from(PROXY_TOKEN));
 }
 
-module.exports = { start, stop, isHosted, proxy, roleConfig, contentHash, validProxyToken };
+function diagnostics() {
+  return readManifests().map(item => {
+    const running = hosted.get(item.slug);
+    return { slug: item.slug, name: item.manifest.name, mountPath: item.manifest.mountPath || `/apps/${item.slug}`,
+      workers: 2, pid: running?.child.pid || null,
+      state: running ? (running.child.exitCode === null && !running.child.killed ? 'Started; readiness not checked' : 'Stopped') :
+        'Not started in this process' };
+  });
+}
+
+module.exports = { start, stop, isHosted, proxy, roleConfig, contentHash, validProxyToken, diagnostics };
