@@ -2280,6 +2280,8 @@ the current library card.
 Lesson readiness is read from the **source Unit Plans library card**, not a
 dated card or the order card. Record `Teaching readiness: Needs development`,
 `Teaching readiness: Ready to teach` or `Teaching readiness: Readiness unconfirmed`.
+The Teaching Order cards and their details display **Ready to use** for the ready
+status; the stored Trello value remains `Ready to teach` for compatibility.
 An optional `Development gap:` supplies the specific unfinished work.
 The explicit Trello value is authoritative, including **Readiness unconfirmed**.
 Record **Ready to teach** only after checking the teaching plan and required
@@ -2298,7 +2300,7 @@ alone does not establish readiness.
 **Refresh from Trello** rereads readiness and the current DTECH-HUB catalogue
 without changing the order, selected source identity, dated plans or progress.
 
-Licence Kit activities show **Ready to teach** when their kit title and activity
+Licence Kit activities show **Ready to use** when their kit title and activity
 title uniquely match active entries in the live DTECH-HUB Practical Skills
 catalogue, with the activity linked to that same kit ID. A kit match alone or an
 activity with the same title in another kit does not qualify. Missing, inactive
