@@ -153,8 +153,8 @@ function createDtechCatalogueMcpRouter({ env = process.env, dbQuery = coreQuery,
   router.use(issuerMetadataPath, metadataHandler({
     issuer, authorization_endpoint: issuer + '/oauth/authorize', token_endpoint: issuer + '/oauth/token',
     revocation_endpoint: issuer + '/oauth/revoke', response_types_supported: ['code'],
-    grant_types_supported: ['authorization_code'], code_challenge_methods_supported: ['S256'],
-    token_endpoint_auth_methods_supported: ['none'], revocation_endpoint_auth_methods_supported: ['none'], scopes_supported: [SCOPE]
+    grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'],
+    token_endpoint_auth_methods_supported: ['none'], revocation_endpoint_auth_methods_supported: ['none'], scopes_supported: [SCOPE, 'offline_access']
   }));
   router.use(metadataPath, metadataHandler({ resource: resource.href, authorization_servers: [issuer],
     scopes_supported: [SCOPE], resource_name: 'WHS DTECH Catalogue' }));

@@ -23,6 +23,7 @@ const MCP_PATH = PREFIX + '/mcp';
 const SCOPE = 'planner:read';
 const CLIENT_ID = 'teacher-planner-chatgpt';
 const TOKEN_SECONDS = 28800;
+const DTECH_REFRESH_SECONDS = 90 * 24 * 60 * 60;
 const hash = value => crypto.createHash('sha256').update(value).digest('base64url');
 const opaque = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const yearSchema = z.number().int().min(2000).max(2100);
@@ -76,9 +77,11 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
   const selected = integrations[integration];
   if (!selected) throw new Error('Unknown MCP integration.');
   const { clientId, scope, table, label, consentKey } = selected;
+  const refreshEnabled = integration === 'dtech-catalogue';
   const client = { client_id: clientId, client_name: selected.clientName,
     redirect_uris: [callback], token_endpoint_auth_method: 'none',
-    grant_types: ['authorization_code'], response_types: ['code'], scope };
+    grant_types: refreshEnabled ? ['authorization_code', 'refresh_token'] : ['authorization_code'],
+    response_types: ['code'], scope: refreshEnabled ? scope + ' offline_access' : scope };
   const guard = work => async (...args) => {
     try { return await work(...args); }
     catch (error) {
@@ -99,9 +102,13 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
       if (!opaque(params.codeChallenge) || typeof params.state !== 'string' || !params.state || params.state.length > 512) {
         throw new InvalidRequestError('A valid PKCE challenge and state are required.');
       }
-      if (params.scopes?.length && (params.scopes.length !== 1 || params.scopes[0] !== scope)) {
-        throw new InvalidScopeError('Only ' + scope + ' is supported.');
+      const requestedScopes = params.scopes || [];
+      if (requestedScopes.length && (!requestedScopes.includes(scope) ||
+          new Set(requestedScopes).size !== requestedScopes.length ||
+          requestedScopes.some(item => item !== scope && !(refreshEnabled && item === 'offline_access')))) {
+        throw new InvalidScopeError('Only ' + scope + (refreshEnabled ? ' and offline_access' : '') + ' are supported.');
       }
+      const offlineAccess = refreshEnabled && requestedScopes.includes('offline_access');
       if (!req.user) {
         if (req.method !== 'GET') throw new AccessDeniedError('Sign in again and restart the ChatGPT connection.');
         if (safeNext(req.originalUrl) !== req.originalUrl) {
@@ -111,7 +118,7 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
       }
       const user = await authorizeUser(req.user.id);
       if (!user) throw new AccessDeniedError(selected.denied);
-      const binding = hash(JSON.stringify([user.id, registered.client_id, params.redirectUri, params.codeChallenge, params.state, resource.href]));
+      const binding = hash(JSON.stringify([user.id, registered.client_id, params.redirectUri, params.codeChallenge, params.state, resource.href, offlineAccess]));
       if (req.method === 'GET') {
         const csrf = crypto.randomBytes(32).toString('base64url');
         req.session[consentKey] = { csrf, binding, expires: Date.now() + 5 * 60000 };
@@ -119,7 +126,7 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
         return res.render(integration + '-mcp-consent', { csrf, fields: {
           client_id: registered.client_id, redirect_uri: params.redirectUri, response_type: 'code',
           code_challenge: params.codeChallenge, code_challenge_method: 'S256', state: params.state,
-          resource: resource.href, scope
+          resource: resource.href, scope: scope + (offlineAccess ? ' offline_access' : '')
         } });
       }
       const pending = req.session[consentKey];
@@ -135,8 +142,15 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
       const code = crypto.randomBytes(32).toString('base64url');
       await query(`DELETE FROM ${table}_codes WHERE expires_at <= NOW()`);
       await query(`DELETE FROM ${table}_grants WHERE expires_at <= NOW()`);
-      await query(`INSERT INTO ${table}_codes(code_hash,user_id,client_id,redirect_uri,challenge,resource)
-        VALUES($1,$2,$3,$4,$5,$6)`, [hash(code), user.id, registered.client_id, params.redirectUri, params.codeChallenge, resource.href]);
+      if (refreshEnabled) {
+        await query('DELETE FROM dtech_catalogue_mcp_refresh_tokens WHERE expires_at <= NOW()');
+        await query('DELETE FROM dtech_catalogue_mcp_token_families WHERE expires_at <= NOW()');
+        await query(`INSERT INTO ${table}_codes(code_hash,user_id,client_id,redirect_uri,challenge,resource,offline_access)
+          VALUES($1,$2,$3,$4,$5,$6,$7)`, [hash(code), user.id, registered.client_id, params.redirectUri, params.codeChallenge, resource.href, offlineAccess]);
+      } else {
+        await query(`INSERT INTO ${table}_codes(code_hash,user_id,client_id,redirect_uri,challenge,resource)
+          VALUES($1,$2,$3,$4,$5,$6)`, [hash(code), user.id, registered.client_id, params.redirectUri, params.codeChallenge, resource.href]);
+      }
       const redirect = new URL(params.redirectUri);
       redirect.searchParams.set('code', code);
       redirect.searchParams.set('state', params.state);
@@ -155,15 +169,62 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
       if (!opaque(code) || redirectUri !== callback) throw new InvalidGrantError('Invalid authorisation code exchange.');
       const row = (await query(`DELETE FROM ${table}_codes
         WHERE code_hash=$1 AND client_id=$2 AND redirect_uri=$3 AND resource=$4 AND expires_at>NOW()
-        RETURNING user_id`, [hash(code), registered.client_id, redirectUri, resource.href])).rows[0];
+        RETURNING ${refreshEnabled ? 'user_id,offline_access' : 'user_id'}`, [hash(code), registered.client_id, redirectUri, resource.href])).rows[0];
       if (!row || !await authorizeUser(row.user_id)) throw new InvalidGrantError(label + ' authorisation expired or was withdrawn.');
       const token = crypto.randomBytes(32).toString('base64url');
+      if (refreshEnabled) {
+        const refreshToken = crypto.randomBytes(32).toString('base64url');
+        const familyId = crypto.randomUUID();
+        await query(`WITH family AS (
+          INSERT INTO ${table}_token_families(id,user_id,expires_at)
+          VALUES($7,$2,NOW() + $10 * INTERVAL '1 second') RETURNING id,expires_at
+        ), access_grant AS (
+          INSERT INTO ${table}_grants(token_hash,user_id,client_id,resource,scope,expires_at,family_id)
+          SELECT $1,$2,$3,$4,$5,NOW() + $6 * INTERVAL '1 second',id FROM family
+        )
+        INSERT INTO ${table}_refresh_tokens(token_hash,family_id,user_id,client_id,resource,offline_access,expires_at)
+        SELECT $8,id,$2,$3,$4,$9,expires_at FROM family`,
+        [hash(token), row.user_id, registered.client_id, resource.href, scope, TOKEN_SECONDS,
+          familyId, hash(refreshToken), row.offline_access, DTECH_REFRESH_SECONDS]);
+        return { access_token: token, token_type: 'Bearer', expires_in: TOKEN_SECONDS,
+          refresh_token: refreshToken, scope: scope + (row.offline_access ? ' offline_access' : '') };
+      }
       await query(`INSERT INTO ${table}_grants(token_hash,user_id,client_id,resource,scope,expires_at)
         VALUES($1,$2,$3,$4,$5,NOW() + $6 * INTERVAL '1 second')`,
       [hash(token), row.user_id, registered.client_id, resource.href, scope, TOKEN_SECONDS]);
       return { access_token: token, token_type: 'Bearer', expires_in: TOKEN_SECONDS, scope };
     }),
-    exchangeRefreshToken: async () => { throw new UnsupportedGrantTypeError('Reconnect after the eight-hour read-only grant expires.'); },
+    exchangeRefreshToken: guard(async (registered, refreshToken, requestedScopes, requestedResource) => {
+      if (!refreshEnabled) throw new UnsupportedGrantTypeError('Reconnect after the eight-hour read-only grant expires.');
+      if (requestedResource) checkResource(requestedResource);
+      if (!opaque(refreshToken)) throw new InvalidGrantError('Invalid refresh token.');
+      const row = (await query(`SELECT user_id,offline_access FROM ${table}_refresh_tokens
+        WHERE token_hash=$1 AND client_id=$2 AND resource=$3 AND expires_at>NOW()`,
+      [hash(refreshToken), registered.client_id, resource.href])).rows[0];
+      if (!row || !await authorizeUser(row.user_id)) throw new InvalidGrantError(label + ' authorisation expired or was withdrawn.');
+      if (requestedScopes && (!requestedScopes.includes(scope) || new Set(requestedScopes).size !== requestedScopes.length ||
+          requestedScopes.some(item => item !== scope && !(row.offline_access && item === 'offline_access')))) {
+        throw new InvalidScopeError('The requested scope exceeds the original grant.');
+      }
+      const offlineAccess = requestedScopes ? requestedScopes.includes('offline_access') : row.offline_access;
+      const accessToken = crypto.randomBytes(32).toString('base64url');
+      const nextRefreshToken = crypto.randomBytes(32).toString('base64url');
+      const rotated = (await query(`WITH consumed AS (
+        DELETE FROM ${table}_refresh_tokens
+        WHERE token_hash=$1 AND client_id=$2 AND resource=$3 AND expires_at>NOW()
+        RETURNING family_id,user_id,client_id,resource,expires_at
+      ), new_access AS (
+        INSERT INTO ${table}_grants(token_hash,user_id,client_id,resource,scope,expires_at,family_id)
+        SELECT $4,user_id,client_id,resource,$5,NOW() + $6 * INTERVAL '1 second',family_id FROM consumed
+      )
+      INSERT INTO ${table}_refresh_tokens(token_hash,family_id,user_id,client_id,resource,offline_access,expires_at)
+      SELECT $7,family_id,user_id,client_id,resource,$8,expires_at FROM consumed RETURNING family_id`,
+      [hash(refreshToken), registered.client_id, resource.href, hash(accessToken), scope, TOKEN_SECONDS,
+        hash(nextRefreshToken), offlineAccess])).rows[0];
+      if (!rotated) throw new InvalidGrantError('Refresh token expired or already used.');
+      return { access_token: accessToken, token_type: 'Bearer', expires_in: TOKEN_SECONDS,
+        refresh_token: nextRefreshToken, scope: scope + (offlineAccess ? ' offline_access' : '') };
+    }),
     verifyAccessToken: guard(async token => {
       if (!opaque(token)) throw new InvalidTokenError('Invalid ' + label + ' token.');
       const row = (await query(`SELECT user_id,client_id,resource,scope,expires_at FROM ${table}_grants
@@ -175,6 +236,18 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
     }),
     revokeToken: guard(async (registered, request) => {
       if (typeof request.token !== 'string') throw new InvalidRequestError('A token is required.');
+      if (refreshEnabled) {
+        await query(`WITH target AS (
+          SELECT family_id FROM ${table}_grants WHERE token_hash=$1 AND client_id=$2
+          UNION
+          SELECT family_id FROM ${table}_refresh_tokens WHERE token_hash=$1 AND client_id=$2
+        ), removed_family AS (
+          DELETE FROM ${table}_token_families WHERE id IN (SELECT family_id FROM target)
+        )
+        DELETE FROM ${table}_grants WHERE client_id=$2 AND token_hash=$1 AND family_id IS NULL`,
+        [hash(request.token), registered.client_id]);
+        return;
+      }
       await query(`DELETE FROM ${table}_grants WHERE token_hash=$1 AND client_id=$2`, [hash(request.token), registered.client_id]);
     })
   };
