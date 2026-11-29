@@ -3216,6 +3216,7 @@
         if (!globalThis.plannerJuniorTeaching) throw new Error(name + ' assets are unavailable.');
         globalThis.plannerJuniorTeaching.mountPage(content, { el, year, request: middle ? middleTeachingRequest : juniorTeachingRequest,
           readPathways: () => request('/dtech-hub/learning-pathways/library.json'),
+          readKits: () => request('/dtech-hub/practical-skills/library.json'),
           verifyResource: async path => {
             const response = await fetch(path, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', redirect: 'manual' });
             if (response.status === 404) return false;

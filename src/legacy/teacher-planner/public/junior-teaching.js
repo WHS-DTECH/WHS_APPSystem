@@ -226,7 +226,7 @@
       ensureCurrentVisible
     };
   }
-  function lessonReadiness(source, cards, verification) {
+  function lessonReadiness(source, cards, verification, kitCards) {
     const labels = { development: 'Needs development', ready: 'Ready to teach', unconfirmed: 'Readiness unconfirmed', routine: 'Routine' };
     const normal = value => String(value || '').trim().toLocaleLowerCase('en-NZ');
     const hubLink = value => typeof value === 'string' &&
@@ -256,12 +256,23 @@
         status = requiredMissing.length ? 'development' : 'unconfirmed';
         if (requiredMissing.length) gap = 'Required activities still to build: ' + requiredMissing.map(activity => activity.title).join('; ');
       }
+    } else if (source.kind === 'kit' && !source.parent) {
+      const live = (kitCards || []).filter(card => card.status === 'active' &&
+        /^\/dtech-hub\/practical-skills\/kit-worksheet\.html\?[^\s\\#]+$/.test(card.href))
+        .map(card => ({ card, params: new URL(card.href, 'https://planner.invalid').searchParams }))
+        .filter(item => item.params.getAll('kit').length === 1);
+      const kits = live.filter(({ card, params }) => normal(card.title) === normal(source.sequence) &&
+        !params.has('activity') && params.get('kit') === card.id);
+      const matches = kits.length === 1 ? live.filter(({ card, params }) =>
+        normal(card.title) === normal(source.title) && params.get('kit') === kits[0].card.id &&
+        params.getAll('activity').length === 1 && /^\d+$/.test(params.get('activity'))) : [];
+      status = matches.length === 1 ? 'ready' : 'unconfirmed';
     } else if (source.kind !== 'routine') status = 'unconfirmed';
     if (missingPlan) planUrl = null;
     for (const activity of missingActivities) activity.url = null;
     return { status, label: labels[status], gap, unit: units.length === 1 ? units[0] : null, lesson, planUrl, activities, errors };
   }
-  function mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource,
+  function mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, readKits, verifyResource,
     name = 'JuniorDTECH', semester: initialSemester = 1, loadClasses, onSemesterChange }) {
     const middle = name === 'MiddleDTECH';
     const page = el('section', '', { class: 'junior-teaching junior-order-editor', 'data-planner-navigation': '' });
@@ -304,7 +315,7 @@
     page.append(el('h2', name, { class: 'paper-heading' }), tools, status, columns, checks, progress);
     host.append(page);
     const types = { routine: ['↻', 'Routine'], unit: ['▤', 'Unit lesson'], kit: ['◆', 'Licence Kit activity'] };
-    let data, draft = [], busy = false, dirty = false, dragged, addButtons = [], selectedId, selections = [], pathways, pathwayError, verification;
+    let data, draft = [], busy = false, dirty = false, dragged, addButtons = [], selectedId, selections = [], pathways, pathwayError, kitCards, kitError, verification;
     const semesterDrafts = new Map();
     let searchText = '';
     function announce(message, error = false) {
@@ -406,11 +417,12 @@
         else selectedDetail.append(el('p', 'No linked lessons or activities.'));
         return;
       }
-      const source = entry.source, evidence = lessonReadiness(source, pathways, verification);
+      const source = entry.source, evidence = lessonReadiness(source, pathways, verification, kitCards);
       selectedDetail.append(el('h3', entry.title), el('p', entry.sequence),
         el('p', evidence.label, { class: 'junior-readiness-label', 'data-readiness': evidence.status }));
       if (evidence.gap) selectedDetail.append(el('p', evidence.gap));
       if (pathwayError && source.kind === 'unit') selectedDetail.append(el('p', pathwayError, { role: 'alert' }));
+      if (kitError && source.kind === 'kit') selectedDetail.append(el('p', kitError, { role: 'alert' }));
       for (const error of evidence.errors) selectedDetail.append(el('p', error, { role: 'alert' }));
       if (source.kind === 'unit') {
         selectedDetail.append(el('h4', 'DTECH-HUB lesson and activities'));
@@ -448,7 +460,7 @@
       if (!draft.some(entry => entry.source.id === selectedId)) selectedId = draft[0]?.source.id;
       for (const [index, entry] of draft.entries()) {
         const evidence = middle ? { status: 'unconfirmed', label: dirty ? 'Draft unit' : 'Saved unit' } :
-          lessonReadiness(entry.source, pathways, verification);
+          lessonReadiness(entry.source, pathways, verification, kitCards);
         const card = el('li', '', { class: 'junior-order-card junior-kind-' + entry.kind, 'data-readiness': evidence.status });
         const handle = el('button', '⠿', { type: 'button', draggable: 'true', class: 'junior-drag-handle',
           'aria-label': 'Drag ' + entry.title + ' to reorder', title: 'Drag to reorder, or use Move up and Move down' });
@@ -604,14 +616,23 @@
       if (middle) orderHeading.textContent = 'Teaching order — ' + year + ', Semester ' + semester.value;
       announce('Reading ' + name + (middle ? ' ' + year + ', Semester ' + semester.value : '') + '...');
       try {
-        const [current, hub] = await Promise.all([request(orderPath()), !middle && readPathways ? readPathways().then(cards => {
+        const [current, hub, kits] = await Promise.all([request(orderPath()), !middle && readPathways ? readPathways().then(cards => {
           if (!Array.isArray(cards) || !cards.every(card => card && typeof card.id === 'string' &&
             typeof card.title === 'string' && typeof card.cardType === 'string')) throw new Error('The DTECH-HUB catalogue is invalid.');
           return { cards };
         }).catch(error => ({ error: 'DTECH-HUB resources unavailable: ' + error.message })) :
-          Promise.resolve(middle ? {} : { error: 'DTECH-HUB resource verification is unavailable.' })]);
+          Promise.resolve(middle ? {} : { error: 'DTECH-HUB resource verification is unavailable.' }),
+          !middle && readKits ? readKits().then(cards => {
+            if (!Array.isArray(cards) || !cards.every(card => card && typeof card.id === 'string' &&
+              typeof card.title === 'string' && typeof card.href === 'string' && typeof card.status === 'string')) {
+              throw new Error('The DTECH-HUB Licence Kit catalogue is invalid.');
+            }
+            return { cards };
+          }).catch(error => ({ error: 'DTECH-HUB Licence Kits unavailable: ' + error.message })) :
+            Promise.resolve(middle ? {} : { error: 'DTECH-HUB Licence Kit catalogue is unavailable.' })]);
         if (!page.isConnected) return;
         pathways = hub.cards; pathwayError = hub.error;
+        kitCards = kits.cards; kitError = kits.error;
         verification = new Map();
         if ((pathways || middle) && verifyResource) {
           const links = new Set();
@@ -667,9 +688,9 @@
     save.addEventListener('click', saveOrder);
     load();
   }
-  function mountPage(host, { el, year, request, openTeachingDay, readPathways, verifyResource, name = 'JuniorDTECH',
+  function mountPage(host, { el, year, request, openTeachingDay, readPathways, readKits, verifyResource, name = 'JuniorDTECH',
     semester: initialSemester = 1, loadClasses, onSemesterChange, progressOnly = false }) {
-    if (!progressOnly) return mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, verifyResource,
+    if (!progressOnly) return mountOrderEditor(host, { el, request, openTeachingDay, year, readPathways, readKits, verifyResource,
       name, semester: initialSemester, loadClasses, onSemesterChange });
     const page = el('section', '', { 'data-planner-navigation': '', class: 'junior-teaching' });
     const heading = el('div', '', { class: 'planner-nav-buttons' });
