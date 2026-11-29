@@ -27,8 +27,8 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
   const clientId = isTracker ? 'student-tracker-chatgpt' : isCatalogue ? 'dtech-catalogue-chatgpt' : isAssessment ? 'assessment-manager-chatgpt' : CLIENT_ID;
   const scope = isTracker ? 'tracker:read' : isCatalogue ? 'dtech-catalogue:read' : isAssessment ? 'assessment:read' : 'planner:read';
   const owner = crypto.randomUUID();
-  const codes = new Map(), grants = new Map();
-  const state = { signedIn: true, allowed: true, reads: [], codes, grants };
+  const codes = new Map(), grants = new Map(), refreshTokens = new Map();
+  const state = { signedIn: true, allowed: true, reads: [], codes, grants, refreshTokens };
   const query = async (sql, values = []) => {
     if (isTracker) assert.match(sql, /student_tracker_mcp_/, 'Tracker never reads or writes Planner grants');
     if (isCatalogue) assert.match(sql, /dtech_catalogue_mcp_/, 'Catalogue never reads or writes other MCP grants');
@@ -37,9 +37,39 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
     sql = sql.replaceAll('dtech_catalogue_mcp', 'teacher_planner_mcp');
     sql = sql.replaceAll('assessment_manager_mcp', 'teacher_planner_mcp');
     if (sql.startsWith('DELETE') && sql.includes('expires_at <= NOW()')) return { rows: [] };
+    if (sql.startsWith('WITH family AS')) {
+      grants.set(values[0], { user_id: values[1], client_id: values[2], resource: values[3],
+        scope: values[4], expires_at: new Date(Date.now() + values[5] * 1000), family_id: values[6] });
+      refreshTokens.set(values[7], { family_id: values[6], user_id: values[1], client_id: values[2],
+        resource: values[3], offline_access: values[8], expires_at: new Date(Date.now() + values[9] * 1000) });
+      return { rows: [] };
+    }
+    if (sql.startsWith('WITH consumed AS')) {
+      const row = refreshTokens.get(values[0]);
+      if (!row || row.client_id !== values[1] || row.resource !== values[2] || row.expires_at <= new Date()) return { rows: [] };
+      refreshTokens.delete(values[0]);
+      grants.set(values[3], { ...row, scope: values[4], expires_at: new Date(Date.now() + values[5] * 1000) });
+      refreshTokens.set(values[6], { ...row, offline_access: values[7] });
+      return { rows: [{ family_id: row.family_id }] };
+    }
+    if (sql.startsWith('WITH target AS')) {
+      const token = grants.get(values[0]) || refreshTokens.get(values[0]);
+      if (token && token.client_id === values[1]) {
+        grants.delete(values[0]);
+        if (token.family_id) {
+          for (const [key, row] of grants) if (row.family_id === token.family_id) grants.delete(key);
+          for (const [key, row] of refreshTokens) if (row.family_id === token.family_id) refreshTokens.delete(key);
+        }
+      }
+      return { rows: [] };
+    }
+    if (sql.includes('FROM teacher_planner_mcp_refresh_tokens')) {
+      const row = refreshTokens.get(values[0]);
+      return { rows: row && row.client_id === values[1] && row.resource === values[2] && row.expires_at > new Date() ? [row] : [] };
+    }
     if (sql.startsWith('INSERT INTO teacher_planner_mcp_codes')) {
       codes.set(values[0], { user_id: values[1], client_id: values[2], redirect_uri: values[3],
-        challenge: values[4], resource: values[5], expires_at: Date.now() + 300000 });
+        challenge: values[4], resource: values[5], offline_access: values[6] || false, expires_at: Date.now() + 300000 });
       return { rows: [] };
     }
     if (sql.includes('FROM teacher_planner_mcp_codes')) {
@@ -200,6 +230,62 @@ test('DTECH catalogue MCP uses its own school consent, read-only scope and revoc
   const unconfigured = await fixture(t, { integration: 'dtech-catalogue', configured: false });
   assert.equal((await unconfigured.rpc(null, 'tools/list')).status, 401);
   assert.equal((await unconfigured.consent()).response.status, 503);
+});
+
+test('DTECH refresh tokens rotate, enforce scope and resource, recheck access and revoke their family', async t => {
+  const issuedAt = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now: issuedAt });
+  const f = await fixture(t, { integration: 'dtech-catalogue' });
+  const prefix = '/integrations/dtech-catalogue', clientId = 'dtech-catalogue-chatgpt';
+  const target = origin + prefix + '/mcp';
+  const metadata = await (await f.call('/.well-known/oauth-authorization-server' + prefix)).json();
+  assert.deepEqual(metadata.grant_types_supported, ['authorization_code', 'refresh_token']);
+  assert.deepEqual(metadata.scopes_supported, ['dtech-catalogue:read', 'offline_access']);
+  const form = await f.consent({ scope: 'dtech-catalogue:read offline_access' });
+  assert.match(form.html, /90 days/);
+  const tampered = await f.approve({ ...form.fields, scope: 'dtech-catalogue:read' });
+  assert.equal(new URL(tampered.headers.get('location')).searchParams.get('error'), 'access_denied');
+  const approval = await f.approve(form.fields);
+  const response = await f.exchange(new URL(approval.headers.get('location')).searchParams.get('code'));
+  assert.equal(response.status, 200);
+  const first = await response.json();
+  assert.equal(first.scope, 'dtech-catalogue:read offline_access');
+  assert.ok(first.refresh_token);
+  assert.equal(f.state.refreshTokens.has(first.refresh_token), false, 'only a hash is stored');
+  const expiresAt = f.state.refreshTokens.get(digest(first.refresh_token)).expires_at.getTime();
+  assert.equal(expiresAt, issuedAt + 90 * 86400000);
+  const refresh = (token, fields = {}) => f.call(prefix + '/oauth/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: clientId, grant_type: 'refresh_token', refresh_token: token, ...fields })
+  });
+  assert.equal((await refresh(first.refresh_token, { resource: 'https://other.example.test/mcp' })).status, 400);
+  assert.equal((await refresh(first.refresh_token, { scope: 'dtech-catalogue:read dtech-catalogue:write' })).status, 400);
+  f.state.allowed = false;
+  assert.equal((await refresh(first.refresh_token)).status, 400);
+  f.state.allowed = true;
+  t.mock.timers.tick(8 * 3600000);
+  assert.equal((await f.rpc(first.access_token, 'tools/list')).status, 401);
+  const refreshed = await refresh(first.refresh_token, { resource: target });
+  assert.equal(refreshed.status, 200);
+  const second = await refreshed.json();
+  assert.notEqual(second.refresh_token, first.refresh_token);
+  assert.equal(second.scope, first.scope);
+  assert.equal(f.state.refreshTokens.get(digest(second.refresh_token)).expires_at.getTime(), expiresAt);
+  assert.equal((await refresh(first.refresh_token)).status, 400, 'rotated token cannot be replayed');
+  assert.equal((await f.rpc(second.access_token, 'tools/list')).status, 200);
+  const narrowed = await (await refresh(second.refresh_token, { scope: 'dtech-catalogue:read' })).json();
+  assert.equal(narrowed.scope, 'dtech-catalogue:read');
+  assert.equal((await refresh(narrowed.refresh_token, { scope: 'dtech-catalogue:read offline_access' })).status, 400);
+  const revoke = await f.call(prefix + '/oauth/revoke', { method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: clientId, token: second.access_token }) });
+  assert.equal(revoke.status, 200);
+  assert.equal((await f.rpc(narrowed.access_token, 'tools/list')).status, 401);
+  assert.equal((await refresh(narrowed.refresh_token)).status, 400);
+  const reconnect = await f.link();
+  assert.ok(reconnect.refresh_token, 'clients that omit offline_access still receive refresh support');
+  t.mock.timers.tick(90 * 86400000);
+  assert.equal((await refresh(reconnect.refresh_token)).status, 400);
 });
 
 test('Assessment Manager MCP requires separate consent, offers read-only tools and rechecks access', async t => {

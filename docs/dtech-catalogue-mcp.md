@@ -26,8 +26,11 @@ other source errors fail explicitly rather than returning an empty catalogue.
 - MCP URL: `https://whs-appsystem.onrender.com/integrations/dtech-catalogue/mcp`
 - OAuth client ID: `dtech-catalogue-chatgpt`
 - Client authentication: none (public client; no client secret)
-- Scope: `dtech-catalogue:read`
-- OAuth: authorisation code with PKCE S256; eight-hour grant, no refresh token
+- Scope: `dtech-catalogue:read`; optional `offline_access`
+- OAuth: authorisation code with PKCE S256. Eight-hour access tokens are issued
+  with a rotating refresh token, whether or not the client requests `offline_access`.
+  Refresh tokens expire 90 days after approval; reconnect after that or if a
+  rotated token is lost. Each refresh rechecks current teaching access.
 - Sign in using an active school Google account with current DTECH teaching
   access, then approve the read-only consent screen. Access is rechecked on
   every request.
@@ -39,11 +42,15 @@ copy another connector's callback. Supported callback forms are
 `https://chatgpt.com/connector/oauth/<connector-id>` and
 `https://chatgpt.com/connector_platform_oauth_redirect`. The existing
 `APP_BASE_URL` and `DTECH_DATABASE_URL` remain in use. Core startup applies
-`061_dtech_catalogue_mcp.sql`; it creates only separate OAuth code and grant
-tables. No DTECH catalogue migration is required.
+`061_dtech_catalogue_mcp.sql` and `066_dtech_catalogue_mcp_refresh.sql`; they
+create separate OAuth code, grant and refresh-token storage. Only token hashes
+are stored. Refresh tokens rotate on use, are bound to this client and resource,
+and revoking a current access or refresh token revokes its whole token family.
+No DTECH catalogue migration is required.
 
 Until the callback is configured, discovery is available but authorisation is
-disabled. Reconnect after the grant expires. Only use a school-authorised
+disabled. Existing connections issued before refresh support must reconnect once
+to obtain a refresh token. Only use a school-authorised
 ChatGPT workspace: catalogue titles and links sent through this connection are
 processed under that workspace's policies.
 
