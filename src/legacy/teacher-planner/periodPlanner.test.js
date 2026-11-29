@@ -1743,7 +1743,7 @@ test('Friday class boxes use the saved default while explicit buttons remain one
   boxes()[0].events.click({ target: {} });
   assert.equal(opened.length, before, 'class clicks cannot interrupt a session switch');
 });
-test('Teaching Day expands only the selected dated period and scrolls the sidebar without moving the workspace', async () => {
+test('Teaching Day expands only the selected dated period without scrolling the session list', async () => {
   const context = { plannerSessionSchema: require('./public/session-schema'), URLSearchParams }, host = node();
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/teaching-day-trello'), 'utf8'), context);
   let list;
@@ -1790,7 +1790,7 @@ test('Teaching Day expands only the selected dated period and scrolls the sideba
   list.children[3].children[0].events.click();
   assert.deepEqual(opened, ['p4']);
   assert.deepEqual(list.children.map(card => card.attrs['data-selected']), ['false', 'false', 'false', 'true']);
-  assert.equal(list.scrollTop, 120);
+  assert.equal(list.scrollTop, 0);
   assert.equal(dashboard.workspace.scrollTop, 37);
   assert.ok(slotDescendants(list.children[3]).some(item => item.textContent === 'Open Notes'));
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/teaching-session'), 'utf8'), context);
@@ -1798,12 +1798,12 @@ test('Teaching Day expands only the selected dated period and scrolls the sideba
     event: { date: '2026-11-27', slot: 'p4', label: 'Period 4', classKey: 'JSR' },
     content: { note: 'Saved', evaluation: '', activities: [],
       session: { title: 'SRDTECH', type: 'teaching', startTime: '12:20', endTime: '13:20' } }, legacy: { content: {} }
-  }, { el, legacy() {}, showTrello() {}, viewChanged: () => dashboard.ensureSelectedVisible() });
+  }, { el, legacy() {}, showTrello() {} });
   const views = slotDescendants(dashboard.workspace);
   views.find(item => item.tag === 'button' && item.textContent === 'Trello Planner').events.click();
   views.find(item => item.tag === 'button' && item.textContent === 'Notes').events.click();
   assert.equal(list.children[3].attrs['data-selected'], 'true');
-  assert.equal(list.scrollTop, 120, 'changing views does not scroll an already visible card');
+  assert.equal(list.scrollTop, 0, 'changing views does not scroll the session list');
   assert.equal(dashboard.workspace.scrollTop, 37);
   list.children[0].children[0].events.click();
   assert.deepEqual(opened, ['p4', 'p1']);
