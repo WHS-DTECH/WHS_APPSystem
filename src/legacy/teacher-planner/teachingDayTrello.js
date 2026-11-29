@@ -201,22 +201,37 @@ function createTeachingDayTrelloRouter({ env = process.env, fetchImpl = globalTh
             preparation_status: 'See card preparation', home_list: listId }, description: card.desc };
         }
         if (parsed.metadata.teaching_date !== req.params.date) continue;
+        let mappedClassKey;
         if (sourceList.classKeys && sourceList.listName.trim().toUpperCase() === 'MDTECH' &&
-          !sourceList.classKeys.includes(parsed.metadata.class_key)) continue;
-        if (sourceList.classKeys && (!sourceList.classKeys.includes(parsed.metadata.class_key) ||
+          parsed.metadata.class_key === 'MDTECH') {
+          const title = /^(\d{2}:\d{2})\s*[—–-]\s*MDTECH\s*\|\s*([A-Z0-9_-]+)\s*[—–-]\s*\S/i.exec(card.name);
+          const slot = slots.find(item => item[0] === parsed.metadata.session_slot);
+          if (!title || title[1] !== parsed.metadata.start_time || title[1] !== slot?.[2] ||
+            parsed.legacy?.home_list?.toUpperCase() !== 'MDTECH') {
+            issues.push({ cardId: card.id, message: 'The MDTECH card needs an unambiguous class and matching period in its title.' });
+            continue;
+          }
+          mappedClassKey = title[2].toUpperCase();
+          if (!sourceList.classKeys.includes(mappedClassKey)) continue;
+        }
+        const effectiveClassKey = mappedClassKey || parsed.metadata.class_key;
+        if (sourceList.classKeys && sourceList.listName.trim().toUpperCase() === 'MDTECH' &&
+          !sourceList.classKeys.includes(effectiveClassKey)) continue;
+        if (sourceList.classKeys && (!sourceList.classKeys.includes(effectiveClassKey) ||
           parsed.legacy?.home_list && ![sourceList.listName.trim().toUpperCase(), parsed.metadata.class_key]
             .includes(parsed.legacy.home_list.toUpperCase()) ||
           !parsed.legacy && parsed.metadata.home_list !== sourceList.listId)) {
           issues.push({ cardId: card.id, message: 'The card metadata does not match its verified class home list.' });
           continue;
         }
-        if (sourceList.classKeys && !classKeys.includes(parsed.metadata.class_key)) continue;
+        if (sourceList.classKeys && !classKeys.includes(effectiveClassKey)) continue;
         candidates.push({ id: card.id, name: card.name, url, metadata: parsed.metadata, description: parsed.description,
+          ...(mappedClassKey ? { mappedClassKey } : {}),
           location: parsed.metadata.room || (parsed.metadata.class_key === 'JPI' ||
             req.params.date === '2026-11-23' && parsed.metadata.class_key === '9WHAU' ? 'CW' : null),
           resources: resourceLinks(parsed.description), updatedAt: card.dateLastActivity });
       }
-      const reference = card => [card.metadata.teaching_date, card.metadata.session_slot, card.metadata.class_key].join('|');
+      const reference = card => [card.metadata.teaching_date, card.metadata.session_slot, card.mappedClassKey || card.metadata.class_key].join('|');
       const counts = new Map();
       for (const card of candidates) counts.set(reference(card), (counts.get(reference(card)) || 0) + 1);
       const cards = candidates.filter(card => {

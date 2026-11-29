@@ -558,6 +558,103 @@ test('Junior session order stays shared across views while reminders and saved o
   assert.equal(context.plannerJuniorTeaching.isJuniorSession({ title: 'PIDTECH (JPI)', classKey: 'JPI', source: 'manual' }), false);
 });
 
+test('Middle session sidebar reads the session year and semester and remains collapsible', async () => {
+  const context = { URL, plannerSessionSchema: require('./public/session-schema') };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8') +
+    fs.readFileSync(require.resolve('./public/teaching-session'), 'utf8'), context);
+  const host = node(), paths = [];
+  const source = { id: 'source', url: 'https://trello.com/c/source', description: '' };
+  const data = { event: { date: '2026-12-01', slot: 'p3', title: 'MDTECH (81D)', classKey: '81D', source: 'KAMAR' },
+    revision: 1, content: { session: { title: 'MDTECH (81D)', type: 'teaching', startTime: '', endTime: '' },
+      note: '', evaluation: '', activities: [], slotOutcomes: [] }, legacy: { content: {} } };
+  const session = context.plannerTeachingSession.mount(host, data, { el: node, showTrello() {}, legacy() {},
+    middleOrderRequest: async path => { paths.push(path); return { entries: [{
+      id: 'order', title: 'Trello', kind: 'unit', sequence: 'Project Management', source
+    }], issues: [] }; }, semesterForDate: async () => 2 });
+  await flush(); await flush();
+  assert.deepEqual(paths, ['2026/2']);
+  const panel = slotDescendants(host).find(item => item.attrs['aria-label'] === 'MiddleDTECH teaching order for selected class');
+  assert.ok(panel);
+  assert.ok(slotDescendants(panel).some(item => item.textContent === 'Trello'));
+  const toggle = slotDescendants(panel).find(item => item.textContent === 'Hide MiddleDTECH order');
+  toggle.events.click(); session.selectView(false);
+  assert.equal(toggle.textContent, 'Show MiddleDTECH order');
+  assert.equal(toggle.attrs['aria-expanded'], 'false');
+  assert.equal(context.plannerJuniorTeaching.isMiddleSession({ ...data.event, source: 'ambiguous' }), false);
+});
+
+test('Middle draft separates Trello metadata from prose and labelled resources', () => {
+  const context = { URL };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
+  const entry = { title: 'Trello', sequence: 'Project Management', kind: 'unit', source: {
+    url: 'https://trello.com/c/lesson', description: 'Type: Unit lesson\nUnit: Project Management\nLesson: Trello\n' +
+      'Year: 2026\nSemester: 2\nUnit ID: project-management\nLesson sequence: 1\nTeaching readiness: Ready to Use\n' +
+      'Unit plan: https://example.test/unit\nTrello notes: https://example.test/notes\n\nTeach the recap.\nContinue the lesson.'
+  } };
+  const slot = context.plannerJuniorTeaching.draftSlot(entry, 1, true);
+  assert.equal(slot.details, 'Teach the recap.\nContinue the lesson.');
+  assert.equal(slot.reminder, 'Planned');
+  assert.equal(context.plannerJuniorTeaching.draftSlot({ ...entry,
+    source: { ...entry.source, lessonUrl: 'https://example.test/lesson' } }, 1, true).reminder, '');
+  assert.ok(slot.resources.some(item => item.category === 'Unit Plan' && item.resourceUrl === 'https://example.test/unit'));
+  assert.ok(slot.resources.some(item => item.category === 'Web Links' && item.resourceUrl === 'https://example.test/notes'));
+});
+
+test('Middle dated MDTECH cards render both periods before shared proposals for the scheduled class', async () => {
+  const context = { plannerSessionSchema: require('./public/session-schema'),
+    plannerTeachingSlots: require('./public/teaching-slots'), URLSearchParams };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/teaching-day-trello'), 'utf8'), context);
+  const makeCard = (slot, time, titles) => {
+    const metadata = { teaching_date: '2026-12-01', session_slot: slot, class_key: 'MDTECH',
+      session_type: 'teaching', start_time: time, room: 'CW', home_list: 'MDTECH', display_title: 'Trello' };
+    const description = '[TEACHING_DASHBOARD_V1]\n' + Object.entries(metadata).map(([key, value]) => `${key}: ${value}`).join('\n') +
+      '\n[/TEACHING_DASHBOARD_V1]\n\n## Teaching slots\n\n' + titles.map((title, index) =>
+        `### SLOT ${index + 1} | Unit Library | ${title}\nUnit: Project Management\nLesson: Trello\nDetails: Classroom instructions.\n` +
+        'Resources:\n- Unit Plan | Project Management Unit Plan | https://example.test/unit').join('\n\n') +
+      '\n\n## Preparation & reminders\nPrepare resources.\n\n## Continuation\nContinue next period.';
+    return { id: slot, metadata: { ...metadata, lesson_title: 'Trello', end_time: '13:20', preparation_status: 'See card preparation' },
+      mappedClassKey: '81D', description, name: time + ' — MDTECH | 81D — Trello',
+      url: 'https://trello.com/c/' + slot, updatedAt: '2026-11-28T07:40:00Z', resources: [] };
+  };
+  const cards = [makeCard('p3', '11:20', ['Recap', 'Test the kit', 'Practice activity']),
+    makeCard('p4', '12:20', ['Finish test record', 'Practice report'])];
+  const events = [
+    { title: 'MDTECH (81D)', start: '2026-12-01T11:20:00', end: '2026-12-01T12:20:00' },
+    { title: 'MDTECH (81D)', start: '2026-12-01T12:20:00', end: '2026-12-01T13:20:00' }
+  ];
+  let proposals = 0;
+  for (const [period, count] of [['p3', 3], ['p4', 2]]) {
+    const selected = node();
+    const dashboard = context.plannerTeachingDayTrello.dashboard(node(), {
+      date: '2026-12-01', slot: period, classKey: '81D', title: 'MDTECH (81D)'
+    }, { el: node, request: async () => ({ status: 'ok', issues: [], cards, unassigned: [] }),
+      loadSchedule: async () => ({ events }), todayDate: () => '2026-11-29',
+      middleRequest: async () => { proposals++; }, openMiddle() {}, semesterForDate: async () => 2 });
+    dashboard.showTrello(selected); await flush(); await flush();
+    const nodes = slotDescendants(selected);
+    assert.ok(nodes.some(item => item.tag === 'h3' && item.textContent === 'MDTECH - Trello'));
+    assert.equal(nodes.filter(item => item.attrs.class === 'teaching-slot').length, count);
+    assert.ok(nodes.some(item => item.textContent === 'Preparation & Reminders'));
+    assert.ok(nodes.some(item => item.textContent === 'Continuation'));
+    assert.ok(nodes.some(item => item.tag === 'a' && item.attrs.href === 'https://example.test/unit'));
+    assert.ok(nodes.some(item => item.tag === 'a' && item.textContent === 'Open Trello'));
+    for (const button of nodes.filter(item => item.attrs.class === 'teaching-slot')) {
+      button.events.click(); assert.equal(button.attrs['aria-pressed'], 'true');
+    }
+  }
+  assert.equal(proposals, 0);
+  const selected = node(), dashboardHost = node();
+  const dashboard = context.plannerTeachingDayTrello.dashboard(dashboardHost, {
+    date: '2026-12-01', slot: 'p3', classKey: '81D', title: 'MDTECH (81D)'
+  }, { el: node, request: async () => ({ status: 'ok', issues: [], cards, unassigned: [] }),
+    loadSchedule: async () => ({ events: [
+      events[0], { ...events[0], title: 'OTHER (81D)' }
+    ] }), todayDate: () => '2026-11-29' });
+  dashboard.showTrello(selected); await flush(); await flush();
+  assert.ok(!slotDescendants(selected).some(item => item.attrs['aria-label'] === 'Trello teaching slots'));
+  assert.ok(slotDescendants(dashboardHost).some(item => item.textContent.includes('does not match an unambiguous timetable session')));
+});
+
 test('order evidence never treats draft slots, ambiguous resource links or conflicting identities as dated teaching', () => {
   const context = { URL };
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/junior-teaching'), 'utf8'), context);
@@ -869,7 +966,7 @@ test('session mounting keeps its class preparation reader independent of the adm
   const context = {
     content, periodDate: '2026-11-27', periodSlot: 'p2', dashboardMode: false,
     api: '/api/planner/', el: node, sessionAddress: undefined, sessionPlanner: undefined,
-    refreshSession: async () => {}, loadSessionClassRoll() {}, loadSessionPathwayUnits() {},
+    refreshSession: async () => {}, loadSessionClassRoll() {}, loadSessionPathwayUnits() {}, middleSemesterForDate() {},
     request: async url => { requests.push(url); return { cards: [] }; },
     plannerTeachingSession: { mount: (host, data, value) => { assert.equal(host, content); helpers = value; return {}; } }
   };

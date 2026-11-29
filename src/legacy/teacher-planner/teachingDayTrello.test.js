@@ -184,6 +184,38 @@ test('one MDTECH list supplies dated cards for multiple timetable classes withou
   assert.equal(state.calls.filter(({ url }) => new URL(url).pathname === '/1/lists/' + list.id + '/cards').length, 1);
 });
 
+test('MDTECH dated cards map a named timetable class without guessing or hiding duplicates', async t => {
+  const { state, call } = await fixture(t);
+  state.cards = [];
+  const list = { id: '4'.repeat(24), idBoard: boardId, name: 'MDTECH', closed: false, cards: [] };
+  state.homeLists.push(list);
+  const make = (id, slot, time, name, key = 'MDTECH') => ({ ...dashboardCard(id, list.id, {
+    teaching_date: '2026-12-01', session_slot: slot, class_key: key, session_type: 'teaching',
+    start_time: time, display_title: 'Trello', home_list: 'MDTECH'
+  }), name });
+  list.cards = [make('7', 'p3', '11:20', '11:20 — MDTECH | 81D — Trello'),
+    make('8', 'p4', '12:20', '12:20 — MDTECH | 81D — Trello'),
+    make('9', 'p3', '11:20', '11:20 — MDTECH | 91D — Trello')];
+  const params = new URLSearchParams({ classKeys: '81D', classLists: 'MDTECH=81D' });
+  const read = async () => (await (await call('teaching-day-trello/2026-12-01?' + params)).json());
+  let feed = await read();
+  assert.deepEqual(feed.cards.map(item => [item.metadata.session_slot, item.metadata.class_key, item.mappedClassKey]),
+    [['p3', 'MDTECH', '81D'], ['p4', 'MDTECH', '81D']]);
+  assert.deepEqual(feed.issues, []);
+  list.cards.push(make('a', 'p3', '11:20', 'Dated Trello'));
+  feed = await read();
+  assert.match(feed.issues[0].message, /unambiguous class/);
+  list.cards.pop();
+  list.cards.push(make('b', 'p3', '11:20', '11:20 — MDTECH | 81D — Other'));
+  feed = await read();
+  assert.deepEqual(feed.cards.map(item => item.metadata.session_slot), ['p4']);
+  assert.equal(feed.issues.filter(item => /Duplicate/.test(item.message)).length, 2);
+  list.cards.pop();
+  list.cards.push(make('c', 'p3', '10:00', '10:00 — MDTECH | 81D — Wrong period'));
+  feed = await read();
+  assert.match(feed.issues[0].message, /matching period/);
+});
+
 test('invalid and duplicate session metadata is reported instead of matching a card by guesswork', async t => {
   const { state, call } = await fixture(t);
   state.cards.push(card('e', metadata()), { ...card('f', metadata()), desc: 'No metadata' });

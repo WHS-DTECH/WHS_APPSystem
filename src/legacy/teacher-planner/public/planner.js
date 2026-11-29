@@ -1220,6 +1220,7 @@
       teachingDay, classRoll: loadSessionClassRoll, pathwayUnits: loadSessionPathwayUnits,
       mountTrelloControl: dashboardMode ? toolbar => todoSidebar?.setControlHost(toolbar) : undefined,
       juniorOrderRequest: dashboardMode ? juniorTeachingRequest : undefined,
+      middleOrderRequest: dashboardMode ? middleTeachingRequest : undefined, semesterForDate: middleSemesterForDate,
       showTrello: dashboard?.showTrello, plannedTitles: dashboard?.plannedTitles,
       refreshPlannedTitles: dashboard?.refreshPlannedTitles,
       initialTrello: dashboardMode && dashboardTrello,
