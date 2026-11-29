@@ -227,7 +227,7 @@
     };
   }
   function lessonReadiness(source, cards, verification, kitCards) {
-    const labels = { development: 'Needs development', ready: 'Ready to teach', unconfirmed: 'Readiness unconfirmed', routine: 'Routine' };
+    const labels = { development: 'Needs development', ready: 'Ready to use', unconfirmed: 'Readiness unconfirmed', routine: 'Routine' };
     const normal = value => String(value || '').trim().toLocaleLowerCase('en-NZ');
     const hubLink = value => typeof value === 'string' &&
       /^\/dtech-hub\/learning-pathways\/[a-z0-9-]+\.html(?:[?#][^\s\\]*)?$/i.test(value) ? value : null;

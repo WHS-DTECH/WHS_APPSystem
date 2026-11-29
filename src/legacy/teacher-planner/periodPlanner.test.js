@@ -225,7 +225,8 @@ test('Refresh from Trello reloads kit readiness without changing order or Unit l
   assert.deepEqual(statuses(), ['ready', 'development', 'routine']);
   assert.deepEqual(titles(), sources.map(source => source.title));
   const pane = find(item => item.attrs['aria-label'] === 'Selected teaching activity');
-  assert.ok(slotDescendants(pane).some(item => item.textContent === 'Ready to teach'));
+  assert.ok(slotDescendants(rows()[0]).some(item => item.textContent === 'Ready to use'));
+  assert.ok(slotDescendants(pane).some(item => item.textContent === 'Ready to use'));
   assert.equal(rows()[0].attrs['data-selected'], 'true');
   failure = true;
   await find(item => item.textContent === 'Refresh from Trello').events.click();
@@ -334,7 +335,8 @@ test('selecting and refreshing readiness keeps Decoding in the shared order and 
   assert.deepEqual(titles(), ['Typing Kit', 'Encoding Binary', 'Decoding Binary']);
   assert.equal(rows()[2].attrs['data-readiness'], 'ready');
   assert.equal(rows()[2].attrs['data-selected'], 'true');
-  assert.ok(slotDescendants(pane).some(item => item.textContent === 'Ready to teach'));
+  assert.ok(slotDescendants(rows()[2]).some(item => item.textContent === 'Ready to use'));
+  assert.ok(slotDescendants(pane).some(item => item.textContent === 'Ready to use'));
   const plan = pane.children.findIndex(item => item.textContent === 'Open DTECH-HUB teaching plan');
   const references = pane.children.findIndex(item => item.tag === 'details');
   assert.ok(plan >= 0 && references > plan);
