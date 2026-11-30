@@ -789,7 +789,7 @@
               const students = items.filter(item => item.parent_record);
               const title = items.find(item => item.standard_title)?.standard_title;
               for (const assessment of assessments) {
-                standard.append(recordLink(assessment, 'overview', assessments.length === 1 ? number : number + ' — ' + (assessment.title || 'Untitled assessment')));
+                standard.append(recordLink(assessment, 'marking', assessments.length === 1 ? number : number + ' — ' + (assessment.title || 'Untitled assessment')));
               }
               if (!assessments.length) standard.append(el('span', number));
               if (title) standard.append(el('p', title));

@@ -2261,11 +2261,12 @@ test('Records table groups standards and stacks student links in the correct doc
   const cells = rows[0].children;
   assert.equal(cells[0].children[0].textContent, '29785');
   assert.equal(cells[0].children[1].textContent, 'Integrate data into documents');
-  const targets = ['overview', 'marking', 'internal', 'schedule'];
+  const targets = ['marking', 'marking', 'internal', 'schedule'];
   for (const [index, cell] of cells.entries()) {
     const links = cell.all().filter(n => n.tag === 'a');
     assert.equal(links.length, index < 3 ? 1 : 3);
     for (const link of links) {
+      assert.equal(new URLSearchParams(link.attrs.href.slice(1)).get('page'), targets[index]);
       await link.events.click({ preventDefault() {} });
       assert.equal(f.navigation.at(-1)[1], targets[index]);
     }
