@@ -2294,19 +2294,27 @@
     function todayInNewZealand() {
       return new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     }
+    function earliestReportedDate() {
+      return (state.samples || []).filter(item => (item.student || '').trim()).map(item => item.reportedDate).filter(value =>
+        typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value).sort()[0] || '';
+    }
     function sync(reconcileResults = false, onlyIfChanged = false, enteredResultsDate = false, preserveClearedResultsDate = false) {
       const before = JSON.stringify(state);
       if (page === 'internal') {
+        const students = (state.samples || []).filter(item => (item.student || '').trim());
+        const sightedDate = verifierComplete() ? earliestReportedDate() : '';
+        if (sightedDate) state.signatoryDate = sightedDate;
         for (const key of ['signatory', 'signatoryPosition', 'signatoryDate']) {
           const control = fieldControls.get(key);
           if (control) {
             const complete = verifierComplete();
             control.disabled = !complete;
+            if (key === 'signatoryDate') control.readOnly = Boolean(sightedDate);
             const value = complete ? state[key] || '' : '';
             if (control.value !== value) control.value = value;
           }
         }
-        const students = (state.samples || []).filter(item => (item.student || '').trim());
         // Date moderated follows the verification date unless a different date was entered for that student.
         const verified = state.verificationDate || '';
         for (const item of students) {
@@ -2746,6 +2754,10 @@
             parent.append(el('p', 'Prefilled from the retention location unless edited. Confirm verification evidence is stored there; the location alone does not confirm moderation.'));
             if (!verificationEvidenceStatus) verificationEvidenceStatus = el('p', '', { role: 'status' });
             parent.append(verificationEvidenceStatus);
+          }
+          if (page === 'internal' && def[0] === 'signatoryDate') {
+            control.readOnly = verifierComplete() && Boolean(earliestReportedDate());
+            parent.append(el('p', 'Uses the earliest student date reported in KAMAR when available. Confirm it is the actual date sighted.'));
           }
           if (sightedField) control.disabled = !verifierComplete();
           if (page === 'internal' && def[0] === 'retentionLocation' && currentStandardFolder()) control.readOnly = true;

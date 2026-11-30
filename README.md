@@ -3305,6 +3305,10 @@ explicitly selected. The verification evidence location is filled from the
 retention location and follows changes to it until the evidence field is edited;
 existing manually entered evidence is preserved. Confirm the verification
 evidence is actually stored there. A location alone does not confirm moderation.
+Once the verifier name and date are recorded, Date sighted follows the earliest
+KAMAR reporting date among named students, replacing any existing sighted date.
+Confirm this is the actual date sighted. When no student reporting date is
+available, the saved sighted date remains editable and is not cleared.
 Undated linked records
 remain awaiting moderation; preparing email never creates completion history.
 Teachers see their own history/full forms; currently verified HoLAs can also read
