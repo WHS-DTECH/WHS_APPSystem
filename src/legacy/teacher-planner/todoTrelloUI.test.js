@@ -93,6 +93,82 @@ test('assessment-controlled Trello tasks cannot be ticked in Planner', async () 
   dispose();
 });
 
+test('task title expands a Trello checklist and saves description and Auckland due date', async () => {
+  const f = sidebarFixture();
+  const previousFetch = f.context.fetch, requests = [];
+  f.context.fetch = async (url, options) => {
+    if (url.endsWith('/details')) {
+      if (options.method === 'PUT') {
+        requests.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ status: 'ok' }) };
+      }
+      return { ok: true, json: async () => ({ checklists: [{ id: 'd'.repeat(24), name: 'Subjects',
+        items: [{ id: 'e'.repeat(24), name: 'DTECH', state: 'complete' },
+          { id: 'f'.repeat(24), name: 'DVC', state: 'incomplete' }] }] }) };
+    }
+    return previousFetch(url, options);
+  };
+  const dispose = f.context.plannerTodoTrello.mount(f.host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  const title = descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Designated fixture task');
+  assert.equal(title.attrs['aria-expanded'], 'false');
+  title.events.click(); await flush();
+  assert.equal(title.attrs['aria-expanded'], 'true');
+  assert.ok(descendants(f.host).find(n => n.textContent === '1 of 2 complete'));
+  const description = descendants(f.host).find(n => n.attrs['aria-label'] === 'Task description and notes');
+  description.value = 'Updated notes'; description.events.input();
+  const due = descendants(f.host).find(n => n.attrs['aria-label'] === 'Task due date');
+  due.value = '2026-12-10'; due.events.input();
+  await descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Save task details').events.click();
+  assert.equal(requests[0].description, 'Updated notes');
+  assert.equal(requests[0].due, '2026-12-10T10:59:00.000Z');
+  assert.equal(descendants(f.host).find(n => n.textContent === 'Save task details').disabled, false);
+  const currentTitle = descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Designated fixture task');
+  currentTitle.events.click();
+  assert.equal(currentTitle.attrs['aria-expanded'], 'false');
+  assert.equal(f.writes, 0);
+  dispose();
+});
+
+test('checklist edits and parent completion cancellation are separate', async () => {
+  const f = sidebarFixture(), previousFetch = f.context.fetch, requests = [];
+  let items = [{ id: 'e'.repeat(24), name: 'DTECH', state: 'incomplete' }];
+  f.context.confirm = () => false;
+  f.context.fetch = async (url, options) => {
+    if (url.endsWith('/details')) return { ok: true, json: async () => ({ checklists: [
+      { id: 'd'.repeat(24), name: 'Subjects', items: items.map(item => ({ ...item })) }
+    ] }) };
+    if (url.includes('/checklists/')) {
+      const body = JSON.parse(options.body); requests.push(body);
+      if (body.state) items[0].state = body.state;
+      if (body.name && body.expectedName) items[0].name = body.name;
+      return { ok: true, json: async () => ({ status: 'ok' }) };
+    }
+    if (url.endsWith('/complete')) {
+      requests.push(JSON.parse(options.body));
+      return { ok: false, json: async () => ({ incompleteChecklists: true }) };
+    }
+    return previousFetch(url, options);
+  };
+  const dispose = f.context.plannerTodoTrello.mount(f.host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  descendants(f.host).find(n => n.textContent === 'Designated fixture task').events.click(); await flush();
+  const check = descendants(f.host).find(n => n.attrs['aria-label'] === 'Complete checklist item: DTECH');
+  check.checked = true; check.events.change(); await flush(); await flush();
+  assert.equal(requests[0].expectedState, 'incomplete');
+  assert.ok(descendants(f.host).find(n => n.textContent === '1 of 1 complete'));
+  const input = descendants(f.host).find(n => n.attrs['aria-label'] === 'Checklist item name');
+  input.value = 'DVC'; input.events.input();
+  await descendants(f.host).find(n => n.textContent === 'Save item').events.click();
+  assert.equal(requests[1].expectedName, 'DTECH');
+  assert.equal(descendants(f.host).find(n => n.attrs['aria-label'] === 'Checklist item name').value, 'DVC');
+  const parent = descendants(f.host).find(n => n.attrs['aria-label'] === 'Complete: Designated fixture task');
+  parent.checked = true; parent.events.change({ stopPropagation() {} }); await flush(); await flush();
+  assert.equal(requests.length, 3);
+  assert.ok(descendants(f.host).find(n => /Completion cancelled/.test(n.textContent)));
+  dispose();
+});
+
 test('the existing Trello sidebar control stays in the session toolbar and does not change class or view', async () => {
   const f = sidebarFixture(new Map([['teacher-planner-trello-todo-sidebar', 'closed']]));
   f.context.plannerSessionSchema = require('./public/session-schema');

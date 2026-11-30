@@ -2101,13 +2101,23 @@ are reported as incomplete counts; a failed refresh reports unavailable data.
 
 Responsibilities include a collapsible HOLA folder, its department tasks, seven
 individual PGC staff folders, and a collapsed MINED reference folder. PGC
-descriptions and labels are not returned to Planner; titles and links remain
-visible to the authorised owner. Completed PGC cards stay in their own list and
+descriptions and checklists are available to the authorised owner; labels and
+attachments remain hidden. Completed PGC cards stay in their own list and
 appear in completed history. APP BUILD and DONE – APP BUILD are mapped by list
 membership even without a label; explicit APP BUILD labels or responsibility
 metadata also identify application work. MINED references can be browsed without
 entering task counts or deadline alerts in the dashboard. The sidebar retains
 its independent presentation.
+
+Select a task title to expand or collapse its Trello description, due date,
+source links and native checklists. Saving edits and adding or changing checklist
+items updates the existing card and verifies the result. A changed date is set
+to 11:59 pm in Pacific/Auckland; an unchanged date keeps its existing time.
+Completing a parent task requires confirmation if any checklist items remain
+incomplete; completing checklist items alone does not complete the task. Undo
+clears completion and uses verified Trello move history to restore the previous
+active list, or TO DO if the history cannot establish one. PGC tasks remain in
+their own list. Assessment-controlled moderation completion and undo are blocked.
 
 Responsibility filters also apply to completed work. The optional completed-date
 range includes only cards with verified completion timestamps. The feed verifies

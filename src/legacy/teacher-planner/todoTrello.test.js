@@ -21,7 +21,8 @@ async function fixture(t) {
     writeExpiry: null,
     lists: [{ id: urgent, name: 'URGENT', closed: false }, { id: todo, name: 'TO DO', closed: false },
       { id: done, name: 'DONE', closed: false }, { id: '1'.repeat(24), name: 'TERM 4 — 2026', closed: false }],
-    cards: [makeCard('2'.repeat(24), todo, 'Task'), makeCard('3'.repeat(24), todo, 'TEST — ChatGPT Trello Connection')]
+    cards: [makeCard('2'.repeat(24), todo, 'Task'), makeCard('3'.repeat(24), todo, 'TEST — ChatGPT Trello Connection')],
+    checklists: [], actions: []
   };
   const app = express();
   app.use(express.json());
@@ -38,7 +39,25 @@ async function fixture(t) {
     }
     if (path === '/1/boards/QsFC8J3m') return Response.json({ id: board, shortLink: 'QsFC8J3m', closed: false });
     if (path === '/1/boards/QsFC8J3m/lists') return Response.json(state.lists);
-    if (/^\/1\/cards\/[0-9a-f]{24}\/actions$/.test(path)) return Response.json([]);
+    const checklistsMatch = /^\/1\/cards\/([0-9a-f]{24})\/checklists$/.exec(path);
+    if (checklistsMatch) return Response.json(state.checklists.filter(list => list.idCard === checklistsMatch[1]));
+    if (/^\/1\/cards\/[0-9a-f]{24}\/actions$/.test(path)) return Response.json(state.actions);
+    const itemMatch = /^\/1\/cards\/([0-9a-f]{24})\/checkItem\/([0-9a-f]{24})$/.exec(path);
+    if (itemMatch && options.method === 'PUT') {
+      const item = state.checklists.filter(list => list.idCard === itemMatch[1])
+        .flatMap(list => list.checkItems).find(entry => entry.id === itemMatch[2]);
+      if (!item) return new Response('', { status: 404 });
+      Object.assign(item, JSON.parse(options.body));
+      return Response.json(item);
+    }
+    const createItem = /^\/1\/checklists\/([0-9a-f]{24})\/checkItems$/.exec(path);
+    if (createItem && options.method === 'POST') {
+      const list = state.checklists.find(entry => entry.id === createItem[1]);
+      if (!list) return new Response('', { status: 404 });
+      const item = { id: 'e'.repeat(24), name: JSON.parse(options.body).name, state: 'incomplete' };
+      list.checkItems.push(item);
+      return Response.json(item);
+    }
     const cardMatch = /^\/1\/cards\/([0-9a-f]{24})$/.exec(path);
     if (cardMatch) {
       const card = state.cards.find(item => item.id === cardMatch[1]);
@@ -46,9 +65,11 @@ async function fixture(t) {
       if (options.method === 'PUT') {
         if (state.holdWrite) await state.holdWrite;
         const values = JSON.parse(options.body);
-        assert.ok(Object.keys(values).length === 1 && ('dueComplete' in values || 'idList' in values));
         if ('dueComplete' in values && !state.ignoreComplete) card.dueComplete = values.dueComplete;
         if ('idList' in values) card.idList = values.idList;
+        if ('desc' in values) card.desc = values.desc;
+        if ('due' in values) card.due = state.trelloNoMilliseconds && values.due
+          ? values.due.replace('.000Z', 'Z') : values.due;
         if (state.partial === 'move' && 'idList' in values) card.dueComplete = false;
         if (state.partial === 'complete' && 'dueComplete' in values ||
             state.partial === 'move' && 'idList' in values || state.lostResponse && 'idList' in values) {
@@ -66,6 +87,8 @@ async function fixture(t) {
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/todo`;
   return { state, call: (options = {}) => fetch(base, options),
+    request: (path, method, body) => fetch(base + path, { method,
+      headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }),
     complete: (id, listId, options = {}) => fetch(base + '/cards/' + id + '/complete', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ listId }), ...options
@@ -122,7 +145,7 @@ test('filed MISCELLANEOUS tasks remain accessible without entering outstanding l
   assert.equal(list.cards[0].title, 'Filed task');
 });
 
-test('PGC cards retain their list on completion and do not expose descriptions or labels', async t => {
+test('PGC cards retain their list on completion and expose descriptions but not labels', async t => {
   const { state, call, complete } = await fixture(t);
   const pgc = '7'.repeat(24), id = '8'.repeat(24);
   state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
@@ -131,7 +154,7 @@ test('PGC cards retain their list on completion and do not expose descriptions o
   item.desc = 'Confidential staff documentation'; state.cards.push(item);
   const before = (await (await call()).json()).lists.find(list => list.id === pgc);
   assert.equal(before.role, 'pgc');
-  assert.equal(before.cards[0].description, '');
+  assert.equal(before.cards[0].description, item.desc);
   assert.deepEqual(before.cards[0].labels, []);
   const result = await complete(id, pgc);
   assert.equal(result.status, 200);
@@ -164,6 +187,102 @@ test('assessment completion metadata rejects ambiguous or missing completion mod
   assert.equal(assessmentCompletionMode('Source module: WHS Assessment Manager'), 'assessment');
   assert.equal(assessmentCompletionMode('Source module: WHS Assessment Manager\nCompletion mode: Manual\nCompletion mode: Manual'), 'assessment');
   assert.equal(assessmentCompletionMode('Source module: Other\nCompletion mode: Manual'), null);
+});
+
+test('task details and checklist changes are verified and preserve source metadata', async t => {
+  const { state, request } = await fixture(t);
+  state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
+  const card = state.cards[0], listId = '7'.repeat(24), itemId = '8'.repeat(24);
+  card.desc = 'Source module: WHS Assessment Manager\nCompletion mode: Manual\nOriginal notes';
+  state.checklists.push({ id: listId, idCard: card.id, name: 'Steps',
+    checkItems: [{ id: itemId, name: 'First step', state: 'incomplete' }] });
+  const base = '/cards/' + card.id;
+  const details = await (await request(base + '/details', 'GET')).json();
+  assert.equal(details.checklists[0].items[0].name, 'First step');
+  const updated = card.desc.replace('Original notes', 'Updated notes');
+  const fields = { description: updated, expectedDescription: card.desc, due: null, expectedDue: null };
+  assert.equal((await request(base + '/details', 'PUT', fields)).status, 200);
+  assert.equal(card.desc, updated);
+  assert.equal((await request(base + '/details', 'PUT', fields)).status, 409);
+  assert.equal((await request(base + '/details', 'PUT', { ...fields, expectedDescription: updated,
+    description: 'Other notes' })).status, 409);
+  assert.equal((await request(base + '/checklists/' + listId + '/items/' + itemId, 'PUT',
+    { state: 'complete', expectedState: 'incomplete' })).status, 200);
+  assert.equal((await request(base + '/checklists/' + listId + '/items/' + itemId, 'PUT',
+    { name: 'Renamed', expectedName: 'First step' })).status, 200);
+  assert.equal((await request(base + '/checklists/' + listId + '/items/' + itemId, 'PUT',
+    { name: 'Stale edit', expectedName: 'First step' })).status, 409);
+  assert.equal(state.checklists[0].checkItems[0].name, 'Renamed');
+  assert.equal((await request(base + '/checklists/' + listId + '/items', 'POST', { name: 'Second step' })).status, 200);
+  assert.equal((await request(base + '/checklists/' + '6'.repeat(24) + '/items/' + itemId, 'PUT',
+    { state: 'complete', expectedState: 'incomplete' })).status, 409);
+  assert.equal(state.checklists[0].checkItems.length, 2);
+  assert.equal(card.dueComplete, false);
+  state.user = { id: '22222222-2222-4222-8222-222222222222' };
+  assert.equal((await request(base + '/details', 'GET')).status, 403);
+});
+
+test('task details accept Trello due dates with or without milliseconds', async t => {
+  const { state, request } = await fixture(t);
+  state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
+  const card = state.cards[0];
+  state.trelloNoMilliseconds = true;
+  card.due = '2026-12-10T10:59:00Z';
+  const path = '/cards/' + card.id + '/details';
+  const fields = { description: 'Updated', expectedDescription: card.desc,
+    due: '2026-12-11T10:59:00.000Z', expectedDue: card.due };
+  assert.equal((await request(path, 'PUT', fields)).status, 200);
+  assert.equal(card.desc, 'Updated');
+  assert.equal(card.due, '2026-12-11T10:59:00Z');
+  assert.equal((await request(path, 'PUT', { ...fields, expectedDescription: 'Updated',
+    expectedDue: '2026-12-10T10:59:00.000Z' })).status, 409);
+  assert.equal((await request(path, 'PUT', { ...fields, expectedDescription: 'Updated',
+    expectedDue: '2026-12-11T10:59:00.000Z' })).status, 200);
+});
+
+test('completion requires explicit confirmation for incomplete checklist items', async t => {
+  const { state, request } = await fixture(t);
+  state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
+  const card = state.cards[0];
+  state.checklists.push({ id: '7'.repeat(24), idCard: card.id, name: 'Steps',
+    checkItems: [{ id: '8'.repeat(24), name: 'Unfinished', state: 'incomplete' }] });
+  const path = '/cards/' + card.id + '/complete';
+  const blocked = await request(path, 'POST', { listId: todo });
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json()).incompleteChecklists, true);
+  assert.equal(card.dueComplete, false);
+  assert.equal((await request(path, 'POST', { listId: todo, allowIncomplete: true })).status, 200);
+  assert.equal(card.dueComplete, true);
+});
+
+test('undo restores the verified original active list or falls back to TO DO', async t => {
+  const { state, request } = await fixture(t);
+  state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
+  const card = state.cards[0], doing = '7'.repeat(24);
+  state.lists.push({ id: doing, name: 'DOING', closed: false });
+  card.idList = done; card.dueComplete = true;
+  state.actions = [{ type: 'updateCard', data: { card: { id: card.id },
+    listBefore: { id: doing }, listAfter: { id: done } } }];
+  assert.equal((await request('/cards/' + card.id + '/undo', 'POST', { listId: done })).status, 200);
+  assert.equal(card.idList, doing); assert.equal(card.dueComplete, false);
+  card.idList = done; card.dueComplete = true; state.actions = [];
+  assert.equal((await request('/cards/' + card.id + '/undo', 'POST', { listId: done })).status, 200);
+  assert.equal(card.idList, todo); assert.equal(card.dueComplete, false);
+  card.desc = 'Source module: WHS Assessment Manager\nCompletion mode: Assessment Manager moderation record';
+  card.idList = done; card.dueComplete = true;
+  assert.equal((await request('/cards/' + card.id + '/undo', 'POST', { listId: done })).status, 409);
+  assert.equal(card.dueComplete, true);
+});
+
+test('undo keeps completed PGC tasks in their staff list', async t => {
+  const { state, request } = await fixture(t);
+  state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
+  const card = state.cards[0], pgc = '7'.repeat(24);
+  state.lists.push({ id: pgc, name: 'PGC - VP', closed: false });
+  card.idList = pgc; card.dueComplete = true;
+  assert.equal((await request('/cards/' + card.id + '/undo', 'POST', { listId: pgc })).status, 200);
+  assert.equal(card.idList, pgc);
+  assert.equal(card.dueComplete, false);
 });
 
 test('APP BUILD and its filed list are read without requiring a label', async t => {
