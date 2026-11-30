@@ -2123,8 +2123,9 @@ metadata also identify application work. MINED references can be browsed without
 entering task counts or deadline alerts in the dashboard. The sidebar retains
 its independent presentation.
 
-Select a task card, its title or **Show checklist** to expand or collapse its
-native Trello checklists. Ticking an item updates the existing card and verifies
+Cards with native Trello checklists open them automatically when their section
+is visible. Select a task card, its title or **Hide checklist** to collapse it;
+cards without checklists remain collapsed. Ticking an item updates the existing card and verifies
 the result; task descriptions and editing fields are not shown in this view.
 Completing a parent task requires confirmation if any checklist items remain
 incomplete; completing checklist items alone does not complete the task. Undo

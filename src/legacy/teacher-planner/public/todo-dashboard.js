@@ -239,6 +239,7 @@
         box.addEventListener('toggle', () => {
           if (!box.isConnected) return;
           if (box.open) openSet.add(key); else openSet.delete(key);
+          if (box.open) shared.activateVisibleChecklists(box);
         });
         const partial = missingLists.length || !hasMeetings && ['today', 'week'].includes(key);
         const size = !data ? '?' : cards.length + events.length + (partial ? '+?' : '');
@@ -312,6 +313,7 @@
       filed.addEventListener('toggle', () => {
         if (!filed.isConnected) return;
         if (filed.open) expandedGroups.add('filed'); else expandedGroups.delete('filed');
+        if (filed.open) shared.activateVisibleChecklists(filed);
       });
       filed.append(make('summary', 'Completed by responsibility'));
       for (const list of (data?.lists || []).filter(list => list.role === 'filed' || list.role === 'pgc')) {
@@ -330,6 +332,7 @@
         focus: false, onClose: () => { selectedItem = null; }
       });
       else if (selectedItem) selectedItem = null;
+      shared.activateVisibleChecklists(body);
     }
     const load = () => shared.refreshData(api);
     shared.ensureData(api);

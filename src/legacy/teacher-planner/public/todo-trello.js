@@ -28,7 +28,33 @@
   const state = { data: null, error: '', lastRefresh: '', loading: false, actionError: '', completing: new Set() };
   const listeners = new Set();
   const editors = new Map();
+  const checklistQueue = [];
+  let activeChecklistLoads = 0;
   let pending, completionApi, getCsrf;
+  function queueChecklistLoad(callback) {
+    return new Promise((resolve, reject) => {
+      const run = () => {
+        activeChecklistLoads++;
+        Promise.resolve().then(callback).then(resolve, reject).finally(() => {
+          activeChecklistLoads--;
+          checklistQueue.shift()?.();
+        });
+      };
+      if (activeChecklistLoads < 2) run(); else checklistQueue.push(run);
+    });
+  }
+  function cardIsVisible(card) {
+    if (!card.isConnected) return false;
+    for (let node = card; node; node = node.parentElement) {
+      if (node.hidden || node.tagName === 'DETAILS' && !node.open) return false;
+    }
+    return true;
+  }
+  function activateVisibleChecklists(container) {
+    for (const card of container.querySelectorAll('.todo-card')) {
+      if (cardIsVisible(card)) card.activateChecklist?.();
+    }
+  }
   function configureCompletion(api, csrf) { completionApi = api; getCsrf = csrf; }
   function clearActionError() { state.actionError = ''; }
   function notify() { for (const listener of listeners) listener(state); }
@@ -144,25 +170,35 @@
     const onChange = options.notify || notify;
     let editor = store.get(card.id);
     if (!editor) {
-      editor = { open: false, checklists: null, error: '', loading: false };
+      editor = { open: Boolean(options.autoOpenChecklists && card.hasChecklists), checklists: null, error: '',
+        loading: false, userToggled: false, hasChecklists: card.hasChecklists };
       store.set(card.id, editor);
+    } else if (options.autoOpenChecklists && !editor.userToggled && editor.hasChecklists !== card.hasChecklists) {
+      editor.open = card.hasChecklists === true;
+      editor.hasChecklists = card.hasChecklists;
     }
     const writable = options.writable === undefined
       ? Boolean(state.data?.writeAvailable && completionApi && getCsrf) : options.writable;
-    async function load() {
+    async function load(automatic = false) {
+      if (editor.loading) return;
       editor.loading = true; editor.error = ''; draw();
-      try { editor.checklists = (await requestCard(card, '/details')).checklists; }
+      try {
+        const result = automatic
+          ? await queueChecklistLoad(() => editor.open && cardIsVisible(cardElement) ? requestCard(card, '/details') : null)
+          : await requestCard(card, '/details');
+        if (result) editor.checklists = result.checklists;
+      }
       catch (error) { console.warn('Trello checklist read failed.'); editor.error = error.message; }
       finally { editor.loading = false; draw(); onChange(); }
     }
     async function change(suffix, method, body) {
       editor.loading = true; editor.error = ''; draw();
-      try { await requestCard(card, suffix, method, body); await load(); return !editor.error; }
+      try { await requestCard(card, suffix, method, body); editor.loading = false; await load(); return !editor.error; }
       catch (error) { console.warn('Trello checklist update failed.'); editor.error = error.message; editor.loading = false; draw(); onChange(); return false; }
     }
     function draw() {
       container.hidden = !editor.open;
-      titleButton.setAttribute('aria-expanded', String(editor.open));
+      if (options.toggleTitle !== false) titleButton.setAttribute('aria-expanded', String(editor.open));
       detailsButton.setAttribute('aria-expanded', String(editor.open));
       detailsButton.textContent = editor.open ? 'Hide checklist' : 'Show checklist';
       detailsButton.setAttribute('aria-label', detailsButton.textContent + ': ' + card.title);
@@ -171,7 +207,7 @@
       if (editor.error) {
         container.append(make('p', editor.error, { role: 'alert' }));
         const retry = make('button', 'Refresh checklist', { type: 'button' });
-        retry.addEventListener('click', load); container.append(retry);
+        retry.addEventListener('click', () => load()); container.append(retry);
       }
       if (editor.loading) container.append(make('p', 'Updating Trello…', { role: 'status' }));
       if (!writable && editor.checklists?.length) container.append(make('p', 'Checklist is read-only: Trello write access is unavailable.'));
@@ -194,15 +230,22 @@
     }
     function toggle() {
       editor.open = !editor.open;
+      editor.userToggled = true;
       if (editor.open && !editor.checklists && !editor.loading) load(); else draw();
     }
-    titleButton.addEventListener('click', toggle);
+    if (options.toggleTitle !== false) titleButton.addEventListener('click', toggle);
     detailsButton.addEventListener('click', toggle);
-    cardElement.addEventListener('click', event => {
-      if (!event.target.closest('button, input, textarea, select, a, label, .todo-task-editor')) toggle();
-    });
+    if (options.toggleCard !== false) {
+      cardElement.addEventListener('click', event => {
+        if (!event.target.closest('button, input, textarea, select, a, label, .todo-task-editor')) toggle();
+      });
+    }
     draw();
-    if (editor.open && !editor.checklists && !editor.loading && !editor.error) load();
+    const activate = () => {
+      if (editor.open && !editor.checklists && !editor.loading && !editor.error) load(true);
+    };
+    if (!options.deferLoad && editor.open && !editor.checklists && !editor.loading && !editor.error) load();
+    return activate;
   }
 
   function labels(parent, card) {
@@ -286,8 +329,12 @@
     const button = make('button', card.title, { type: 'button', class: 'todo-card-title' });
     const expanded = make('div', '', { class: 'todo-task-editor', hidden: '' });
     const detailsButton = make('button', '', { type: 'button', class: 'todo-card-details-toggle' });
-    if (isMeetingCard(card)) button.addEventListener('click', () => { onSelect(card); displayDetail(detail, card, { onClose }); });
-    else taskEditor(card, expanded, button, detailsButton, item);
+    const meeting = isMeetingCard(card);
+    if (meeting) button.addEventListener('click', () => { onSelect(card); displayDetail(detail, card, { onClose }); });
+    if (!meeting || card.hasChecklists) {
+      item.activateChecklist = taskEditor(card, expanded, button, detailsButton, item,
+        { autoOpenChecklists: true, deferLoad: true, toggleTitle: !meeting, toggleCard: !meeting });
+    }
     row.append(checkbox, button); item.append(row); labels(item, card);
     const flags = [];
     if (assessmentControlled && !completed) flags.push('Complete in Assessment Manager');
@@ -304,9 +351,9 @@
       card.completionActivity === 'unavailable' ? 'Completion activity unavailable' : 'Completion date not verified');
     if (card.completedAt) flags.push('Completed ' + timeLabel(card.completedAt));
     if (flags.length) item.append(make('p', flags.join(' · '), { class: 'todo-card-flags' }));
-    if (!isMeetingCard(card)) item.append(detailsButton);
+    if (!meeting || card.hasChecklists) item.append(detailsButton);
     item.append(make('a', 'Open card', { href: card.url, target: '_blank', rel: 'noopener noreferrer' }));
-    if (!isMeetingCard(card)) item.append(expanded);
+    if (!meeting || card.hasChecklists) item.append(expanded);
     return item;
   }
 
@@ -555,6 +602,7 @@
     function setOpen(value) {
       open = value;
       updateVisibility();
+      if (open) activateVisibleChecklists(aside);
       remember(storageKey, value ? 'open' : 'closed');
     }
     updateVisibility();
@@ -583,7 +631,10 @@
         if (['doneOther', 'completedActive'].includes(key) && !groups[key].length) continue;
         const box = make('details', '', { class: 'todo-group' });
         box.open = expanded.get(key) === true;
-        box.addEventListener('toggle', () => expanded.set(key, box.open));
+        box.addEventListener('toggle', () => {
+          expanded.set(key, box.open);
+          if (box.open) activateVisibleChecklists(box);
+        });
         const cards = key === 'today' ? todayTasks(groups, today) : groups[key];
         const eventItems = key === 'today' ? meetings.today : key === 'meetings' ? meetings.all : [];
         const alerts = key === 'today' ? groups.minedToday : key === 'upcoming' ? groups.minedUpcoming : [];
@@ -608,6 +659,7 @@
         if (key === 'today' || key === 'upcoming') appendMinedAlerts(box, alerts, hasMined);
         sections.append(box);
       }
+      activateVisibleChecklists(aside);
       detail.hidden = true;
       const selectedWeek = getWeek();
       liveNote.textContent = 'Live Trello tasks — not a historical snapshot. Dates use today in Pacific/Auckland, not the selected teaching date. Urgent tasks due today are referenced in both sections.' +
@@ -655,7 +707,7 @@
     document.addEventListener('visibilitychange', onVisible);
     return dispose;
   }
-  const api = { mount, groupCards, todayTasks, meetingMetadata, meetingViews, meetingNode, minedStatus, appendMinedAlerts, dateKey, dateLabel, writeConnectionMessage, make, cardNode, urgentReference, showDetail, showMeetingDetail, subscribe, refreshData, ensureData, configureCompletion, completeCard, clearActionError, taskEditor };
+  const api = { mount, groupCards, todayTasks, meetingMetadata, meetingViews, meetingNode, minedStatus, appendMinedAlerts, dateKey, dateLabel, writeConnectionMessage, make, cardNode, urgentReference, showDetail, showMeetingDetail, subscribe, refreshData, ensureData, configureCompletion, completeCard, clearActionError, taskEditor, activateVisibleChecklists };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.plannerTodoTrello = api;
 })(globalThis);

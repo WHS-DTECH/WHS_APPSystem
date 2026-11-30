@@ -205,12 +205,16 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
       for (const list of selected) {
         const role = roles.get(normalize(list.name));
         const cards = await read('lists/' + list.id + '/cards', {
-          filter: 'open', fields: 'id,idList,idBoard,name,desc,due,start,dueComplete,url,closed,labels,pos'
+          filter: 'open', fields: 'id,idList,idBoard,name,desc,due,start,dueComplete,url,closed,labels,pos,idChecklists'
         });
         if (!Array.isArray(cards) || !cards.every(card => card && ID.test(card.id) &&
           card.idList === list.id && card.idBoard === board.id && typeof card.name === 'string' &&
           typeof card.desc === 'string' && typeof card.closed === 'boolean' &&
           typeof card.dueComplete === 'boolean' && Number.isFinite(card.pos) &&
+          Array.isArray(card.idChecklists) && card.idChecklists.every(item => {
+            const id = typeof item === 'string' ? item : item?.id;
+            return typeof id === 'string' && ID.test(id);
+          }) &&
           Array.isArray(card.labels) && card.labels.every(label => label && typeof label.name === 'string' &&
             (label.color === null || typeof label.color === 'string' && COLOUR.test(label.color))) &&
           ['due', 'start'].every(field => card[field] === null ||
@@ -229,6 +233,7 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
           }
           mappedCards.push({ id: card.id, title: card.name, description: card.desc, due: card.due, start: card.start,
             assessmentCompletionMode: assessmentCompletionMode(card.desc),
+            hasChecklists: card.idChecklists.length > 0,
             dueComplete: card.dueComplete, position: card.pos, url: cardLink(card.url),
             labels: role === 'pgc' ? [] : card.labels.map(label => ({ name: label.name, color: label.color })), ...completion });
         }

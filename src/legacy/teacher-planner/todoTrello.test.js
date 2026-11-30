@@ -11,7 +11,7 @@ const env = { TEACHER_PLANNER_TRELLO_OWNER_ID: owner, TEACHER_PLANNER_TRELLO_API
   TEACHER_PLANNER_TRELLO_TOKEN: 'f'.repeat(64) };
 const makeCard = (id, idList, name) => ({ id, idList, idBoard: board, name, desc: 'Private task',
   due: null, start: null, dueComplete: false, pos: 100, url: 'https://trello.com/c/AbCd1234/task',
-  closed: false, labels: [{ name: 'HOLA', color: 'green' }] });
+  closed: false, idChecklists: [], labels: [{ name: 'HOLA', color: 'green' }] });
 
 async function fixture(t) {
   const state = {
@@ -109,6 +109,22 @@ test('owner can read selected lists without reference lists, test cards, credent
   const count = state.calls.length;
   assert.equal((await call({ method: 'POST' })).status, 404);
   assert.equal(state.calls.length, count);
+});
+
+test('task list identifies checklists, including empty checklists, without exposing their identifiers', async t => {
+  const { state, call } = await fixture(t);
+  state.cards[0].idChecklists = ['7'.repeat(24)];
+  state.cards.push({ ...makeCard('8'.repeat(24), todo, 'Another task'), idChecklists: [{ id: '9'.repeat(24) }] },
+    makeCard('a'.repeat(24), todo, 'No checklist'));
+  const response = await call();
+  assert.equal(response.status, 200);
+  const cards = (await response.json()).lists.find(list => list.role === 'todo').cards;
+  assert.deepEqual(cards.map(item => item.hasChecklists), [true, true, false]);
+  assert.ok(cards.every(item => !Object.hasOwn(item, 'idChecklists')));
+  const listCall = state.calls.find(call => new URL(call.url).pathname === '/1/lists/' + todo + '/cards');
+  assert.ok(new URL(listCall.url).searchParams.get('fields').split(',').includes('idChecklists'));
+  state.cards[0].idChecklists = null;
+  assert.equal((await call()).status, 502);
 });
 
 test('only the designated completion test cards are excluded from all Planner lists', async t => {
