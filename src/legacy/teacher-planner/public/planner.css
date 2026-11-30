@@ -346,6 +346,13 @@
 .todo-card-heading { display: flex; align-items: flex-start; gap: 6px; }
 .todo-card-heading input { margin-top: 5px; }
 .whs-planner .todo-card-title { border: 0; padding: 0; background: transparent; color: #245f85; font-weight: 700; text-align: left; cursor: pointer; }
+.todo-task-editor:not([hidden]) { display: grid; gap: 8px; margin-top: 10px; }
+.todo-task-editor label { display: grid; gap: 4px; }
+.todo-task-editor textarea, .todo-task-editor input[type="text"], .todo-task-editor input[type="date"] { box-sizing: border-box; width: 100%; min-width: 0; }
+.todo-task-editor textarea { min-height: 100px; resize: vertical; }
+.todo-checklist { border-top: 1px solid #c8d8df; padding-top: 8px; }
+.todo-checklist-item { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.todo-checklist-item input[type="text"] { flex: 1; }
 .todo-card-flags { color: #8e230c; font-size: 12px; margin: 6px 0; }
 .todo-card a { font-size: 12px; }
 .todo-labels { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
