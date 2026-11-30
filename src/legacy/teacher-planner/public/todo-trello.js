@@ -82,11 +82,13 @@
     if (pending) await pending;
     await refreshData(completionApi);
     state.completing.delete(card.id);
-    const completed = state.data?.lists.find(list => list.role === 'done')?.cards.find(entry => entry.id === card.id);
+    const completedList = state.data?.lists.find(list =>
+      card.role === 'pgc' ? list.role === 'pgc' && list.id === card.listId : list.role === 'done');
+    const completed = completedList?.cards.find(entry => entry.id === card.id);
     state.actionError = failure || (state.error ? 'Completion was verified, but the refreshed Trello state is unavailable. Retry refresh.' :
-      !completed || completed.completionActivity !== 'verified' || !completed.completedAt ||
+      !completed || !completed.dueComplete || completed.completionActivity !== 'verified' || !completed.completedAt ||
         dateKey(completed.completedAt) !== dateKey(Date.now())
-        ? 'Completion was verified, but DONE TODAY could not be verified. Refresh or check Trello.' : '');
+        ? 'Completion was verified, but its completion date could not be verified. Refresh or check Trello.' : '');
     notify();
   }
 
@@ -137,7 +139,7 @@
     if (!isMeetingCard(card) && card.start) detail.append(make('p', 'Starts: ' + timeLabel(card.start)));
     if (!isMeetingCard(card) && card.due) detail.append(make('p', 'Due: ' + timeLabel(card.due)));
     if (card.completedAt) detail.append(make('p', 'Completed: ' + timeLabel(card.completedAt)));
-    detail.append(make('p', card.description || 'No description.', { class: 'todo-description' }),
+    detail.append(make('p', card.role === 'pgc' ? 'Details are available only in Trello.' : card.description || 'No description.', { class: 'todo-description' }),
       make('a', 'Open original Trello card', { href: card.url, target: '_blank', rel: 'noopener noreferrer' }));
     sourceLinks(detail, card.description);
     detail.hidden = false;
@@ -150,7 +152,8 @@
         card.role === 'urgent' || card.dueDate && card.dueDate < today ? ' todo-card-urgent' :
           card.dueDate ? ' todo-card-due' : '') });
     const row = make('div', '', { class: 'todo-card-heading' });
-    const active = ['urgent', 'todo', 'doing', 'waiting', 'meetings'].includes(card.role) ||
+    const active = ['urgent', 'todo', 'doing', 'waiting', 'meetings', 'appbuild'].includes(card.role) ||
+      card.role === 'pgc' && !card.dueComplete ||
       card.role === 'done' && !card.dueComplete;
     const processing = state.completing.has(card.id);
     const enabled = active && state.data?.writeAvailable && !processing && !!completionApi && !!getCsrf;
@@ -175,7 +178,7 @@
     if (card.role === 'doing') flags.push('Doing');
     if (!isMeetingCard(card) && card.due) flags.push((card.dueDate < today && !card.dueComplete && !['done', 'filed'].includes(card.role) ? 'Overdue: ' :
       card.dueDate === today ? 'Due today: ' : 'Due: ') + dateLabel(card.due));
-    if (card.role === 'done' && card.completionActivity !== 'verified') flags.push(
+    if ((card.role === 'done' || card.role === 'pgc' && card.dueComplete) && card.completionActivity !== 'verified') flags.push(
       card.completionActivity === 'unavailable' ? 'Completion activity unavailable' : 'Completion date not verified');
     if (card.completedAt) flags.push('Completed ' + timeLabel(card.completedAt));
     if (flags.length) item.append(make('p', flags.join(' · '), { class: 'todo-card-flags' }));
@@ -338,7 +341,7 @@
         if (seen.has(card.id)) throw new Error('Trello returned a card in more than one list. Refresh to retry.');
         seen.add(card.id);
         const dueDate = card.due ? dateKey(card.due) : '';
-        const entry = { ...card, dueDate, role: list.role, listId: list.id };
+        const entry = { ...card, dueDate, role: list.role, listId: list.id, listName: list.name };
         if (list.role === 'mined') {
           if (dueDate === today) groups.minedToday.push(entry);
           else if (dueDate && dueDate > today) groups.minedUpcoming.push(entry);
@@ -350,7 +353,7 @@
         else {
           outstanding++;
           const group = list.role === 'urgent' ? 'urgent' : dueDate === today ? 'today' :
-            dueDate && dueDate > today ? 'upcoming' : list.role;
+            dueDate && dueDate > today ? 'upcoming' : ['appbuild', 'pgc'].includes(list.role) ? 'todo' : list.role;
           if (!Object.hasOwn(groups, group)) throw new Error('Trello returned an unrecognised task list.');
           groups[group].push(entry);
         }

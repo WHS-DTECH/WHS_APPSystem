@@ -2035,7 +2035,8 @@ that a card's due-completion flag was set; other cards in DONE are shown
 separately, including when activity cannot be retrieved. Cards completed only by
 moving them to DONE cannot be assigned a verified completion time by this rule.
 With separately configured write access, completion controls update the same
-Trello card and move it to general DONE. They do not change Planner notes.
+Trello card and move it to general DONE, except individual PGC cards which stay
+in their staff list. They do not change Planner notes.
 Term and Current Teaching Day integrations remain separately read-only.
 
 Completion uses the optional server-side `TEACHER_PLANNER_TRELLO_WRITE_TOKEN`
@@ -2069,8 +2070,10 @@ after considering the increased risk; revocation still disables write access.
 
 `POST /teacher-planner/api/planner/todo-trello/cards/:id/complete` accepts
 only the card's original `listId`. It checks the current card and board, sets
-the completion flag on that card, verifies it, moves it to general DONE and
-reads it back to verify both fields. It does not create cards or modify descriptions, labels,
+the completion flag on that card, verifies it, moves ordinary tasks to general
+DONE and reads it back to verify both fields. Individual PGC cards remain in
+their original staff list, and their completion and location are verified there.
+It does not create cards or modify descriptions, labels,
 dates, attachments, comments or checklists. On an uncertain result it reads
 the actual card state, reports the failure and refreshes the shared views.
 A card marked complete but still in an active list can be retried from
@@ -2082,34 +2085,35 @@ reports the limitation instead of inventing a date.
 
 ### Trello ToDo Dashboard
 
-The Planner navigation also offers a ToDo Dashboard using the same
-owner-only endpoint and in-memory refresh state as the shared Planner sidebar. It
-reuses already loaded data on opening and refreshes on manual refresh or returning
-to a visible page. Failed
-refreshes show an unavailable status rather than task counts. Responsibility
-filters use the labels and colours present on returned cards; predefined
-responsibilities without a matching card label have a neutral colour.
-Responsibility counts show outstanding tasks, while filters apply to tasks,
-Trello meetings, MINED alerts and completed work. The Unclassified filter includes
-records without a responsibility; a MEETINGS type label is not a responsibility.
-Filed cards also match the responsibility of their existing DONE list.
-Selecting a responsibility expands dashboard groups containing matching tasks,
-meetings, deadline alerts or completed cards, and collapses groups without
-matches. Individual groups remain manually expandable or collapsible; those
-choices survive refreshes while the same filter is selected. Selecting All
-restores the default expansion (URGENT and DUE TODAY only). This behaviour does
-not change the sidebar's independent expansion settings or any card counts.
-The dashboard provides sorting, task and meeting details, upcoming deadlines,
-verified DONE TODAY and expandable filed DONE lists, including MISCELLANEOUS.
-The optional completed-date range includes only cards with verified completion
-timestamps. The current feed verifies same-day completions in general DONE;
-older or filed cards without a verified timestamp are omitted when filtering,
-not assigned their modification dates.
+The Planner navigation also offers a ToDo Dashboard using the same owner-only
+endpoint and in-memory refresh state as the shared Planner sidebar. Four
+clickable summaries filter unique urgent or overdue tasks, today's tasks and
+meetings, remaining commitments through Sunday, and all outstanding tasks.
+Dates use Pacific/Auckland. Needs attention and Today are expanded initially;
+the other sections and completed-work history start collapsed. Meetings are not
+counted as outstanding tasks. Cards in DONE without a completion flag remain
+actionable and are included in outstanding counts. Missing operational lists or the meeting list
+are reported as incomplete counts; a failed refresh reports unavailable data.
+
+Responsibilities include a collapsible HOLA folder, its department tasks, seven
+individual PGC staff folders, and a collapsed MINED reference folder. PGC
+descriptions and labels are not returned to Planner; titles and links remain
+visible to the authorised owner. Completed PGC cards stay in their own list and
+appear in completed history. APP BUILD and DONE – APP BUILD are mapped by list
+membership even without a label; explicit APP BUILD labels or responsibility
+metadata also identify application work. MINED references can be browsed without
+entering task counts or deadline alerts in the dashboard. The sidebar retains
+its independent presentation.
+
+Responsibility filters also apply to completed work. The optional completed-date
+range includes only cards with verified completion timestamps. The feed verifies
+same-day completions in general DONE and PGC lists; older or filed cards without
+a verified timestamp are omitted when filtering, not assigned modification dates.
 
 Both views use only the Trello `MEETINGS / APPOINTMENTS` list for meetings.
-URGENT and DUE TODAY open by default; all other sections start collapsed.
-DUE TODAY combines task deadlines, MINED deadline alerts and meetings starting today in
-Pacific/Auckland. MEETINGS displays all active meeting-list cards, including
+In the sidebar, URGENT and DUE TODAY open by default; all other sections start
+collapsed. Sidebar DUE TODAY combines task deadlines, MINED deadline alerts and
+meetings starting today in Pacific/Auckland. Sidebar MEETINGS displays all active meeting-list cards, including
 past and unscheduled cards; the separate upcoming count includes scheduled
 cards starting today or later. An elapsed meeting is not assumed attended.
 The Planner does not classify, aggregate or copy calendar events for ToDo.
@@ -2142,7 +2146,7 @@ labels and links remain unchanged. The Trello meeting list being absent or
 the Trello connection failing is shown as unavailable, not zero meetings.
 
 The `MINED – CURRICULUM UPDATES` list remains a reference register, not a task
-list. Dated cards appear under **MINED — DEADLINE ALERTS** in UPCOMING
+list. In the sidebar, dated cards appear under **MINED — DEADLINE ALERTS** in UPCOMING
 DEADLINES before their due date, and DUE TODAY on that Auckland calendar date.
 After that date they disappear from alerts, but remain in Trello. Undated
 cards are not deadline alerts. These cards never increase task or meeting counts

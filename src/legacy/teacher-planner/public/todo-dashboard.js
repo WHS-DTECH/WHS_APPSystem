@@ -1,20 +1,33 @@
 ((root) => {
   'use strict';
-  const responsibilityNames = ['HOLA', 'TIMETABLE', 'DTECH', 'WHĀNAU', 'PPTA', 'MODERATION', 'MISCELLANEOUS', 'ADMINISTRATION'];
-  const labelKey = name => name.trim().toLocaleUpperCase('en-NZ');
-  const allFilter = '@all', unclassifiedFilter = '@unclassified';
+  const responsibilityNames = ['HOLA', 'TIMETABLE', 'DTECH', 'APP BUILD', 'WHĀNAU', 'PPTA', 'MODERATION', 'ADMINISTRATION', 'MISCELLANEOUS'];
+  const staff = ['RR', 'RS', 'DK', 'NJ', 'EP', 'MR', 'VP'];
+  const labelKey = name => String(name || '').normalize('NFKC').trim().replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').toLocaleUpperCase('en-NZ');
+  const allFilter = '@all', unclassifiedFilter = '@unclassified', departmentFilter = '@department', pgcFilter = '@pgc', minedFilter = '@mined';
 
   function responsibilities(card) {
-    const keys = new Set((card?.labels || []).map(label => labelKey(label.name)).filter(key => key && key !== 'MEETINGS'));
-    if (card?.role === 'meetings') {
-      const primary = root.plannerTodoTrello.meetingMetadata(card).responsibility;
-      if (primary) keys.add(labelKey(primary));
+    if (!card) return new Set();
+    if (card.role === 'mined') return new Set(['HOLA', minedFilter]);
+    if (card.role === 'pgc') {
+      const match = /^PGC - (RR|RS|DK|NJ|EP|MR|VP)$/.exec(labelKey(card.listName));
+      return new Set(match ? ['HOLA', pgcFilter, 'PGC - ' + match[1]] : ['HOLA', pgcFilter]);
     }
-    if (card?.role === 'filed' && typeof card.listName === 'string') {
-      const name = labelKey(card.listName).replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ');
-      const match = /^DONE - (.+)$/.exec(name);
+    const keys = new Set((card.labels || []).map(label => labelKey(label.name))
+      .filter(key => responsibilityNames.includes(key)));
+    if (card.role === 'meetings') {
+      const primary = root.plannerTodoTrello.meetingMetadata(card).responsibility;
+      if (responsibilityNames.includes(labelKey(primary))) keys.add(labelKey(primary));
+    }
+    if (card.role === 'filed') {
+      const match = /^DONE - (.+)$/.exec(labelKey(card.listName));
       if (match && responsibilityNames.includes(match[1])) keys.add(match[1]);
     }
+    const explicit = card.originResponsibility === 'APP BUILD' || /^\s*responsibility:\s*APP BUILD\s*$/im.test(card.description || '');
+    if (card.role === 'appbuild' || labelKey(card.listName) === 'DONE - APP BUILD' || keys.has('APP BUILD') || explicit) {
+      keys.add('APP BUILD');
+      keys.delete('DTECH');
+    }
+    if (keys.has('HOLA')) keys.add(departmentFilter);
     return keys;
   }
 
@@ -33,43 +46,30 @@
   }
 
   function model(data, today) {
-    const { groups, outstanding } = root.plannerTodoTrello.groupCards(data.lists, today);
-    const active = ['urgent', 'today', 'upcoming', 'todo', 'doing', 'waiting'].flatMap(key => groups[key]);
-    const start = new Date(today + 'T00:00:00Z');
-    start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
-    const end = new Date(start); end.setUTCDate(end.getUTCDate() + 6);
-    const weekStart = start.toISOString().slice(0, 10), weekEnd = end.toISOString().slice(0, 10);
+    const { groups } = root.plannerTodoTrello.groupCards(data.lists, today);
+    const active = [...['urgent', 'today', 'upcoming', 'todo', 'doing', 'waiting'].flatMap(key => groups[key]),
+      ...groups.doneOther.filter(card => !card.dueComplete)];
+    const end = new Date(today + 'T00:00:00Z');
+    end.setUTCDate(end.getUTCDate() + (7 - end.getUTCDay()) % 7);
+    const weekEnd = end.toISOString().slice(0, 10);
+    const meetings = root.plannerTodoTrello.meetingViews(groups, today);
+    const attention = card => card.role === 'urgent' || !!(card.dueDate && card.dueDate < today);
     const summary = {
-      urgent: active.filter(card => card.role === 'urgent').length, outstanding,
-      overdue: active.filter(card => card.dueDate && card.dueDate < today).length,
-      today: active.filter(card => card.dueDate === today).length,
-      upcoming: groups.upcoming.length,
-      week: active.filter(card => card.dueDate >= weekStart && card.dueDate <= weekEnd).length,
-      doing: active.filter(card => card.role === 'doing').length,
-      waiting: active.filter(card => card.role === 'waiting').length, doneToday: groups.doneToday.length
+      attention: active.filter(attention).length,
+      today: active.filter(card => card.dueDate === today).length + meetings.today.length,
+      week: active.filter(card => card.dueDate > today && card.dueDate <= weekEnd).length +
+        meetings.all.filter(event => event.date > today && event.date <= weekEnd).length,
+      outstanding: active.length
     };
     const labels = new Map(responsibilityNames.map(name => [name, { name, color: null, count: 0 }]));
-    for (const list of data.lists) {
-      for (const card of list.cards) {
-        if (list.role === 'meetings') {
-          const primary = root.plannerTodoTrello.meetingMetadata(card).responsibility;
-          if (primary && !labels.has(labelKey(primary))) labels.set(labelKey(primary), { name: primary, color: null, count: 0 });
-        }
-        for (const label of card.labels) {
-          if (!label.name.trim()) continue;
-          const key = labelKey(label.name);
-          if (key === 'MEETINGS') continue;
-          if (!labels.has(key)) labels.set(key, { name: label.name, color: label.color, count: 0 });
-          else if (!labels.get(key).color && label.color) labels.get(key).color = label.color;
-        }
-      }
+    for (const list of data.lists) for (const card of list.cards) for (const label of card.labels || []) {
+      const key = labelKey(label.name);
+      if (labels.has(key) && !labels.get(key).color && label.color) labels.get(key).color = label.color;
     }
-    for (const card of active) {
-      for (const key of responsibilities(card)) {
-        if (labels.has(key)) labels.get(key).count++;
-      }
+    for (const card of active) for (const key of responsibilities(card)) {
+      if (labels.has(key)) labels.get(key).count++;
     }
-    return { groups, active, summary, labels: [...labels.values()],
+    return { groups, active, summary, labels: [...labels.values()], meetings, weekEnd, attention,
       unclassified: active.filter(card => responsibilities(card).size === 0).length };
   }
 
@@ -80,57 +80,52 @@
     host.className = 'todo-dashboard';
     host.setAttribute('data-planner-navigation', '');
     const heading = make('h2', 'Trello ToDo Dashboard');
-    const info = make('p', 'Live Trello tasks — not a historical snapshot. Completion moves cards to general DONE. Responsibility counts show outstanding tasks; filters and search also apply to meetings, MINED alerts and completed work.');
     const toolbar = make('div', '', { class: 'todo-dashboard-toolbar' });
     const refresh = make('button', 'Refresh', { type: 'button' });
     const board = make('a', 'Open Trello board', { href: 'https://trello.com/b/QsFC8J3m/school-email-todo',
       target: '_blank', rel: 'noopener noreferrer' });
     const status = make('p', 'Connecting to Trello…', { role: 'status', 'aria-live': 'polite', class: 'todo-status' });
-    toolbar.append(refresh, board); host.append(heading, info, toolbar, status);
+    toolbar.append(refresh, board); host.append(heading, toolbar, status);
     const body = make('div', '', { class: 'todo-dashboard-body' });
     host.append(body);
-    let selected = allFilter, search = '', sort = 'priority', currentData, disposed = false;
+    let selected = allFilter, summaryFilter = '', search = '', sort = 'priority', currentData, disposed = false;
     let completedFrom = '', completedTo = '', selectedItem = null;
-    const expandedFiled = new Set();
-    const expandedGroups = new Set(['urgent', 'today']);
+    const expandedFiled = new Set(), expandedFolders = new Set();
+    const expandedGroups = new Set(['attention', 'today']);
 
-    function render(data, current, resetExpansion = false) {
+    function render(data, current) {
       currentData = data;
-      if (resetExpansion) {
-        expandedGroups.clear(); expandedFiled.clear();
-        if (selected === allFilter) {
-          expandedGroups.add('urgent'); expandedGroups.add('today');
-        }
-      }
       const today = dateKey(Date.now()), result = model(data || { lists: [] }, today);
-      const meetings = shared.meetingViews(result.groups, today);
-      const hasMeetings = data?.lists.some(list => list.role === 'meetings');
-      const hasMined = data?.lists.some(list => list.role === 'mined');
+      const hasMeetings = !!data?.lists.some(list => list.role === 'meetings');
+      const missingLists = data ? ['APP BUILD', ...staff.map(name => 'PGC - ' + name)]
+        .filter(name => !data.lists.some(list => labelKey(list.name) === name)) : [];
       const allCards = (data?.lists || []).flatMap(list => list.cards.map(card => ({
-        ...card, dueDate: card.due ? dateKey(card.due) : '', role: list.role, listName: list.name
+        ...card, dueDate: card.due ? dateKey(card.due) : '', role: list.role, listId: list.id, listName: list.name
       })));
       const selectedCard = selectedItem?.kind === 'card' ? allCards.find(card => card.id === selectedItem.id) : null;
-      const selectedMeeting = selectedItem?.kind === 'meeting'
-        ? meetings.all.find(event => event.id === selectedItem.id) : null;
+      const selectedMeeting = selectedItem?.kind === 'meeting' ? result.meetings.all.find(event => event.id === selectedItem.id) : null;
       if (selectedItem && !selectedCard && !selectedMeeting) selectedItem = null;
       body.replaceChildren();
       const summary = make('div', '', { class: 'todo-dashboard-summary', 'aria-label': 'Task summary' });
-      for (const [key, text] of [['urgent', 'Urgent'], ['outstanding', 'Outstanding'], ['overdue', 'Overdue'],
-        ['today', 'Due today'], ['upcoming', 'Upcoming deadlines'], ['week', 'Due this week'],
-        ['doing', 'Doing'], ['waiting', 'Waiting / follow-up'],
-        ['doneToday', 'Completed today']]) {
-        let value = data ? result.summary[key] : 'unavailable';
-        if (data && key === 'today') {
-          value = result.summary.today + meetings.today.length + result.groups.minedToday.length +
-            (hasMeetings && hasMined ? '' : '+?') +
-            ' (' + result.summary.today + ' tasks · ' + (hasMeetings ? meetings.today.length : '?') +
-            ' meetings · ' + (hasMined ? result.groups.minedToday.length : '?') + ' MINED alerts)';
-        } else if (data && key === 'upcoming') {
-          value = result.summary.upcoming + result.groups.minedUpcoming.length + (hasMined ? '' : '+?');
-        }
-        summary.append(make('div', text + ': ' + value));
+      for (const [key, title, subtitle] of [['attention', 'Needs attention', 'Urgent & overdue'],
+        ['today', 'Today', "Today's commitments"], ['week', 'This week', 'Upcoming commitments'],
+        ['outstanding', 'Outstanding', 'All unfinished tasks']]) {
+        const partial = data && (missingLists.length || !hasMeetings && (key === 'today' || key === 'week'));
+        const button = make('button', '', { type: 'button', 'aria-pressed': String(summaryFilter === key),
+          class: 'todo-summary-button' + (key === 'attention' && data && result.summary.attention ? ' todo-summary-attention' : '') });
+        button.append(make('strong', data ? String(result.summary[key]) + (partial ? '+?' : '') : '?'),
+          make('span', title), make('small', subtitle));
+        button.addEventListener('click', () => {
+          summaryFilter = summaryFilter === key ? '' : key;
+          expandedGroups.clear();
+          if (!summaryFilter) { expandedGroups.add('attention'); expandedGroups.add('today'); }
+          else if (summaryFilter === 'outstanding') ['attention', 'today', 'week', 'other', 'waiting'].forEach(value => expandedGroups.add(value));
+          else expandedGroups.add(summaryFilter);
+          render(currentData, current);
+          host.querySelector('.todo-dashboard-summary button[aria-pressed="true"]')?.focus();
+        });
+        summary.append(button);
       }
-      summary.append(make('div', 'Upcoming meetings: ' + (hasMeetings ? meetings.upcoming.length : 'unavailable')));
       body.append(summary);
       const columns = make('div', '', { class: 'todo-dashboard-columns' });
       const left = make('section', '', { class: 'todo-dashboard-column', 'aria-label': 'Responsibilities' });
@@ -139,18 +134,62 @@
       columns.append(left, middle, right); body.append(columns);
       left.append(make('h3', 'Responsibilities'));
       const filters = make('div', '', { class: 'todo-dashboard-filters term-trello-cards' });
-      const filterButton = (key, name, count, color) => {
-        const button = make('button', name + ' (' + (data ? count : '?') + ')', { type: 'button', 'aria-pressed': String(selected === key) });
-        if (color) button.setAttribute('data-trello-colour', color);
-        button.addEventListener('click', () => {
-          selected = key; render(currentData, current, true);
-          host.querySelector('.todo-dashboard-filters button[aria-pressed="true"]').focus();
+      const labelInfo = key => result.labels.find(label => label.name === key);
+      const count = key => result.active.filter(card => matchesResponsibility(card, key)).length;
+      const filterButton = (parent, key, name, color) => {
+        const incomplete = missingLists.length && (key === allFilter || key === 'HOLA' || key === pgcFilter ||
+          key === 'APP BUILD' && missingLists.includes('APP BUILD') || missingLists.includes(key));
+        const button = make('button', name + ' (' + (data ? count(key) + (incomplete ? '+?' : '') : '?') + ')', {
+          type: 'button', 'aria-pressed': String(selected === key)
         });
-        filters.append(button);
+        if (color) button.setAttribute('data-trello-colour', color);
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          selected = key; selectedItem = null; render(currentData, current);
+          host.querySelector('.todo-dashboard-filters button[aria-pressed="true"]')?.focus();
+        });
+        parent.append(button);
       };
-      filterButton(allFilter, 'All', result.summary.outstanding, null);
-      for (const label of result.labels) filterButton(labelKey(label.name), label.name, label.count, label.color);
-      filterButton(unclassifiedFilter, 'Unclassified', result.unclassified, null);
+      const folder = (parent, key, label, filter, color) => {
+        const box = make('details', '', { class: 'todo-responsibility-folder' });
+        box.open = expandedFolders.has(key);
+        box.addEventListener('toggle', () => {
+          if (!box.isConnected) return;
+          if (box.open) expandedFolders.add(key); else expandedFolders.delete(key);
+        });
+        const row = make('summary', '', { class: 'todo-responsibility-row' });
+        filterButton(row, filter, label, color);
+        box.append(row); parent.append(box);
+        return box;
+      };
+      filterButton(filters, allFilter, 'All');
+      const hola = folder(filters, 'hola', 'HOLA', 'HOLA', labelInfo('HOLA')?.color);
+      filterButton(hola, departmentFilter, 'Department tasks', labelInfo('HOLA')?.color);
+      const pgc = folder(hola, 'pgc', 'PGC', pgcFilter, labelInfo('HOLA')?.color);
+      for (const person of staff) filterButton(pgc, 'PGC - ' + person, person, labelInfo('HOLA')?.color);
+      const mined = folder(hola, 'mined', 'MINED – Curriculum Updates', minedFilter, labelInfo('HOLA')?.color);
+      const references = (data?.lists || []).find(list => list.role === 'mined');
+      if (!references) mined.append(make('p', data ? 'MINED reference list unavailable.' : 'Trello data unavailable.'));
+      else {
+        const list = make('ul', '', { class: 'todo-cards' });
+        for (const card of references.cards) {
+          const item = make('li', '', { class: 'todo-card' });
+          const entry = { ...card, role: 'mined', listName: references.name, listId: references.id,
+            dueDate: card.due ? dateKey(card.due) : '' };
+          const view = make('button', card.title, { type: 'button', class: 'todo-card-title' });
+          view.addEventListener('click', () => {
+            selectedItem = { kind: 'card', id: card.id };
+            shared.showDetail(detail, entry, { onClose: () => { selectedItem = null; } });
+          });
+          item.append(view);
+          if (card.due) item.append(make('p', 'Date: ' + dateKey(card.due)));
+          item.append(make('a', 'Open card', { href: card.url, target: '_blank', rel: 'noopener noreferrer' }));
+          list.append(item);
+        }
+        mined.append(list);
+      }
+      for (const name of responsibilityNames.filter(name => name !== 'HOLA')) filterButton(filters, name, name, labelInfo(name)?.color);
+      filterButton(filters, unclassifiedFilter, 'Unclassified');
       left.append(filters);
       middle.append(make('h3', 'Active tasks'));
       const controls = make('div', '', { class: 'todo-dashboard-controls' });
@@ -170,72 +209,69 @@
         sortSelect.append(make('option', name, { value }));
       }
       sortSelect.value = sort;
-      sortSelect.addEventListener('change', () => {
-        sort = sortSelect.value; render(currentData, current);
-        host.querySelector('select[aria-label="Sort tasks"]').focus();
-      });
+      sortSelect.addEventListener('change', () => { sort = sortSelect.value; render(currentData, current); host.querySelector('select[aria-label="Sort tasks"]').focus(); });
       sortLabel.append(sortSelect); controls.append(searchLabel, sortLabel); middle.append(controls);
       const matches = card => matchesResponsibility(card, selected) &&
         (card.title + '\n' + card.description).toLocaleLowerCase('en-NZ').includes(search.toLocaleLowerCase('en-NZ').trim());
-      const listOrder = new Map((data?.lists || []).map((list, index) => [list.role, index]));
-      const trelloOrder = (a, b) => (listOrder.get(a.role) ?? 9999) - (listOrder.get(b.role) ?? 9999) ||
-        a.position - b.position;
+      const listOrder = new Map((data?.lists || []).map((list, index) => [list.id, index]));
+      const trelloOrder = (a, b) => (listOrder.get(a.listId) ?? 9999) - (listOrder.get(b.listId) ?? 9999) || a.position - b.position;
       const compare = (a, b) => {
         if (sort === 'due') return (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || trelloOrder(a, b);
-        if (sort === 'responsibility') return (a.labels[0]?.name || '\uffff').localeCompare(b.labels[0]?.name || '\uffff') || trelloOrder(a, b);
-        if (sort === 'priority') return Number(!!(b.dueDate && b.dueDate < today)) - Number(!!(a.dueDate && a.dueDate < today)) ||
+        if (sort === 'responsibility') return [...responsibilities(a)].join(' ').localeCompare([...responsibilities(b)].join(' ')) || trelloOrder(a, b);
+        if (sort === 'priority') return Number(result.attention(b)) - Number(result.attention(a)) ||
           (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || trelloOrder(a, b);
         return trelloOrder(a, b);
       };
       const detail = make('section', '', { class: 'todo-detail', hidden: '', 'aria-label': 'Task and meeting details' });
-      function group(parent, key, title, cards, openSet, emptyText, events = [], alerts = []) {
+      function group(parent, key, title, cards, openSet, emptyText, events = []) {
         const box = make('details', '', { class: 'todo-group' });
-        const total = cards.length + events.length + alerts.length;
-        if (resetExpansion && selected !== allFilter && total) openSet.add(key);
         box.open = openSet.has(key);
         box.addEventListener('toggle', () => {
           if (!box.isConnected) return;
           if (box.open) openSet.add(key); else openSet.delete(key);
         });
-        const partial = key === 'today' && (!hasMeetings || !hasMined) || key === 'upcoming' && !hasMined;
-        const size = !data || key === 'meetings' && !hasMeetings ? '?' : partial ? total + '+?' : total;
+        const partial = missingLists.length || !hasMeetings && ['today', 'week'].includes(key);
+        const size = !data ? '?' : cards.length + events.length + (partial ? '+?' : '');
         box.append(make('summary', title + ' (' + size + ')'));
-        if (key === 'today') box.append(make('p', (data ? cards.length : '?') + ' tasks · ' +
-          (hasMeetings ? events.length : '?') + ' meetings · ' + (hasMined ? alerts.length : '?') + ' MINED alerts'));
         const list = make('ul', '', { class: 'todo-cards' });
-        for (const card of cards) {
-          const onSelect = selected => { selectedItem = { kind: 'card', id: selected.id }; };
-          const onClose = () => { selectedItem = null; };
-          const item = key === 'today' && card.role === 'urgent'
-            ? shared.urgentReference(card, detail, onSelect, onClose) : cardNode(card, today, detail, onSelect, onClose);
-          list.append(item);
-        }
-        const eventNode = event => shared.meetingNode(event, today, detail,
-          selected => { selectedItem = { kind: 'meeting', id: selected.id }; }, () => { selectedItem = null; });
-        for (const event of events) list.append(eventNode(event));
-        if (key === 'meetings' && data && !hasMeetings) box.append(make('p', 'MEETINGS / APPOINTMENTS list unavailable in Trello.'));
+        for (const card of cards) list.append(cardNode(card, today, detail,
+          value => { selectedItem = { kind: 'card', id: value.id }; }, () => { selectedItem = null; }));
+        for (const event of events) list.append(shared.meetingNode(event, today, detail,
+          value => { selectedItem = { kind: 'meeting', id: value.id }; }, () => { selectedItem = null; }));
         if (list.childNodes.length) box.append(list);
-        else if (!data) box.append(make('p', 'Trello data unavailable.'));
-        else if (!alerts.length && (key !== 'meetings' || hasMeetings)) box.append(make('p', emptyText ||
-          (key === 'meetings' ? 'No meetings in this section.' : 'No tasks in this section.')));
-        if (key === 'today' || key === 'upcoming') shared.appendMinedAlerts(box, alerts, hasMined);
+        else box.append(make('p', data ? emptyText || 'No items.' : 'Trello data unavailable.'));
+        if (!hasMeetings && ['today', 'week'].includes(key)) box.append(make('p', 'Meeting list unavailable in Trello.'));
         parent.append(box);
       }
       const meetingMatches = event => matchesResponsibility(event.card, selected) &&
         (event.card.title + '\n' + event.card.description + '\n' + event.location)
           .toLocaleLowerCase('en-NZ').includes(search.toLocaleLowerCase('en-NZ').trim());
-      for (const [role, title] of [['urgent', 'URGENT'], ['today', 'DUE TODAY'],
-        ['meetings', 'MEETINGS'], ['upcoming', 'UPCOMING DEADLINES'],
-        ['todo', 'TO DO'], ['doing', 'DOING'], ['waiting', 'WAITING / FOLLOW-UP']]) {
-        if (role === 'doing' && !data?.lists.some(list => list.role === role)) continue;
-        const cards = (role === 'today' ? shared.todayTasks(result.groups, today) :
-          role === 'meetings' ? [] : role === 'upcoming' ? result.groups.upcoming :
-          result.active.filter(card => card.role === role && (role === 'urgent' || !['today', 'upcoming'].some(key => result.groups[key].includes(card)))))
-          .filter(matches).sort(compare);
-        const events = (role === 'today' ? meetings.today : role === 'meetings' ? meetings.all : []).filter(meetingMatches);
-        const alerts = (role === 'today' ? result.groups.minedToday :
-          role === 'upcoming' ? result.groups.minedUpcoming : []).filter(matches);
-        group(middle, role, title, cards, expandedGroups, undefined, events, alerts);
+      const cardCategory = card => {
+        if (summaryFilter === 'today' && card.dueDate === today) return 'today';
+        if (summaryFilter === 'week' && card.dueDate > today && card.dueDate <= result.weekEnd) return 'week';
+        if (result.attention(card)) return 'attention';
+        if (card.dueDate === today) return 'today';
+        if (card.dueDate > today && card.dueDate <= result.weekEnd) return 'week';
+        return card.role === 'waiting' ? 'waiting' : 'other';
+      };
+      const cardVisible = card => !summaryFilter || summaryFilter === 'outstanding' ||
+        summaryFilter === 'attention' && result.attention(card) ||
+        summaryFilter === 'today' && card.dueDate === today ||
+        summaryFilter === 'week' && card.dueDate > today && card.dueDate <= result.weekEnd;
+      const eventCategory = event => event.date === today ? 'today' :
+        event.date > today && event.date <= result.weekEnd ? 'week' : 'waiting';
+      const eventVisible = event => !summaryFilter || summaryFilter === 'today' && event.date === today ||
+        summaryFilter === 'week' && event.date > today && event.date <= result.weekEnd;
+      for (const [key, title] of [['attention', 'Needs attention'], ['today', 'Today'], ['week', 'This week'],
+        ['other', 'Other outstanding tasks'], ['waiting', 'Waiting / follow-up']]) {
+        const cards = result.active.filter(card => cardCategory(card) === key && cardVisible(card) && matches(card)).sort(compare);
+        const events = result.meetings.all.filter(event => eventCategory(event) === key && eventVisible(event) && meetingMatches(event));
+        group(middle, key, title, cards, expandedGroups, undefined, events);
+      }
+      if (!summaryFilter && (selected === pgcFilter || selected.startsWith('PGC - '))) {
+        const cards = result.groups.completedActive.filter(card => card.role === 'pgc' && matches(card) &&
+          matchesCompletionDate(card, completedFrom, completedTo)).sort(compare);
+        group(middle, 'pgcCompleted', 'Completed PGC tasks', cards, expandedGroups);
       }
       right.append(make('h3', 'Progress and details'));
       const dateControls = make('div', '', { class: 'todo-dashboard-controls' });
@@ -245,38 +281,36 @@
         input.value = value;
         input.addEventListener('change', () => {
           if (name === 'from') completedFrom = input.value; else completedTo = input.value;
-          render(currentData, current);
-          host.querySelector('input[aria-label="Completed ' + name + '"]').focus();
+          render(currentData, current); host.querySelector('input[aria-label="Completed ' + name + '"]').focus();
         });
         label.append(input); dateControls.append(label);
       }
       right.append(dateControls);
-      if (completedFrom || completedTo) {
-        right.append(make('p', completedFrom && completedTo && completedFrom > completedTo
-          ? 'The completion start date must not be after the end date.'
-          : 'Only verified completion dates are included; cards without a verified date are omitted.',
-        { role: completedFrom && completedTo && completedFrom > completedTo ? 'alert' : 'status' }));
-      }
+      if (completedFrom || completedTo) right.append(make('p', completedFrom && completedTo && completedFrom > completedTo
+        ? 'The completion start date must not be after the end date.'
+        : 'Only verified completion dates are included; cards without a verified date are omitted.',
+      { role: completedFrom && completedTo && completedFrom > completedTo ? 'alert' : 'status' }));
       const matchesCompleted = card => matches(card) && matchesCompletionDate(card, completedFrom, completedTo);
-      group(right, 'doneToday', 'DONE TODAY', result.groups.doneToday.filter(matchesCompleted), expandedGroups, 'No matching completions verified today.');
-      group(right, 'doneOther', 'CURRENTLY IN DONE — OTHER / UNVERIFIED', result.groups.doneOther.filter(matchesCompleted), expandedGroups);
-      group(right, 'completedActive', 'MARKED COMPLETE IN ACTIVE LISTS', result.groups.completedActive.filter(matchesCompleted), expandedGroups);
+      const completedPgc = result.groups.completedActive.filter(card => card.role === 'pgc');
+      const doneToday = [...result.groups.doneToday, ...completedPgc.filter(card =>
+        card.completionActivity === 'verified' && card.completedAt && dateKey(card.completedAt) === today)];
+      group(right, 'doneToday', 'Completed today', doneToday.filter(matchesCompleted), expandedGroups, 'No matching completions verified today.');
+      group(right, 'doneOther', 'Awaiting filing / unverified', result.groups.doneOther.filter(matchesCompleted), expandedGroups);
+      group(right, 'completedActive', 'Completed in active lists',
+        result.groups.completedActive.filter(card => card.role !== 'pgc').filter(matchesCompleted), expandedGroups);
       const filed = make('details', '', { class: 'todo-group' });
       filed.addEventListener('toggle', () => {
         if (!filed.isConnected) return;
         if (filed.open) expandedGroups.add('filed'); else expandedGroups.delete('filed');
       });
-      filed.append(make('summary', 'Completed by Responsibility'));
-      let filedCount = 0;
-      for (const list of (data?.lists || []).filter(list => list.role === 'filed')) {
-        const cards = list.cards.map(card => ({ ...card, role: 'filed', listName: list.name, dueDate: card.due ? dateKey(card.due) : '' })).filter(matchesCompleted).sort(compare);
-        filedCount += cards.length;
+      filed.append(make('summary', 'Completed by responsibility'));
+      for (const list of (data?.lists || []).filter(list => list.role === 'filed' || list.role === 'pgc')) {
+        const cards = allCards.filter(card => card.listId === list.id && (list.role === 'filed' || card.dueComplete))
+          .filter(matchesCompleted).sort(compare);
         group(filed, list.id, list.name, cards, expandedFiled);
       }
-      if (resetExpansion && selected !== allFilter && filedCount) expandedGroups.add('filed');
       filed.open = expandedGroups.has('filed');
-      if (!data?.lists.some(list => list.role === 'filed')) filed.append(make('p', data
-        ? 'No recognised filed DONE lists are available.' : 'Trello data unavailable.'));
+      if (!data) filed.append(make('p', 'Trello data unavailable.'));
       right.append(filed, detail);
       if (selectedCard && matches(selectedCard) &&
           (!['done', 'filed'].includes(selectedCard.role) && !selectedCard.dueComplete ||
@@ -305,6 +339,14 @@
           (current.lastRefresh ? ' Last successful refresh: ' + current.lastRefresh : '') :
           current.data ? 'Connected · Last refreshed: ' + current.lastRefresh +
             shared.writeConnectionMessage(current.data) : 'Connecting to Trello…';
+      }
+      if (current.data) {
+        const missing = ['APP BUILD', ...staff.map(name => 'PGC - ' + name)]
+          .filter(name => !current.data.lists.some(list => labelKey(list.name) === name));
+        if (missing.length) {
+          status.setAttribute('role', 'alert');
+          status.textContent += ' · Counts incomplete: missing Trello lists ' + missing.join(', ') + '.';
+        }
       }
       if (current.data || !current.loading) render(current.data, current);
     });

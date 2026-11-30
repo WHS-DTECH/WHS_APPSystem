@@ -38,6 +38,7 @@ async function fixture(t) {
     }
     if (path === '/1/boards/QsFC8J3m') return Response.json({ id: board, shortLink: 'QsFC8J3m', closed: false });
     if (path === '/1/boards/QsFC8J3m/lists') return Response.json(state.lists);
+    if (/^\/1\/cards\/[0-9a-f]{24}\/actions$/.test(path)) return Response.json([]);
     const cardMatch = /^\/1\/cards\/([0-9a-f]{24})$/.exec(path);
     if (cardMatch) {
       const card = state.cards.find(item => item.id === cardMatch[1]);
@@ -119,6 +120,45 @@ test('filed MISCELLANEOUS tasks remain accessible without entering outstanding l
   const list = body.lists.find(item => item.id === filed);
   assert.equal(list.role, 'filed');
   assert.equal(list.cards[0].title, 'Filed task');
+});
+
+test('PGC cards retain their list on completion and do not expose descriptions or labels', async t => {
+  const { state, call, complete } = await fixture(t);
+  const pgc = '7'.repeat(24), id = '8'.repeat(24);
+  state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
+  state.lists.push({ id: pgc, name: 'PGC – VP', closed: false });
+  const item = makeCard(id, pgc, 'Review letter of offer');
+  item.desc = 'Confidential staff documentation'; state.cards.push(item);
+  const before = (await (await call()).json()).lists.find(list => list.id === pgc);
+  assert.equal(before.role, 'pgc');
+  assert.equal(before.cards[0].description, '');
+  assert.deepEqual(before.cards[0].labels, []);
+  const result = await complete(id, pgc);
+  assert.equal(result.status, 200);
+  assert.equal(item.idList, pgc);
+  assert.equal(item.dueComplete, true);
+  const updates = state.calls.filter(call => call.options.method === 'PUT').map(call => JSON.parse(call.options.body));
+  assert.deepEqual(updates, [{ dueComplete: true }]);
+  const after = (await (await call()).json()).lists.find(list => list.id === pgc);
+  assert.equal(after.cards[0].dueComplete, true);
+  assert.equal(after.cards[0].title, 'Review letter of offer');
+});
+
+test('APP BUILD and its filed list are read without requiring a label', async t => {
+  const { state, call, complete } = await fixture(t);
+  const app = '7'.repeat(24), filed = '8'.repeat(24);
+  state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
+  state.lists.push({ id: app, name: 'APP BUILD', closed: false }, { id: filed, name: 'DONE – APP BUILD', closed: false });
+  const active = makeCard('a'.repeat(24), app, 'Render memory');
+  active.labels = [];
+  state.cards.push(active, makeCard('b'.repeat(24), filed, 'Filed application task'));
+  const lists = (await (await call()).json()).lists;
+  assert.equal(lists.find(list => list.id === app).role, 'appbuild');
+  assert.equal(lists.find(list => list.id === app).cards[0].title, 'Render memory');
+  assert.equal(lists.find(list => list.id === filed).role, 'filed');
+  assert.equal((await complete(active.id, app)).status, 200);
+  assert.equal(active.dueComplete, true);
+  assert.equal(active.idList, done);
 });
 
 test('MINED reference cards are returned only through the authorised read-only board reader', async t => {
@@ -347,4 +387,14 @@ test('completion activity follows pages until it finds a verified transition', a
   }, { id, dueComplete: true }, new Date(date));
   assert.deepEqual(pages, ['0', '1']);
   assert.equal(result.completionActivity, 'verified');
+});
+
+test('a same-day move from APP BUILD to DONE retains its verified responsibility', async () => {
+  const id = '1'.repeat(24), date = '2026-11-26T04:00:00Z';
+  const actions = [
+    { type: 'updateCard', date, data: { card: { id }, listBefore: { name: 'APP BUILD' }, listAfter: { name: 'DONE' } } },
+    { type: 'updateCard', date, data: { card: { id, dueComplete: true }, old: { dueComplete: false } } }
+  ];
+  assert.deepEqual(await completionToday(async () => actions, { id, dueComplete: true }, new Date(date)),
+    { completedAt: date, completionActivity: 'verified', originResponsibility: 'APP BUILD' });
 });
