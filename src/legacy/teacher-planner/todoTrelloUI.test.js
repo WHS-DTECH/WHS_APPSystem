@@ -11,7 +11,7 @@ const descendants = node => [node, ...node.children.flatMap(descendants)];
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function sidebarFixture(preferences = new Map(), initialLists) {
   function make(tag, text = '') {
-    const node = { tag, textContent: text, children: [], attrs: {}, events: {}, style: {
+    const node = { tag, tagName: tag.toUpperCase(), textContent: text, children: [], attrs: {}, events: {}, style: {
       setProperty(key, value) { this[key] = value; }
     }, isConnected: true, hidden: false, open: false, className: '',
     append(...items) {
@@ -32,7 +32,7 @@ function sidebarFixture(preferences = new Map(), initialLists) {
         child.className.split(' ').includes(selector.slice(1)) :
         match && child.tag === match[1] && (!match[2] || child.attrs[match[2]] === match[3]));
     },
-    get childNodes() { return this.children; }
+    get childNodes() { return this.children; }, get parentElement() { return this.parentNode; }
     };
     node.classList = {
       add(value) { node.className = [...new Set([...node.className.split(' ').filter(Boolean), value])].join(' '); },
@@ -138,6 +138,115 @@ test('task card expands a simple tickable Trello checklist', async () => {
   currentTitle.events.click();
   assert.equal(currentTitle.attrs['aria-expanded'], 'false');
   assert.equal(f.writes, 0);
+  dispose();
+});
+
+test('cards with checklists open automatically when their section opens and remain manually collapsible', async () => {
+  const task = { id: 'a'.repeat(24), title: 'Checklist task', labels: [], description: '', hasChecklists: true,
+    due: null, dueComplete: false, position: 1, url: 'https://trello.com/c/AbCd1234' };
+  const plain = { ...task, id: 'b'.repeat(24), title: 'Plain task', hasChecklists: false };
+  const lists = [{ id: 'c'.repeat(24), name: 'TO DO', role: 'todo', cards: [task, plain] },
+    { id: 'd'.repeat(24), name: 'DONE', role: 'done', cards: [] }];
+  const f = sidebarFixture(new Map(), lists), previousFetch = f.context.fetch;
+  let detailReads = 0;
+  f.context.fetch = async (url, options) => {
+    if (url.endsWith('/details')) {
+      detailReads++;
+      return { ok: true, json: async () => ({ checklists: [{ id: 'e'.repeat(24), name: 'Checklist',
+        items: [{ id: 'f'.repeat(24), name: 'Action', state: 'incomplete' }] }] }) };
+    }
+    return previousFetch(url, options);
+  };
+  const dispose = f.context.plannerTodoTrello.mount(f.host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  assert.equal(detailReads, 0, 'collapsed sections do not fetch checklist details');
+  const todo = descendants(f.host).find(n => n.tag === 'details' &&
+    n.children.some(child => child.tag === 'summary' && child.textContent.startsWith('TO DO')));
+  todo.open = true; todo.events.toggle(); await flush(); await flush();
+  assert.equal(detailReads, 1);
+  const title = () => descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Checklist task');
+  assert.equal(title().attrs['aria-expanded'], 'true');
+  assert.ok(descendants(f.host).find(n => n.attrs['aria-label'] === 'Complete checklist item: Action'));
+  assert.equal(descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Plain task').attrs['aria-expanded'], 'false');
+  descendants(f.host).find(n => n.textContent === 'Hide checklist').events.click();
+  assert.equal(title().attrs['aria-expanded'], 'false');
+  await f.context.plannerTodoTrello.refreshData('/api/'); await flush();
+  assert.equal(title().attrs['aria-expanded'], 'false');
+  assert.equal(detailReads, 1, 'a manually collapsed checklist remains collapsed on refresh');
+  dispose();
+});
+
+test('dashboard opens checklist cards when the outstanding section becomes visible', async () => {
+  const task = { id: 'a'.repeat(24), title: 'Dashboard checklist', labels: [], description: '',
+    hasChecklists: true, due: null, dueComplete: false, position: 1, url: 'https://trello.com/c/AbCd1234' };
+  const f = sidebarFixture(new Map(), [
+    { id: 'b'.repeat(24), name: 'TO DO', role: 'todo', cards: [task] },
+    { id: 'c'.repeat(24), name: 'DONE', role: 'done', cards: [] }
+  ]), previousFetch = f.context.fetch;
+  let detailReads = 0;
+  f.context.fetch = async (url, options) => {
+    if (url.endsWith('/details')) {
+      detailReads++;
+      return { ok: true, json: async () => ({ checklists: [{ id: 'd'.repeat(24), name: 'Checklist',
+        items: [{ id: 'e'.repeat(24), name: 'Review', state: 'incomplete' }] }] }) };
+    }
+    return previousFetch(url, options);
+  };
+  const host = f.make('section');
+  const dispose = f.context.plannerTodoDashboard.mount(host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  assert.equal(detailReads, 0);
+  const other = descendants(host).find(n => n.tag === 'details' &&
+    n.children.some(child => child.tag === 'summary' && child.textContent.startsWith('Other outstanding tasks')));
+  other.open = true; other.events.toggle();
+  await flush(); await flush();
+  assert.equal(detailReads, 1);
+  assert.equal(descendants(host).find(n => n.textContent === 'Dashboard checklist').attrs['aria-expanded'], 'true');
+  assert.ok(descendants(host).find(n => n.attrs['aria-label'] === 'Complete checklist item: Review'));
+  dispose();
+});
+
+test('meeting cards with checklists retain meeting details and show their checklist', async () => {
+  const meeting = { id: 'a'.repeat(24), title: 'Meeting', labels: [], description: '',
+    hasChecklists: true, due: null, dueComplete: false, position: 1, url: 'https://trello.com/c/AbCd1234' };
+  const f = sidebarFixture(new Map(), [
+    { id: 'b'.repeat(24), name: 'MEETINGS / APPOINTMENTS', role: 'meetings', cards: [meeting] },
+    { id: 'c'.repeat(24), name: 'DONE', role: 'done', cards: [] }
+  ]), previousFetch = f.context.fetch;
+  f.context.fetch = async (url, options) => url.endsWith('/details')
+    ? { ok: true, json: async () => ({ checklists: [{ id: 'd'.repeat(24), name: 'Preparation',
+      items: [{ id: 'e'.repeat(24), name: 'Read agenda', state: 'incomplete' }] }] }) }
+    : previousFetch(url, options);
+  const dispose = f.context.plannerTodoTrello.mount(f.host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  const meetings = descendants(f.host).find(n => n.tag === 'details' &&
+    n.children.some(child => child.tag === 'summary' && child.textContent.startsWith('MEETINGS')));
+  meetings.open = true; meetings.events.toggle(); await flush(); await flush();
+  assert.ok(descendants(f.host).find(n => n.attrs['aria-label'] === 'Complete checklist item: Read agenda'));
+  const title = descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Meeting');
+  assert.equal(title.attrs['aria-expanded'], undefined);
+  title.events.click();
+  assert.ok(descendants(f.host).find(n => n.textContent === 'Meeting time not confirmed.'));
+  assert.ok(descendants(f.host).find(n => n.textContent === 'Hide checklist'));
+  dispose();
+});
+
+test('automatic checklist loading reports errors and allows retry', async () => {
+  const task = { id: 'a'.repeat(24), title: 'Checklist task', labels: [], description: '', hasChecklists: true,
+    due: null, dueComplete: false, position: 1, url: 'https://trello.com/c/AbCd1234' };
+  const f = sidebarFixture(new Map(), [{ id: 'b'.repeat(24), name: 'URGENT', role: 'urgent', cards: [task] },
+    { id: 'c'.repeat(24), name: 'DONE', role: 'done', cards: [] }]), previousFetch = f.context.fetch;
+  let unavailable = true;
+  f.context.fetch = async (url, options) => url.endsWith('/details')
+    ? unavailable ? { ok: false, json: async () => ({ error: 'Checklist unavailable.' }) }
+      : { ok: true, json: async () => ({ checklists: [] }) }
+    : previousFetch(url, options);
+  const dispose = f.context.plannerTodoTrello.mount(f.host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush(); await flush();
+  assert.ok(descendants(f.host).find(n => n.attrs.role === 'alert' && n.textContent === 'Checklist unavailable.'));
+  unavailable = false;
+  await descendants(f.host).find(n => n.textContent === 'Refresh checklist').events.click();
+  assert.ok(descendants(f.host).find(n => n.textContent === 'No checklists on this card.'));
   dispose();
 });
 
