@@ -4162,6 +4162,50 @@ test('sighted by is enabled and populated only after verifier name and date are 
   assert.equal(kept.host.find(n => n.attrs.id === 'moderation-internal-signatory').value, 'Other Leader');
   assert.equal(kept.host.find(n => n.attrs.id === 'moderation-internal-signatoryPosition').value, '');
 });
+test('sighted date follows the earliest named student reporting date and replaces an existing date', async () => {
+  const f = fixture({ page: 'internal', displayName: '', data: { internal: JSON.stringify({
+    verifierName: 'Verifier', verificationDate: '2026-11-18', signatoryDate: '2026-11-25',
+    samples: [{ student: 'A', reportedDate: '2026-11-20' }, { student: 'B', reportedDate: '2026-11-19' },
+      { reportedDate: '2026-01-01' }]
+  }) } }); await flush();
+  const control = id => f.host.find(n => n.attrs.id === 'moderation-internal-' + id);
+  const state = () => JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
+  assert.equal(control('signatoryDate').value, '2026-11-19');
+  assert.equal(control('signatoryDate').readOnly, true);
+  assert.equal(state().signatoryDate, '2026-11-19');
+  assert.equal(state().verificationDate, '2026-11-18');
+  control('1-reportedDate').value = '2026-11-21'; control('1-reportedDate').events.input();
+  assert.equal(control('signatoryDate').value, '2026-11-20');
+  control('0-reportedDate').value = ''; control('0-reportedDate').events.input();
+  assert.equal(control('signatoryDate').value, '2026-11-21');
+  control('1-reportedDate').value = ''; control('1-reportedDate').events.input();
+  assert.equal(control('signatoryDate').value, '2026-11-21');
+  assert.equal(control('signatoryDate').readOnly, false);
+  control('signatoryDate').value = '2026-11-22'; control('signatoryDate').events.input();
+  assert.equal(state().signatoryDate, '2026-11-22');
+});
+test('sighted date waits for verification and preserves the existing date when no reporting date is available', async () => {
+  const f = fixture({ page: 'internal', displayName: '', verifierRequest: async () => ({ verifiers: [savedVerifier] }),
+    data: { internal: JSON.stringify({ signatoryDate: '2026-11-25',
+      samples: [{ student: 'A', reportedDate: '2026-11-19' }] }) } }); await flush();
+  const control = id => f.host.find(n => n.attrs.id === 'moderation-internal-' + id);
+  const state = () => JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
+  assert.equal(control('signatoryDate').disabled, true);
+  assert.equal(control('signatoryDate').value, '');
+  assert.equal(state().signatoryDate, '2026-11-25');
+  control('verificationDate').value = '2026-11-18'; control('verificationDate').events.input();
+  assert.equal(state().signatoryDate, '2026-11-25');
+  control('verifierName').value = savedVerifier.id; control('verifierName').events.change();
+  assert.equal(state().signatoryDate, '2026-11-19');
+  control('verificationDate').value = ''; control('verificationDate').events.input();
+  assert.equal(control('signatoryDate').disabled, true);
+  assert.equal(state().signatoryDate, '2026-11-19');
+  const noDates = fixture({ page: 'internal', displayName: '', data: { internal: JSON.stringify({
+    verifierName: 'Verifier', verificationDate: '2026-11-18', signatoryDate: '2026-11-25'
+  }) } }); await flush();
+  assert.equal(noDates.host.find(n => n.attrs.id === 'moderation-internal-signatoryDate').value, '2026-11-25');
+  assert.equal(noDates.host.find(n => n.attrs.id === 'moderation-internal-signatoryDate').readOnly, false);
+});
 test('sighted-by defaults do not fill a position after verification is cleared during lookup', async () => {
   let resolve;
   const f = fixture({ page: 'internal', data: { department: 'Technology', internal: JSON.stringify({
