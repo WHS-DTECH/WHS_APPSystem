@@ -1097,10 +1097,13 @@ test('marking students require unique identities and cannot be attached to a chi
   assert.equal(validModerationContent({ additionalMarking: 'Yes' }), false);
 });
 
-test('retention auto-processing metadata is validated before saving', () => {
+test('retention and verification evidence metadata is validated before saving', () => {
   const internal = value => validModerationContent({ internal: JSON.stringify(value) });
   assert.equal(internal({ retentionLocation: 'Shared folder', retained: 'No', retentionAutoProcessed: 'Yes' }), true);
   assert.equal(internal({ retentionAutoProcessed: 'invalid' }), false);
+  assert.equal(internal({ verificationEvidence: 'Folder', verificationEvidenceSource: 'retention' }), true);
+  assert.equal(internal({ verificationEvidence: '', verificationEvidenceSource: 'manual' }), true);
+  assert.equal(internal({ verificationEvidenceSource: 'invalid' }), false);
 });
 
 test('internal document formats assessment details and critique rows on create and update', () => {

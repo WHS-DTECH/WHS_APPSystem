@@ -31,6 +31,7 @@
       description: 'Assessment setup, critique, verification, strategic samples and post-results review.',
       metadata: [['verifierId', 'Saved verifier', 'uuid'], ['consentBsasStandard', 'Automatically verified consent standard'],
         ['retentionAutoProcessed', 'Retention location processed', ['', 'Yes']],
+        ['verificationEvidenceSource', 'Verification evidence location source', ['', 'retention', 'manual']],
         ...['A', 'B', 'C', 'D'].map(letter => ['randomInitials' + letter, 'Random selection initials ' + letter])],
       groups: [
         ['A. Assessment setup', [['consent', 'School has consent to assess', yesNo],

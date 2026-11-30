@@ -55,12 +55,12 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
 </footer>
 ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 <script src="${asset('google-drive.js')}" defer></script>
-<script src="${asset('moderation-schema.js')}" defer></script>
+<script src="${asset('moderation-schema.js', 'verification-location-1')}" defer></script>
 <script src="${asset('resource-library-schema.js')}" defer></script>
 <script src="${asset('resource-library.js')}" defer></script>
 <script src="${asset('suppliers.js')}" defer></script>
 <script src="${asset('verifiers.js')}" defer></script>
-<script src="${asset('moderation.js', 'verifier-dropdown-1')}" defer></script>
+<script src="${asset('moderation.js', 'verification-location-1')}" defer></script>
 <script src="${asset('todo-trello-shared.js', 'trello-1')}" defer></script>
 <script src="${asset('assessment-home.js', 'trello-1')}" defer></script>
 <script src="${asset('senior-audit.js')}" defer></script>
