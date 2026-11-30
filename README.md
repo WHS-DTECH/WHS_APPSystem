@@ -1329,8 +1329,12 @@ user-role records are not migrated or replaced.
 On Assign User Roles, choose a teaching module and click **Send Module Invite**
 beside an assigned user. Role assignment itself never sends email. The preview
 includes the module name in the subject, a module description, current roles,
-a working module link, school Google sign-in instructions and feedback to
+a link to the WHS Launchpad, school Google sign-in instructions and feedback to
 tech@westlandhigh.school.nz. Teacher Planner uses the approved planner wording.
+The recipient signs in and selects their assigned module on the Launchpad. If
+the module is not shown, the invitation directs them to Technology Support;
+invitations do not themselves grant access. The underlying module destination
+is still checked for changes before sending.
 Both test and confirmed invitations include the school logo and a branded header.
 The logo is embedded inline in the email, without requiring a website login or
 an external image download; plain-text wording is unchanged. The preview shows
