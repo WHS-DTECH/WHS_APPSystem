@@ -112,8 +112,14 @@ test('task title expands a Trello checklist and saves description and Auckland d
   await flush();
   const title = descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Designated fixture task');
   assert.equal(title.attrs['aria-expanded'], 'false');
-  title.events.click(); await flush();
+  const task = descendants(f.host).find(n => n.className.split(' ').includes('todo-card'));
+  const detailsToggle = descendants(task).find(n => n.textContent === 'Show details & checklist');
+  assert.ok(detailsToggle);
+  task.events.click({ target: { closest: () => ({}) } });
+  assert.equal(title.attrs['aria-expanded'], 'false', 'interactive controls do not toggle the task');
+  task.events.click({ target: { closest: () => null } }); await flush();
   assert.equal(title.attrs['aria-expanded'], 'true');
+  assert.ok(descendants(f.host).find(n => n.textContent === 'Hide details & checklist'));
   assert.ok(descendants(f.host).find(n => n.textContent === '1 of 2 complete'));
   const editor = descendants(f.host).find(n => n.className === 'todo-task-editor');
   for (const event of ['input', 'change', 'focusout']) {
@@ -130,6 +136,10 @@ test('task title expands a Trello checklist and saves description and Auckland d
   assert.equal(requests[0].due, '2026-12-10T10:59:00.000Z');
   assert.equal(descendants(f.host).find(n => n.textContent === 'Save task details').disabled, false);
   const currentTitle = descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Designated fixture task');
+  descendants(f.host).find(n => n.textContent === 'Hide details & checklist').events.click();
+  assert.equal(currentTitle.attrs['aria-expanded'], 'false');
+  currentTitle.events.click();
+  assert.equal(currentTitle.attrs['aria-expanded'], 'true');
   currentTitle.events.click();
   assert.equal(currentTitle.attrs['aria-expanded'], 'false');
   assert.equal(f.writes, 0);

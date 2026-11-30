@@ -895,9 +895,9 @@ test('paper planner shell retains nested assets, private identity escaping and a
   assert.match(embedded, /href="\/launchpad\/apps\/whs-relief-library"/);
   assert.match(embedded, /href="\/launchpad\/apps\/whs-unit-library"/);
   assert.match(embedded, /href="\/launchpad\/apps\/whs-assessment-manager"/);
-  assert.match(html, /planner\.css\?v=todo-editor-1/);
+  assert.match(html, /planner\.css\?v=todo-editor-2/);
   const plannerScript = html.indexOf('src="/planner/framework/planner.js?v=licence-kit-readiness-1"');
-  const todoScript = html.indexOf('src="/planner/framework/todo-trello.js?v=todo-editor-2"');
+  const todoScript = html.indexOf('src="/planner/framework/todo-trello.js?v=todo-editor-3"');
   const dashboardScript = html.indexOf('src="/planner/framework/todo-dashboard.js?v=todo-simplify-2"');
   assert.ok(plannerScript >= 0 && todoScript >= 0 && dashboardScript >= 0);
   assert.ok(html.indexOf('src="/planner/framework/planner-reference.js"') < plannerScript);

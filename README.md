@@ -2109,7 +2109,8 @@ metadata also identify application work. MINED references can be browsed without
 entering task counts or deadline alerts in the dashboard. The sidebar retains
 its independent presentation.
 
-Select a task title to expand or collapse its Trello description, due date,
+Select a task card, its title or **Show details & checklist** to expand or
+collapse its Trello description, due date,
 source links and native checklists. Saving edits and adding or changing checklist
 items updates the existing card and verifies the result. A changed date is set
 to 11:59 pm in Pacific/Auckland; an unchanged date keeps its existing time.
