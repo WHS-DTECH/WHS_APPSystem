@@ -11,6 +11,30 @@ deployment and check any separately bundled copies before closing the notice.
 
 Unified Westland High School app shell for one Render Web Service and one Google Login configuration. Core data uses the shared Postgres database; DTECH keeps its existing separate legacy database.
 
+## Automated checks
+
+GitHub Actions runs the Node checks on pushes to `main`, pull requests and
+manual dispatch, using the version in `.node-version`. The workflow installs
+the Core and embedded module dependencies and runs the Core, Teacher Planner,
+Assessment Manager and Relief Library test files. It does not use production
+credentials or databases; optional database-backed cases are skipped. A passing
+run does not prove that a Render deployment or external integrations are healthy.
+Render deploys `main` independently, without waiting for these checks.
+
+The following entire test files are temporarily excluded because they contain
+pre-existing failures; other tests in those files are not covered by CI:
+
+- `tests/global-nav.test.js`: the account role link assertion has an outdated count.
+- `tests/module-search-header.test.js`: search and sign-out fixtures fail.
+- `tests/student-apps-setup.test.js`: the optional access heading assertion is outdated.
+- `src/legacy/teacher-planner/moderation.test.js`: the navigation expectation
+  remains unresolved in [issue #1](https://github.com/WHS-DTECH/WHS_APPSystem/issues/1).
+- `src/legacy/teacher-planner/termAutosave.test.js`: the Teaching Dashboard
+  fixture does not supply the current local date.
+
+Restore each file to the workflow once its failure is resolved. Database tests
+require explicit, isolated disposable test databases; never use production.
+
 ## Private DTECH typing attendance connection
 
 `POST /integrations/typing-attendance` is a read-only server-to-server endpoint for the DTECH-HUB Typing Kit. Configure a dedicated random `DTECH_TYPING_ATTENDANCE_KEY` (at least 32 characters) and `DTECH_TYPING_ATTENDANCE_OWNER_EMAIL` in Render. The owner must have active Teacher Planner access. The same key belongs only in DTECH-HUB's server-side `TYPING_ATTENDANCE_KEY`; its `TYPING_ATTENDANCE_URL` is `https://whs-appsystem.onrender.com/integrations/typing-attendance`. Do not commit real values or share database credentials.
