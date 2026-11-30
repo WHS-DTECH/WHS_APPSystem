@@ -150,6 +150,9 @@
   }
 
   function taskEditor(card, container, titleButton) {
+    for (const event of ['input', 'change', 'focusout']) {
+      container.addEventListener(event, e => e.stopPropagation());
+    }
     let editor = editors.get(card.id);
     if (!editor) {
       editor = { open: false, description: card.description, due: card.due ? dateKey(card.due) : '',
@@ -322,6 +325,7 @@
           active ? 'Completion unavailable in read-only mode' : 'Completed card' });
     checkbox.disabled = !enabled;
     checkbox.checked = completed;
+    for (const event of ['input', 'focusout']) checkbox.addEventListener(event, e => e.stopPropagation());
     checkbox.addEventListener('change', event => {
       event.stopPropagation();
       if (checkbox.checked) completeCard(card);
