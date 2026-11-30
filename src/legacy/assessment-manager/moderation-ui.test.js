@@ -2236,14 +2236,63 @@ test('history shows manual years and pending linked records, with a read-only fu
   assert.equal(write[2].revision, 3); assert.equal(write[2].entry.year, 2022);
   assert.equal(write[2].entry.title, 'Updated historic title');
 });
-test('editing a linked verifier name removes the association without guessing a new contact', async () => {
-  const f = fixture({ page: 'internal', data: { internal: JSON.stringify({ verifierId: savedVerifier.id, verifierName: savedVerifier.name }) } });
+test('verifier dropdown links the selected contact and fills only empty school and position fields', async () => {
+  const second = { ...savedVerifier, id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', school: 'Other School' };
+  const f = fixture({ page: 'internal', verifierRequest: async () => ({ verifiers: [savedVerifier, second] }),
+    data: { internal: JSON.stringify({ verifierName: 'Saved Verifier', verificationDate: '', notes: 'Keep notes' }) } });
   await flush();
   const control = f.host.find(n => n.attrs.id === 'moderation-internal-verifierName');
-  control.value = 'Different Verifier'; control.events.input();
-  const internal = JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
+  assert.equal(control.tag, 'select');
+  assert.equal(control.value, '__saved__', 'An existing name is not automatically linked by name');
+  assert.equal(JSON.parse(f.host.find(n => n.attrs.name === 'internal').value).verifierId, undefined);
+  assert.ok(control.children.some(item => item.textContent.includes('Other School')));
+  control.value = second.id; control.events.change();
+  let internal = JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
+  assert.equal(internal.verifierId, second.id);
+  assert.equal(internal.verifierName, second.name);
+  assert.equal(internal.verifierSchool, 'Other School');
+  assert.equal(internal.verifierPosition, second.position);
+  assert.equal(internal.verificationDate, '');
+  assert.equal(internal.notes, 'Keep notes');
+  control.value = savedVerifier.id; control.events.change();
+  internal = JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
+  assert.equal(internal.verifierId, savedVerifier.id);
+  assert.equal(internal.verifierSchool, 'Other School');
+  assert.ok(f.host.find(n => n.textContent.includes('Existing verifier school or position was retained')));
+  control.value = ''; control.events.change();
+  internal = JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
+  assert.equal(internal.verifierName, '');
   assert.equal(internal.verifierId, undefined);
-  assert.equal(internal.verifierName, 'Different Verifier');
+  assert.equal(internal.verifierSchool, 'Other School');
+});
+test('opening a linked verifier does not overwrite recorded details or infer a new association', async () => {
+  const saved = { verifierId: savedVerifier.id, verifierName: savedVerifier.name, verifierSchool: 'Historical school',
+    verifierPosition: 'Historical role', verificationDate: '2026-11-15' };
+  const f = fixture({ page: 'internal', verifierRequest: async () => ({ verifiers: [savedVerifier] }),
+    data: { internal: JSON.stringify(saved) } });
+  await flush();
+  const control = f.host.find(n => n.attrs.id === 'moderation-internal-verifierName');
+  assert.equal(control.value, savedVerifier.id);
+  const internal = JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
+  for (const [key, value] of Object.entries(saved)) assert.equal(internal[key], value);
+});
+test('verifier directory failure retains existing values and can be retried', async () => {
+  let available = false;
+  const f = fixture({ page: 'internal', verifierRequest: async () => {
+    if (!available) throw new Error('Directory offline');
+    return { verifiers: [savedVerifier] };
+  }, data: { internal: JSON.stringify({ verifierName: 'Earlier Verifier', verifierSchool: 'Previous school' }) } });
+  await flush();
+  const control = f.host.find(n => n.attrs.id === 'moderation-internal-verifierName');
+  assert.equal(control.disabled, true);
+  assert.equal(control.value, '__saved__');
+  assert.ok(f.host.find(n => n.attrs.role === 'alert' && n.textContent.includes('Directory offline')));
+  assert.equal(JSON.parse(f.host.find(n => n.attrs.name === 'internal').value).verifierName, 'Earlier Verifier');
+  available = true;
+  await f.click('Retry verifier directory');
+  assert.equal(control.disabled, false);
+  assert.equal(control.value, '__saved__');
+  assert.equal(JSON.parse(f.host.find(n => n.attrs.name === 'internal').value).verifierSchool, 'Previous school');
 });
 test('Records table groups standards and stacks student links in the correct document columns', async () => {
   const first = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', second = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
@@ -2661,7 +2710,7 @@ test('student panels import missing grade and comments from their linked schedul
 test('critiquer, verifier and sighted-by fields each sit in their own bordered box', async () => {
   const f = fixture({ page: 'internal', data: { internal: '{}' } }); await flush();
   const blocks = f.host.all().filter(n => n.attrs.class === 'moderation-detail-block moderation-person-block');
-  const ids = block => block.all().filter(n => ['input', 'textarea'].includes(n.tag)).map(n => n.attrs.id.replace('moderation-internal-', ''));
+  const ids = block => block.all().filter(n => ['input', 'textarea', 'select'].includes(n.tag)).map(n => n.attrs.id.replace('moderation-internal-', ''));
   assert.deepEqual(blocks.map(block => block.children[0].textContent), ['Critiquer', 'Verifier', 'Sighted by (record only)', 'Evaluator Details']);
   assert.deepEqual(blocks.map(ids), [['critiqueName', 'critiqueSchool', 'critiqueDate'],
     ['verifierName', 'verifierSchool', 'verifierPosition', 'verificationDate', 'verificationEvidence'],
@@ -4010,7 +4059,8 @@ test('source of materials tick boxes autosave and a compact source box has an as
 test('sighted by is enabled and populated only after verifier name and date are entered', async () => {
   const departments = [{ name: 'Science', teacher: '', leaders: [{ name: 'Synthetic Teacher (SYN)', role: 'TIC', acting: false, onLeave: false }] },
     { name: 'Technology', teacher: '', leaders: [{ name: 'Synthetic Teacher (SYN)', role: 'HOLA', acting: false, onLeave: false }] }];
-  const f = fixture({ page: 'internal', departments, data: { department: 'Technology', internal: '{}' } }); await flush();
+  const f = fixture({ page: 'internal', departments, verifierRequest: async () => ({ verifiers: [savedVerifier] }),
+    data: { department: 'Technology', internal: '{}' } }); await flush();
   const control = id => f.host.find(n => n.attrs.id === 'moderation-internal-' + id);
   const value = id => control(id).value;
   for (const id of ['signatory', 'signatoryPosition', 'signatoryDate']) {
@@ -4019,7 +4069,7 @@ test('sighted by is enabled and populated only after verifier name and date are 
   }
   assert.equal(value('evaluationName'), 'Synthetic Teacher');
   assert.equal(value('evaluationPosition'), 'HOLA Technology');
-  control('verifierName').value = 'Verifier'; control('verifierName').events.input();
+  control('verifierName').value = savedVerifier.id; control('verifierName').events.change();
   assert.equal(control('signatory').disabled, true);
   assert.equal(value('signatory'), '');
   control('verificationDate').value = '2026-11-15'; control('verificationDate').events.change();
@@ -4031,7 +4081,7 @@ test('sighted by is enabled and populated only after verifier name and date are 
   assert.equal(value('signatoryPosition'), 'HOLA Technology');
   assert.equal(JSON.parse(f.host.find(n => n.attrs.name === 'internal').value).signatoryPosition, 'HOLA Technology');
   control('signatoryDate').value = '2026-11-16'; control('signatoryDate').events.input();
-  control('verifierName').value = ''; control('verifierName').events.input();
+  control('verifierName').value = ''; control('verifierName').events.change();
   assert.equal(control('signatory').disabled, true);
   assert.equal(control('signatoryDate').disabled, true);
   assert.equal(value('signatory'), '');
@@ -4039,7 +4089,7 @@ test('sighted by is enabled and populated only after verifier name and date are 
   const saved = JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
   assert.equal(saved.signatory, 'Synthetic Teacher');
   assert.equal(saved.signatoryDate, '2026-11-16');
-  control('verifierName').value = 'Verifier'; control('verifierName').events.input();
+  control('verifierName').value = savedVerifier.id; control('verifierName').events.change();
   assert.equal(value('signatory'), 'Synthetic Teacher');
   assert.equal(value('signatoryDate'), '2026-11-16');
   const kept = fixture({ page: 'internal', departments, data: { internal: JSON.stringify({
@@ -4065,7 +4115,7 @@ test('sighted-by defaults do not fill a position after verification is cleared d
   assert.equal(control('signatoryPosition').disabled, true);
 });
 test('existing sighted details stay hidden and saved until both verification fields are entered', async () => {
-  const f = fixture({ page: 'internal', displayName: '', data: { internal: JSON.stringify({
+  const f = fixture({ page: 'internal', displayName: '', verifierRequest: async () => ({ verifiers: [savedVerifier] }), data: { internal: JSON.stringify({
     signatory: 'Existing signatory', signatoryPosition: 'Teacher', signatoryDate: '2026-11-16'
   }) } });
   await flush();
@@ -4075,7 +4125,7 @@ test('existing sighted details stay hidden and saved until both verification fie
   control('verificationDate').value = '2026-11-15'; control('verificationDate').events.input();
   assert.equal(control('signatory').value, '');
   assert.equal(JSON.parse(f.host.find(n => n.attrs.name === 'internal').value).signatory, 'Existing signatory');
-  control('verifierName').value = 'Verifier'; control('verifierName').events.input();
+  control('verifierName').value = savedVerifier.id; control('verifierName').events.change();
   assert.equal(control('signatory').disabled, false);
   assert.equal(control('signatoryDate').disabled, false);
   assert.equal(control('signatory').value, 'Existing signatory');

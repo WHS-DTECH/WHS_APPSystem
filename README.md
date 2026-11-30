@@ -3292,8 +3292,11 @@ shows explicitly linked Assessment Manager records across years and manual
 older/external entries with year, department, standard/title, optional date and
 notes. Linking one of your existing records saves the stable verifier ID and
 contact fields after confirmation, preserving other content and moderation dates;
-historical names are never matched automatically. Changing the verifier name on
-the internal form removes its saved contact association. Undated linked records
+historical names are never matched automatically. On the Internal Moderation
+Sheet, the verifier dropdown links the selected directory contact and fills
+empty school and position fields; existing values are retained and flagged for
+review if different. Previously saved names stay visible until a contact is
+explicitly selected. Undated linked records
 remain awaiting moderation; preparing email never creates completion history.
 Teachers see their own history/full forms; currently verified HoLAs can also read
 full parent and student forms for their department, and ADMIN can read all.
