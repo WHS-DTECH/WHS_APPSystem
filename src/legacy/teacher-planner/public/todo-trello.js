@@ -125,19 +125,6 @@
     notify();
   }
 
-  function aucklandDue(date) {
-    const target = Date.parse(date + 'T23:59:00Z');
-    if (!Number.isFinite(target)) throw new Error('Choose a valid due date.');
-    let instant = target;
-    const format = new Intl.DateTimeFormat('en-GB', { timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit',
-      day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    for (let i = 0; i < 2; i++) {
-      const parts = Object.fromEntries(format.formatToParts(new Date(instant)).map(part => [part.type, part.value]));
-      instant += target - Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
-    }
-    return new Date(instant).toISOString();
-  }
-
   async function cardRequest(card, suffix, method = 'GET', body) {
     const response = await fetch(completionApi + 'todo-trello/cards/' + encodeURIComponent(card.id) + suffix, {
       method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(30000),
@@ -155,15 +142,8 @@
     }
     let editor = editors.get(card.id);
     if (!editor) {
-      editor = { open: false, description: card.description, due: card.due ? dateKey(card.due) : '',
-        originalDescription: card.description, originalDue: card.due, checklists: null, error: '', loading: false, itemDrafts: {} };
+      editor = { open: false, checklists: null, error: '', loading: false };
       editors.set(card.id, editor);
-    } else if (!editor.loading && editor.description === editor.originalDescription &&
-        editor.due === (editor.originalDue ? dateKey(editor.originalDue) : '')) {
-      editor.description = card.description;
-      editor.originalDescription = card.description;
-      editor.due = card.due ? dateKey(card.due) : '';
-      editor.originalDue = card.due;
     }
     const writable = Boolean(state.data?.writeAvailable && completionApi && getCsrf);
     async function load() {
@@ -175,79 +155,39 @@
     async function change(suffix, method, body) {
       editor.loading = true; editor.error = ''; draw();
       try { await cardRequest(card, suffix, method, body); await load(); return !editor.error; }
-      catch (error) { console.warn('Trello task update failed.'); editor.error = error.message; editor.loading = false; draw(); return false; }
+      catch (error) { console.warn('Trello checklist update failed.'); editor.error = error.message; editor.loading = false; draw(); notify(); return false; }
     }
     function draw() {
       container.hidden = !editor.open;
       titleButton.setAttribute('aria-expanded', String(editor.open));
       detailsButton.setAttribute('aria-expanded', String(editor.open));
-      detailsButton.textContent = editor.open ? 'Hide details & checklist' : 'Show details & checklist';
+      detailsButton.textContent = editor.open ? 'Hide checklist' : 'Show checklist';
       detailsButton.setAttribute('aria-label', detailsButton.textContent + ': ' + card.title);
       if (!editor.open) return;
       container.replaceChildren();
-      const description = make('textarea', '', { 'aria-label': 'Task description and notes' });
-      description.value = editor.description; description.disabled = !writable || editor.loading;
-      description.addEventListener('input', () => { editor.description = description.value; });
-      const due = make('input', '', { type: 'date', 'aria-label': 'Task due date' });
-      due.value = editor.due; due.disabled = !writable || editor.loading;
-      due.addEventListener('input', () => { editor.due = due.value; });
-      const descLabel = make('label', 'Description and notes '), dueLabel = make('label', 'Due date (New Zealand time) ');
-      descLabel.append(description); dueLabel.append(due); container.append(descLabel, dueLabel);
-      const save = make('button', 'Save task details', { type: 'button' });
-      save.disabled = !writable || editor.loading;
-      save.addEventListener('click', async () => {
-        editor.loading = true; editor.error = ''; draw();
-        try {
-          const nextDue = editor.due === (editor.originalDue ? dateKey(editor.originalDue) : '')
-            ? editor.originalDue : editor.due ? aucklandDue(editor.due) : null;
-          await cardRequest(card, '/details', 'PUT', { description: editor.description, due: nextDue,
-            expectedDescription: editor.originalDescription, expectedDue: editor.originalDue });
-          editor.originalDescription = editor.description; editor.originalDue = nextDue;
-          await refreshData(completionApi);
-        } catch (error) { console.warn('Trello task details save failed.'); editor.error = error.message; }
-        finally { editor.loading = false; draw(); notify(); }
-      });
-      container.append(save);
-      sourceLinks(container, editor.description);
-      if (editor.error) container.append(make('p', editor.error, { role: 'alert' }));
+      if (editor.error) {
+        container.append(make('p', editor.error, { role: 'alert' }));
+        const retry = make('button', 'Refresh checklist', { type: 'button' });
+        retry.addEventListener('click', load); container.append(retry);
+      }
       if (editor.loading) container.append(make('p', 'Updating Trello…', { role: 'status' }));
-      const reload = make('button', 'Refresh checklists', { type: 'button' });
-      reload.disabled = editor.loading;
-      reload.addEventListener('click', load); container.append(reload);
+      if (!writable && editor.checklists?.length) container.append(make('p', 'Checklist is read-only: Trello write access is unavailable.'));
       if (editor.checklists && !editor.checklists.length) container.append(make('p', 'No checklists on this card.'));
       for (const list of editor.checklists || []) {
         const section = make('section', '', { class: 'todo-checklist' });
         const completed = list.items.filter(item => item.state === 'complete').length;
         section.append(make('h4', list.name), make('p', completed + ' of ' + list.items.length + ' complete'));
         for (const item of list.items) {
-          const row = make('div', '', { class: 'todo-checklist-item' });
+          const row = make('label', '', { class: 'todo-checklist-item' });
           const check = make('input', '', { type: 'checkbox', 'aria-label': 'Complete checklist item: ' + item.name });
           check.checked = item.state === 'complete'; check.disabled = !writable || editor.loading;
           check.addEventListener('change', () => change('/checklists/' + list.id + '/items/' + item.id, 'PUT',
             { state: check.checked ? 'complete' : 'incomplete', expectedState: item.state }));
-          const input = make('input', '', { type: 'text', 'aria-label': 'Checklist item name' });
-          input.value = editor.itemDrafts[item.id] ?? item.name; input.disabled = !writable || editor.loading;
-          input.addEventListener('input', () => { editor.itemDrafts[item.id] = input.value; });
-          const rename = make('button', 'Save item', { type: 'button' }); rename.disabled = !writable || editor.loading;
-          rename.addEventListener('click', async () => {
-            if (await change('/checklists/' + list.id + '/items/' + item.id, 'PUT', { name: input.value, expectedName: item.name })) {
-              delete editor.itemDrafts[item.id]; notify();
-            }
-          });
-          row.append(check, input, rename); section.append(row);
+          row.append(check, make('span', item.name, { class: item.state === 'complete' ? 'todo-checklist-complete' : '' }));
+          section.append(row);
         }
-        const addInput = make('input', '', { type: 'text', 'aria-label': 'New checklist item' });
-        addInput.value = editor.itemDrafts[list.id] || ''; addInput.disabled = !writable || editor.loading;
-        addInput.addEventListener('input', () => { editor.itemDrafts[list.id] = addInput.value; });
-        const add = make('button', 'Add item', { type: 'button' }); add.disabled = !writable || editor.loading;
-        add.addEventListener('click', async () => {
-          if (await change('/checklists/' + list.id + '/items', 'POST', { name: addInput.value })) {
-            editor.itemDrafts[list.id] = ''; notify();
-          }
-        });
-        section.append(addInput, add); container.append(section);
+        container.append(section);
       }
-      container.append(make('a', 'Open Trello card', { href: card.url, target: '_blank', rel: 'noopener noreferrer' }));
     }
     function toggle() {
       editor.open = !editor.open;

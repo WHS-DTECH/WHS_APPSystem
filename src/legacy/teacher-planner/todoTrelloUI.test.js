@@ -93,15 +93,11 @@ test('assessment-controlled Trello tasks cannot be ticked in Planner', async () 
   dispose();
 });
 
-test('task title expands a Trello checklist and saves description and Auckland due date', async () => {
+test('task card expands a simple tickable Trello checklist', async () => {
   const f = sidebarFixture();
-  const previousFetch = f.context.fetch, requests = [];
+  const previousFetch = f.context.fetch;
   f.context.fetch = async (url, options) => {
     if (url.endsWith('/details')) {
-      if (options.method === 'PUT') {
-        requests.push(JSON.parse(options.body));
-        return { ok: true, json: async () => ({ status: 'ok' }) };
-      }
       return { ok: true, json: async () => ({ checklists: [{ id: 'd'.repeat(24), name: 'Subjects',
         items: [{ id: 'e'.repeat(24), name: 'DTECH', state: 'complete' },
           { id: 'f'.repeat(24), name: 'DVC', state: 'incomplete' }] }] }) };
@@ -113,13 +109,13 @@ test('task title expands a Trello checklist and saves description and Auckland d
   const title = descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Designated fixture task');
   assert.equal(title.attrs['aria-expanded'], 'false');
   const task = descendants(f.host).find(n => n.className.split(' ').includes('todo-card'));
-  const detailsToggle = descendants(task).find(n => n.textContent === 'Show details & checklist');
+  const detailsToggle = descendants(task).find(n => n.textContent === 'Show checklist');
   assert.ok(detailsToggle);
   task.events.click({ target: { closest: () => ({}) } });
   assert.equal(title.attrs['aria-expanded'], 'false', 'interactive controls do not toggle the task');
   task.events.click({ target: { closest: () => null } }); await flush();
   assert.equal(title.attrs['aria-expanded'], 'true');
-  assert.ok(descendants(f.host).find(n => n.textContent === 'Hide details & checklist'));
+  assert.ok(descendants(f.host).find(n => n.textContent === 'Hide checklist'));
   assert.ok(descendants(f.host).find(n => n.textContent === '1 of 2 complete'));
   const editor = descendants(f.host).find(n => n.className === 'todo-task-editor');
   for (const event of ['input', 'change', 'focusout']) {
@@ -127,16 +123,15 @@ test('task title expands a Trello checklist and saves description and Auckland d
     editor.events[event]({ stopPropagation() { stopped = true; } });
     assert.equal(stopped, true);
   }
-  const description = descendants(f.host).find(n => n.attrs['aria-label'] === 'Task description and notes');
-  description.value = 'Updated notes'; description.events.input();
-  const due = descendants(f.host).find(n => n.attrs['aria-label'] === 'Task due date');
-  due.value = '2026-12-10'; due.events.input();
-  await descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Save task details').events.click();
-  assert.equal(requests[0].description, 'Updated notes');
-  assert.equal(requests[0].due, '2026-12-10T10:59:00.000Z');
-  assert.equal(descendants(f.host).find(n => n.textContent === 'Save task details').disabled, false);
+  assert.equal(descendants(editor).filter(n => n.tag === 'textarea' || n.tag === 'button').length, 0);
+  const rows = descendants(editor).filter(n => n.className === 'todo-checklist-item');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].tag, 'label');
+  assert.equal(rows[0].children[0].checked, true);
+  assert.equal(rows[0].children[1].textContent, 'DTECH');
+  assert.equal(rows[1].children[0].checked, false);
   const currentTitle = descendants(f.host).find(n => n.tag === 'button' && n.textContent === 'Designated fixture task');
-  descendants(f.host).find(n => n.textContent === 'Hide details & checklist').events.click();
+  descendants(f.host).find(n => n.textContent === 'Hide checklist').events.click();
   assert.equal(currentTitle.attrs['aria-expanded'], 'false');
   currentTitle.events.click();
   assert.equal(currentTitle.attrs['aria-expanded'], 'true');
@@ -146,7 +141,7 @@ test('task title expands a Trello checklist and saves description and Auckland d
   dispose();
 });
 
-test('checklist edits and parent completion cancellation are separate', async () => {
+test('ticking a checklist item persists without completing the parent task', async () => {
   const f = sidebarFixture(), previousFetch = f.context.fetch, requests = [];
   let items = [{ id: 'e'.repeat(24), name: 'DTECH', state: 'incomplete' }];
   f.context.confirm = () => false;
@@ -157,7 +152,6 @@ test('checklist edits and parent completion cancellation are separate', async ()
     if (url.includes('/checklists/')) {
       const body = JSON.parse(options.body); requests.push(body);
       if (body.state) items[0].state = body.state;
-      if (body.name && body.expectedName) items[0].name = body.name;
       return { ok: true, json: async () => ({ status: 'ok' }) };
     }
     if (url.endsWith('/complete')) {
@@ -173,15 +167,33 @@ test('checklist edits and parent completion cancellation are separate', async ()
   check.checked = true; check.events.change(); await flush(); await flush();
   assert.equal(requests[0].expectedState, 'incomplete');
   assert.ok(descendants(f.host).find(n => n.textContent === '1 of 1 complete'));
-  const input = descendants(f.host).find(n => n.attrs['aria-label'] === 'Checklist item name');
-  input.value = 'DVC'; input.events.input();
-  await descendants(f.host).find(n => n.textContent === 'Save item').events.click();
-  assert.equal(requests[1].expectedName, 'DTECH');
-  assert.equal(descendants(f.host).find(n => n.attrs['aria-label'] === 'Checklist item name').value, 'DVC');
+  assert.equal(items[0].state, 'complete');
+  assert.equal(requests.length, 1);
   const parent = descendants(f.host).find(n => n.attrs['aria-label'] === 'Complete: Designated fixture task');
   parent.checked = true; parent.events.change({ stopPropagation() {} }); await flush(); await flush();
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 2);
   assert.ok(descendants(f.host).find(n => /Completion cancelled/.test(n.textContent)));
+  dispose();
+});
+
+test('a failed checklist tick is reported and can be refreshed', async () => {
+  const f = sidebarFixture(), previousFetch = f.context.fetch;
+  f.context.fetch = async (url, options) => {
+    if (url.endsWith('/details')) return { ok: true, json: async () => ({ checklists: [
+      { id: 'd'.repeat(24), name: 'Subjects', items: [{ id: 'e'.repeat(24), name: 'DTECH', state: 'incomplete' }] }
+    ] }) };
+    if (url.includes('/checklists/')) return { ok: false, json: async () => ({ error: 'Trello update unavailable.' }) };
+    return previousFetch(url, options);
+  };
+  const dispose = f.context.plannerTodoTrello.mount(f.host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  descendants(f.host).find(n => n.textContent === 'Designated fixture task').events.click(); await flush();
+  const check = descendants(f.host).find(n => n.attrs['aria-label'] === 'Complete checklist item: DTECH');
+  check.checked = true; check.events.change(); await flush(); await flush();
+  assert.ok(descendants(f.host).find(n => n.attrs.role === 'alert' && n.textContent === 'Trello update unavailable.'));
+  assert.equal(descendants(f.host).find(n => n.attrs['aria-label'] === 'Complete checklist item: DTECH').checked, false);
+  await descendants(f.host).find(n => n.textContent === 'Refresh checklist').events.click();
+  assert.equal(descendants(f.host).some(n => n.attrs.role === 'alert'), false);
   dispose();
 });
 
