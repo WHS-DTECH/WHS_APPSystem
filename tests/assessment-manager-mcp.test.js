@@ -7,6 +7,47 @@ const departmentId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const env = { APP_BASE_URL: 'https://school.example.test' };
 const user = { id: owner, email: 'teacher@westlandhigh.school.nz', roles: ['Teacher'] };
 
+test('calendar MCP exposes only shared and authorised cached dates, without writing or private notes', async () => {
+  let allowed = true;
+  const calls = [];
+  const data = createAssessmentManagerMcpData({ env, getUser: async () => allowed ? user : undefined,
+    trackerService: { teachingSubjects: async () => ({ myDepartments: [{ name: 'Technology', subjects: ['DTECH'] }] }) },
+    assessmentQuery: async (sql, params) => {
+      calls.push(sql);
+      assert.match(sql, /^SELECT /);
+      assert.deepEqual(params, [2026]);
+      if (sql.includes('assessment_calendar_cache')) return { rows: [{
+        checked_at: new Date().toISOString(), events: [{ id: 'nzqa-1', title: 'Key date', date: '2026-05-01',
+          endDate: '', needsConfirmation: false, details: 'private note' }]
+      }] };
+      if (sql.includes('assessment_exam_timetable_cache')) return { rows: [{
+        checked_at: new Date().toISOString(), warning: '', events: [
+          { id: 'nzqa-exam-1', subject: 'Digital Technologies', title: 'Digital exam', date: '2026-11-02', endDate: '', needsConfirmation: false },
+          { id: 'nzqa-exam-2', subject: 'French', title: 'French exam', date: '2026-11-03', endDate: '', needsConfirmation: false }
+        ]
+      }] };
+      return { rows: [{ event_key: 'whs-shared', content: { title: 'School date', date: '2026-05-02',
+        endDate: '', needsConfirmation: true, sourceDocument: 'School calendar', details: 'private note' } }] };
+    } });
+  const result = await data.read(owner, 'list_assessment_calendar', { year: 2026, limit: 50 });
+  assert.ok(result.events.some(event => event.title === 'Digital exam'));
+  assert.ok(result.events.some(event => event.title === 'School date' && event.needsConfirmation));
+  assert.doesNotMatch(JSON.stringify(result), /private note|French exam/);
+  assert.equal(calls.length, 3);
+  allowed = false;
+  await assert.rejects(() => data.read(owner, 'list_assessment_calendar', { year: 2026 }), /access/);
+  assert.equal(calls.length, 3);
+});
+
+test('calendar MCP reports missing cached national sources instead of treating them as empty', async () => {
+  const data = createAssessmentManagerMcpData({ env, getUser: async () => user, trackerService: {},
+    assessmentQuery: async () => ({ rows: [] }) });
+  const result = await data.read(owner, 'list_assessment_calendar', { year: 2027 });
+  assert.equal(result.events.length, 0);
+  assert.equal(result.warnings.length, 2);
+  assert.match(result.warnings.join(' '), /unavailable/);
+});
+
 test('department summaries recheck authority and return only scoped aggregate PDF counts', async () => {
   let allowed = true, queries = 0, changeRoster = false, calls = 0;
   const department = { id: departmentId, name: 'Technology', courses: ['11DTECH'],

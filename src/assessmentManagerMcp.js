@@ -18,6 +18,7 @@ const SCOPE = 'assessment:read';
 const descriptions = {
   search_assessment_resources: 'Search shared assessment resource library entries and their standard metadata. Deleted resources, drafts, files and purchasing details are excluded.',
   list_my_assessments: 'List your own assessment-level standard metadata and structured moderation checks for a year. Individual student records, grades, notes and document content are excluded.',
+  list_assessment_calendar: 'Read cached NZQA and shared WHS assessment dates, confirmation flags and source warnings. Exam dates are limited to verified departments. Personal overrides, notes and tasks are excluded.',
   list_audit_departments: 'List departments currently authorised for you in Students Audit for a year.',
   get_enrolment_summary: 'Read saved Enrolled List PDF counts for one currently authorised department. Counts are evidence, not proof of individual enrolment or grades. External standards are excluded; unknown classification is flagged.',
   get_senior_audit_summary: 'Read aggregate saved Senior Audit source and reconciliation counts for authorised Technology staff. No student details, grades or sync operations.'
