@@ -314,6 +314,7 @@
 .moderation-random-initials input { box-sizing: border-box; width: 100%; }
 .moderation-records-table-scroll, .moderation-requirements-scroll { overflow-x: auto; }
 .moderation-records-table { min-width: 760px; }
+.moderation-records-table tr.moderation-records-complete > th, .moderation-records-table tr.moderation-records-complete > td { background: #dcefe1; }
 .moderation-records-table ul { margin: 0; padding-left: 1.2rem; }
 .moderation-records-table li { margin-bottom: .6rem; }
 .assessment-manager-main:has(#assessment-manager-content .moderation-marking-layout),

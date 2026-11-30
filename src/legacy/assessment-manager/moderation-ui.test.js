@@ -2373,6 +2373,22 @@ test('Records table groups standards and stacks student links in the correct doc
   await schedules[1].events.click({ preventDefault() {} });
   assert.deepEqual(f.navigation.at(-1), [first, 'schedule']);
 });
+test('Records table highlights only fully completed standards and reports unavailable status', async () => {
+  const f = fixture({ id: '', recordsRequest: async () => ({ records: [
+    { entry_key: record, standard_number: '91907', completion_status: 'complete' },
+    { entry_key: 'sample', parent_record: record, standard_number: '91907' },
+    { entry_key: 'a', standard_number: '91908', completion_status: 'complete' },
+    { entry_key: 'b', standard_number: '91908', completion_status: 'incomplete' },
+    { entry_key: 'c', standard_number: '91909', completion_status: 'unavailable' },
+    { entry_key: 'd', standard_number: '91910', completion_status: 'complete' },
+    { entry_key: 'orphan', parent_record: 'other', standard_number: '91910' }
+  ] }) }); await flush();
+  const rows = f.host.find(n => n.attrs.class === 'moderation-records-table').children[2].children;
+  assert.equal(rows[0].attrs.class, 'moderation-records-complete');
+  assert.ok(rows[0].find(n => n.textContent === 'Complete: moderation verified and results loaded'));
+  for (const row of rows.slice(1)) assert.notEqual(row.attrs.class, 'moderation-records-complete');
+  assert.ok(rows[2].find(n => n.attrs.role === 'alert' && n.textContent.includes('Completion status unavailable')));
+});
 test('Records table preserves multiple assessments of one standard and orphaned individual schedules', async () => {
   const f = fixture({ id: '', recordsRequest: async () => ({ records: [
     { entry_key: record, title: 'Task One', standard_number: '29785' },

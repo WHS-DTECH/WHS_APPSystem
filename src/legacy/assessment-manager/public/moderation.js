@@ -776,6 +776,7 @@
           if (page === 'overview' && records.length) {
             const wrapper = el('div', '', { class: 'moderation-records-table-scroll', tabindex: '0', role: 'region', 'aria-label': 'Moderation records by standard' });
             const table = el('table', '', { class: 'moderation-records-table' });
+            listing.append(el('p', 'Green rows: moderation verified and results marked as loaded for every assessment of the standard.'));
             table.append(el('caption', 'Marking Records — ' + year));
             const head = el('thead'), headings = el('tr');
             for (const title of ['Standard Number', 'Standard Marking Record', 'Internal Moderation Sheet', 'Internal Moderation Marking Schedules']) {
@@ -788,11 +789,20 @@
               const assessments = items.filter(item => !item.parent_record);
               const students = items.filter(item => item.parent_record);
               const title = items.find(item => item.standard_title)?.standard_title;
+              if (assessments.length && number !== 'No standard selected' &&
+                  assessments.every(item => item.completion_status === 'complete') &&
+                  students.every(item => assessments.some(assessment => assessment.entry_key === item.parent_record))) {
+                row.setAttribute('class', 'moderation-records-complete');
+              }
               for (const assessment of assessments) {
                 standard.append(recordLink(assessment, 'marking', assessments.length === 1 ? number : number + ' — ' + (assessment.title || 'Untitled assessment')));
               }
               if (!assessments.length) standard.append(el('span', number));
               if (title) standard.append(el('p', title));
+              if (row.getAttribute('class') === 'moderation-records-complete') standard.append(el('p', 'Complete: moderation verified and results loaded'));
+              if (assessments.some(item => item.completion_status === 'unavailable')) {
+                standard.append(el('p', 'Completion status unavailable. Open the Internal Moderation sheet to review its saved data.', { role: 'alert' }));
+              }
               row.append(standard);
               const marking = el('td'), markingList = el('ul');
               for (const assessment of assessments) {

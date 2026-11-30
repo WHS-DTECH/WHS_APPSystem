@@ -23,7 +23,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
 <link rel="icon" type="image/png" href="${asset('whs-logo.png')}">
 <link rel="stylesheet" href="${asset('account-controls.css')}">
 <link rel="stylesheet" href="${asset('module-shell.css')}">
-<link rel="stylesheet" href="${asset('assessment-manager.css')}">
+<link rel="stylesheet" href="${asset('assessment-manager.css', 'marking-complete-1')}">
 </head><body class="whs-module-shell whs-assessment-manager" data-api="${escape(baseUrl)}api/moderation/"
   data-user-id="${escape(userId)}" data-planner-name="${escape(displayName)}" data-user-email="${escape(userEmail)}">
 <main class="whs-module-main assessment-manager-main" aria-label="${escape(title)}">
@@ -60,7 +60,7 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 <script src="${asset('resource-library.js')}" defer></script>
 <script src="${asset('suppliers.js')}" defer></script>
 <script src="${asset('verifiers.js')}" defer></script>
-<script src="${asset('moderation.js', 'verification-location-1')}" defer></script>
+<script src="${asset('moderation.js', 'marking-complete-1')}" defer></script>
 <script src="${asset('todo-trello-shared.js', 'trello-1')}" defer></script>
 <script src="${asset('assessment-home.js', 'trello-1')}" defer></script>
 <script src="${asset('senior-audit.js')}" defer></script>

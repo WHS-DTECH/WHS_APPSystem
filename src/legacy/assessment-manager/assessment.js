@@ -294,9 +294,27 @@ function createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadCl
       const result = await query(`SELECT entry_key,content->>'title' AS title,
         content->>'standardNumber' AS standard_number,content->>'standardTitle' AS standard_title,
         content->>'studentName' AS student_name,content->>'parentRecord' AS parent_record,
-        content->>'additionalMarking' AS additional_marking,updated_at
+        content->>'additionalMarking' AS additional_marking,
+        CASE WHEN COALESCE(content->>'parentRecord', '') = '' THEN content->>'internal' END AS status_internal,updated_at
         FROM assessment_records WHERE owner_id=$1 AND year=$2 AND entry_key<>'main' ORDER BY updated_at DESC`, [owner, year]);
-      res.json({ records: result.rows });
+      const records = result.rows.map(({ status_internal, ...item }) => {
+        if (item.parent_record) return item;
+        try {
+          const internal = status_internal ? JSON.parse(status_internal) : {};
+          if (!internal || typeof internal !== 'object' || Array.isArray(internal) ||
+              internal.samples !== undefined && !Array.isArray(internal.samples)) {
+            throw new Error('Invalid internal moderation data');
+          }
+          const task = moderationTask({ entry_key: item.entry_key, content: {
+            standardNumber: item.standard_number, internal: status_internal
+          } }, '');
+          return { ...item, completion_status: task?.done && internal.resultsLoaded === 'Yes' ? 'complete' : 'incomplete' };
+        } catch (error) {
+          console.error('Assessment completion status could not be read for record ' + item.entry_key + '.', error);
+          return { ...item, completion_status: 'unavailable' };
+        }
+      });
+      res.json({ records });
     } catch (error) { next(error); }
   });
 

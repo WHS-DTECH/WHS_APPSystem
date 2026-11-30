@@ -1293,6 +1293,32 @@ test('confirmed moderation is saved even if the Trello reconciliation fails', as
   assert.deepEqual(store.records.get([owner, 2026, record].join(':')).content, content);
 });
 
+test('marking records report completion from moderation and loaded results without exposing form data', async t => {
+  const rows = [
+    { entry_key: record, standard_number: '91907', status_internal: JSON.stringify({
+      verificationDate: '2026-11-15', resultsLoaded: 'Yes', notes: 'Private note'
+    }) },
+    { entry_key: child, standard_number: '91903', status_internal: JSON.stringify({
+      samples: [{ moderatedDate: '2026-11-16' }], resultsLoaded: 'Yes'
+    }) },
+    { entry_key: 'no-results', standard_number: '12345', status_internal: '{"verificationDate":"2026-11-15","resultsLoaded":"No"}' },
+    { entry_key: 'no-verification', standard_number: '12346', status_internal: '{"resultsLoaded":"Yes"}' },
+    { entry_key: 'bad-data', standard_number: '12347', status_internal: '{' },
+    { entry_key: 'child', standard_number: '91907', parent_record: record, status_internal: null }
+  ];
+  const app = await createServer(t, { query: async (sql, params) => {
+    assert.match(sql, /FROM assessment_records/);
+    assert.deepEqual(params, [owner, 2026]);
+    return { rows };
+  } });
+  const response = await fetch(app.base + 'moderation/2026');
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.records.map(item => item.completion_status),
+    ['complete', 'complete', 'incomplete', 'incomplete', 'unavailable', undefined]);
+  assert.doesNotMatch(JSON.stringify(body), /Private note|status_internal|verificationDate/);
+});
+
 test('marking document links are limited to the assessment owner and omit form content', async t => {
   const store = testQuery(), app = await createServer(t, { query: store.query });
   const token = await csrf(app.base);
