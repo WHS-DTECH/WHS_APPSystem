@@ -231,6 +231,7 @@ test('dashboard summary buttons filter and expand commitments while responsibili
   summary()[3].events.click();
   assert.ok(!descendants(group('Today')).some(node => node.textContent === 'hola-meeting'));
   button('HOLA').events.click({ stopPropagation() {} });
+  assert.equal(group('Other outstanding tasks').open, true);
   assert.ok(descendants(group('Other outstanding tasks')).some(node => node.textContent === 'hola-task'));
   assert.ok(!descendants(group('Needs attention')).some(node => node.textContent === 'urgent-task'));
   assert.deepEqual(f.host.querySelectorAll('details').filter(node => node.open)
