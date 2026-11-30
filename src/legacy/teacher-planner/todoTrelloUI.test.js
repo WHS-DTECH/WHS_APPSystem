@@ -115,6 +115,12 @@ test('task title expands a Trello checklist and saves description and Auckland d
   title.events.click(); await flush();
   assert.equal(title.attrs['aria-expanded'], 'true');
   assert.ok(descendants(f.host).find(n => n.textContent === '1 of 2 complete'));
+  const editor = descendants(f.host).find(n => n.className === 'todo-task-editor');
+  for (const event of ['input', 'change', 'focusout']) {
+    let stopped = false;
+    editor.events[event]({ stopPropagation() { stopped = true; } });
+    assert.equal(stopped, true);
+  }
   const description = descendants(f.host).find(n => n.attrs['aria-label'] === 'Task description and notes');
   description.value = 'Updated notes'; description.events.input();
   const due = descendants(f.host).find(n => n.attrs['aria-label'] === 'Task due date');
