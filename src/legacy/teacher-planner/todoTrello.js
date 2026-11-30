@@ -89,6 +89,30 @@ function validChecklists(value, cardId) {
       item && ID.test(item.id) && typeof item.name === 'string' && ['complete', 'incomplete'].includes(item.state)));
 }
 
+async function undoDestination(read, card, selected) {
+  const todo = selected.find(list => normalize(list.name) === 'TO DO');
+  if (!todo) throw Object.assign(new Error('The TO DO list is unavailable. Check Trello before retrying.'), { status: 409 });
+  let destination = todo.id, currentList = card.idList;
+  for (let page = 0; page < 10; page++) {
+    const actions = await read('cards/' + card.id + '/actions', {
+      filter: 'updateCard', fields: 'type,date,data', limit: '100', page: String(page)
+    });
+    if (!Array.isArray(actions) || !actions.every(action => action?.type === 'updateCard' && action.data?.card?.id === card.id)) {
+      throw new Error('Invalid card activity.');
+    }
+    let found = false;
+    for (const action of actions) {
+      const before = action.data.listBefore, after = action.data.listAfter;
+      if (!before || !after || after.id !== currentList || !ID.test(before.id || '')) continue;
+      currentList = before.id;
+      const original = selected.find(list => list.id === currentList && activeRoles.has(roles.get(normalize(list.name))));
+      if (original) { destination = original.id; found = true; break; }
+    }
+    if (found || actions.length < 100) break;
+  }
+  return destination;
+}
+
 async function cardChecklists(read, cardId) {
   const lists = await read('cards/' + cardId + '/checklists', {
     fields: 'id,idCard,name,pos', checkItems: 'all', checkItem_fields: 'id,name,state,pos'
@@ -484,27 +508,7 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
       }
       let destination = card.idList;
       if (role === 'done' || role === 'filed') {
-        const todo = selected.find(list => normalize(list.name) === 'TO DO');
-        if (!todo) return res.status(409).json({ error: 'The TO DO list is unavailable. Check Trello before retrying.' });
-        destination = todo.id;
-        let currentList = card.idList;
-        for (let page = 0; page < 10; page++) {
-          const actions = await read('cards/' + cardId + '/actions', {
-            filter: 'updateCard', fields: 'type,date,data', limit: '100', page: String(page)
-          });
-          if (!Array.isArray(actions) || !actions.every(action => action?.type === 'updateCard' && action.data?.card?.id === cardId)) {
-            throw new Error('Invalid card activity.');
-          }
-          let found = false;
-          for (const action of actions) {
-            const before = action.data.listBefore, after = action.data.listAfter;
-            if (!before || !after || after.id !== currentList || !ID.test(before.id || '')) continue;
-            currentList = before.id;
-            const original = selected.find(list => list.id === currentList && activeRoles.has(roles.get(normalize(list.name))));
-            if (original) { destination = original.id; found = true; break; }
-          }
-          if (found || actions.length < 100) break;
-        }
+        destination = await undoDestination(read, card, selected);
       }
       await update('cards/' + cardId, 'PUT', { dueComplete: false, ...(destination !== card.idList ? { idList: destination } : {}) });
       const saved = await getCard();
@@ -518,4 +522,4 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
   return router;
 }
 
-module.exports = { createTodoTrelloRouter, completionToday, writeGrantStatus, assessmentCompletionMode };
+module.exports = { createTodoTrelloRouter, completionToday, writeGrantStatus, assessmentCompletionMode, undoDestination, validateLists };

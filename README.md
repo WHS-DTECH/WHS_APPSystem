@@ -2039,9 +2039,23 @@ Trello card and move it to general DONE, except individual PGC cards which stay
 in their staff list. They do not change Planner notes.
 Cards identifying WHS Assessment Manager as their source may only be completed
 here when their completion mode is explicitly Manual. Other Assessment Manager
-cards are protected from Planner completion; automatic moderation completion
-and the Assessment Manager Trello viewer are not yet implemented.
+cards are protected from Planner completion. A Trello completion tick does not
+establish that moderation occurred; check the moderation record in Assessment
+Manager.
 Term and Current Teaching Day integrations remain separately read-only.
+
+Assessment Manager's My task list reads its identified cards directly from the
+same board, including completed and filed cards, with Trello deadlines and the
+shared tickable checklist. Manual tasks update the existing card; reopening a
+filed task restores its last verified active list or falls back to TO DO.
+Moderation cards require a unique owner-owned assessment in the same year with
+matching standard number and title. Only the recorded moderation completion
+updates Trello and moves the card to DONE for the existing filing process; a conflicting direct Trello tick is flagged rather than
+reversed. Refresh, a successful moderation save and a 15-minute server
+reconciliation retry eligible updates. If either source is unavailable the
+viewer reports the failure and retains its last loaded state. Legacy calendar
+task links and saved task records remain independent and are not migrated or
+deleted; calendar dates are not automatically made into Trello cards.
 
 Completion uses the optional server-side `TEACHER_PLANNER_TRELLO_WRITE_TOKEN`
 with the existing API key and owner ID. Keep the existing read-only token

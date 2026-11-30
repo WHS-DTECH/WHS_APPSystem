@@ -18,6 +18,8 @@
       el('p', 'Your task list and personal calendar changes are private. Shared school dates are visible to staff. Print the calendar to share dates with your team.', { class: 'home-privacy' }), editor);
     host.append(page);
     let tasks = data.tasks, events = data.events, schoolEvents = data.schoolEvents, pending, draft = false, editorKind = '', editorControls = {};
+    let trelloTasks = null, trelloError = '', trelloLoading = false;
+    const checklistEditors = new Map();
     function report(error) { console.error('Assessment homepage operation failed.'); status.textContent = error.message; status.setAttribute('role', 'alert'); }
     function button(label, work, parent, attrs = {}) {
       const control = el('button', label, { type: 'button', ...attrs });
@@ -108,7 +110,6 @@
       try { globalThis.print(); }
       finally { document.body.classList.remove('home-print-' + mode); details.forEach((item, i) => { item.open = open[i]; }); }
     }
-    button('Add a task', () => openTask(), actions);
     button('Add a calendar date', () => openEvent(), actions);
     button('Refresh calendar & tasks', async () => {
       if (draft) throw new Error('Save or cancel your draft before refreshing.');
@@ -186,43 +187,79 @@
       highlights.append(grid);
       if (data.nextWarning) highlights.append(el('p', data.nextWarning, { role: 'alert' }));
     }
+    async function refreshTrello() {
+      if (trelloLoading) return;
+      trelloLoading = true; trelloError = ''; renderTasks();
+      try {
+        let warning = '';
+        try { await request('trello-tasks/' + year + '/reconcile', { method: 'POST' }); }
+        catch (error) { warning = 'Moderation synchronisation unavailable: ' + error.message; }
+        const result = await request('trello-tasks/' + year);
+        if (!Array.isArray(result.tasks)) throw new Error('Trello returned invalid task data.');
+        trelloTasks = result.tasks; trelloError = warning;
+      } catch (error) { trelloError = 'Trello tasks are unavailable: ' + error.message; }
+      finally { trelloLoading = false; renderTasks(); }
+    }
     function renderTasks() {
-      const completed = tasks.filter(task => task.completed_at), remaining = tasks.filter(task => !task.completed_at);
-      progress.textContent = tasks.length ? completed.length + ' of ' + tasks.length + ' tasks done. ' + (remaining.length ? 'Keep going, one at a time.' : 'Your list is complete!') : 'Your next step starts with one small task.';
-      taskPanel.replaceChildren(el('h3', 'My task list'), el('p', 'Internal moderation ticks itself off when you record moderation. Other tasks are yours to tick.'));
+      const current = trelloTasks || [];
+      const completed = current.filter(task => task.completed), remaining = current.filter(task => !task.completed);
+      progress.textContent = trelloTasks ? completed.length + ' of ' + current.length + ' Trello tasks done.' : 'Trello task status is unavailable.';
+      taskPanel.replaceChildren(el('h3', 'My task list'), el('p', 'Assessment tasks from Trello. Moderation completion comes from your saved moderation sheet.'));
+      button('Refresh Trello tasks', refreshTrello, taskPanel).disabled = trelloLoading;
+      if (trelloLoading) taskPanel.append(el('p', 'Refreshing Trello tasks…', { role: 'status' }));
+      if (trelloError) taskPanel.append(el('p', trelloError + (trelloTasks ? ' Showing the last loaded tasks.' : ''), { role: 'alert' }));
+      if (!trelloTasks) return;
       const todo = el('ul', '', { class: 'home-task-list' }), done = el('ul', '', { class: 'home-task-list' });
       function row(task, parent) {
-        const item = el('li', '', { class: 'home-task' + (task.completed_at ? ' home-task-done' : '') });
-        const label = el('label'), check = el('input', '', { type: 'checkbox', 'aria-label': task.content.title });
-        check.checked = Boolean(task.completed_at); check.disabled = task.kind === 'moderation';
-        label.append(check, el('span', task.content.title)); item.append(label);
-        if (task.content.dueDate) {
-          const overdue = task.content.dueDate < today && !task.completed_at;
-          item.append(el('span', (overdue ? 'Date passed: ' : 'Due ') + pretty(task.content.dueDate),
+        const item = el('li', '', { class: 'home-task' + (task.completed ? ' home-task-done' : '') });
+        const label = el('label'), check = el('input', '', { type: 'checkbox', 'aria-label': task.title });
+        check.checked = task.completed; check.disabled = task.mode !== 'manual' || Boolean(task.warning) || trelloLoading;
+        const title = el('button', task.title, { type: 'button', class: 'todo-card-title' });
+        const detailsButton = el('button', 'Show checklist', { type: 'button', class: 'todo-card-details-toggle' });
+        const details = el('div', '', { class: 'todo-task-editor', hidden: '' });
+        label.append(check); item.append(label, title);
+        item.append(el('small', 'Trello · Assessment Manager', { class: 'home-task-source' }));
+        const dueDate = task.due && new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit', day: '2-digit'
+        }).format(new Date(task.due));
+        if (dueDate) {
+          const overdue = dueDate < today && !task.completed;
+          item.append(el('span', (overdue ? 'Date passed: ' : 'Due ') + pretty(dueDate),
             { class: 'home-task-date' + (overdue ? ' home-task-overdue' : '') }));
         }
-        if (task.kind === 'moderation') {
-          item.append(el('small', task.completed_at ? 'Automatically ticked' : 'Updates from your moderation sheet'));
-          button('Open moderation', () => navigate(task.content.recordId, 'internal'), item);
-        } else {
-          if (task.content.notes) item.append(el('p', task.content.notes));
-          button('Edit task', () => openTask(task), item);
+        if (task.description) item.append(el('p', task.description));
+        if (task.warning) item.append(el('p', task.warning, { role: 'alert', class: 'home-warning' }));
+        if (task.recordId) button('Open moderation', () => navigate(task.recordId, 'internal'), item);
+        item.append(detailsButton, details);
+        globalThis.plannerTodoTrello.taskEditor(task, details, title, detailsButton, item, {
+          editors: checklistEditors, writable: true,
+          cardRequest: (card, suffix, method = 'GET', body) => request('trello-tasks/' + year + '/cards/' + card.id + suffix,
+            method === 'GET' ? undefined : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        });
+        item.append(el('a', 'Open Trello card', { href: task.url, target: '_blank', rel: 'noopener noreferrer' }));
+        if (task.mode === 'manual' && !task.warning) {
           check.addEventListener('change', async () => {
             const checked = check.checked; check.disabled = true;
             try {
-              const saved = await write('tasks/' + task.task_key, { revision: task.revision,
-                content: { ...task.content, completed: checked } });
-              tasks = tasks.map(item => item.task_key === saved.task_key ? saved : item);
-              renderTasks(); renderReconciliation(); status.textContent = checked ? 'Done! Your completion is recorded.' : 'Task reopened. Earlier completion remains in your history.'; status.setAttribute('role', 'status');
+              const update = allowIncomplete => request('trello-tasks/' + year + '/cards/' + task.id, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ expected: task.completed, completed: checked, allowIncomplete })
+              });
+              try { await update(false); }
+              catch (error) {
+                if (!error.incompleteChecklists || !globalThis.confirm('This task has incomplete checklist items. Complete it anyway?')) throw error;
+                await update(true);
+              }
+              await refreshTrello();
+              if (!trelloError) { status.textContent = checked ? 'Trello task completed.' : 'Trello task reopened.'; status.setAttribute('role', 'status'); }
             } catch (error) { check.checked = !checked; report(error); }
             finally { check.disabled = false; }
           });
         }
-        if (task.completed_at) item.append(el('small', 'Recorded ' + new Date(task.completed_at).toLocaleString('en-NZ', { timeZone: 'Pacific/Auckland' })));
         parent.append(item);
       }
-      for (const task of remaining.sort((a, b) => (a.content.dueDate || '9999').localeCompare(b.content.dueDate || '9999'))) row(task, todo);
-      if (!remaining.length) todo.append(el('li', tasks.length ? 'Nothing left on your list. Enjoy that ticked-off feeling.' : 'Add a task, or open a moderation record to get started.'));
+      for (const task of remaining.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'))) row(task, todo);
+      if (!remaining.length) todo.append(el('li', current.length ? 'Nothing left on your list.' : 'No Assessment Manager tasks found in Trello.'));
       taskPanel.append(todo);
       const finished = el('details', '', { class: 'home-completed' }); finished.append(el('summary', 'Completed (' + completed.length + ')'));
       for (const task of completed) row(task, done);
@@ -363,6 +400,11 @@
       table.append(body); wrapper.append(table); reconciliation.append(wrapper);
     }
     renderTasks(); renderHighlights(); renderCalendar(); renderTimelines(); renderReconciliation();
+    refreshTrello();
+    const timer = setInterval(() => {
+      if (!page.isConnected) { clearInterval(timer); return; }
+      refreshTrello();
+    }, 5 * 60 * 1000);
     return { saveNow: async () => {
       if (pending) await pending;
       if (draft) throw new Error('Save or cancel your ' + editorKind + ' draft before leaving Home.');

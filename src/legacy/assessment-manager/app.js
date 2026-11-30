@@ -15,6 +15,8 @@ function createModuleRouter({ query, loadStaff, loadTeachingSubjects, loadClassS
     next();
   });
   router.use('/api/moderation', createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadClassSize, loadModerationAccess, loadSeniorAudit, env }));
+  router.get('/framework/todo-trello-shared.js', (_req, res) =>
+    res.sendFile(path.join(__dirname, '..', 'teacher-planner', 'public', 'todo-trello.js')));
   router.use('/framework', express.static(path.join(__dirname, 'public')));
   router.get('/', (req, res) => {
     const standalone = Boolean(req.moduleStandalone);

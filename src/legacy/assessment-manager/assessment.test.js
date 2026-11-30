@@ -1241,7 +1241,7 @@ function testQuery() {
   };
 }
 
-async function createServer(t, { query = testQuery().query, loadStaff, loadTeachingSubjects, loadClassSize, checkConsent, session = {} } = {}) {
+async function createServer(t, { query = testQuery().query, loadStaff, loadTeachingSubjects, loadClassSize, checkConsent, session = {}, env = {} } = {}) {
   let userId = owner;
   const app = express();
   app.use((req, res, next) => {
@@ -1249,7 +1249,7 @@ async function createServer(t, { query = testQuery().query, loadStaff, loadTeach
     req.session = session;
     next();
   });
-  app.use('/api/moderation', createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadClassSize, checkConsent, env: {} }));
+  app.use('/api/moderation', createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadClassSize, checkConsent, env }));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     res.status(500).json({ error: 'Test request failed.' });
@@ -1276,6 +1276,19 @@ function put(base, token, year, id, content, revision) {
     body: JSON.stringify({ content, revision })
   });
 }
+
+test('confirmed moderation is saved even if the Trello reconciliation fails', async t => {
+  const store = testQuery();
+  const app = await createServer(t, { query: store.query, env: { TEACHER_PLANNER_TRELLO_OWNER_ID: owner } });
+  const token = await csrf(app.base);
+  const content = { standardNumber: '91903', internal: JSON.stringify({ verificationDate: '2026-11-20' }) };
+  const response = await put(app.base, token, 2026, record, content, 0);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.revision, 1);
+  assert.match(result.trelloWarning, /saved.*Trello synchronisation is unavailable/);
+  assert.deepEqual(store.records.get([owner, 2026, record].join(':')).content, content);
+});
 
 test('marking document links are limited to the assessment owner and omit form content', async t => {
   const store = testQuery(), app = await createServer(t, { query: store.query });

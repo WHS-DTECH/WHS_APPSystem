@@ -136,26 +136,29 @@
     return data;
   }
 
-  function taskEditor(card, container, titleButton, detailsButton, cardElement) {
+  function taskEditor(card, container, titleButton, detailsButton, cardElement, options = {}) {
     for (const event of ['input', 'change', 'focusout']) {
       container.addEventListener(event, e => e.stopPropagation());
     }
-    let editor = editors.get(card.id);
+    const store = options.editors || editors, requestCard = options.cardRequest || cardRequest;
+    const onChange = options.notify || notify;
+    let editor = store.get(card.id);
     if (!editor) {
       editor = { open: false, checklists: null, error: '', loading: false };
-      editors.set(card.id, editor);
+      store.set(card.id, editor);
     }
-    const writable = Boolean(state.data?.writeAvailable && completionApi && getCsrf);
+    const writable = options.writable === undefined
+      ? Boolean(state.data?.writeAvailable && completionApi && getCsrf) : options.writable;
     async function load() {
       editor.loading = true; editor.error = ''; draw();
-      try { editor.checklists = (await cardRequest(card, '/details')).checklists; }
+      try { editor.checklists = (await requestCard(card, '/details')).checklists; }
       catch (error) { console.warn('Trello checklist read failed.'); editor.error = error.message; }
-      finally { editor.loading = false; draw(); notify(); }
+      finally { editor.loading = false; draw(); onChange(); }
     }
     async function change(suffix, method, body) {
       editor.loading = true; editor.error = ''; draw();
-      try { await cardRequest(card, suffix, method, body); await load(); return !editor.error; }
-      catch (error) { console.warn('Trello checklist update failed.'); editor.error = error.message; editor.loading = false; draw(); notify(); return false; }
+      try { await requestCard(card, suffix, method, body); await load(); return !editor.error; }
+      catch (error) { console.warn('Trello checklist update failed.'); editor.error = error.message; editor.loading = false; draw(); onChange(); return false; }
     }
     function draw() {
       container.hidden = !editor.open;
@@ -287,7 +290,8 @@
     else taskEditor(card, expanded, button, detailsButton, item);
     row.append(checkbox, button); item.append(row); labels(item, card);
     const flags = [];
-    if (assessmentControlled && active) flags.push('Complete in Assessment Manager; automatic Trello update is not yet available');
+    if (assessmentControlled && !completed) flags.push('Complete in Assessment Manager');
+    if (assessmentControlled && completed) flags.push('Trello completion does not confirm moderation; check Assessment Manager');
     if (processing) flags.push('Completing in Trello…');
     else if (card.role === 'done' && !card.dueComplete) flags.push('Incomplete in DONE; finish completion');
     else if (active && card.dueComplete) flags.push('Marked complete');
@@ -651,7 +655,7 @@
     document.addEventListener('visibilitychange', onVisible);
     return dispose;
   }
-  const api = { mount, groupCards, todayTasks, meetingMetadata, meetingViews, meetingNode, minedStatus, appendMinedAlerts, dateKey, dateLabel, writeConnectionMessage, make, cardNode, urgentReference, showDetail, showMeetingDetail, subscribe, refreshData, ensureData, configureCompletion, completeCard, clearActionError };
+  const api = { mount, groupCards, todayTasks, meetingMetadata, meetingViews, meetingNode, minedStatus, appendMinedAlerts, dateKey, dateLabel, writeConnectionMessage, make, cardNode, urgentReference, showDetail, showMeetingDetail, subscribe, refreshData, ensureData, configureCompletion, completeCard, clearActionError, taskEditor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.plannerTodoTrello = api;
 })(globalThis);
