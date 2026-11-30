@@ -75,6 +75,24 @@ function sidebarFixture(preferences = new Map(), initialLists) {
   return { host, make, context, preferences, listeners, get reads() { return reads; }, get writes() { return writes; } };
 }
 
+test('assessment-controlled Trello tasks cannot be ticked in Planner', async () => {
+  const task = { id: 'a'.repeat(24), title: 'Moderate standard', labels: [], description: '',
+    due: null, dueComplete: false, position: 1, url: 'https://trello.com/c/AbCd1234',
+    assessmentCompletionMode: 'assessment' };
+  const f = sidebarFixture(new Map(), [
+    { id: 'b'.repeat(24), name: 'TO DO', role: 'todo', cards: [task] },
+    { id: 'c'.repeat(24), name: 'DONE', role: 'done', cards: [] }
+  ]);
+  const dispose = f.context.plannerTodoTrello.mount(f.host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  const checkbox = descendants(f.host).find(item => item.tag === 'input' &&
+    item.attrs['aria-label'] === 'Complete this task in Assessment Manager');
+  assert.ok(checkbox);
+  assert.equal(checkbox.disabled, true);
+  assert.equal(f.writes, 0);
+  dispose();
+});
+
 test('the existing Trello sidebar control stays in the session toolbar and does not change class or view', async () => {
   const f = sidebarFixture(new Map([['teacher-planner-trello-todo-sidebar', 'closed']]));
   f.context.plannerSessionSchema = require('./public/session-schema');

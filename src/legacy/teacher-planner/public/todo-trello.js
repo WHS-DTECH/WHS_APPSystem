@@ -156,10 +156,12 @@
       card.role === 'pgc' && !card.dueComplete ||
       card.role === 'done' && !card.dueComplete;
     const processing = state.completing.has(card.id);
-    const enabled = active && state.data?.writeAvailable && !processing && !!completionApi && !!getCsrf;
+    const assessmentControlled = card.assessmentCompletionMode === 'assessment';
+    const enabled = active && !assessmentControlled && state.data?.writeAvailable && !processing && !!completionApi && !!getCsrf;
     const checkbox = make('input', '', { type: 'checkbox', 'aria-label': processing ? 'Completing ' + card.title :
       enabled ? (card.role === 'done' ? 'Finish completion: ' : card.dueComplete ? 'Finish moving to DONE: ' : 'Complete: ') + card.title :
-        active ? 'Completion unavailable in read-only mode' : 'Completed card' });
+        assessmentControlled ? 'Complete this task in Assessment Manager' :
+          active ? 'Completion unavailable in read-only mode' : 'Completed card' });
     checkbox.disabled = !enabled;
     checkbox.checked = !active && (card.role === 'done' || card.role === 'filed' || card.dueComplete);
     checkbox.addEventListener('change', event => {
@@ -170,6 +172,7 @@
     button.addEventListener('click', () => { onSelect(card); displayDetail(detail, card, { onClose }); });
     row.append(checkbox, button); item.append(row); labels(item, card);
     const flags = [];
+    if (assessmentControlled && active) flags.push('Complete in Assessment Manager; automatic Trello update is not yet available');
     if (processing) flags.push('Completing in Trello…');
     else if (card.role === 'done' && !card.dueComplete) flags.push('Incomplete in DONE; finish completion');
     else if (active && card.dueComplete) flags.push('Marked complete; move to DONE');
