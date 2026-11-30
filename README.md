@@ -3296,7 +3296,11 @@ historical names are never matched automatically. On the Internal Moderation
 Sheet, the verifier dropdown links the selected directory contact and fills
 empty school and position fields; existing values are retained and flagged for
 review if different. Previously saved names stay visible until a contact is
-explicitly selected. Undated linked records
+explicitly selected. The verification evidence location is filled from the
+retention location and follows changes to it until the evidence field is edited;
+existing manually entered evidence is preserved. Confirm the verification
+evidence is actually stored there. A location alone does not confirm moderation.
+Undated linked records
 remain awaiting moderation; preparing email never creates completion history.
 Teachers see their own history/full forms; currently verified HoLAs can also read
 full parent and student forms for their department, and ADMIN can read all.

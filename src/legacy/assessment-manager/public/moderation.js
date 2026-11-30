@@ -2116,6 +2116,30 @@
       state.retained = 'Yes';
       return true;
     }
+    let verificationEvidenceStatus;
+    function updateVerificationEvidence() {
+      if (verificationEvidenceStatus) {
+        verificationEvidenceStatus.textContent = '';
+        verificationEvidenceStatus.setAttribute('role', 'status');
+      }
+      if (page !== 'internal' || state.verificationEvidenceSource === 'manual' ||
+          state.verificationEvidenceSource !== 'retention' && (state.verificationEvidence || '').trim()) return false;
+      const location = state.retentionLocation || '';
+      if (!location.trim() && state.verificationEvidenceSource !== 'retention') return false;
+      if (state.verificationEvidence === location && state.verificationEvidenceSource === 'retention') return false;
+      if (JSON.stringify({ ...state, verificationEvidence: location, verificationEvidenceSource: 'retention' }).length > 20000) {
+        if (verificationEvidenceStatus) {
+          verificationEvidenceStatus.textContent = 'Verification evidence location could not be filled because the form would exceed its 20,000-character limit. Shorten the form or enter the location manually.';
+          verificationEvidenceStatus.setAttribute('role', 'alert');
+        }
+        return false;
+      }
+      state.verificationEvidence = location;
+      state.verificationEvidenceSource = 'retention';
+      const control = fieldControls.get('verificationEvidence');
+      if (control) control.value = location;
+      return true;
+    }
     function refreshDecision(key) {
       const decision = decisionControls.get(key);
       if (!decision) return;
@@ -2126,8 +2150,12 @@
     refreshRetention = () => {
       const control = fieldControls.get('retentionLocation');
       if (control) { control.value = state.retentionLocation || ''; control.readOnly = Boolean(currentStandardFolder()); }
-      if (updateRetentionDecision()) {
+      const decisionChanged = updateRetentionDecision();
+      const evidenceChanged = updateVerificationEvidence();
+      if (decisionChanged) {
         refreshDecision('retained');
+      }
+      if (decisionChanged || evidenceChanged) {
         update('internal', JSON.stringify(state));
       }
     };
@@ -2307,6 +2335,7 @@
         }
         fillRetentionLocation();
         updateRetentionDecision();
+        updateVerificationEvidence();
         refreshDecision('retained');
         const location = fieldControls.get('retentionLocation');
         if (location) location.value = state.retentionLocation || '';
@@ -2689,6 +2718,9 @@
           const control = input(def, sightedField && !verifierComplete() ? '' : state[def[0]], value => {
             const previous = state[def[0]];
             state[def[0]] = value;
+            if (page === 'internal' && def[0] === 'verificationEvidence' && value !== previous) {
+              state.verificationEvidenceSource = 'manual';
+            }
             if (page === 'internal' && def[0] === 'evaluationComments' && value !== previous &&
                 value.trim() && !(state.evaluationDate || '').trim()) {
               state.evaluationDate = todayInNewZealand();
@@ -2700,6 +2732,11 @@
           }, parent, page + '-', page === 'schedule' && def[0] === 'markerComments' ||
             page === 'internal' && def[0] === 'evaluationComments');
           fieldControls.set(def[0], control);
+          if (page === 'internal' && def[0] === 'verificationEvidence') {
+            parent.append(el('p', 'Prefilled from the retention location unless edited. Confirm verification evidence is stored there; the location alone does not confirm moderation.'));
+            if (!verificationEvidenceStatus) verificationEvidenceStatus = el('p', '', { role: 'status' });
+            parent.append(verificationEvidenceStatus);
+          }
           if (sightedField) control.disabled = !verifierComplete();
           if (page === 'internal' && def[0] === 'retentionLocation' && currentStandardFolder()) control.readOnly = true;
         }

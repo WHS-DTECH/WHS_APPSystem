@@ -1360,6 +1360,53 @@ test('retention location in its decision row auto-ticks while clearing and saved
   location.value = ''; location.events.input();
   assert.equal(state().retained, 'Yes');
 });
+test('verification evidence follows the retention location until manually edited, without confirming moderation', async () => {
+  const f = fixture({ page: 'internal', data: { internal: JSON.stringify({
+    retentionLocation: 'Shared folder', samples: [{ student: 'A' }]
+  }) } }); await flush();
+  const control = id => f.host.find(n => n.attrs.id === 'moderation-internal-' + id);
+  const state = () => JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
+  const edit = (id, value) => { const item = control(id); item.value = value; item.events.input(); };
+  assert.equal(control('verificationEvidence').value, 'Shared folder');
+  assert.equal(state().verificationEvidence, 'Shared folder');
+  assert.equal(state().verificationDate, undefined);
+  assert.equal(state().samples[0].moderatedDate, undefined);
+  edit('retentionLocation', 'New folder');
+  assert.equal(control('verificationEvidence').value, 'New folder');
+  const reopened = fixture({ page: 'internal', data: { internal: JSON.stringify(state()) } }); await flush();
+  const reopenedLocation = reopened.host.find(n => n.attrs.id === 'moderation-internal-retentionLocation');
+  reopenedLocation.value = 'Third folder'; reopenedLocation.events.input();
+  assert.equal(reopened.host.find(n => n.attrs.id === 'moderation-internal-verificationEvidence').value, 'Third folder');
+  edit('verificationEvidence', 'Specific verification document');
+  edit('retentionLocation', 'Another folder');
+  assert.equal(state().verificationEvidence, 'Specific verification document');
+  edit('verificationEvidence', '');
+  const cleared = fixture({ page: 'internal', data: { internal: JSON.stringify(state()) } }); await flush();
+  const clearedLocation = cleared.host.find(n => n.attrs.id === 'moderation-internal-retentionLocation');
+  clearedLocation.value = 'Later folder'; clearedLocation.events.input();
+  assert.equal(cleared.host.find(n => n.attrs.id === 'moderation-internal-verificationEvidence').value, '');
+});
+test('verification evidence fills when a location becomes available but preserves existing evidence', async () => {
+  const f = fixture({ page: 'internal' }); await flush();
+  const location = f.host.find(n => n.attrs.id === 'moderation-internal-retentionLocation');
+  location.value = 'Available later'; location.events.input();
+  assert.equal(f.host.find(n => n.attrs.id === 'moderation-internal-verificationEvidence').value, 'Available later');
+  const existing = fixture({ page: 'internal', data: { internal: JSON.stringify({
+    retentionLocation: 'Folder', verificationEvidence: 'Previously recorded evidence'
+  }) } }); await flush();
+  const existingLocation = existing.host.find(n => n.attrs.id === 'moderation-internal-retentionLocation');
+  existingLocation.value = 'Changed folder'; existingLocation.events.input();
+  assert.equal(existing.host.find(n => n.attrs.id === 'moderation-internal-verificationEvidence').value, 'Previously recorded evidence');
+});
+test('verification evidence reports when copying the location would exceed the form limit', async () => {
+  const f = fixture({ page: 'internal', data: { internal: JSON.stringify({
+    retentionLocation: 'L'.repeat(4000), notes: 'N'.repeat(7000), resources: 'R'.repeat(7000)
+  }) } }); await flush();
+  const state = JSON.parse(f.host.find(n => n.attrs.name === 'internal').value);
+  assert.equal(state.verificationEvidence, undefined);
+  assert.equal(state.retentionLocation.length, 4000);
+  assert.ok(f.host.find(n => n.attrs.role === 'alert' && n.textContent.includes('20,000-character limit')));
+});
 test('folder preparation persists a standard link above its button and fills retention location on reopen', async () => {
   const f = fixture({ data: { level: '3', version: '2', topic: 'Database', internal: '{"retentionLocation":"Old location"}' } }); await flush();
   await f.click('Prepare level / standard folders');
@@ -1657,6 +1704,7 @@ test('internal location inherits the matching standard folder saved in Setup Mod
   assert.equal(location.value, locationPath);
   assert.equal(location.readOnly, true);
   assert.equal(JSON.parse(f.host.find(n => n.attrs.name === 'internal').value).retentionLocation, locationPath);
+  assert.equal(f.host.find(n => n.attrs.id === 'moderation-internal-verificationEvidence').value, locationPath);
   assert.equal(JSON.parse(f.host.find(n => n.attrs.name === 'internal').value).retained, 'Yes');
   assert.equal(JSON.parse(f.host.find(n => n.attrs.name === 'standardFolder').value).id, 'setup_standard_123');
   assert.equal(f.calls.filter(c => ['authorize', 'folders', 'folderLinks'].includes(c[0])).length, 0);
