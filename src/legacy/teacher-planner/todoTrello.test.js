@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const session = require('express-session');
-const { createTodoTrelloRouter, completionToday, writeGrantStatus } = require('./todoTrello');
+const { createTodoTrelloRouter, completionToday, writeGrantStatus, assessmentCompletionMode } = require('./todoTrello');
 const { createModuleRouter } = require('./app');
 
 const owner = '11111111-1111-4111-8111-111111111111';
@@ -142,6 +142,28 @@ test('PGC cards retain their list on completion and do not expose descriptions o
   const after = (await (await call()).json()).lists.find(list => list.id === pgc);
   assert.equal(after.cards[0].dueComplete, true);
   assert.equal(after.cards[0].title, 'Review letter of offer');
+});
+
+test('assessment-controlled tasks cannot be completed through the Planner endpoint', async t => {
+  const { state, complete } = await fixture(t);
+  state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
+  const card = state.cards[0];
+  card.desc = 'Source module: WHS Assessment Manager\nCompletion mode: Assessment Manager moderation record';
+  const result = await complete(card.id, todo);
+  assert.equal(result.status, 409);
+  assert.match((await result.json()).error, /Assessment Manager moderation record/);
+  assert.equal(card.dueComplete, false);
+  assert.equal(card.idList, todo);
+  assert.equal(state.calls.filter(call => call.options.method === 'PUT').length, 0);
+  card.desc = 'Source module: WHS Assessment Manager\nCompletion mode: Manual';
+  assert.equal((await complete(card.id, todo)).status, 200);
+});
+
+test('assessment completion metadata rejects ambiguous or missing completion modes', () => {
+  assert.equal(assessmentCompletionMode('Source module: WHS Assessment Manager\nCompletion mode: Manual'), 'manual');
+  assert.equal(assessmentCompletionMode('Source module: WHS Assessment Manager'), 'assessment');
+  assert.equal(assessmentCompletionMode('Source module: WHS Assessment Manager\nCompletion mode: Manual\nCompletion mode: Manual'), 'assessment');
+  assert.equal(assessmentCompletionMode('Source module: Other\nCompletion mode: Manual'), null);
 });
 
 test('APP BUILD and its filed list are read without requiring a label', async t => {

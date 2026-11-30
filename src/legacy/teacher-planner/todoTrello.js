@@ -62,6 +62,16 @@ function validCardState(card, cardId, boardId) {
     typeof card.name === 'string' && typeof card.closed === 'boolean' && typeof card.dueComplete === 'boolean';
 }
 
+function assessmentCompletionMode(description) {
+  if (typeof description !== 'string') throw new Error('Invalid card description.');
+  const fields = name => [...description.matchAll(new RegExp('^\\s*' + name + ':[ \\t]*(.*?)[ \\t]*$', 'gim'))]
+    .map(match => match[1].trim().toLowerCase());
+  const sources = fields('source module');
+  if (!sources.includes('whs assessment manager')) return null;
+  const modes = fields('completion mode');
+  return sources.length === 1 && modes.length === 1 && modes[0] === 'manual' ? 'manual' : 'assessment';
+}
+
 async function completionToday(read, card, now = new Date()) {
   if (!card.dueComplete) return { completedAt: null, completionActivity: 'unknown' };
   const dateKey = value => new Intl.DateTimeFormat('en-CA', {
@@ -169,6 +179,7 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
             }
           }
           mappedCards.push({ id: card.id, title: card.name, description: role === 'pgc' ? '' : card.desc, due: card.due, start: card.start,
+            assessmentCompletionMode: role === 'pgc' ? null : assessmentCompletionMode(card.desc),
             dueComplete: card.dueComplete, position: card.pos, url: cardLink(card.url),
             labels: role === 'pgc' ? [] : card.labels.map(label => ({ name: label.name, color: label.color })), ...completion });
         }
@@ -237,11 +248,14 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
       }
       const keepInList = roles.get(normalize(source.name)) === 'pgc';
       doneId = done.id;
-      const getCard = () => read('cards/' + cardId, { fields: 'id,idBoard,idList,name,closed,dueComplete' });
+      const getCard = () => read('cards/' + cardId, { fields: 'id,idBoard,idList,name,desc,closed,dueComplete' });
       actual = await getCard();
       if (!validCardState(actual, cardId, boardId) || actual.closed ||
           normalize(actual.name) === 'TEST - CHATGPT TRELLO CONNECTION') {
         return res.status(409).json({ error: 'This card is not an available operational card on the authorised board.' });
+      }
+      if (assessmentCompletionMode(actual.desc) === 'assessment') {
+        return res.status(409).json({ error: 'This task must be completed from the Assessment Manager moderation record.' });
       }
       if (actual.idList !== expectedList && (keepInList || actual.idList !== done.id)) {
         return res.status(409).json({ error: 'The card moved to another list. Refresh before retrying.' });
@@ -295,4 +309,4 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
   return router;
 }
 
-module.exports = { createTodoTrelloRouter, completionToday, writeGrantStatus };
+module.exports = { createTodoTrelloRouter, completionToday, writeGrantStatus, assessmentCompletionMode };

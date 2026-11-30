@@ -2037,6 +2037,10 @@ moving them to DONE cannot be assigned a verified completion time by this rule.
 With separately configured write access, completion controls update the same
 Trello card and move it to general DONE, except individual PGC cards which stay
 in their staff list. They do not change Planner notes.
+Cards identifying WHS Assessment Manager as their source may only be completed
+here when their completion mode is explicitly Manual. Other Assessment Manager
+cards are protected from Planner completion; automatic moderation completion
+and the Assessment Manager Trello viewer are not yet implemented.
 Term and Current Teaching Day integrations remain separately read-only.
 
 Completion uses the optional server-side `TEACHER_PLANNER_TRELLO_WRITE_TOKEN`

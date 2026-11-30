@@ -114,7 +114,7 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 <script src="${asset('reporting-schema.js?v=16')}" defer></script>
 <script src="${asset('reporting.js?v=29')}" defer></script>
 <script src="${asset('term-trello.js?v=trello-labels-1')}" defer></script>
-<script src="${asset('todo-trello.js?v=todo-simplify-1')}" defer></script>
+<script src="${asset('todo-trello.js?v=todo-assessment-1')}" defer></script>
 <script src="${asset('todo-dashboard.js?v=todo-simplify-2')}" defer></script>
 <script src="${asset('session-schema.js?v=scheduled-session-3')}" defer></script>
 <script src="${asset('teaching-slots.js?v=shared-draft-1')}" defer></script>
