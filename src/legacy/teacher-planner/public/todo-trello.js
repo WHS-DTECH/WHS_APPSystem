@@ -149,7 +149,7 @@
     return data;
   }
 
-  function taskEditor(card, container, titleButton) {
+  function taskEditor(card, container, titleButton, detailsButton, cardElement) {
     for (const event of ['input', 'change', 'focusout']) {
       container.addEventListener(event, e => e.stopPropagation());
     }
@@ -180,6 +180,9 @@
     function draw() {
       container.hidden = !editor.open;
       titleButton.setAttribute('aria-expanded', String(editor.open));
+      detailsButton.setAttribute('aria-expanded', String(editor.open));
+      detailsButton.textContent = editor.open ? 'Hide details & checklist' : 'Show details & checklist';
+      detailsButton.setAttribute('aria-label', detailsButton.textContent + ': ' + card.title);
       if (!editor.open) return;
       container.replaceChildren();
       const description = make('textarea', '', { 'aria-label': 'Task description and notes' });
@@ -211,6 +214,7 @@
       const reload = make('button', 'Refresh checklists', { type: 'button' });
       reload.disabled = editor.loading;
       reload.addEventListener('click', load); container.append(reload);
+      if (editor.checklists && !editor.checklists.length) container.append(make('p', 'No checklists on this card.'));
       for (const list of editor.checklists || []) {
         const section = make('section', '', { class: 'todo-checklist' });
         const completed = list.items.filter(item => item.state === 'complete').length;
@@ -245,9 +249,14 @@
       }
       container.append(make('a', 'Open Trello card', { href: card.url, target: '_blank', rel: 'noopener noreferrer' }));
     }
-    titleButton.addEventListener('click', () => {
+    function toggle() {
       editor.open = !editor.open;
       if (editor.open && !editor.checklists && !editor.loading) load(); else draw();
+    }
+    titleButton.addEventListener('click', toggle);
+    detailsButton.addEventListener('click', toggle);
+    cardElement.addEventListener('click', event => {
+      if (!event.target.closest('button, input, textarea, select, a, label, .todo-task-editor')) toggle();
     });
     draw();
     if (editor.open && !editor.checklists && !editor.loading && !editor.error) load();
@@ -333,8 +342,9 @@
     });
     const button = make('button', card.title, { type: 'button', class: 'todo-card-title' });
     const expanded = make('div', '', { class: 'todo-task-editor', hidden: '' });
+    const detailsButton = make('button', '', { type: 'button', class: 'todo-card-details-toggle' });
     if (isMeetingCard(card)) button.addEventListener('click', () => { onSelect(card); displayDetail(detail, card, { onClose }); });
-    else taskEditor(card, expanded, button);
+    else taskEditor(card, expanded, button, detailsButton, item);
     row.append(checkbox, button); item.append(row); labels(item, card);
     const flags = [];
     if (assessmentControlled && active) flags.push('Complete in Assessment Manager; automatic Trello update is not yet available');
@@ -350,6 +360,7 @@
       card.completionActivity === 'unavailable' ? 'Completion activity unavailable' : 'Completion date not verified');
     if (card.completedAt) flags.push('Completed ' + timeLabel(card.completedAt));
     if (flags.length) item.append(make('p', flags.join(' · '), { class: 'todo-card-flags' }));
+    if (!isMeetingCard(card)) item.append(detailsButton);
     item.append(make('a', 'Open card', { href: card.url, target: '_blank', rel: 'noopener noreferrer' }));
     if (!isMeetingCard(card)) item.append(expanded);
     return item;
