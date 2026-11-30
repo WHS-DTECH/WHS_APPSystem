@@ -182,7 +182,8 @@ test('sidebar and dashboard mounts reuse data and reflect checkbox completion an
   assert.equal(f.writes, 1);
   assert.equal(f.reads, 2, 'completion refreshes the shared data once');
   for (const host of [f.host, dashboardHost]) {
-    const done = descendants(host).find(node => node.tag === 'details' && node.children[0].textContent.startsWith('DONE TODAY'));
+    const done = descendants(host).find(node => node.tag === 'details' &&
+      /^(DONE TODAY|Completed today)/.test(node.children[0].textContent));
     assert.ok(descendants(done).some(node => node.textContent === 'Designated fixture task'));
     assert.ok(!descendants(host).some(node => node.attrs['aria-label'] === 'Complete: Designated fixture task'));
   }
@@ -192,7 +193,7 @@ test('sidebar and dashboard mounts reuse data and reflect checkbox completion an
   assert.equal(f.listeners.size, 0);
 });
 
-test('responsibility selection expands matching dashboard groups, preserves manual choices and resets All independently of the sidebar', async () => {
+test('dashboard summary buttons filter and expand commitments while responsibility folders remain independent', async () => {
   const now = new Date().toISOString(), today = dateKey(now);
   const future = new Date(Date.now() + 86400000).toISOString();
   const entry = (id, responsibility, extra = {}) => ({
@@ -218,28 +219,44 @@ test('responsibility selection expands matching dashboard groups, preserves manu
   await flush();
   const button = name => host.querySelectorAll('button').find(node => node.textContent.startsWith(name + ' ('));
   const group = title => host.querySelectorAll('details').find(node => node.children[0].textContent.startsWith(title));
-  const openTitles = parent => parent.querySelectorAll('details').filter(node => node.open)
-    .map(node => node.children[0].textContent.split(' (')[0]);
-  const summary = host.querySelector('.todo-dashboard-summary').children.map(node => node.textContent);
-  button('HOLA').events.click();
-  assert.deepEqual(openTitles(host), ['DUE TODAY', 'MEETINGS', 'UPCOMING DEADLINES', 'TO DO',
-    'Completed by Responsibility', 'DONE – HOLA']);
-  assert.equal(group('URGENT').open, false);
-  assert.equal(group('WAITING').open, false);
-  assert.deepEqual(host.querySelector('.todo-dashboard-summary').children.map(node => node.textContent), summary);
-  assert.deepEqual(openTitles(f.host), ['URGENT', 'DUE TODAY']);
-  group('TO DO').open = false; group('TO DO').events.toggle();
-  group('WAITING').open = true; group('WAITING').events.toggle();
-  await f.context.plannerTodoTrello.refreshData('/api/');
-  assert.equal(group('TO DO').open, false);
-  assert.equal(group('WAITING').open, true);
-  button('DTECH').events.click();
-  assert.deepEqual(openTitles(host), ['URGENT', 'WAITING / FOLLOW-UP']);
-  button('All').events.click();
-  assert.deepEqual(openTitles(host), ['URGENT', 'DUE TODAY']);
+  const summary = () => host.querySelector('.todo-dashboard-summary').children;
+  assert.deepEqual(summary().map(node => node.children[1].textContent), ['Needs attention', 'Today', 'This week', 'Outstanding']);
+  assert.equal(group('Needs attention').open, true);
+  assert.equal(group('Today').open, true);
+  assert.equal(group('This week').open, false);
+  summary()[1].events.click();
+  assert.equal(group('Today').open, true);
+  assert.equal(group('Needs attention').open, false);
+  assert.ok(descendants(group('Today')).some(node => node.textContent === 'hola-meeting'));
+  summary()[3].events.click();
+  assert.ok(!descendants(group('Today')).some(node => node.textContent === 'hola-meeting'));
+  button('HOLA').events.click({ stopPropagation() {} });
+  assert.ok(descendants(group('Other outstanding tasks')).some(node => node.textContent === 'hola-task'));
+  assert.ok(!descendants(group('Needs attention')).some(node => node.textContent === 'urgent-task'));
+  assert.deepEqual(f.host.querySelectorAll('details').filter(node => node.open)
+    .map(node => node.children[0].textContent.split(' (')[0]), ['URGENT', 'DUE TODAY']);
   assert.equal(JSON.stringify(lists), originalLists);
   assert.equal(f.writes, 0);
   disposeDashboard(); disposeSidebar();
+});
+
+test('zero attention is neutral and the summary controls select their corresponding sections', async () => {
+  const f = sidebarFixture(new Map(), [
+    { id: 'todo', name: 'TO DO', role: 'todo', cards: [] },
+    { id: 'done', name: 'DONE', role: 'done', cards: [] }
+  ]);
+  const host = f.make('section');
+  const dispose = f.context.plannerTodoDashboard.mount(host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  const buttons = () => host.querySelector('.todo-dashboard-summary').children;
+  assert.equal(buttons()[0].className.includes('todo-summary-attention'), false);
+  for (const [index, title] of [[0, 'Needs attention'], [1, 'Today'], [2, 'This week'], [3, 'Other outstanding tasks']]) {
+    buttons()[index].events.click();
+    const section = host.querySelectorAll('details').find(node => node.children[0].textContent.startsWith(title));
+    assert.equal(section.open, true);
+    assert.equal(buttons()[index].attrs['aria-pressed'], 'true');
+  }
+  dispose();
 });
 
 test('write token status clearly distinguishes approaching expiry, revoked access and unknown expiry', () => {

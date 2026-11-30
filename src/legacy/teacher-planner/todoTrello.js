@@ -11,11 +11,12 @@ const normalize = value => value.normalize('NFKC').trim().replace(/[\u2013\u2014
 const roles = new Map([
   ['URGENT', 'urgent'], ['TO DO', 'todo'], ['DOING', 'doing'],
   ['WAITING / FOLLOW-UP', 'waiting'], ['MEETINGS / APPOINTMENTS', 'meetings'],
-  ['MINED - CURRICULUM UPDATES', 'mined'], ['DONE', 'done'],
-  ...['HOLA', 'TIMETABLE', 'DTECH', 'WHĀNAU', 'PPTA', 'MODERATION', 'MISCELLANEOUS']
+  ['MINED - CURRICULUM UPDATES', 'mined'], ['DONE', 'done'], ['APP BUILD', 'appbuild'],
+  ...['RR', 'RS', 'DK', 'NJ', 'EP', 'MR', 'VP'].map(name => ['PGC - ' + name, 'pgc']),
+  ...['HOLA', 'TIMETABLE', 'DTECH', 'WHĀNAU', 'PPTA', 'MODERATION', 'MISCELLANEOUS', 'APP BUILD', 'ADMINISTRATION']
     .map(name => ['DONE - ' + name, 'filed'])
 ]);
-const activeRoles = new Set(['urgent', 'todo', 'doing', 'waiting', 'meetings']);
+const activeRoles = new Set(['urgent', 'todo', 'doing', 'waiting', 'meetings', 'appbuild', 'pgc']);
 
 function writeCredentials(env) {
   const key = env.TEACHER_PLANNER_TRELLO_API_KEY, token = env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN;
@@ -67,6 +68,9 @@ async function completionToday(read, card, now = new Date()) {
     timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(value);
   const today = dateKey(now);
+  let completion = { completedAt: null, completionActivity: 'unknown' };
+  let observedMove = false, originResponsibility = null;
+  const result = () => originResponsibility ? { ...completion, originResponsibility } : completion;
   for (let page = 0; page < 10; page++) {
     const actions = await read('cards/' + card.id + '/actions', {
       filter: 'updateCard', fields: 'type,date,data', limit: '100', page: String(page)
@@ -75,16 +79,25 @@ async function completionToday(read, card, now = new Date()) {
       typeof action.date === 'string' && Number.isFinite(Date.parse(action.date)) &&
       action.data && action.data.card && action.data.card.id === card.id)) throw new Error('Invalid card activity.');
     for (const action of actions) {
-      if (dateKey(new Date(action.date)) !== today) return { completedAt: null, completionActivity: 'unknown' };
-      if (action.data.old && Object.hasOwn(action.data.old, 'dueComplete')) {
-        return action.data.old.dueComplete === false && action.data.card.dueComplete === true
+      if (dateKey(new Date(action.date)) !== today) return result();
+      if (!observedMove && action.data.listBefore && action.data.listAfter &&
+          typeof action.data.listBefore.name === 'string' && typeof action.data.listAfter.name === 'string') {
+        observedMove = true;
+        if (normalize(action.data.listBefore.name) === 'APP BUILD' && normalize(action.data.listAfter.name) === 'DONE') {
+          originResponsibility = 'APP BUILD';
+        }
+      }
+      if (completion.completionActivity === 'unknown' && action.data.old && Object.hasOwn(action.data.old, 'dueComplete')) {
+        completion = action.data.old.dueComplete === false && action.data.card.dueComplete === true
           ? { completedAt: action.date, completionActivity: 'verified' }
           : { completedAt: null, completionActivity: 'unknown' };
+        if (completion.completionActivity === 'unknown') return result();
       }
+      if (completion.completionActivity === 'verified' && observedMove) return result();
     }
     if (actions.length < 100) break;
   }
-  return { completedAt: null, completionActivity: 'unknown' };
+  return result();
 }
 
 function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -131,6 +144,7 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
       }
       const result = [];
       for (const list of selected) {
+        const role = roles.get(normalize(list.name));
         const cards = await read('lists/' + list.id + '/cards', {
           filter: 'open', fields: 'id,idList,idBoard,name,desc,due,start,dueComplete,url,closed,labels,pos'
         });
@@ -147,19 +161,19 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
         const mappedCards = [];
         for (const card of visibleCards) {
           let completion = { completedAt: null, completionActivity: 'unknown' };
-          if (roles.get(normalize(list.name)) === 'done') {
+          if (role === 'done' || role === 'pgc' && card.dueComplete) {
             try { completion = await completionToday(read, card); }
             catch {
               console.warn('ToDo Trello completion activity unavailable.');
               completion = { completedAt: null, completionActivity: 'unavailable' };
             }
           }
-          mappedCards.push({ id: card.id, title: card.name, description: card.desc, due: card.due, start: card.start,
+          mappedCards.push({ id: card.id, title: card.name, description: role === 'pgc' ? '' : card.desc, due: card.due, start: card.start,
             dueComplete: card.dueComplete, position: card.pos, url: cardLink(card.url),
-            labels: card.labels.map(label => ({ name: label.name, color: label.color })), ...completion });
+            labels: role === 'pgc' ? [] : card.labels.map(label => ({ name: label.name, color: label.color })), ...completion });
         }
         result.push({
-          id: list.id, name: list.name, role: roles.get(normalize(list.name)),
+          id: list.id, name: list.name, role,
           cards: mappedCards
         });
       }
@@ -221,6 +235,7 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
       if (!source || !(activeRoles.has(roles.get(normalize(source.name))) || normalize(source.name) === 'DONE') || !done) {
         return res.status(409).json({ error: 'The original task list or general DONE list is unavailable. Refresh before retrying.' });
       }
+      const keepInList = roles.get(normalize(source.name)) === 'pgc';
       doneId = done.id;
       const getCard = () => read('cards/' + cardId, { fields: 'id,idBoard,idList,name,closed,dueComplete' });
       actual = await getCard();
@@ -228,7 +243,7 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
           normalize(actual.name) === 'TEST - CHATGPT TRELLO CONNECTION') {
         return res.status(409).json({ error: 'This card is not an available operational card on the authorised board.' });
       }
-      if (actual.idList !== expectedList && actual.idList !== done.id) {
+      if (actual.idList !== expectedList && (keepInList || actual.idList !== done.id)) {
         return res.status(409).json({ error: 'The card moved to another list. Refresh before retrying.' });
       }
       if (normalize(source.name) === 'DONE' && actual.idList !== done.id) {
@@ -248,14 +263,14 @@ function createTodoTrelloRouter({ env = process.env, fetchImpl = globalThis.fetc
         await update({ dueComplete: true });
         actual = await getCard();
         if (!validCardState(actual, cardId, boardId) || actual.closed || !actual.dueComplete ||
-            actual.idList !== expectedList && actual.idList !== done.id) throw new Error('Completion was not verified.');
+            actual.idList !== expectedList && (keepInList || actual.idList !== done.id)) throw new Error('Completion was not verified.');
       }
-      if (actual.idList !== done.id) {
+      if (!keepInList && actual.idList !== done.id) {
         await update({ idList: done.id });
       }
       actual = await getCard();
       if (!validCardState(actual, cardId, boardId) || actual.closed ||
-          actual.idList !== done.id || !actual.dueComplete) throw new Error('Trello update was not verified.');
+          actual.idList !== (keepInList ? expectedList : done.id) || !actual.dueComplete) throw new Error('Trello update was not verified.');
       return res.json({ status: 'ok' });
     } catch {
       console.warn('ToDo Trello completion failed or could not be verified.');
