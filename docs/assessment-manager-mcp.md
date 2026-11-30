@@ -29,6 +29,11 @@ change or move Assessment Manager data.
   standards. Deleted entries, drafts, files and purchasing details are excluded.
 - `list_my_assessments` returns only the signed-in owner's assessment-level
   standard metadata and structured moderation checks for the selected year.
+- `list_assessment_calendar` reads cached NZQA key dates and exam/portfolio dates
+  for verified departments, plus shared WHS dates. It includes source and
+  confirmation information and warns about missing or stale caches. Personal
+  calendar overrides, event notes and tasks are excluded; open Assessment
+  Manager to refresh the cached NZQA sources.
 - `list_audit_departments` lists departments currently authorised for Students
   Audit. `get_enrolment_summary` returns saved PDF counts only for currently
   linked courses in a selected authorised department. External standards are

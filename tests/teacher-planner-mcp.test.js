@@ -309,7 +309,7 @@ test('Assessment Manager MCP requires separate consent, offers read-only tools a
   assert.equal(token.scope, 'assessment:read');
   const listing = await (await f.rpc(token.access_token, 'tools/list')).json();
   assert.deepEqual(listing.result.tools.map(tool => tool.name), [
-    'search_assessment_resources', 'list_my_assessments', 'list_audit_departments',
+    'search_assessment_resources', 'list_my_assessments', 'list_assessment_calendar', 'list_audit_departments',
     'get_enrolment_summary', 'get_senior_audit_summary'
   ]);
   assert.ok(listing.result.tools.every(tool => tool.annotations.readOnlyHint));

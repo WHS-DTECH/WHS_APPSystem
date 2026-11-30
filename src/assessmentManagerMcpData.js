@@ -7,6 +7,8 @@ const { query: coreQuery } = require('./db');
 const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
 const { reconcileSeniorAudit } = require('./legacy/assessment-manager/seniorAuditMatch');
 const { canonical } = require('./legacy/assessment-manager/seniorAudit');
+const { schoolCalendar, validDate, URL: calendarUrl } = require('./legacy/assessment-manager/assessmentCalendar');
+const { filterTimetable, URL: timetableUrl } = require('./legacy/assessment-manager/examTimetable');
 const config = require('./config');
 
 const year = z.number().int().min(2000).max(2100);
@@ -14,6 +16,7 @@ const paging = { offset: z.number().int().min(0).max(100000).default(0), limit: 
 const inputSchemas = {
   search_assessment_resources: z.object({ query: z.string().trim().max(100).default(''), ...paging }).strict(),
   list_my_assessments: z.object({ year, ...paging }).strict(),
+  list_assessment_calendar: z.object({ year, ...paging }).strict(),
   list_audit_departments: z.object({ year }).strict(),
   get_enrolment_summary: z.object({ year, departmentId: z.string().uuid(), ...paging }).strict(),
   get_senior_audit_summary: z.object({ year }).strict()
@@ -30,6 +33,11 @@ const outputSchemas = {
     id: z.string().uuid(), standardNumber: text, version: text, level: text, course: text,
     moderation: z.record(z.string(), z.enum(['', 'Yes', 'No', 'Not applicable'])), updatedAt: z.string(), url: z.string().url()
   }).strict()), offset: z.number(), limit: z.number(), hasMore: z.boolean() }).strict(),
+  list_assessment_calendar: z.object({ year, events: z.array(z.object({
+    id: z.string(), title: z.string(), date: z.string(), endDate: z.string().nullable(),
+    source: z.enum(['NZQA', 'WHS']), sourceUrl: z.string().url().nullable(),
+    sourceDocument: z.string().nullable(), needsConfirmation: z.boolean()
+  }).strict()), warnings: z.array(z.string()), offset: z.number(), limit: z.number(), hasMore: z.boolean() }).strict(),
   list_audit_departments: z.object({ year, departments: z.array(z.object({
     id: z.string().uuid(), name: z.string(), unavailableClassCount: z.number().int().nonnegative()
   }).strict()) }).strict(),
@@ -110,6 +118,65 @@ function createAssessmentManagerMcpData({ env = process.env, dbQuery = coreQuery
           moderation, updatedAt: stamp(row.updated_at),
           url: link({ year: String(input.year), section: 'moderation', record: row.entry_key, page: 'overview' }) };
       }), offset: input.offset, limit: input.limit, hasMore: rows.length > input.limit };
+    } else if (name === 'list_assessment_calendar') {
+      const [national, exams, shared] = await Promise.all([
+        query('SELECT events,checked_at FROM assessment_calendar_cache WHERE year=$1', [input.year]),
+        query('SELECT events,checked_at,warning FROM assessment_exam_timetable_cache WHERE year=$1', [input.year]),
+        query('SELECT event_key,content FROM assessment_school_calendar WHERE year=$1', [input.year])
+      ]);
+      const warnings = [], cachedNational = national.rows[0], cachedExams = exams.rows[0];
+      const cachedEvents = (row, label) => {
+        if (!row) { warnings.push(label + ' is unavailable; open Assessment Manager to refresh.'); return []; }
+        if (!Array.isArray(row.events) || !Number.isFinite(Date.parse(row.checked_at))) throw new Error('Invalid calendar cache.');
+        if (Date.now() - new Date(row.checked_at).getTime() >= 6 * 60 * 60 * 1000) {
+          warnings.push(label + ' may be stale; open Assessment Manager to refresh.');
+        }
+        return row.events;
+      };
+      const nationalEvents = cachedEvents(cachedNational, 'NZQA key dates');
+      const examEvents = cachedEvents(cachedExams, 'NZQA examination timetable');
+      if (cachedExams?.warning) warnings.push(cachedExams.warning);
+      let selectedExams = [];
+      if (examEvents.length) {
+        try {
+          const membership = await tracker.teachingSubjects(user, { year: input.year });
+          if (!Array.isArray(membership?.myDepartments) || !membership.myDepartments.every(item =>
+            item && typeof item.name === 'string' && Array.isArray(item.subjects) &&
+            item.subjects.every(subject => typeof subject === 'string'))) throw new Error('Invalid department information.');
+          const selected = filterTimetable(examEvents, membership.myDepartments);
+          selectedExams = selected.events;
+          if (!membership.myDepartments.length) warnings.push('No verified department is associated with your account; department exam dates are not shown.');
+          if (selected.unknown.length) warnings.push('Some department subjects could not be matched to the NZQA timetable: ' + selected.unknown.join(', ') + '.');
+        } catch (error) {
+          console.error('Assessment MCP department calendar lookup failed:', error.message);
+          warnings.push('Verified departments are unavailable; department exam dates are not shown.');
+        }
+      }
+      const school = new Map(schoolCalendar(input.year).map(event => [event.id, event]));
+      for (const row of shared.rows) {
+        const original = school.get(row.event_key);
+        school.set(row.event_key, { ...row.content, id: row.event_key,
+          sourceDocument: row.content.sourceDocument ?? original?.sourceDocument ?? null });
+      }
+      const project = (event, source) => {
+        if (!event || typeof event.id !== 'string' || typeof event.title !== 'string' ||
+            !validDate(event.date) || Number(event.date.slice(0, 4)) !== input.year ||
+            event.endDate && (!validDate(event.endDate) || event.endDate < event.date) ||
+            typeof event.needsConfirmation !== 'boolean') throw new Error('Invalid calendar event.');
+        const sourceUrl = source === 'NZQA' ? (event.sourceUrl || calendarUrl) : null;
+        if (sourceUrl && ![calendarUrl, timetableUrl].includes(sourceUrl) &&
+            !sourceUrl.startsWith('https://www2.nzqa.govt.nz/')) throw new Error('Invalid calendar source.');
+        return { id: event.id, title: event.title, date: event.date, endDate: event.endDate || null,
+          source, sourceUrl, sourceDocument: source === 'WHS' && typeof event.sourceDocument === 'string'
+            ? z.string().max(600).parse(event.sourceDocument) : null,
+          needsConfirmation: event.needsConfirmation };
+      };
+      const events = [...nationalEvents.map(event => project(event, 'NZQA')),
+        ...selectedExams.map(event => project(event, 'NZQA')),
+        ...[...school.values()].map(event => project(event, 'WHS'))]
+        .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+      result = { year: input.year, events: events.slice(input.offset, input.offset + input.limit), warnings,
+        offset: input.offset, limit: input.limit, hasMore: input.offset + input.limit < events.length };
     } else if (name === 'list_audit_departments') {
       const current = await roster(user, input.year);
       result = { year: input.year, departments: current.departments.map(item => ({
