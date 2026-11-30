@@ -3269,6 +3269,11 @@ followed by separate student schedules. Fill in each standard's own criteria;
 existing standard-specific schedule instructions and criteria remain accessible
 through Records → Marking Schedules and are still used when preparing student
 schedules. No existing marking or linked documents are changed by the template.
+In Marking Records, a green row labelled Complete means every assessment for
+that standard has recorded moderation verification (the same rule as the
+moderation task) and has results marked as loaded. Individual KAMAR checkboxes
+are not used for this indicator. Missing or unreadable records are not marked
+complete.
 Marking Schedule requirements contain only the requirement text, evidence and
 judgement; there are no per-requirement level dropdowns or grade ticks in the
 form or newly generated documents. Set the overall grade manually under
