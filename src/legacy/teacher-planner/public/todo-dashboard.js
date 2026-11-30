@@ -145,7 +145,17 @@
         if (color) button.setAttribute('data-trello-colour', color);
         button.addEventListener('click', event => {
           event.stopPropagation();
-          selected = key; selectedItem = null; render(currentData, current);
+          selected = key; selectedItem = null;
+          expandedGroups.clear();
+          if (selected === allFilter && !summaryFilter) {
+            expandedGroups.add('attention'); expandedGroups.add('today');
+          } else {
+            for (const card of result.active) if (cardVisible(card) && matches(card)) expandedGroups.add(cardCategory(card));
+            for (const meeting of result.meetings.all) if (eventVisible(meeting) && meetingMatches(meeting)) {
+              expandedGroups.add(eventCategory(meeting));
+            }
+          }
+          render(currentData, current);
           host.querySelector('.todo-dashboard-filters button[aria-pressed="true"]')?.focus();
         });
         parent.append(button);
