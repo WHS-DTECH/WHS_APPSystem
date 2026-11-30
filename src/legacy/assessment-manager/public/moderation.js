@@ -2072,6 +2072,42 @@
       documentPanel.append(details);
     }
     const decisionControls = new Map(), fieldControls = new Map();
+    let verifierContacts, verifierControl, verifierStatus, verifierRetry, verifierLoading = false, verifierError = '';
+    function refreshVerifierPicker() {
+      if (!verifierControl) return;
+      verifierControl.replaceChildren(el('option', 'Not recorded', { value: '' }));
+      const current = verifierContacts?.find(contact => contact.id === state.verifierId && contact.name === state.verifierName);
+      if (state.verifierName && !current) {
+        verifierControl.append(el('option', state.verifierName + ' (saved; not matched to directory)', { value: '__saved__' }));
+      }
+      for (const contact of verifierContacts || []) {
+        verifierControl.append(el('option', [contact.name, contact.school, contact.position].filter(Boolean).join(' — '), { value: contact.id }));
+      }
+      verifierControl.value = current ? current.id : state.verifierName ? '__saved__' : '';
+      verifierControl.disabled = verifierLoading || !verifierContacts;
+      verifierStatus.textContent = verifierError || (verifierLoading ? 'Loading verifier directory…' :
+        verifierContacts && !verifierContacts.length ? 'No verifiers saved. Add one in the Verifiers tab.' : '');
+      verifierStatus.setAttribute('role', verifierError ? 'alert' : 'status');
+      verifierRetry.hidden = !verifierError;
+    }
+    async function loadVerifierDirectory() {
+      if (verifierLoading) return;
+      verifierLoading = true; verifierError = ''; refreshVerifierPicker();
+      try {
+        const result = await request('verifiers');
+        if (!Array.isArray(result.verifiers) || !result.verifiers.every(contact =>
+          contact && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(contact.id || '') &&
+          typeof contact.name === 'string' && contact.name.trim() &&
+          typeof contact.school === 'string' && typeof contact.position === 'string') ||
+          new Set(result.verifiers.map(contact => contact.id)).size !== result.verifiers.length) {
+          throw new Error('The verifier directory returned invalid data.');
+        }
+        verifierContacts = result.verifiers;
+      } catch (error) {
+        verifierContacts = undefined;
+        verifierError = 'Verifier directory unavailable: ' + error.message;
+      } finally { verifierLoading = false; if (area.isConnected) refreshVerifierPicker(); }
+    }
     const verifierComplete = () => Boolean((state.verifierName || '').trim() && (state.verificationDate || '').trim());
     let fillSightedBy = () => {};
     function updateRetentionDecision() {
@@ -2620,13 +2656,39 @@
             parent = people.get(person).fields;
           }
           const sightedField = page === 'internal' && ['signatory', 'signatoryPosition', 'signatoryDate'].includes(def[0]);
+          if (page === 'internal' && def[0] === 'verifierName') {
+            const wrapper = el('div', '', { class: 'planner-field' });
+            const id = 'moderation-internal-verifierName';
+            verifierControl = el('select', '', { id });
+            verifierStatus = el('p', '', { role: 'status' });
+            verifierRetry = el('button', 'Retry verifier directory', { type: 'button' });
+            verifierRetry.addEventListener('click', loadVerifierDirectory);
+            verifierControl.addEventListener('change', () => {
+              const contact = verifierContacts?.find(item => item.id === verifierControl.value);
+              if (!contact && verifierControl.value !== '') { refreshVerifierPicker(); return; }
+              state.verifierName = contact?.name || '';
+              if (contact) state.verifierId = contact.id;
+              else delete state.verifierId;
+              for (const [field, value] of [['verifierSchool', contact?.school], ['verifierPosition', contact?.position]]) {
+                if (!state[field] && value) {
+                  state[field] = value;
+                  const fieldControl = fieldControls.get(field);
+                  if (fieldControl) fieldControl.value = value;
+                }
+              }
+              sync(); fillSightedBy(); refreshVerifierPicker();
+              if (contact && (state.verifierSchool && state.verifierSchool !== contact.school ||
+                  state.verifierPosition && state.verifierPosition !== contact.position)) {
+                message('Existing verifier school or position was retained. Check these details for the selected verifier.');
+              }
+            });
+            wrapper.append(el('label', def[1], { for: id }), verifierControl, verifierStatus, verifierRetry);
+            parent.append(wrapper); fieldControls.set(def[0], verifierControl); refreshVerifierPicker();
+            continue;
+          }
           const control = input(def, sightedField && !verifierComplete() ? '' : state[def[0]], value => {
             const previous = state[def[0]];
             state[def[0]] = value;
-            if (page === 'internal' && def[0] === 'verifierName' && value !== previous && state.verifierId) {
-              delete state.verifierId;
-              message('Saved verifier association removed because the name changed. Use Verifiers to link the correct contact.');
-            }
             if (page === 'internal' && def[0] === 'evaluationComments' && value !== previous &&
                 value.trim() && !(state.evaluationDate || '').trim()) {
               state.evaluationDate = todayInNewZealand();
@@ -2634,7 +2696,7 @@
               if (date) date.value = state.evaluationDate;
             }
             sync();
-            if (page === 'internal' && ['verifierName', 'verificationDate'].includes(def[0])) fillSightedBy();
+            if (page === 'internal' && def[0] === 'verificationDate') fillSightedBy();
           }, parent, page + '-', page === 'schedule' && def[0] === 'markerComments' ||
             page === 'internal' && def[0] === 'evaluationComments');
           fieldControls.set(def[0], control);
@@ -3284,6 +3346,7 @@
     }
     area.append(editor);
     renderEditor(); prepareDrive();
+    if (page === 'internal') loadVerifierDirectory();
     if (page === 'feedback') Promise.resolve().then(() => {
       if (!area.isConnected) return;
       try { if (reconcileFeedbackLinks()) renderEditor(); }
