@@ -896,7 +896,7 @@ test('paper planner shell retains nested assets, private identity escaping and a
   assert.match(embedded, /href="\/launchpad\/apps\/whs-unit-library"/);
   assert.match(embedded, /href="\/launchpad\/apps\/whs-assessment-manager"/);
   assert.match(html, /planner\.css\?v=todo-checklist-1/);
-  const plannerScript = html.indexOf('src="/planner/framework/planner.js?v=licence-kit-readiness-1"');
+  const plannerScript = html.indexOf('src="/planner/framework/planner.js?v=teaching-day-expand-1"');
   const todoScript = html.indexOf('src="/planner/framework/todo-trello.js?v=todo-auto-checklist-1"');
   const dashboardScript = html.indexOf('src="/planner/framework/todo-dashboard.js?v=todo-auto-checklist-1"');
   assert.ok(plannerScript >= 0 && todoScript >= 0 && dashboardScript >= 0);
@@ -906,9 +906,11 @@ test('paper planner shell retains nested assets, private identity escaping and a
   assert.ok(trelloScript >= 0 && trelloScript < plannerScript);
   assert.ok(todoScript < dashboardScript && dashboardScript < plannerScript);
   assert.ok(html.indexOf('src="/planner/framework/session-schema.js?v=scheduled-session-3"') < html.indexOf('src="/planner/framework/teaching-slots.js?v=shared-draft-1"'));
-  assert.ok(html.indexOf('src="/planner/framework/teaching-slots.js?v=shared-draft-1"') < html.indexOf('src="/planner/framework/teaching-day-trello.js?v=dated-slot-refresh-1"'));
-  assert.ok(html.indexOf('src="/planner/framework/teaching-day-trello.js?v=dated-slot-refresh-1"') < html.indexOf('src="/planner/framework/teaching-session.js?v=session-order-panel-1"'));
-  assert.ok(html.indexOf('src="/planner/framework/teaching-session.js?v=session-order-panel-1"') < plannerScript);
+  const teachingSlotsScript = html.indexOf('src="/planner/framework/teaching-slots.js?v=shared-draft-1"');
+  const teachingDayScript = html.indexOf('src="/planner/framework/teaching-day-trello.js?v=teaching-day-expand-1"');
+  const teachingSessionScript = html.indexOf('src="/planner/framework/teaching-session.js?v=middle-session-order-1"');
+  assert.ok(teachingSlotsScript >= 0 && teachingDayScript >= 0 && teachingSessionScript >= 0);
+  assert.ok(teachingSlotsScript < teachingDayScript && teachingDayScript < teachingSessionScript && teachingSessionScript < plannerScript);
   const heading = html.match(/<header class="planner-heading">([\s\S]*?)<\/header>/)[1];
   for (const id of ['planner-year', 'open-year', 'print-planner']) {
     assert.match(heading, new RegExp('id="' + id + '"'));
@@ -991,7 +993,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(html, /Last Updated:/);
     assert.match(html, /id="planner-year"[^>]*value="2026"/);
     assert.match(html, /data-api="\/module\/api\/planner\/"/);
-    assert.match(html, /src="\/module\/framework\/planner\.js\?v=licence-kit-readiness-1"/);
+    assert.match(html, /src="\/module\/framework\/planner\.js\?v=teaching-day-expand-1"/);
     assert.match(html, /Weekly planner/);
     assert.match(html, /Professional learning/);
     assert.ok(!html.includes('name="whs-global-control"'));

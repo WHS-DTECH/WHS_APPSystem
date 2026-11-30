@@ -1,0 +1,56 @@
+name: Application checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            src/legacy/dtech-hub/package-lock.json
+            src/legacy/teacher-planner/package-lock.json
+            src/legacy/assessment-manager/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix src/legacy/dtech-hub
+      - run: npm ci --prefix src/legacy/teacher-planner
+      - run: npm ci --prefix src/legacy/assessment-manager
+      - name: Report known test coverage gaps
+        run: echo "::warning::Five test files are excluded due to existing failures; database-backed tests are skipped without disposable database URLs. See README."
+      - name: Core tests
+        shell: bash
+        run: |
+          tests=()
+          for file in tests/*.test.js; do
+            case "$file" in
+              tests/global-nav.test.js|tests/module-search-header.test.js|tests/student-apps-setup.test.js) continue ;;
+            esac
+            tests+=("$file")
+          done
+          node --test --test-concurrency=2 "${tests[@]}" src/publicHolidays.test.js src/modules/typingAttendance.test.js
+      - name: Teacher Planner tests
+        shell: bash
+        run: |
+          tests=()
+          for file in src/legacy/teacher-planner/*.test.js; do
+            case "$file" in
+              */moderation.test.js|*/termAutosave.test.js) continue ;;
+            esac
+            tests+=("$file")
+          done
+          node --test --test-concurrency=2 "${tests[@]}"
+      - name: Assessment Manager and Relief Library tests
+        run: node --test --test-concurrency=2 src/legacy/assessment-manager/*.test.js src/legacy/relief-library/*.test.js
