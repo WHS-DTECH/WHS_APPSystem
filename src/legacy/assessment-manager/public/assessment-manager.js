@@ -32,7 +32,8 @@
       const text = await response.text();
       let detail;
       try { detail = JSON.parse(text); } catch { detail = null; }
-      throw new Error(detail?.error || 'Assessment Manager request failed (HTTP ' + response.status + '). Retry shortly.');
+      throw Object.assign(new Error(detail?.error || 'Assessment Manager request failed (HTTP ' + response.status + '). Retry shortly.'),
+        { incompleteChecklists: detail?.incompleteChecklists === true });
     }
     if (options.blobResponse) return response.blob();
     const type = response.headers.get('content-type') || '';
@@ -108,7 +109,7 @@
         const savedResult = await savePromise;
         revision = savedResult.revision;
         data = snapshot;
-        message('Autosaved.');
+        message(savedResult.trelloWarning || 'Autosaved.', Boolean(savedResult.trelloWarning));
       } catch (error) {
         dirty = true;
         message(error.message + ' Your draft remains on this page.', true);

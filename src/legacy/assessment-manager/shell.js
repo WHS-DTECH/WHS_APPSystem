@@ -4,7 +4,7 @@ const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
 }[char]));
 
 function renderShell({ baseUrl, coreUrl, standalone, displayName = '', userEmail = '', userId = '', now = new Date() }) {
-  const asset = (file) => escape(baseUrl + 'framework/' + file + '?v=students-audit-4');
+  const asset = (file, version = 'students-audit-4') => escape(baseUrl + 'framework/' + file + '?v=' + version);
   const monthYear = new Intl.DateTimeFormat('en-NZ', {
     month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
   }).format(now);
@@ -61,10 +61,11 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 <script src="${asset('suppliers.js')}" defer></script>
 <script src="${asset('verifiers.js')}" defer></script>
 <script src="${asset('moderation.js')}" defer></script>
-<script src="${asset('assessment-home.js')}" defer></script>
+<script src="${asset('todo-trello-shared.js', 'trello-1')}" defer></script>
+<script src="${asset('assessment-home.js', 'trello-1')}" defer></script>
 <script src="${asset('senior-audit.js')}" defer></script>
 <script src="${asset('students-audit.js')}" defer></script>
-<script src="${asset('assessment-manager.js')}" defer></script>
+<script src="${asset('assessment-manager.js', 'trello-1')}" defer></script>
 </body></html>`;
 }
 

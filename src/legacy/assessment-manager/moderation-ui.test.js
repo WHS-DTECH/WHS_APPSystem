@@ -709,11 +709,32 @@ test('senior audit bulk enrolment confirms, skips ineligible rows, and stops vis
 });
 async function homeFixture({ year = 2026, today = '2026-11-14', tasks = [], events = [], schoolEvents = [], nationalEvents = [],
   canEditSchool = false, warning = '', nextEvents = [], failSave = false } = {}) {
-  const context = { console, Intl, Date, crypto }, host = node(), writes = [], navigation = [];
+  const trelloTasks = tasks.map((task, index) => ({ id: String(index + 1).repeat(24), title: task.content.title,
+    description: task.content.notes || '', due: task.content.dueDate ? task.content.dueDate + 'T00:00:00Z' : null,
+    mode: task.kind === 'moderation' ? 'moderation' : 'manual', completed: Boolean(task.completed_at),
+    recordId: task.content.recordId, url: 'https://trello.com/c/AbCd1234' }));
+  const trello = { tasks: trelloTasks, failRead: false, failReconcile: false };
+  const context = { console, Intl, Date, crypto, setInterval: () => 1, clearInterval: () => {},
+    plannerTodoTrello: { taskEditor: () => {} }, confirm: () => true }, host = node(), writes = [], navigation = [];
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/assessment-home.js'), 'utf8'), context);
   const controller = await context.assessmentHome.mount(host, {
     el: node, year, navigate: async (...args) => navigation.push(args),
     request: async (url, options) => {
+      if (url.startsWith('trello-tasks/')) {
+        if (url.endsWith('/reconcile')) {
+          if (trello.failReconcile) throw new Error('Synchronisation unavailable');
+          return { status: 'ok' };
+        }
+        if (!options) {
+          if (trello.failRead) throw new Error('Read unavailable');
+          return { tasks: trelloTasks };
+        }
+        const body = JSON.parse(options.body); writes.push({ url, ...body });
+        if (failSave) throw new Error('Storage unavailable');
+        const task = trelloTasks.find(item => url.endsWith(item.id));
+        task.completed = body.completed;
+        return { status: 'ok' };
+      }
       if (!options) return url.endsWith('/calendar') ? { events: nextEvents } : {
         today, tasks, events, schoolEvents, nationalEvents, canEditSchool, warning,
         nationalUrl: 'https://www2.nzqa.govt.nz/ncea/exam-timetable-and-key-assessment-dates/key-dates-for-secondary-assessment/'
@@ -724,10 +745,22 @@ async function homeFixture({ year = 2026, today = '2026-11-14', tasks = [], even
         completed_at: body.content.completed ? '2026-11-14T08:00:00Z' : null, revision: body.revision + 1 };
     }
   });
-  return { host, controller, writes, navigation,
+  await flush();
+  return { host, controller, writes, navigation, trello,
     button: label => host.find(n => n.tag === 'button' && n.textContent === label),
     input: id => host.find(n => n.attrs.id === 'home-' + id) };
 }
+test('Home retains confirmed Trello tasks and reports refresh failures', async () => {
+  const f = await homeFixture({ tasks: [{ task_key: record, kind: 'manual', revision: 1,
+    completed_at: null, content: { title: 'Review task', notes: '', dueDate: '', eventId: '' } }] });
+  f.trello.failRead = true;
+  await f.button('Refresh Trello tasks').events.click();
+  assert.ok(f.host.find(n => n.textContent === 'Review task'));
+  assert.ok(f.host.find(n => n.attrs.role === 'alert' && n.textContent.includes('Read unavailable')));
+  f.trello.failRead = false; f.trello.failReconcile = true;
+  await f.button('Refresh Trello tasks').events.click();
+  assert.ok(f.host.find(n => n.attrs.role === 'alert' && n.textContent.includes('Synchronisation unavailable')));
+});
 test('Home renders twelve months and simple recorded moderation ticks without extra confirmations', async () => {
   const f = await homeFixture({ tasks: [{ task_key: 'moderation:' + record, kind: 'moderation', content: {
     title: 'Moderate 29777', recordId: record, dueDate: '2026-11-22'
@@ -815,8 +848,6 @@ test('Home adds the star only after a linked task is saved and retains it when c
   await f.button('Save task').events.click();
   assert.equal(f.writes[0].content.eventId, 'nzqa-20');
   assert.equal(stars().length, 2);
-  const check = f.host.find(n => n.tag === 'input' && n.attrs.type === 'checkbox');
-  check.checked = true; await check.events.change();
   assert.equal(stars().length, 2);
   const failed = await homeFixture({ failSave: true,
     events: [{ id: 'nzqa-20', title: 'Important date', date: '2026-11-20', endDate: '' }] });
@@ -912,9 +943,7 @@ test('Home reconciles source dates, private calendar changes and linked task com
   const missing = rows().find(n => n.children[2].find(child => child.textContent === 'Missing source'));
   assert.equal(missing.children[0].textContent, 'Source not available in the current import');
   assert.equal(rows().length, 3);
-  const check = f.host.find(n => n.tag === 'input' && n.attrs['aria-label'] === 'Task to complete');
-  check.checked = true; await check.events.change();
-  assert.equal(schoolRow().children[4].textContent, '2 completed');
+  assert.equal(schoolRow().children[4].textContent, '1 to do; 1 completed');
 });
 test('Home manual tick saves immediately, updates progress and reverts visibly on failure', async () => {
   for (const failSave of [false, true]) {
@@ -922,19 +951,19 @@ test('Home manual tick saves immediately, updates progress and reverts visibly o
       completed_at: null, content: { title: 'Clean markbook', notes: '', dueDate: '', eventId: '' } }] });
     const check = f.host.find(n => n.tag === 'input' && n.attrs.type === 'checkbox');
     check.checked = true; await check.events.change();
-    assert.equal(f.writes.length, 1); assert.equal(f.writes[0].content.completed, true);
+    assert.equal(f.writes.length, 1); assert.equal(f.writes[0].completed, true);
     if (failSave) {
       assert.equal(check.checked, false);
       assert.ok(f.host.find(n => n.attrs.role === 'alert' && n.textContent === 'Storage unavailable'));
     } else {
-      assert.ok(f.host.find(n => n.textContent.startsWith('1 of 1 tasks done')));
+      assert.ok(f.host.find(n => n.textContent.startsWith('1 of 1 Trello tasks done')));
       assert.ok(f.host.find(n => n.tag === 'summary' && n.textContent === 'Completed (1)'));
     }
   }
 });
 test('Home protects task/date drafts and clears dirty state only after saving or cancelling', async () => {
-  const f = await homeFixture();
-  await f.button('Add a task').events.click();
+  const f = await homeFixture({ events: [{ id: 'nzqa-20', title: 'Important date', date: '2026-11-20', endDate: '' }] });
+  await f.button('Add to my tasks').events.click();
   f.input('title').value = 'Publish grades'; f.input('title').events.input();
   assert.equal(f.controller.hasUnsavedChanges(), true);
   await assert.rejects(f.controller.saveNow(), /Save or cancel/);

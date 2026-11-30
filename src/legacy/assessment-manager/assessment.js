@@ -10,10 +10,11 @@ const { findNzqaReferences } = require('./nzqaReferences');
 const { pickerConfiguration } = require('./googleDrive');
 const { createResourceLibraryRouter } = require('./resourceLibrary');
 const { createSuppliersRouter } = require('./suppliers');
-const { createAssessmentHomeRouter } = require('./assessmentHome');
+const { createAssessmentHomeRouter, moderationTask } = require('./assessmentHome');
 const { createVerifiersRouter } = require('./verifiers');
 const { createSeniorAuditRouter } = require('./seniorAudit');
 const { createStudentsAuditRouter } = require('./studentsAudit');
+const { createAssessmentTrello, createAssessmentTrelloRouter } = require('./assessmentTrello');
 
 const FIELD_SET = new Set(fields);
 const DOCUMENT_TYPES = new Set(Object.keys(documents));
@@ -71,6 +72,8 @@ function safeOwnerId(req) {
 
 function createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadClassSize, loadModerationAccess, loadSeniorAudit, checkConsent = checkBsas, env = process.env } = {}) {
   const router = express.Router();
+  const trello = createAssessmentTrello({ query, env });
+  trello.startReconciliation();
   router.use('/moderation/import/:type', express.raw({ type: DOCX, limit: '8mb' }));
   router.use(express.json({ limit: '320kb' }));
   router.use((req, res, next) => {
@@ -99,6 +102,7 @@ function createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadCl
   router.use('/suppliers', createSuppliersRouter({ query }));
   router.use('/verifiers', createVerifiersRouter({ query, loadModerationAccess }));
   router.use('/home', createAssessmentHomeRouter({ query, loadTeachingSubjects }));
+  router.use('/trello-tasks', createAssessmentTrelloRouter(trello));
   router.use('/senior-audit', createSeniorAuditRouter({ query, loadSeniorAudit, env }));
   router.use('/students-audit', createStudentsAuditRouter({ query, loadSeniorAudit }));
 
@@ -410,7 +414,17 @@ function createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadCl
           ) SELECT saved.revision,saved.updated_at FROM saved JOIN audited ON true`,
         [owner, year, record, parentRecord, JSON.stringify(req.body.content), req.body.revision, action]);
       if (!result.rows.length) return res.status(409).json({ error: OWNERSHIP_ERROR });
-      return res.json(result.rows[0]);
+      let trelloWarning = '';
+      if (record !== 'main' && !parentRecord && trello.authorised(req.user)) {
+        try {
+          if (moderationTask({ entry_key: record, content: req.body.content }, '')?.done) await trello.reconcile(req.user, year);
+        }
+        catch (error) {
+          console.warn('Assessment moderation saved; Trello reconciliation failed:', error.message);
+          trelloWarning = 'Moderation was saved, but Trello synchronisation is unavailable. Refresh My task list to retry.';
+        }
+      }
+      return res.json({ ...result.rows[0], ...(trelloWarning ? { trelloWarning } : {}) });
     } catch (error) { next(error); }
   });
 
