@@ -17,7 +17,7 @@
   <% content.text.split('\n\n').forEach(paragraph => { %>
     <p><% paragraph.split('\n').forEach((line,index) => { %><% if (index) { %><br><% } %><%= line %><% }) %></p>
   <% }) %>
-  <p><a href="<%= content.url %>" target="_blank" rel="noopener noreferrer">Check module link</a></p>
+  <p><a href="<%= content.url %>" target="_blank" rel="noopener noreferrer">Check invitation link</a></p>
 </section>
 <section class="panel" aria-label="Invitation delivery">
   <% if (draft.status === 'sent') { %>

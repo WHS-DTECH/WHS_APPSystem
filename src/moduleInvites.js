@@ -99,6 +99,8 @@ function createModuleInvitesRouter({ dbQuery = query, mail = sendEmail, baseUrl 
       url = new URL(path, baseUrl).href;
     }
     if (typeof name !== 'string' || !name.trim() || /[\r\n]/.test(name)) throw new InviteError('Correct the module name before sending an invitation.', 409);
+    const moduleUrl = url;
+    url = new URL('/launchpad', baseUrl).href;
     const intro = descriptions[moduleKey] || [
       'a school module for ' + name + '.',
       description || 'Use the module features available for your assigned role. Please contact Technology Support if you need help getting started.'
@@ -110,16 +112,16 @@ function createModuleInvitesRouter({ dbQuery = query, mail = sendEmail, baseUrl 
       'You\'ve been given access to ' + name + ', ' + intro[0],
       'Your module role' + (roles.length === 1 ? ' is ' : 's are ') + roles.map(role => role.display_name).join(', ') + '.',
       intro[1],
-      'Open ' + name + ':\n' + url,
-      'Sign in using your Westland High School Google account.',
+      'Open the WHS Launchpad:\n' + url,
+      'Sign in using your Westland High School Google account, then select ' + name + ' from your Launchpad. If it is not shown, please contact ' + TEST_ADDRESS + '.',
       'As you start using ' + (moduleKey === 'teacher-planner' ? 'the planner' : name) + ', we\'d love your feedback. If there are features you would find useful, or anything that could work better for you, please email ' + TEST_ADDRESS + '.',
       'Ng\u0101 mihi,\nWHS Technology Support'
     ];
     const text = paragraphs.join('\n\n');
     const html = `<div style="padding:0 0 16px;margin:0 0 24px;border-bottom:2px solid #193d6a"><img src="cid:${LOGO_CID}" alt="Westland High School logo" width="104" height="104" style="display:block;width:104px;height:104px;margin:0 0 12px"><strong style="font-family:Arial,sans-serif;font-size:20px;color:#193d6a">Westland High School</strong></div>` + paragraphs.map((paragraph, index) => index === 4
-      ? `<p>Open ${escape(name)}:<br><a href="${escape(url)}">Open ${escape(name)}</a></p>`
+      ? `<p>Open the WHS Launchpad:<br><a href="${escape(url)}">Open the WHS Launchpad</a></p>`
       : `<p>${escape(paragraph).replace(/\n/g, '<br>').replace(TEST_ADDRESS, `<a href="mailto:${TEST_ADDRESS}">${TEST_ADDRESS}</a>`)}</p>`).join('');
-    return { to: user.email, cc: actor.email, name, url, subject, text, html };
+    return { to: user.email, cc: actor.email, name, url, moduleUrl, subject, text, html };
   }
   const deny = (res, error) => {
     console.warn('Module invitation rejected:', error.message);

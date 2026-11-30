@@ -7,6 +7,98 @@ const express = require('express');
 const session = require('express-session');
 const { Pool } = require('pg');
 const { createAdminUsersRouter } = require('../src/adminUsers');
+const { createModuleInvitesRouter } = require('../src/moduleInvites');
+
+test('module invitation preview and emails direct users to the Launchpad and recheck the module destination', async () => {
+  const actor = { id: crypto.randomUUID(), email: 'admin@fixture.test' };
+  const user = { id: crypto.randomUUID(), email: 'teacher@fixture.test', display_name: 'Ema Fixture' };
+  let destination = 'https://old-planner.fixture.test/';
+  let draft;
+  const calls = [];
+  const dbQuery = async (sql, params) => {
+    if (sql.includes('FROM users WHERE')) return { rows: [user] };
+    if (sql.includes('FROM user_hub_roles')) return { rows: [{ role_key: 'teacher', display_name: 'Teacher' }] };
+    if (sql.includes('FROM modules')) return { rows: params[0] === 'custom-module'
+      ? [{ display_name: 'Food & Hospitality', description: 'Teaching resources.', path: '/food/', is_active: true }]
+      : [] };
+    if (sql.includes('FROM student_apps')) return { rows: [] };
+    if (sql.includes('FROM module_builder_projects')) return { rows: params[0] === 'teacher-planner' ? [{
+      name: 'Teacher Planner', stage: 'development', app_url: destination
+    }] : [] };
+    if (sql.includes('INSERT INTO module_invitations')) {
+      draft = { id: crypto.randomUUID(), actor_id: params[0], user_id: params[1], module_key: params[2],
+        snapshot: JSON.parse(params[3]), valid: true, status: 'prepared' };
+      return { rows: [{ id: draft.id }] };
+    }
+    if (sql.includes('SELECT *,expires_at>NOW()')) return { rows: [draft] };
+    if (sql.includes('WHERE id=$1 AND actor_id=$2 AND status=$4')) {
+      if (draft.status !== params[3]) return { rowCount: 0 };
+      draft.status = params[2];
+      return { rowCount: 1 };
+    }
+    if (sql.includes("SET status='test_sent'")) { draft.status = 'test_sent'; return { rowCount: 1 }; }
+    if (sql.includes("SET status='sent'")) { draft.status = 'sent'; return { rowCount: 1 }; }
+    throw new Error('Unexpected fixture query: ' + sql);
+  };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.urlencoded({ extended: false }));
+  app.use((req, res, next) => {
+    req.user = actor;
+    req.session = { adminUsersCsrf: 'fixture' };
+    res.locals.activeRole = 'ADMIN';
+    next();
+  });
+  app.use('/admin/users/invites', createModuleInvitesRouter({
+    dbQuery, baseUrl: 'https://core.fixture.test',
+    mail: async input => { calls.push(input); return { ok: true, messageId: 'fixture' }; }
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const post = (url, body) => fetch(base + url, {
+    method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body)
+  });
+  try {
+    let response = await post('/admin/users/invites', { module: 'teacher-planner', userId: user.id });
+    const url = response.headers.get('location');
+    assert.equal(response.status, 302);
+    const html = await (await fetch(base + url)).text();
+    assert.match(html, /https:\/\/core\.fixture\.test\/launchpad/);
+    assert.match(html, /then select Teacher Planner from your Launchpad/);
+    assert.match(html, /Check invitation link/);
+    assert.doesNotMatch(html, /old-planner\.fixture\.test/);
+    assert.equal(draft.snapshot.moduleUrl, destination);
+    assert.equal((await post(url + '/test', {})).status, 302);
+    assert.equal(calls[0].to, 'tech@westlandhigh.school.nz');
+    assert.match(calls[0].text, /https:\/\/core\.fixture\.test\/launchpad/);
+    assert.match(calls[0].html, /href="https:\/\/core\.fixture\.test\/launchpad">Open the WHS Launchpad/);
+    assert.doesNotMatch(calls[0].text + calls[0].html, /old-planner\.fixture\.test/);
+    assert.equal((await post(url + '/confirm', { confirm: 'send' })).status, 302);
+    assert.equal(calls[1].to, user.email);
+    assert.deepEqual(calls[1].cc, [actor.email]);
+    assert.equal(calls[1].text, draft.snapshot.text);
+    assert.equal(calls[1].html, draft.snapshot.html);
+
+    response = await post('/admin/users/invites', { module: 'teacher-planner', userId: user.id });
+    const stale = response.headers.get('location');
+    destination = 'https://changed-planner.fixture.test/';
+    assert.equal((await post(stale + '/test', {})).status, 409);
+    assert.equal(calls.length, 2);
+
+    response = await post('/admin/users/invites', { module: 'custom-module', userId: user.id });
+    const other = response.headers.get('location');
+    const otherHtml = await (await fetch(base + other)).text();
+    assert.match(otherHtml, /then select Food &amp; Hospitality from your Launchpad/);
+    assert.equal(draft.snapshot.moduleUrl, 'https://core.fixture.test/food/');
+    assert.match(draft.snapshot.html, /then select Food &amp; Hospitality from your Launchpad/);
+    assert.doesNotMatch(draft.snapshot.text, /core\.fixture\.test\/food\//);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
 
 test('module invitations require a Tech-only test and one-use confirmed delivery to the user with signed-in CC', {
   skip: !process.env.MODULE_BUILDER_TEST_DATABASE_URL
@@ -102,7 +194,9 @@ test('module invitations require a Tech-only test and one-use confirmed delivery
     assert.match(html, /alt="Westland High School logo" width="104" height="104"/);
     assert.match(html, /Teacher Planner — Your invitation to get started/);
     assert.match(html, /year and term overviews, weekly planning/);
-    assert.match(html, /https:\/\/planner-fixture.onrender.com\//);
+    assert.match(html, /https:\/\/core.fixture.test\/launchpad/);
+    assert.match(html, /then select Teacher Planner from your Launchpad/);
+    assert.doesNotMatch(html, /planner-fixture.onrender.com/);
     assert.match(html, /Send Test Email to Tech/);
     assert.doesNotMatch(html, /type="submit">Confirm and Send/);
     assert.equal((await call(draft + '/confirm', { csrf, confirm: 'send' })).status, 409);
@@ -206,7 +300,8 @@ test('module invitations require a Tech-only test and one-use confirmed delivery
     await grant('learning-sites', 'lead-teacher');
     draft = await create('learning-sites');
     html = await (await call(draft)).text();
-    assert.match(html, /https:\/\/core.fixture.test\/learning-sites\//);
+    assert.match(html, /https:\/\/core.fixture.test\/launchpad/);
+    assert.match(html, /then select WHS Learning Sites from your Launchpad/);
     assert.match(html, /HOD Update Dashboard/);
     await db.query("UPDATE modules SET is_active=false WHERE module_key='learning-sites'");
     assert.equal((await call(draft + '/test', { csrf })).status, 409);
@@ -214,7 +309,7 @@ test('module invitations require a Tech-only test and one-use confirmed delivery
     for (const module of ['dtech-hub', 'sewing-hub', 'food-room', 'workshop', 'technology-hub']) {
       await grant(module);
       const preview = await create(module);
-      assert.match(await (await call(preview)).text(), new RegExp('https://core.fixture.test/' + module + '/'));
+      assert.match(await (await call(preview)).text(), /https:\/\/core.fixture.test\/launchpad/);
     }
     await db.query(`INSERT INTO student_apps(slug,hub_key,name,app_url,secret_hash,status)
       VALUES ('fixture-app','app-fixture','Fixture App','https://app.fixture.test','fixture','active')`);
@@ -223,7 +318,7 @@ test('module invitations require a Tech-only test and one-use confirmed delivery
     await db.query(`INSERT INTO student_app_role_map(app_id,platform_role,app_role)
       SELECT id,'teacher','Teacher' FROM student_apps WHERE slug='fixture-app'`);
     draft = await create('app-fixture');
-    assert.match(await (await call(draft)).text(), /https:\/\/core.fixture.test\/student-apps\/fixture-app\/open/);
+    assert.match(await (await call(draft)).text(), /https:\/\/core.fixture.test\/launchpad/);
     await db.query("UPDATE student_apps SET status='pending' WHERE slug='fixture-app'");
     assert.equal((await call(draft + '/test', { csrf })).status, 409);
     user = { ...admin, email: 'admin@fixture.test\r\nBcc:evil@fixture.test' };
