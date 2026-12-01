@@ -37,7 +37,7 @@ const { createHelpdeskRouters } = require('./helpdesk');
 const { createAdminUsersRouter } = require('./adminUsers');
 const { createStudentBuildersRouter } = require('./studentBuilders');
 const maintenanceNotifications = require('./maintenanceNotifications');
-const { createLaunchpad, createLaunchApp, createLaunchpadAdminRouter } = require('./launchpad');
+const { createLaunchpad, createLaunchpadVisit, createLaunchApp, createLaunchpadAdminRouter } = require('./launchpad');
 const { accessibleModules, createModuleAccessGuard } = require('./moduleAccess');
 const { appDestination } = require('./appAddresses');
 const { createTeacherPlannerRouter } = require('./modules/teacherPlanner');
@@ -105,6 +105,8 @@ app.use((req, res, next) => {
 });
 
 app.get(['/', '/launchpad', '/launchpad.html'], createLaunchpad());
+app.post('/launchpad/visit', createLaunchpadVisit());
+app.get('/launchpad-visit.js', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'launchpad-visit.js')));
 app.get('/launchpad/apps/:moduleKey', createLaunchApp());
 const { faults: faultReports, helpdesk } = createHelpdeskRouters();
 app.use('/faults', faultReports);

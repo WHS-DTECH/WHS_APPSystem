@@ -7,6 +7,7 @@ const { ensureAuthenticated, ensureRole } = require('./middleware');
 const { accessibleModules, registeredModules } = require('./moduleAccess');
 const { appDestination } = require('./appAddresses');
 const { developmentProjects } = require('./developmentProjects');
+const config = require('./config');
 
 const template = fs.readFileSync(path.join(__dirname, '..', 'views', 'launchpad.html'), 'utf8');
 const icons = Object.fromEntries([...template.matchAll(/<span class="icon" data-icon="([^"]+)" aria-hidden="true">(<svg[\s\S]*?<\/svg>)<\/span>/g)]
@@ -49,6 +50,34 @@ function renderLaunchpad(links) {
     </a>`;
   }).join('\n');
   return template.replace(cardRegion, () => `<div class="apps">${cards || '<p>No active apps are assigned to your account. Ask your module Lead Teacher or a Global Control administrator for access.</p>'}</div>`);
+}
+
+function createLaunchpadVisit({ dbQuery = query, enabled = process.env.LAUNCHPAD_METRICS_ENABLED !== 'false' } = {}) {
+  return async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!enabled) return res.sendStatus(204);
+    if (!req.is('application/json') || (req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin')) {
+      return res.sendStatus(403);
+    }
+    const cookie = String(req.headers.cookie || '').split(/;\s*/).find(part => part.startsWith('whs.launchpad.browser='));
+    const value = cookie ? cookie.slice('whs.launchpad.browser='.length) : '';
+    const browserId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
+      ? value : crypto.randomUUID();
+    try {
+      await dbQuery(`INSERT INTO launchpad_visitors (browser_id, visits) VALUES ($1, 1)
+        ON CONFLICT (browser_id) DO UPDATE SET
+          visits = launchpad_visitors.visits + CASE WHEN launchpad_visitors.last_seen < NOW() - INTERVAL '30 minutes' THEN 1 ELSE 0 END,
+          last_seen = NOW()`, [browserId]);
+      res.cookie('whs.launchpad.browser', browserId, {
+        httpOnly: true, secure: config.isProduction, sameSite: 'lax',
+        maxAge: 2 * 365 * 24 * 60 * 60 * 1000, path: '/launchpad/visit'
+      });
+      return res.sendStatus(204);
+    } catch (error) {
+      console.error('[launchpad] Could not record visit:', error);
+      return res.sendStatus(503);
+    }
+  };
 }
 
 function createLaunchpad({ dbQuery = query } = {}) {
@@ -131,13 +160,15 @@ function createLaunchpadAdminRouter({ dbQuery = query } = {}) {
   });
   router.get('/', async (req, res, next) => {
     try {
-      const [links, modules] = await Promise.all([
+      const [links, modules, visits] = await Promise.all([
         dbQuery('SELECT * FROM launchpad_links ORDER BY sort_order,title,id'),
-        dbQuery('SELECT * FROM modules ORDER BY display_name')
+        dbQuery('SELECT * FROM modules ORDER BY display_name'),
+        dbQuery('SELECT COUNT(*)::text AS browsers, COALESCE(SUM(visits), 0)::text AS visits FROM launchpad_visitors')
       ]);
       res.render('admin/launchpad', {
         title: 'Launchpad Management', links: links.rows, modules: modules.rows, iconLabels,
-        csrf: req.session.launchpadCsrf, saved: req.query.saved === '1'
+        csrf: req.session.launchpadCsrf, saved: req.query.saved === '1', visitTotals: visits.rows[0],
+        metricsEnabled: process.env.LAUNCHPAD_METRICS_ENABLED !== 'false'
       });
     } catch (error) { next(error); }
   });
@@ -177,4 +208,4 @@ function createLaunchpadAdminRouter({ dbQuery = query } = {}) {
   return router;
 }
 
-module.exports = { createLaunchpad, createLaunchApp, createLaunchpadAdminRouter, renderLaunchpad, linkInput };
+module.exports = { createLaunchpad, createLaunchpadVisit, createLaunchApp, createLaunchpadAdminRouter, renderLaunchpad, linkInput };

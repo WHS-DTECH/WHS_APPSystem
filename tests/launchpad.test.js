@@ -6,7 +6,7 @@ const express = require('express');
 const session = require('express-session');
 const crypto = require('node:crypto');
 const { Pool } = require('pg');
-const { createLaunchpad, createLaunchApp, createLaunchpadAdminRouter, renderLaunchpad, linkInput } = require('../src/launchpad');
+const { createLaunchpad, createLaunchpadVisit, createLaunchApp, createLaunchpadAdminRouter, renderLaunchpad, linkInput } = require('../src/launchpad');
 const { createModuleAccessGuard, accessibleModules } = require('../src/moduleAccess');
 const { injectGlobalNav } = require('../src/globalNav');
 
@@ -62,7 +62,9 @@ test('rendered Launchpad escapes text, excludes hidden cards and uses relative l
   assert.match(output, /&lt;Test &amp; Service&gt;/);
   assert.match(output, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(output, /href="\/launchpad\/apps\/example-module"/);
-  assert.doesNotMatch(output, /Private draft|LAUNCHPAD_CARDS|<script\b/i);
+  assert.doesNotMatch(output, /Private draft|LAUNCHPAD_CARDS|<script>alert/i);
+  assert.equal((output.match(/<script\b/gi) || []).length, 1);
+  assert.match(output, /<script src="\/launchpad-visit\.js" defer><\/script>/);
   assert.equal((output.match(/class="app"/g) || []).length, 1);
   assert.match(renderLaunchpad([]), /No active apps are assigned/);
   assert.throws(() => renderLaunchpad([{ ...links[0], url: 'javascript:alert(1)' }]));
@@ -129,6 +131,7 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     if (sql.startsWith('SELECT * FROM modules')) return { rows: modules };
     if (sql.startsWith('SELECT id FROM launchpad_links')) return { rows: links.filter(link => link.module_key === params[0] && link.id !== params[1]) };
     if (sql.startsWith('SELECT * FROM launchpad_links')) return { rows: links };
+    if (sql.startsWith('SELECT COUNT(*)::text AS browsers')) return { rows: [{ browsers: '2', visits: '5' }] };
     writes.push({ sql, params });
     const [title, url, description, icon, sort_order, is_visible, updated_by, module_key] = params;
     if (sql.startsWith('INSERT')) {
@@ -182,6 +185,7 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
       const output = await response.text();
       assert.match(output, /Sign in with Google/);
       assert.match(output, /href="\/auth\/google\?next=%2F"/);
+        assert.match(output, /<script src="\/launchpad-visit\.js" defer><\/script>/);
       assert.doesNotMatch(output, /whs-international|class="app"/);
       assert.equal(response.headers.get('cache-control'), 'no-store');
     }
@@ -228,6 +232,8 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     modules.pop();
     assert.equal((await call('/admin/launchpad')).status, 200, 'administrators retain recovery tools when the Core card is inactive');
     const adminHtml = await (await call('/admin/launchpad')).text();
+    assert.match(adminHtml, /All-time visits: <strong>5<\/strong>/);
+    assert.match(adminHtml, /Estimated browsers: <strong>2<\/strong>/);
     assert.doesNotMatch(adminHtml, /href="\/admin\/launchpad\/download"/);
     assert.equal((await call('/admin/launchpad/download')).status, 410);
     const csrf = /name="csrf" value="([^"]+)"/.exec(adminHtml)[1];
@@ -266,6 +272,91 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.equal((await call('/admin/launchpad/save', { ...data, id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', moduleKey: 'international-app' })).status, 404);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test('Launchpad visit counter records random browser IDs and handles rejected or failed requests', async t => {
+  const counts = new Map();
+  let now = 0;
+  const dbQuery = async (sql, params) => {
+    assert.match(sql, /ON CONFLICT \(browser_id\) DO UPDATE/);
+    assert.match(sql, /last_seen < NOW\(\) - INTERVAL '30 minutes'/);
+    assert.equal(params.length, 1);
+    const previous = counts.get(params[0]);
+    counts.set(params[0], {
+      visits: previous ? previous.visits + (now - previous.lastSeen > 30 * 60 ? 1 : 0) : 1,
+      lastSeen: now
+    });
+  };
+  const app = express();
+  app.post('/launchpad/visit', createLaunchpadVisit({ dbQuery, enabled: true }));
+  app.post('/disabled', createLaunchpadVisit({ dbQuery, enabled: false }));
+  app.post('/failed', createLaunchpadVisit({ dbQuery: async () => { throw new Error('test database failure'); }, enabled: true }));
+  const logged = t.mock.method(console, 'error', () => {});
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const call = (path, headers = {}) => fetch(base + path, {
+      method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}'
+    });
+    const first = await call('/launchpad/visit');
+    assert.equal(first.status, 204);
+    const setCookie = first.headers.get('set-cookie');
+    assert.match(setCookie, /HttpOnly; SameSite=Lax/);
+    assert.match(setCookie, /Path=\/launchpad\/visit/);
+    const cookie = setCookie.split(';')[0];
+    assert.equal((await call('/launchpad/visit', { cookie })).status, 204);
+    now += 31 * 60;
+    assert.equal((await call('/launchpad/visit', { cookie })).status, 204);
+    assert.equal((await call('/launchpad/visit')).status, 204);
+    assert.deepEqual([...counts.values()].map(item => item.visits).sort(), [1, 2]);
+    assert.equal((await call('/launchpad/visit', { 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal((await call('/launchpad/visit', { 'content-type': 'text/plain' })).status, 403);
+    const disabled = await call('/disabled');
+    assert.equal(disabled.status, 204);
+    assert.equal(disabled.headers.get('set-cookie'), null);
+    assert.equal((await call('/failed')).status, 503);
+    assert.equal(logged.mock.calls.length, 1);
+    assert.deepEqual([...counts.values()].map(item => item.visits).sort(), [1, 2]);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test('Launchpad visit migration and visit grouping work in PostgreSQL', {
+  skip: !process.env.MODULE_BUILDER_TEST_DATABASE_URL
+}, async () => {
+  const pool = new Pool({ connectionString: process.env.MODULE_BUILDER_TEST_DATABASE_URL, ssl: false });
+  const client = await pool.connect();
+  const schema = 'launchpad_visits_' + crypto.randomBytes(8).toString('hex');
+  let server;
+  try {
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    await client.query(`SET search_path TO "${schema}",public`);
+    await client.query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '068_launchpad_visits.sql'), 'utf8'));
+    const app = express();
+    app.post('/launchpad/visit', createLaunchpadVisit({ dbQuery: (sql, params) => client.query(sql, params), enabled: true }));
+    server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    const url = `http://127.0.0.1:${server.address().port}/launchpad/visit`;
+    const call = (cookie) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: '{}' });
+    const first = await call();
+    assert.equal(first.status, 204);
+    const cookie = first.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call(cookie)).status, 204);
+    assert.equal((await client.query('SELECT visits FROM launchpad_visitors')).rows[0].visits, '1');
+    await client.query("UPDATE launchpad_visitors SET last_seen = NOW() - INTERVAL '31 minutes'");
+    assert.equal((await call(cookie)).status, 204);
+    assert.equal((await call()).status, 204);
+    const totals = await client.query('SELECT COUNT(*)::text AS browsers, COALESCE(SUM(visits), 0)::text AS visits FROM launchpad_visitors');
+    assert.deepEqual(totals.rows[0], { browsers: '2', visits: '3' });
+  } finally {
+    if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await client.query('SET search_path TO public');
+    await client.query(`DROP SCHEMA "${schema}" CASCADE`);
+    client.release();
+    await pool.end();
   }
 });
 

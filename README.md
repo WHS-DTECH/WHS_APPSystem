@@ -342,6 +342,20 @@ required.
 
 ## Google-authenticated school Launchpad
 
+Launchpad Management shows locally stored all-time Launchpad visits and an
+estimate of unique browsers. It counts only the signed-out welcome page and
+the signed-in Launchpad, not module pages; no Google Analytics tag is used.
+The browser sends an empty same-origin request and receives a random,
+two-year, HTTP-only first-party cookie. The database stores that random
+identifier, its visit count and its latest Launchpad opening time, not account
+details, page URLs or referrers. A new visit starts after 30 minutes without
+opening the Launchpad; refreshes and sign-in within that time are one visit.
+Shared devices, cleared or blocked cookies and blocked scripts affect the
+counts; browsers are not individual named users. Set
+`LAUNCHPAD_METRICS_ENABLED=false` to stop recording; existing totals remain.
+These pseudonymous records remain until deleted; deleting rows from
+`launchpad_visitors` resets the totals.
+
 The WHS_APPSystem root (`/`) is the Launchpad. `/launchpad` and the former
 `/launchpad.html` address use the same authenticated handler. Signed-out visitors
 see Google sign-in, not app cards; successful sign-in returns to the Launchpad
