@@ -49,8 +49,11 @@ const { createTeacherPlannerMcpRouter } = require('./teacherPlannerMcp');
 const { createStudentTrackerMcpRouter } = require('./studentTrackerMcp');
 const { createDtechCatalogueMcpRouter } = require('./dtechCatalogueMcp');
 const { createAssessmentManagerMcpRouter } = require('./assessmentManagerMcp');
+const { transferLegacyConnection } = require('./legacyTrelloConnection');
 
 const app = express();
+const moduleEnv = { ...process.env };
+const legacyTrelloStatus = { status: 'not-checked', owner: process.env.TEACHER_PLANNER_TRELLO_OWNER_ID?.toLowerCase() };
 const dtechHub = createDtechRouter();
 const systemDiagnostics = createSystemDiagnostics();
 
@@ -111,9 +114,10 @@ app.get('/launchpad/apps/:moduleKey', createLaunchApp());
 const { faults: faultReports, helpdesk } = createHelpdeskRouters();
 app.use('/faults', faultReports);
 app.use(createModuleAccessGuard());
-const teacherPlanner = createTeacherPlannerRouter({ readTeachingCatalogue: () => dtechHub.readPublishedCatalogue() });
+const teacherPlanner = createTeacherPlannerRouter({ env: moduleEnv, legacyTrelloStatus,
+  readTeachingCatalogue: () => dtechHub.readPublishedCatalogue() });
 app.use('/teacher-planner', teacherPlanner);
-app.use('/whs-assessment-manager', createAssessmentManagerRouter());
+app.use('/whs-assessment-manager', createAssessmentManagerRouter({ env: moduleEnv }));
 app.use('/relief-plan', createReliefLibraryRouter());
 
 app.get('/healthz', (req, res) => {
@@ -584,6 +588,15 @@ async function start() {
 
   if (config.databaseUrl) {
     await runMigrations();
+    try {
+      const transferred = await transferLegacyConnection({ query, env: process.env });
+      legacyTrelloStatus.status = transferred.status;
+      if (transferred.owner) legacyTrelloStatus.owner = transferred.owner;
+      if (transferred.values) Object.assign(moduleEnv, transferred.values);
+    } catch (error) {
+      legacyTrelloStatus.status = 'failed';
+      console.error('Legacy Trello transfer failed; existing configuration remains active. Check account, database and encryption configuration.');
+    }
     try {
       await importLegacySewingActivities();
     } catch (error) {

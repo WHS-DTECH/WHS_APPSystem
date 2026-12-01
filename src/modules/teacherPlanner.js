@@ -43,7 +43,7 @@ function databaseOptions(env = process.env, coreUrl = config.databaseUrl) {
     max: 5, connectionTimeoutMillis: 10000 };
 }
 
-function createTeacherPlannerRouter({ env = process.env, dbQuery = coreQuery, directoryQuery = kamarQuery,
+function createTeacherPlannerRouter({ env = process.env, legacyTrelloStatus, dbQuery = coreQuery, directoryQuery = kamarQuery,
   plannerQuery, schoolCalendar = loadSchoolCalendar, readTeachingCatalogue, migratePlanner = migrate } = {}) {
   const router = express.Router();
   let database, ready, module;
@@ -87,6 +87,8 @@ function createTeacherPlannerRouter({ env = process.env, dbQuery = coreQuery, di
   const authorizeAttendanceTarget = userId => authorisedModuleUser(userId, 'teacher-planner', dbQuery);
   function initialize() {
     if (!ready) ready = Promise.resolve().then(async () => {
+      Object.assign(plannerEnv, env, { APP_BASE_URL: env.APP_BASE_URL || env.RENDER_EXTERNAL_URL,
+        TEACHER_PLANNER_BASE_PATH: PREFIX });
       if (!plannerQuery) {
         try {
           const options = databaseOptions(env);
@@ -148,6 +150,12 @@ function createTeacherPlannerRouter({ env = process.env, dbQuery = coreQuery, di
       }
       next();
     } catch (error) { next(error); }
+  });
+  router.get('/api/legacy-trello-transfer-status', (req, res) => {
+    if (!legacyTrelloStatus || req.user.id !== legacyTrelloStatus.owner) {
+      return res.status(403).json({ error: 'Connection status is available only to its school account.' });
+    }
+    return res.json({ status: legacyTrelloStatus.status });
   });
   router.get('/auth/global-control', (req, res) => {
     const { authReturn } = require('../legacy/teacher-planner/authReturn');

@@ -1,7 +1,7 @@
 const express = require('express');
-const { cardLink, hasReadOnlyBoardGrant, createTrelloReader } = require('./trelloRead');
+const { cardLink, hasReadOnlyBoardGrant, createTrelloReader, LEGACY_TODO_BOARD } = require('./trelloRead');
 
-const BOARD = 'QsFC8J3m';
+const BOARD = LEGACY_TODO_BOARD;
 const BOARD_URL = 'https://trello.com/b/' + BOARD + '/school-email-todo';
 const ID = /^[0-9a-f]{24}$/i;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;

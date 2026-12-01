@@ -2042,6 +2042,18 @@ MCP OAuth, its read-only tools and permissions remain unchanged.
 
 ### Shared Planner Trello ToDo sidebar
 
+The existing single-owner connection is copied into an encrypted, Core
+owner-UUID-bound `trello_user_connections` record at startup. The configured
+legacy environment variables remain the source of truth during this transition
+and are retained for rollback and token renewal; the application verifies the
+saved record before supplying its values to the embedded Planner and Assessment
+Manager. This does not yet enable other users' Trello accounts. It uses a
+domain-separated key derived from the existing `GOOGLE_CALENDAR_TOKEN_KEY`;
+preserve that key and the legacy Trello variables. If transfer fails, the
+original configuration remains active and a server error is logged. The
+owner-only `/teacher-planner/api/legacy-trello-transfer-status` endpoint reports
+the current process status without returning credentials.
+
 The owner-only `GET /teacher-planner/api/planner/todo-trello` uses the existing
 `TEACHER_PLANNER_TRELLO_OWNER_ID`, `TEACHER_PLANNER_TRELLO_API_KEY` and
 `TEACHER_PLANNER_TRELLO_TOKEN` on Core. It checks the fixed School Email ToDo

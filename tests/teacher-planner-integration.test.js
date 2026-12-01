@@ -83,7 +83,7 @@ test('senior audit reads only the connected workbook with the existing read-only
   await assert.rejects(readDepartmentAudit({ user: { id: owner }, input, query, env, fetchImpl }), { status: 409 });
 });
 
-async function fixture(t, { env = {}, useRealDatabase = false, migratePlanner } = {}) {
+async function fixture(t, { env = {}, useRealDatabase = false, migratePlanner, transferStatus } = {}) {
   const owner = crypto.randomUUID();
   const state = { signedIn: true, allowed: true, unavailable: false, failureCode: null, roles: ['Teacher'], revision: 4,
     content: { professional: 'Original private planner' }, plannerCalls: [], coreCalls: [], directoryCalls: [] };
@@ -137,8 +137,11 @@ async function fixture(t, { env = {}, useRealDatabase = false, migratePlanner } 
     if (sql.includes('FROM staff_upload')) return { rows: [{ id: '1', code: 'TST', first_name: 'Current', last_name: 'Teacher' }] };
     assert.fail('Unexpected directory query: ' + sql);
   };
+  const moduleEnv = { APP_BASE_URL: origin, ...env };
   app.use('/teacher-planner', createTeacherPlannerRouter({ dbQuery, ...(useRealDatabase ? {} : { plannerQuery }), directoryQuery,
-    env: { APP_BASE_URL: origin, ...env }, migratePlanner, schoolCalendar: async year => ({ year, terms: [], holidays: [] }) }));
+    env: moduleEnv, legacyTrelloStatus: transferStatus && { status: transferStatus.status,
+      owner: transferStatus.otherOwner ? crypto.randomUUID() : owner },
+    migratePlanner, schoolCalendar: async year => ({ year, terms: [], holidays: [] }) }));
   app.use((error, req, res, next) => res.status(500).json({ error: error.message }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -151,8 +154,19 @@ async function fixture(t, { env = {}, useRealDatabase = false, migratePlanner } 
     if (response.headers.get('set-cookie')) cookie = response.headers.get('set-cookie').split(';')[0];
     return response;
   };
-  return { state, call, owner };
+  return { state, call, owner, moduleEnv };
 }
+
+test('transferred legacy configuration loads at initialization and status stays owner-only', async t => {
+  const { owner, call, moduleEnv } = await fixture(t, { transferStatus: { status: 'transferred' } });
+  moduleEnv.TEACHER_PLANNER_TRELLO_OWNER_ID = owner;
+  assert.deepEqual(await (await call('/api/legacy-trello-transfer-status')).json(), { status: 'transferred' });
+  const response = await call('/api/planner/teaching-day-trello/2026-12-02');
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).status, 'not_configured');
+  const other = await fixture(t, { transferStatus: { status: 'transferred', otherOwner: true } });
+  assert.equal((await other.call('/api/legacy-trello-transfer-status')).status, 403);
+});
 
 test('Planner database never falls back to Core or Kamar and Google connections retain the original encryption key', () => {
   const planner = 'postgresql://planner.example.test/planner';
