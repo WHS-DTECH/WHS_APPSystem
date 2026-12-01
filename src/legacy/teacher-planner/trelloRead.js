@@ -1,3 +1,5 @@
+const LEGACY_TODO_BOARD = 'QsFC8J3m';
+
 function cardLink(value) {
   const url = new URL(value);
   if (url.origin !== 'https://trello.com' || url.username || url.password || url.search || url.hash ||
@@ -28,4 +30,4 @@ function createTrelloReader({ key, token, fetchImpl = globalThis.fetch }) {
   };
 }
 
-module.exports = { cardLink, hasReadOnlyBoardGrant, createTrelloReader };
+module.exports = { cardLink, hasReadOnlyBoardGrant, createTrelloReader, LEGACY_TODO_BOARD };

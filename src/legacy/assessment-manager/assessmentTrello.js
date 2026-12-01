@@ -1,10 +1,10 @@
 const express = require('express');
-const { createTrelloReader, hasReadOnlyBoardGrant, cardLink } = require('../teacher-planner/trelloRead');
+const { createTrelloReader, hasReadOnlyBoardGrant, cardLink, LEGACY_TODO_BOARD } = require('../teacher-planner/trelloRead');
 const { writeGrantStatus, undoDestination, validateLists, createTodoTrelloRouter } = require('../teacher-planner/todoTrello');
 const { UUID } = require('./moderation');
 const { moderationTask } = require('./assessmentHome');
 
-const BOARD = 'QsFC8J3m';
+const BOARD = LEGACY_TODO_BOARD;
 const ID = /^[0-9a-f]{24}$/i;
 const normalize = text => text.normalize('NFKC').toLowerCase().replace(/[\u2013\u2014-]/g, ' ')
   .replace(/\s+/g, ' ').trim();
