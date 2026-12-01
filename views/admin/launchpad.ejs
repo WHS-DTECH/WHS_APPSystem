@@ -5,6 +5,13 @@
   <p>Manage Launchpad cards for registered apps. Users must sign in and have an app assignment; Global ADMIN can open all active modules.</p>
 </section>
 <section class="panel">
+  <h2>Launchpad visits</h2>
+  <p>All-time visits: <strong><%= BigInt(visitTotals.visits).toLocaleString('en-NZ') %></strong> &middot;
+    Estimated browsers: <strong><%= BigInt(visitTotals.browsers).toLocaleString('en-NZ') %></strong></p>
+  <p>Counts include the signed-out welcome page and signed-in Launchpad only, since this counter was introduced. A new visit starts after 30 minutes without opening the Launchpad. Browsers are not named users: shared devices, cleared cookies and blocked scripts affect the estimate.</p>
+  <% if (!metricsEnabled) { %><p role="status">Visit counting is currently disabled.</p><% } %>
+</section>
+<section class="panel">
   <% if (saved) { %><p role="status">Launchpad link saved. The hosted Launchpad is updated.</p><% } %>
   <p><a class="button" href="/">View Launchpad</a> <a class="button" href="/admin/modules">App Module Management</a> <a class="button" href="/hubs">Assign User Roles</a></p>
   <p>App destinations and active status come from App Module Management. Use local paths for integrated apps and HTTPS addresses for apps awaiting migration. Hiding a card does not revoke app access; remove the user's assignment or deactivate the module instead.</p>
