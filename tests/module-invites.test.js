@@ -100,6 +100,108 @@ test('module invitation preview and emails direct users to the Launchpad and rec
   }
 });
 
+test('combined invitations select assigned modules and recheck each before one confirmed email', async () => {
+  const actor = { id: crypto.randomUUID(), email: 'admin@fixture.test' };
+  const user = { id: crypto.randomUUID(), email: 'teacher@fixture.test', display_name: 'Ema Fixture' };
+  const roles = new Set(['teacher-planner', 'food-room', 'inactive-module']);
+  let destination = '/planner/';
+  let draft;
+  const calls = [];
+  const dbQuery = async (sql, params) => {
+    if (sql.includes('SELECT DISTINCT r.hub_key')) {
+      return { rows: [...roles].sort().map(hub_key => ({ hub_key })) };
+    }
+    if (sql.includes('FROM users WHERE')) return { rows: params[0] === user.id ? [user] : [] };
+    if (sql.includes('FROM user_hub_roles')) return { rows: roles.has(params[1])
+      ? [{ role_key: 'teacher', display_name: 'Teacher' }] : [] };
+    if (sql.includes('FROM modules')) {
+      if (params[0] === 'teacher-planner') return { rows: [{ display_name: 'Teacher Planner', path: destination, is_active: true }] };
+      if (params[0] === 'inactive-module') return { rows: [{ display_name: 'Inactive', path: '/inactive/', is_active: false }] };
+      return { rows: [] };
+    }
+    if (sql.includes('FROM student_apps') || sql.includes('FROM module_builder_projects')) return { rows: [] };
+    if (sql.includes('INSERT INTO module_invitations')) {
+      draft = { id: crypto.randomUUID(), actor_id: params[0], user_id: params[1], module_key: params[2],
+        snapshot: JSON.parse(params[3]), valid: true, status: 'prepared' };
+      return { rows: [{ id: draft.id }] };
+    }
+    if (sql.includes('SELECT *,expires_at>NOW()')) return { rows: draft && params[1] === draft.actor_id ? [draft] : [] };
+    if (sql.includes('WHERE id=$1 AND actor_id=$2 AND status=$4')) {
+      if (draft.status !== params[3]) return { rowCount: 0 };
+      draft.status = params[2];
+      return { rowCount: 1 };
+    }
+    if (sql.includes("SET status='test_sent'")) { draft.status = 'test_sent'; return { rowCount: 1 }; }
+    if (sql.includes("SET status='sent'")) { draft.status = 'sent'; return { rowCount: 1 }; }
+    throw new Error('Unexpected fixture query: ' + sql);
+  };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.urlencoded({ extended: false }));
+  app.use((req, res, next) => {
+    req.user = actor;
+    req.session = { adminUsersCsrf: 'fixture' };
+    res.locals.activeRole = 'ADMIN';
+    next();
+  });
+  app.use('/admin/users/invites', createModuleInvitesRouter({
+    dbQuery, baseUrl: 'https://core.fixture.test',
+    mail: async input => { calls.push(input); return { ok: true }; }
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const post = (url, body) => fetch(base + url, {
+    method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body)
+  });
+  try {
+    const choose = await post('/admin/users/invites/choose', { module: 'teacher-planner', userId: user.id });
+    const html = await choose.text();
+    assert.equal(choose.status, 200);
+    assert.match(html, /Ema Fixture \(teacher@fixture.test\)/);
+    assert.match(html, /value="teacher-planner" checked/);
+    assert.match(html, /value="food-room" checked/);
+    assert.match(html, /value="inactive-module" disabled/);
+    assert.match(html, /inactive or archived/);
+    const selection = [['module', 'teacher-planner'], ['userId', user.id],
+      ['modules', 'teacher-planner'], ['modules', 'food-room']];
+    const response = await post('/admin/users/invites/combined', selection);
+    assert.equal(response.status, 302);
+    const url = response.headers.get('location');
+    const preview = await (await fetch(base + url)).text();
+    assert.match(preview, /- Food Room Hub/);
+    assert.match(preview, /- Teacher Planner/);
+    assert.doesNotMatch(preview, /inactive-module/);
+    assert.equal((await post(url + '/test', {})).status, 302);
+    assert.equal(calls[0].to, 'tech@westlandhigh.school.nz');
+    destination = '/changed/';
+    assert.equal((await post(url + '/confirm', { confirm: 'send' })).status, 409);
+    assert.equal(calls.length, 1);
+    destination = '/planner/';
+    roles.delete('food-room');
+    assert.equal((await post(url + '/confirm', { confirm: 'send' })).status, 409);
+    roles.add('food-room');
+    assert.equal((await post(url + '/confirm', { confirm: 'send' })).status, 302);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].to, user.email);
+    assert.deepEqual(calls[1].cc, [actor.email]);
+    assert.match(calls[1].text, /- Food Room Hub\n- Teacher Planner/);
+    assert.match(calls[1].html, /href="https:\/\/core\.fixture\.test\/launchpad"/);
+    assert.equal((await post(url + '/confirm', { confirm: 'send' })).status, 409);
+    assert.equal(calls.length, 2);
+    assert.equal((await post('/admin/users/invites/combined', [['module', 'teacher-planner'], ['userId', user.id],
+      ['modules', 'teacher-planner'], ['modules', 'teacher-planner']])).status, 400);
+    assert.equal((await post('/admin/users/invites/combined', [['module', 'teacher-planner'], ['userId', user.id],
+      ['modules', 'not-assigned']])).status, 409);
+    assert.equal((await post('/admin/users/invites/combined', [['module', 'teacher-planner'], ['userId', user.id],
+      ['modules', 'inactive-module']])).status, 409);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('module invitations require a Tech-only test and one-use confirmed delivery to the user with signed-in CC', {
   skip: !process.env.MODULE_BUILDER_TEST_DATABASE_URL
 }, async () => {
@@ -116,9 +218,9 @@ test('module invitations require a Tech-only test and one-use confirmed delivery
     await db.query(`ALTER TABLE user_roles ADD COLUMN assignment_source text NOT NULL DEFAULT 'manual';
       CREATE TABLE sewing_hub_access(user_id uuid,access_level text,granted_by uuid);
       CREATE TABLE technology_hub_access(user_id uuid,area_key text);
-      CREATE TABLE staff_upload(first_name text,last_name text,email_school text,status text,code text);
+      CREATE TABLE staff_upload(first_name text,last_name text,email_school text,status text,code text,title text);
       CREATE TABLE student_details_upload(first_name text,last_name text,email_school text,status text,id_number text);
-      INSERT INTO staff_upload VALUES ('Ema','Fixture','ema@fixture.test','Current','EMA')`);
+      INSERT INTO staff_upload(first_name,last_name,email_school,status,code) VALUES ('Ema','Fixture','ema@fixture.test','Current','EMA')`);
     for (const name of ['007_hub_roles_and_permissions.sql', '016_hub_roles_base.sql', '018_student_apps.sql',
       '019_student_app_client.sql', '020_student_app_url_optional.sql', '021_student_app_status.sql',
       '022_student_app_default_roles.sql', '025_dtech_hub.sql', '026_module_builder.sql',
@@ -158,7 +260,7 @@ test('module invitations require a Tech-only test and one-use confirmed delivery
       next();
     });
     app.use('/admin/users', createAdminUsersRouter({
-      dbQuery: (...args) => db.query(...args), initDirectory: async () => {},
+      dbQuery: (...args) => db.query(...args), directoryQuery: (...args) => db.query(...args), initDirectory: async () => {},
       mail, baseUrl: 'https://core.fixture.test'
     }));
     app.use((error, req, res, next) => { console.error(error); res.status(500).send('Invitation fixture failed'); });
@@ -303,6 +405,26 @@ test('module invitations require a Tech-only test and one-use confirmed delivery
     assert.match(html, /https:\/\/core.fixture.test\/launchpad/);
     assert.match(html, /then select WHS Learning Sites from your Launchpad/);
     assert.match(html, /HOD Update Dashboard/);
+    result = { ok: true, messageId: 'combined-test-success' };
+    const chooser = await call('/admin/users/invites/choose', { csrf, module: 'teacher-planner', userId: target.id });
+    assert.equal(chooser.status, 200);
+    html = await chooser.text();
+    assert.match(html, /value="teacher-planner" checked/);
+    assert.match(html, /value="learning-sites" checked/);
+    const combinedResponse = await call('/admin/users/invites/combined', [
+      ['csrf', csrf], ['module', 'teacher-planner'], ['userId', target.id],
+      ['modules', 'teacher-planner'], ['modules', 'learning-sites']
+    ]);
+    assert.equal(combinedResponse.status, 302);
+    const combined = combinedResponse.headers.get('location');
+    assert.equal((await call(combined + '/test', { csrf })).status, 302);
+    await db.query("UPDATE modules SET is_active=false WHERE module_key='learning-sites'");
+    assert.equal((await call(combined + '/confirm', { csrf, confirm: 'send' })).status, 409);
+    await db.query("UPDATE modules SET is_active=true WHERE module_key='learning-sites'");
+    assert.equal((await call(combined + '/confirm', { csrf, confirm: 'send' })).status, 302);
+    assert.equal(calls[calls.length - 1].to, target.email);
+    assert.match(calls[calls.length - 1].text, /- WHS Learning Sites/);
+    assert.match(calls[calls.length - 1].text, /- Teacher Planner/);
     await db.query("UPDATE modules SET is_active=false WHERE module_key='learning-sites'");
     assert.equal((await call(draft + '/test', { csrf })).status, 409);
     await db.query("UPDATE modules SET is_active=true WHERE module_key='learning-sites'");

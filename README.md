@@ -1341,7 +1341,10 @@ user-role records are not migrated or replaced.
 ### Module welcome emails
 
 On Assign User Roles, choose a teaching module and click **Send Module Invite**
-beside an assigned user. Role assignment itself never sends email. The preview
+beside an assigned user for one module, or **Send Combined Module Invite** to
+choose several of their module-wide assignments for one email. Unavailable
+modules are shown with the reason they cannot be included; area-specific roles
+and dashboard links are not module-wide assignments. Role assignment itself never sends email. The preview
 includes the module name in the subject, a module description, current roles,
 a link to the WHS Launchpad, school Google sign-in instructions and feedback to
 tech@westlandhigh.school.nz. Teacher Planner uses the approved planner wording.
@@ -1365,7 +1368,8 @@ prepared and tested again before sending.
 Only Global ADMIN can use this workflow. Each preview belongs to the preparing
 administrator and expires after 24 hours. Current roles, active account/module,
 recipients and content are rechecked before either send. Changed details require
-a new preview and test. Migration `032_module_invitations.sql` records durable
+a new preview and test. Each selected module in a combined invite is rechecked
+independently, and the selection is fixed in the tested preview. Migration `032_module_invitations.sql` records durable
 delivery states; atomic one-use claims prevent double-click/replayed sends.
 Failures or interrupted/uncertain deliveries do not retry automatically: check
 the existing Email Service log before preparing another invitation.

@@ -133,6 +133,74 @@ function createModuleInvitesRouter({ dbQuery = query, mail = sendEmail, baseUrl 
       next(error);
     }
   };
+  router.post('/choose', wrap(async (req, res) => {
+    if (!uuid(req.body.userId) || typeof req.body.module !== 'string' || SYSTEM_MODULES.includes(req.body.module)) {
+      throw new InviteError('Choose an assigned user in a teaching module.');
+    }
+    const assigned = (await dbQuery(`SELECT DISTINCT r.hub_key FROM user_hub_roles ur
+      JOIN hub_roles r ON r.id=ur.hub_role_id
+      WHERE ur.user_id=$1 AND ur.area_key IS NULL ORDER BY r.hub_key`, [req.body.userId])).rows
+      .map(row => row.hub_key).filter(key => !SYSTEM_MODULES.includes(key));
+    if (!assigned.includes(req.body.module)) {
+      throw new InviteError('This user no longer has a module-wide role in the selected module.', 409);
+    }
+    const user = (await dbQuery('SELECT id,email,display_name FROM users WHERE id=$1 AND is_active=true', [req.body.userId])).rows[0];
+    if (!user || !email(user.email)) throw new InviteError('This user is inactive or has no valid email address.', 409);
+    const modules = [];
+    for (const key of assigned) {
+      try {
+        const content = await snapshot(key, req.body.userId, req.user);
+        modules.push({ key, name: content.name });
+      } catch (error) {
+        if (!(error instanceof InviteError) && !(error instanceof BuilderError)) throw error;
+        modules.push({ key, name: HUBS[key]?.label || key, error: error.message });
+      }
+    }
+    res.render('admin/module-invite-choose', {
+      title: 'Choose modules to invite', modules, user, userId: req.body.userId,
+      module: req.body.module, csrf: req.session.adminUsersCsrf
+    });
+  }));
+  async function combinedSnapshot(keys, userId, actor) {
+    const modules = [];
+    for (const key of keys) modules.push({ key, content: await snapshot(key, userId, actor) });
+    const first = modules[0].content;
+    if (modules.some(item => item.content.to !== first.to || item.content.cc !== first.cc)) {
+      throw new InviteError('The recipient or administrator changed while preparing the invitation. Try again.', 409);
+    }
+    const greeting = first.text.split('\n\n')[0];
+    const paragraphs = [
+      greeting,
+      'You have been given access to the following WHS modules:\n' + modules.map(item => '- ' + item.content.name).join('\n'),
+      'Open the WHS Launchpad:\n' + first.url,
+      'Sign in using your Westland High School Google account, then select a module from your Launchpad. If a module is not shown, please contact ' + TEST_ADDRESS + '.',
+      'We would love your feedback. Please email ' + TEST_ADDRESS + ' with any questions or suggestions.',
+      'Ng\u0101 mihi,\nWHS Technology Support'
+    ];
+    const html = `<div style="padding:0 0 16px;margin:0 0 24px;border-bottom:2px solid #193d6a"><img src="cid:${LOGO_CID}" alt="Westland High School logo" width="104" height="104" style="display:block;width:104px;height:104px;margin:0 0 12px"><strong style="font-family:Arial,sans-serif;font-size:20px;color:#193d6a">Westland High School</strong></div>` + paragraphs.map((paragraph, index) => index === 2
+      ? `<p>Open the WHS Launchpad:<br><a href="${escape(first.url)}">Open the WHS Launchpad</a></p>`
+      : `<p>${escape(paragraph).replace(/\n/g, '<br>').replace(TEST_ADDRESS, `<a href="mailto:${TEST_ADDRESS}">${TEST_ADDRESS}</a>`)}</p>`).join('');
+    return {
+      to: first.to, cc: first.cc, name: 'Shared modules', url: first.url,
+      subject: 'Your invitation to WHS modules', text: paragraphs.join('\n\n'), html, modules
+    };
+  }
+  router.post('/combined', wrap(async (req, res) => {
+    const keys = typeof req.body.modules === 'string' ? [req.body.modules] : req.body.modules;
+    if (!Array.isArray(keys) || !keys.length || keys.length > 100 ||
+        keys.some(key => typeof key !== 'string' || !key || SYSTEM_MODULES.includes(key)) ||
+        new Set(keys).size !== keys.length) {
+      throw new InviteError('Choose one or more distinct teaching modules.');
+    }
+    if (!uuid(req.body.userId) || typeof req.body.module !== 'string' || SYSTEM_MODULES.includes(req.body.module)) {
+      throw new InviteError('Choose an assigned user in a teaching module.');
+    }
+    keys.sort();
+    const content = await combinedSnapshot(keys, req.body.userId, req.user);
+    const draft = (await dbQuery(`INSERT INTO module_invitations(actor_id,user_id,module_key,snapshot)
+      VALUES ($1,$2,$3,$4) RETURNING id`, [req.user.id, req.body.userId, req.body.module, JSON.stringify(content)])).rows[0];
+    res.redirect(ROOT + '/' + draft.id);
+  }));
   router.post('/', wrap(async (req, res) => {
     const content = await snapshot(req.body.module, req.body.userId, req.user);
     const draft = (await dbQuery(`INSERT INTO module_invitations(actor_id,user_id,module_key,snapshot)
@@ -157,7 +225,9 @@ function createModuleInvitesRouter({ dbQuery = query, mail = sendEmail, baseUrl 
     const draft = await draftFor(req);
     if (!draft.valid) throw new InviteError('This preview expired. Prepare a new invitation and send a fresh test.', 409);
     if (!test && req.body.confirm !== 'send') throw new InviteError('Tick the confirmation box after reviewing the test email.');
-    const current = await snapshot(draft.module_key, draft.user_id, req.user);
+    const current = Array.isArray(draft.snapshot.modules)
+      ? await combinedSnapshot(draft.snapshot.modules.map(item => item.key), draft.user_id, req.user)
+      : await snapshot(draft.module_key, draft.user_id, req.user);
     if (!isDeepStrictEqual(current, draft.snapshot)) {
       throw new InviteError('The recipient, role, module or email content changed. Prepare a new invitation and send a fresh test.', 409);
     }
