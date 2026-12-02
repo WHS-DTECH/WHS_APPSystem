@@ -1,0 +1,26 @@
+<%- include('../partials/header') %>
+<section class="page-title">
+  <p class="eyebrow">Administration</p>
+  <h1>Choose modules to invite</h1>
+  <p>Select the assigned modules to include in one email. This does not change access.</p>
+  <p><strong>Recipient:</strong> <%= user.display_name %> (<%= user.email %>)</p>
+</section>
+<section class="panel">
+  <form action="/admin/users/invites/combined" method="post">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <input type="hidden" name="userId" value="<%= userId %>">
+    <input type="hidden" name="module" value="<%= module %>">
+    <fieldset>
+      <legend>Assigned module-wide roles</legend>
+      <% modules.forEach(item => { %>
+        <p>
+          <label><input type="checkbox" name="modules" value="<%= item.key %>" <%= item.error ? 'disabled' : 'checked' %>> <%= item.name %></label>
+          <% if (item.error) { %><br><strong>Cannot invite:</strong> <%= item.error %><% } %>
+        </p>
+      <% }) %>
+    </fieldset>
+    <button class="button button-primary" type="submit">Preview combined invite</button>
+  </form>
+  <p><a class="button" href="/admin/users?module=<%= encodeURIComponent(module) %>">Back to module roles</a></p>
+</section>
+<%- include('../partials/footer') %>
