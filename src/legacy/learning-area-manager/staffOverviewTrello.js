@@ -14,29 +14,40 @@ async function readStaffOverviewCards({ env = process.env, fetchImpl = globalThi
     throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 503 });
   }
 
-  const read = createTrelloReader({ key, token, fetchImpl });
+  const trelloRead = createTrelloReader({ key, token, fetchImpl });
+  async function read(stage, path, fields) {
+    try { return await trelloRead(path, fields); }
+    catch (error) {
+      throw Object.assign(new Error('Staff Overview is unavailable.'), {
+        status: 502, code: stage + '_read_failed',
+        upstreamStatus: Number.isInteger(error.status) ? error.status : undefined
+      });
+    }
+  }
   const [board, grant] = await Promise.all([
-    read('boards/' + BOARD_ID, { fields: 'id,name,shortLink,closed' }),
-    read('tokens/' + encodeURIComponent(token), { fields: 'permissions' })
+    read('board', 'boards/' + BOARD_ID, { fields: 'id,name,shortLink,closed' }),
+    read('grant', 'tokens/' + encodeURIComponent(token), { fields: 'permissions' })
   ]);
-  if (board?.id !== BOARD_ID || board.name !== BOARD_NAME || board.shortLink !== BOARD_SHORT_LINK || board.closed !== false ||
-      !hasReadOnlyBoardGrant(grant, BOARD_ID)) {
-    throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 502 });
+  if (board?.id !== BOARD_ID || board.name !== BOARD_NAME || board.shortLink !== BOARD_SHORT_LINK || board.closed !== false) {
+    throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 502, code: 'board_mismatch' });
+  }
+  if (!hasReadOnlyBoardGrant(grant, BOARD_ID)) {
+    throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 502, code: 'grant_mismatch' });
   }
 
-  const list = await read('lists/' + LIST_ID, { fields: 'id,idBoard,name,closed' });
+  const list = await read('list', 'lists/' + LIST_ID, { fields: 'id,idBoard,name,closed' });
   if (list?.id !== LIST_ID || list.idBoard !== BOARD_ID || list.name !== LIST_NAME || list.closed !== false) {
-    throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 502 });
+    throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 502, code: 'list_mismatch' });
   }
 
-  const cards = await read('lists/' + LIST_ID + '/cards', {
+  const cards = await read('cards', 'lists/' + LIST_ID + '/cards', {
     filter: 'open', fields: 'id,idList,idBoard,name,url,closed,pos'
   });
   if (!Array.isArray(cards) || !cards.every(card =>
     card && ID.test(card.id) && card.idList === LIST_ID && card.idBoard === BOARD_ID &&
     typeof card.name === 'string' && card.name.trim().length > 0 &&
     typeof card.url === 'string' && typeof card.closed === 'boolean' && Number.isFinite(card.pos))) {
-    throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 502 });
+    throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 502, code: 'invalid_cards' });
   }
 
   return cards.map((card, index) => ({ card, index }))

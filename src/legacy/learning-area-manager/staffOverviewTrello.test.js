@@ -86,3 +86,14 @@ test('reports missing server-side credentials without making a Trello request', 
   }), error => error.status === 503 && /unavailable/.test(error.message));
   assert.equal(called, false);
 });
+
+test('upstream failures identify the read stage without exposing credentials or upstream messages', async () => {
+  await assert.rejects(readStaffOverviewCards({
+    env, fetchImpl: async () => { throw Object.assign(new Error(env.TEACHER_PLANNER_TRELLO_TOKEN), { status: 404 }); }
+  }), error => {
+    assert.equal(error.code, 'board_read_failed');
+    assert.equal(error.upstreamStatus, 404);
+    assert.ok(!error.message.includes(env.TEACHER_PLANNER_TRELLO_TOKEN));
+    return true;
+  });
+});
