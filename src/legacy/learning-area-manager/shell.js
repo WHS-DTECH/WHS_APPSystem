@@ -154,7 +154,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     <div class="la-section-heading"><div><h2 id="department-heading">Department Overview</h2></div></div>
     <div class="la-overview-grid">
       <section class="la-panel" aria-labelledby="overview-members-heading">
-        <h3 id="overview-members-heading">LA Members</h3>
+        <h3 id="overview-members-heading">Learning Area Team</h3>
       </section>
       <section class="la-panel" aria-labelledby="overview-disciplines-heading">
         <h3 id="overview-disciplines-heading">Disciplines/Strands</h3>
