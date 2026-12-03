@@ -1,8 +1,9 @@
 const express = require('express');
 const { pool } = require('./db');
-const { query: coreQuery } = require('../../db');
+const { query: coreQuery, pool: corePool } = require('../../db');
 const store = require('./store');
 const { loadDepartments } = require('./departments');
+const { staffAssignments, importStaffDepartments } = require('./staffDepartments');
 const history = require('./history');
 const { STUDENT_PERIOD_KEYS, STUDENT_KEYS, buildStudentHeaderMap, mapStudentRow } = require('./studentTimetable');
 const { createAssessmentRouter } = require('./assessment');
@@ -653,6 +654,36 @@ router.get('/api/staff_upload/all', async (_req, res) => {
     res.json({ staff: rows });
   } catch (error) {
     res.status(500).json({ error: 'Failed to load staff upload data.' });
+  }
+});
+
+router.get('/api/staff_upload/departments', async (_req, res) => {
+  try {
+    const [staff, assignments] = await Promise.all([
+      pool.query('SELECT id,code,first_name,last_name FROM staff_upload'),
+      coreQuery('SELECT id,code,first_name,last_name,department,departments_comma FROM public.department')
+    ]);
+    res.json({ assignments: staffAssignments(staff.rows, assignments.rows) });
+  } catch (error) {
+    console.error('Kamar staff department assignments could not be loaded.', error.message);
+    res.status(503).json({ error: 'Staff department assignments are unavailable. Retry or contact an administrator.' });
+  }
+});
+
+router.post('/api/staff_upload/departments', async (req, res) => {
+  const records = req.body?.staff;
+  if (!Array.isArray(records) || !records.length || records.length > 2000 ||
+      records.some(record => !record || typeof record !== 'object' ||
+        ['code', 'first_name', 'last_name', 'title', 'departments'].some(field => typeof record[field] !== 'string'))) {
+    return res.status(400).json({ error: 'Provide a valid staff department export.' });
+  }
+  try {
+    const staff = await pool.query("SELECT code,first_name,last_name FROM staff_upload WHERE status='Current'");
+    const result = await importStaffDepartments(corePool, staff.rows, records);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('Kamar staff department import failed.', error.message);
+    res.status(500).json({ error: 'Department import failed. No department assignments were changed.' });
   }
 });
 

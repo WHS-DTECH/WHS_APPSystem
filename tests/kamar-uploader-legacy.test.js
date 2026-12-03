@@ -157,6 +157,8 @@ test('Teachers cannot open the uploader or its data APIs', async () => {
     assert.strictEqual((await fetch(`${base}/admin/kamar-uploader/`)).status, 403);
     assert.strictEqual((await fetch(`${base}/admin/kamar-uploader/history.html`)).status, 403);
     assert.strictEqual((await fetch(`${base}/api/staff_upload/all`)).status, 403);
+    assert.strictEqual((await fetch(`${base}/api/staff_upload/departments`)).status, 403);
+    assert.strictEqual((await fetch(`${base}/api/staff_upload/departments`, { method: 'POST' })).status, 403);
     assert.strictEqual((await fetch(`${base}/api/upload_timetable`, { method: 'POST' })).status, 403);
 
     const session = await (await fetch(`${base}/api/auth/session`)).json();
@@ -171,6 +173,7 @@ test('Anonymous users are rejected from the Kamar APIs', async () => {
   try {
     assert.strictEqual((await fetch(`${base}/api/feed/staff/current`)).status, 401);
     assert.strictEqual((await fetch(`${base}/api/staff_upload/all`)).status, 401);
+    assert.strictEqual((await fetch(`${base}/api/staff_upload/departments`)).status, 401);
     assert.strictEqual((await fetch(`${base}/api/auth/session`)).status, 401);
   } finally {
     server.close();
