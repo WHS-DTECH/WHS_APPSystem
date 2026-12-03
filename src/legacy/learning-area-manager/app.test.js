@@ -24,6 +24,8 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     const html = await response.text();
     assert.match(html, /framework\/whs-logo.png/);
     assert.doesNotMatch(html, /Find anything|la-search-panel/);
+    assert.match(html, /class="la-team-hero"/);
+    assert.match(html, /class="la-view-link is-active" href="\?view=my-work" aria-current="page">My Dept Work/);
     assert.match(html, />My Dept Work<\/a>/);
     assert.match(html, /id="my-work-heading">My Dept Work<\/h2>/);
     assert.match(html, /Due soon/);
@@ -54,6 +56,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
     const overview = await (await fetch(url + '?view=department')).text();
     assert.match(overview, /Department Overview/);
+    assert.match(overview, /class="la-view-link is-active" href="\?view=department" aria-current="page">Department Overview/);
     assert.ok(overview.indexOf('Ready for review') < overview.indexOf('Overdue'));
     assert.ok(overview.indexOf('Overdue') < overview.indexOf('Blocked'));
     assert.match(overview, /id="department-view" class="la-view" aria-labelledby="department-heading"/);
@@ -79,8 +82,11 @@ test('department cards link through Global Control for embedded and standalone h
     for (const [key, heading, label] of paths) {
       assert.ok(html.includes(`href="${coreUrl}/launchpad/apps/${key}"><h3>${heading}</h3>`));
       assert.ok(html.includes(`<span>${label}</span>`));
+      assert.ok(html.includes(`href="${coreUrl}/launchpad/apps/${key}">${heading}</a>`));
       assert.ok(dashboard.includes(`href="${coreUrl}/launchpad/apps/${key}">${heading}</a>`));
     }
+    assert.match(html, /aria-label="Department task shortcuts"/);
+    assert.match(html, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
     assert.match(dashboard, /aria-label="Department task shortcuts"/);
     assert.match(dashboard, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
     assert.doesNotMatch(dashboard, /Department operations/);

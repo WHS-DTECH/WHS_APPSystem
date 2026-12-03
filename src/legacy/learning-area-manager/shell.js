@@ -12,6 +12,23 @@ function departmentTasks(baseUrl, coreUrl) {
   ];
 }
 
+function renderTeamHero({ baseUrl, coreUrl, heading, description, viewLabel, viewLinks }) {
+  return `<section class="la-team-hero">
+    <div class="la-team-intro">
+      <p class="la-team-kicker">People first</p><h2>${escape(heading)}</h2>
+      <p>${escape(description)}</p>
+    </div>
+    <div class="la-team-controls">
+      <nav class="la-view-switch" aria-label="${escape(viewLabel)}">
+        ${viewLinks}
+      </nav>
+      <nav class="la-team-shortcuts" aria-label="Department task shortcuts">
+        ${departmentTasks(baseUrl, coreUrl).map(task => `<a href="${escape(task.url)}">${escape(task.title)}</a>`).join('\n        ')}
+      </nav>
+    </div>
+  </section>`;
+}
+
 function renderShell({ baseUrl, coreUrl, standalone, canViewDepartment = false, activeView = 'my-work', now = new Date() }) {
   const asset = (file) => escape(baseUrl + 'framework/' + file);
   const monthYear = new Intl.DateTimeFormat('en-NZ', {
@@ -45,13 +62,13 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     ${standalone ? '<p class="la-development-label">Development workspace</p>' : ''}
   </header>
 
-  <div class="la-view-bar">
-    <nav class="la-view-switch" aria-label="Work view">
-      ${viewLink('my-work', 'My Dept Work')}
-      ${canViewDepartment ? viewLink('department', 'Department Overview') : ''}
-    </nav>
-    <p>${canViewDepartment ? 'Department Overview is available to assigned Lead Teachers and global administrators.' : 'Your assigned work will appear here.'}</p>
-  </div>
+  ${renderTeamHero({
+    baseUrl, coreUrl, heading: 'Your team, in one place.',
+    description: 'Find your department work and access the tools that support your team.',
+    viewLabel: 'Work view',
+    viewLinks: `${viewLink('my-work', 'My Dept Work')}
+        ${canViewDepartment ? viewLink('department', 'Department Overview') : ''}`
+  })}
 
   <section id="my-work-view" class="la-view" aria-labelledby="my-work-heading"${selectedView === 'my-work' ? '' : ' hidden'}>
     <div class="la-section-heading"><div><p class="la-eyebrow">Your workload</p><h2 id="my-work-heading">My Dept Work</h2></div></div>
@@ -117,4 +134,4 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
 
-module.exports = { renderShell, departmentTasks, UPDATED_AT };
+module.exports = { renderShell, departmentTasks, renderTeamHero, UPDATED_AT };
