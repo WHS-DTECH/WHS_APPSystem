@@ -1816,7 +1816,8 @@ verified Technology HoLA access, including administrators whose leadership is
 independently verified; administrator access alone is insufficient. It reads active cards in Trello order from
 list `6b1140cbf127a27aa438d58e` on the private School Email ToDo board
 (`6b020b3780a1adbed48fd7a8`, short link `QsFC8J3m`). The server verifies the
-board, read-only grant, and exact list identity on each request; Trello
+board, read-only grant, and exact list identity on each request. Board identity
+uses its fixed ID and short link, not its editable display name. Trello
 credentials remain server-side and the page cannot change cards. Other
 departments cannot retrieve the list. An empty list and an unavailable Trello
 read are shown as distinct states, with retry for failures.
