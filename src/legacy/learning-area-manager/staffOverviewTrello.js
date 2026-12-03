@@ -32,9 +32,9 @@ async function readStaffOverviewCards({ env = process.env, fetchImpl = globalThi
   const cards = await read('lists/' + LIST_ID + '/cards', {
     filter: 'open', fields: 'id,idList,idBoard,name,url,closed,pos'
   });
-  if (!Array.isArray(cards) || cards.length > 200 || !cards.every(card =>
+  if (!Array.isArray(cards) || !cards.every(card =>
     card && ID.test(card.id) && card.idList === LIST_ID && card.idBoard === BOARD_ID &&
-    typeof card.name === 'string' && card.name.trim().length > 0 && card.name.length <= 1000 &&
+    typeof card.name === 'string' && card.name.trim().length > 0 &&
     typeof card.url === 'string' && typeof card.closed === 'boolean' && Number.isFinite(card.pos))) {
     throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 502 });
   }
