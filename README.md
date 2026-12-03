@@ -1793,7 +1793,9 @@ the same file explicitly refreshes that saved copy; other historical documents
 remain separate. Original Drive files and their sharing settings are never
 changed. Each viewer must connect the same school Google account and retain
 current download access to the source file; profile access alone is insufficient.
-The linked `Google_Drive` environment group supplies the Google Picker settings.
+The linked `Google_Drive` environment group supplies Google sign-in and Picker
+settings. If the Picker API key is invalid, paste a Google Docs or Drive file
+link instead; Google still checks the signed-in viewer's access.
 The app creates `la_pgc_documents` in the existing separate LA Manager database
 when the document feature is first used; no other database is modified.
 The staff-development banner provides shortcuts to the four department task

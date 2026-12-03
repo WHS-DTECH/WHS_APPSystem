@@ -4,10 +4,25 @@ const FILE_ID = /^[A-Za-z0-9_-]{10,200}$/;
 
 function configuration(env) {
   const { GOOGLE_DRIVE_CLIENT_ID: clientId, GOOGLE_DRIVE_API_KEY: apiKey, GOOGLE_DRIVE_APP_ID: appId } = env;
-  if (!clientId || !apiKey || !/^\d+$/.test(appId || '')) {
-    throw new Error('Google Drive is not configured. Check the linked Google_Drive environment group.');
+  if (!clientId) throw new Error('Google Drive sign-in is not configured. Check the linked Google_Drive environment group.');
+  const pickerConfigured = Boolean(apiKey && /^\d+$/.test(appId || ''));
+  return { clientId, scope: SCOPE, pickerConfigured,
+    ...(pickerConfigured ? { apiKey, appId } : {}) };
+}
+
+function fileIdFromLink(value) {
+  if (typeof value !== 'string' || value.length > 2000) return null;
+  let url;
+  try { url = new URL(value.trim()); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  let id;
+  if (url.hostname === 'docs.google.com') {
+    id = /^\/document\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)(?:\/|$)/.exec(url.pathname)?.[1];
+  } else if (url.hostname === 'drive.google.com') {
+    id = /^\/file\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)(?:\/|$)/.exec(url.pathname)?.[1];
+    if (!id && url.pathname === '/open' && url.searchParams.getAll('id').length === 1) id = url.searchParams.get('id');
   }
-  return { clientId, apiKey, appId, scope: SCOPE };
+  return id && FILE_ID.test(id) ? id : null;
 }
 
 function createDocumentDrive(fetchImpl = fetch) {
@@ -73,4 +88,4 @@ function createDocumentDrive(fetchImpl = fetch) {
   return { identity, metadata, download };
 }
 
-module.exports = { configuration, createDocumentDrive, FILE_ID };
+module.exports = { configuration, createDocumentDrive, fileIdFromLink, FILE_ID };

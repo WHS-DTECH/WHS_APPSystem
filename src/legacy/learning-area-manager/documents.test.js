@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const JSZip = require('jszip');
 const { importDocument, DOCX } = require('./documents');
-const { createDocumentDrive } = require('./documentDrive');
+const { configuration, createDocumentDrive, fileIdFromLink } = require('./documentDrive');
 const { createModuleRouter } = require('./app');
 
 async function sample(heading = 'Professional Growth Cycle') {
@@ -51,6 +51,32 @@ test('Drive identity must match the signed-in school account and files require c
   assert.ok(await drive.metadata('valid-token-xxxxxxxxxxxx', 'fixture_drive_id'));
   allowed = false;
   assert.equal(await drive.metadata('valid-token-xxxxxxxxxxxx', 'fixture_drive_id'), null);
+});
+
+test('document links accept only supported Google file URLs and valid IDs', () => {
+  for (const link of [
+    'https://docs.google.com/document/d/fixture_drive_id/edit?usp=sharing',
+    'https://docs.google.com/document/u/0/d/fixture_drive_id/edit',
+    'https://drive.google.com/file/d/fixture_drive_id/view',
+    'https://drive.google.com/open?id=fixture_drive_id'
+  ]) assert.equal(fileIdFromLink(link), 'fixture_drive_id');
+  for (const link of [
+    'http://docs.google.com/document/d/fixture_drive_id/edit',
+    'https://docs.google.com.evil.test/document/d/fixture_drive_id/edit',
+    'https://someone@docs.google.com/document/d/fixture_drive_id/edit',
+    'https://docs.google.com:444/document/d/fixture_drive_id/edit',
+    'https://drive.google.com/drive/folders/fixture_drive_id',
+    'https://drive.google.com/open?id=fixture_drive_id&id=other_drive_id',
+    'https://docs.google.com/document/d/short/edit',
+    'not a URL'
+  ]) assert.equal(fileIdFromLink(link), null, link);
+});
+
+test('Drive sign-in can be configured without the optional Picker', () => {
+  assert.equal(configuration({ GOOGLE_DRIVE_CLIENT_ID: 'client' }).pickerConfigured, false);
+  assert.equal(configuration({ GOOGLE_DRIVE_CLIENT_ID: 'client', GOOGLE_DRIVE_API_KEY: 'key',
+    GOOGLE_DRIVE_APP_ID: '123' }).pickerConfigured, true);
+  assert.throws(() => configuration({}), /sign-in is not configured/);
 });
 
 test('profile documents preserve multiple imports and recheck profile, account and Drive access', async t => {
@@ -102,7 +128,10 @@ test('profile documents preserve multiple imports and recheck profile, account a
   assert.equal((await post('import', selection, 'valid', 'wrong')).status, 403);
   assert.equal((await post('import', selection, 'wrong')).status, 400);
   const first = await (await post('import', selection)).json();
-  assert.equal((await post('import', { ...selection, fileId: 'other_drive_id_123' })).status, 200);
+  const linkSelection = { kind: 'pgc', fileUrl: 'https://docs.google.com/document/d/other_drive_id_123/edit' };
+  assert.equal((await post('import', linkSelection, 'wrong')).status, 400);
+  assert.equal((await post('import', { ...linkSelection, fileUrl: 'https://evil.test/file/d/other_drive_id_123' })).status, 400);
+  assert.equal((await post('import', linkSelection)).status, 200);
   assert.equal((await post('import', { ...selection, kind: 'observation' })).status, 400);
   assert.equal(stored.size, 2, 'a mismatched document leaves saved records untouched');
   let result = await (await post('list', { kind: 'pgc' })).json();
@@ -116,6 +145,7 @@ test('profile documents preserve multiple imports and recheck profile, account a
   assert.equal((await post('import', selection)).status, 200);
   assert.equal(stored.size, 2, 'refreshing one document preserves the other');
   canViewDrive = false;
+  assert.equal((await post('import', linkSelection)).status, 404);
   assert.deepEqual((await (await post('list', { kind: 'pgc' })).json()).documents, []);
   assert.equal((await post(first.id + '/view', {})).status, 404);
   assert.equal((await post(first.id + '/export', {})).status, 404);

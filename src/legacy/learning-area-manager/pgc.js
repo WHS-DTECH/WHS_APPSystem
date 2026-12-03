@@ -156,6 +156,10 @@ function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timeta
       <p class="la-view-note">Import an existing Google Drive document to review its read-only form and export a Word copy. Each viewer must have current access to the source document. The original is never changed; Google Docs conversion may omit comments, history or formatting.</p>
       <div class="la-document-actions"><button type="button" id="la-connect-documents">Connect Google Drive</button>
       <button type="button" id="la-import-document" disabled>Choose and import document</button></div>
+      <label class="la-document-link-label" for="la-document-link">Or paste a Google Docs or Drive document link</label>
+      <div class="la-document-actions"><input id="la-document-link" type="url" maxlength="2000" placeholder="https://docs.google.com/document/d/..." disabled>
+      <button type="button" id="la-import-link" disabled>Import document link</button></div>
+      <p class="la-view-note">If the Google chooser reports an invalid developer key, use the document link while the Google_Drive API key is corrected.</p>
       <p id="la-document-status" role="status" aria-live="polite">Connect your school Google account to view imported documents.</p>
       <div id="la-document-list"></div>
     </div>` : '<p class="la-empty">Document import is not available in this workspace.</p>'}

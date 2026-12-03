@@ -176,6 +176,9 @@
 .la-document-tabs a.is-active { background: #145e46; border-color: #145e46; color: #fff; }
 .la-document-tabs a:focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
 .la-document-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.la-document-link-label { display: block; margin: 16px 0 6px; font-weight: 700; }
+.la-document-actions input { box-sizing: border-box; flex: 1 1 240px; min-width: 0; padding: 9px 12px; border: 1px solid #8eaa9d; border-radius: 8px; font: inherit; }
+.la-document-actions input:focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
 .la-document-actions button, .la-document-record button { padding: 9px 12px; border: 1px solid #145e46; border-radius: 8px; background: #145e46; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .la-document-actions button:disabled, .la-document-record button:disabled { opacity: .5; cursor: not-allowed; }
 .la-document-record { margin-top: 16px; padding: 12px; border: 1px solid var(--la-line); border-radius: 8px; }

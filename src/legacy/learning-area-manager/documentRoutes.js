@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { DOCX, importDocument } = require('./documents');
-const { configuration, createDocumentDrive, FILE_ID } = require('./documentDrive');
+const { configuration, createDocumentDrive, fileIdFromLink, FILE_ID } = require('./documentDrive');
 
 function createDocumentRouter({ query, env = process.env, drive = createDocumentDrive() }) {
   const router = express.Router({ mergeParams: true });
@@ -75,11 +75,13 @@ function createDocumentRouter({ query, env = process.env, drive = createDocument
     res.json({ form: record.form, sourceChanged: file.version !== record.drive_version });
   }));
   router.post('/import', handle(async (req, res) => {
-    if (!kind(req.body?.kind) || typeof req.body?.fileId !== 'string' || !FILE_ID.test(req.body.fileId)) {
-      return res.status(400).json({ error: 'Choose a valid document and form type.' });
+    const fileId = typeof req.body?.fileId === 'string' && FILE_ID.test(req.body.fileId) ? req.body.fileId
+      : fileIdFromLink(req.body?.fileUrl);
+    if (!kind(req.body?.kind) || !fileId) {
+      return res.status(400).json({ error: 'Choose a document or paste a valid Google Docs or Google Drive file link.' });
     }
     await drive.identity(token(req), req.user);
-    const file = await drive.metadata(token(req), req.body.fileId);
+    const file = await drive.metadata(token(req), fileId);
     if (!file) return res.status(404).json({ error: 'The document is unavailable or your account cannot download it.' });
     const docx = await drive.download(token(req), file);
     const form = await importDocument(docx, req.body.kind);
