@@ -8,6 +8,7 @@ const { httpsAppUrl } = require('./appAddresses');
 const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
 const { userHasHubPermission } = require('./hubRoles');
 const { assessmentModerationAccess } = require('./assessmentModerationAccess');
+const { loadLearningAreaTeam } = require('./learningAreaTeam');
 
 const hash = (value) => crypto.createHash('sha256').update(value).digest('base64url');
 const opaque = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -186,6 +187,18 @@ function createModuleIdentityRouter({
     catch {
       console.error('Learning Area Manager department authority check failed.');
       res.status(502).json({ error: 'Current HoLA authority could not be verified. Retry shortly.' });
+    }
+  }));
+  router.post('/learning-area-management-team', wrap(async (req, res) => {
+    const user = await identity(req, res);
+    if (!user) return;
+    if (req.body.client_id?.split(':')[0] !== 'whs-learning-area-manager') {
+      return deny(res, 'Team profiles are restricted to Learning Area Manager.');
+    }
+    try { res.json(await loadLearningAreaTeam(user, directoryQuery, dbQuery)); }
+    catch {
+      console.error('Learning Area Manager team directory load failed.');
+      res.status(502).json({ error: 'The current team directory could not be loaded. Please retry.' });
     }
   }));
   router.post('/attendance-classes', wrap(async (req, res) => {
