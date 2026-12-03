@@ -103,6 +103,8 @@ test('shared search advertises only the signed-in current module', async () => {
   for (const [page, user, expected] of [
     ['/dtech-hub/class-training/home', { email: 'fixture@example.test' }, 'training'],
     ['/dtech-hub/', { email: 'fixture@example.test' }, 'dtech'],
+    ['/whs-learning-area-manager/staff-development', { email: 'fixture@example.test' }, 'core'],
+    ['/whs-learning-area-manager', null, null],
     ['/unknown', { email: 'fixture@example.test' }, null],
     ['/food-room/', null, null]
   ]) {

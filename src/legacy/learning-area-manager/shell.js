@@ -3,6 +3,15 @@ const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
 
+function departmentTasks(baseUrl, coreUrl) {
+  return [
+    { title: 'Curriculum and course planning', example: 'Review the Year 10 WOOD unit plan', label: 'Open WHS Unit Library', url: coreUrl + '/launchpad/apps/whs-unit-library' },
+    { title: 'Assessment and moderation', example: 'Confirm the internal moderation schedule', label: 'Open Assessment Manager', url: coreUrl + '/launchpad/apps/whs-assessment-manager' },
+    { title: 'Reporting and awards', example: 'Complete the report audit for each subject', label: 'Open Student Tracker / Awards', url: coreUrl + '/launchpad/apps/whs-techstudent-tracker' },
+    { title: 'Staff development and PGC', example: 'Complete Term 1 lesson observations', label: 'Open staff development', url: baseUrl + 'staff-development' }
+  ];
+}
+
 function renderShell({ baseUrl, coreUrl, standalone, canViewDepartment = false, activeView = 'my-work', now = new Date() }) {
   const asset = (file) => escape(baseUrl + 'framework/' + file);
   const monthYear = new Intl.DateTimeFormat('en-NZ', {
@@ -35,13 +44,6 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     <div><p class="la-eyebrow">Core Administration</p><h1>Learning Area Manager</h1></div>
     ${standalone ? '<p class="la-development-label">Development workspace</p>' : ''}
   </header>
-
-  <section class="la-search-panel" aria-label="Find anything">
-    <label for="la-search"><span>Find anything</span>
-      <input id="la-search" type="search" maxlength="120" placeholder="Tasks, subjects, staff, terms or resources" autocomplete="off">
-    </label>
-    <p id="la-search-status" role="status" aria-live="polite">Search will cover connected team work, Trello tasks and resources. No search sources are connected yet.</p>
-  </section>
 
   <div class="la-view-bar">
     <nav class="la-view-switch" aria-label="Work view">
@@ -99,11 +101,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     <div class="la-section-heading"><div><p class="la-eyebrow">Team management</p><h2 id="department-tasks-heading">Department Tasks</h2></div></div>
     <p class="la-empty">These are examples, not assigned tasks. Department task records are not connected yet.</p>
     <div class="la-task-grid">
-      <a class="la-task-card la-task-link" href="${escape(coreUrl)}/launchpad/apps/whs-unit-library"><h3>Curriculum and course planning</h3><p>Example task: Review the Year 10 WOOD unit plan</p><span>Open WHS Unit Library</span></a>
-      <a class="la-task-card la-task-link" href="${escape(coreUrl)}/launchpad/apps/whs-assessment-manager"><h3>Assessment and moderation</h3><p>Example task: Confirm the internal moderation schedule</p><span>Open Assessment Manager</span></a>
-      <a class="la-task-card la-task-link" href="${escape(coreUrl)}/launchpad/apps/whs-techstudent-tracker"><h3>Reporting and awards</h3><p>Example task: Complete the report audit for each subject</p><span>Open Student Tracker / Awards</span></a>
-      <a class="la-task-card la-task-link" href="${escape(baseUrl)}staff-development"><h3>Staff development and PGC</h3><p>Example task: Complete Term 1 lesson observations</p><span>Open staff development</span></a>
-      <article class="la-task-card"><h3>Department operations</h3><p>Example task: Collect equipment requests from each subject</p></article>
+      ${departmentTasks(baseUrl, coreUrl).map(task => `<a class="la-task-card la-task-link" href="${escape(task.url)}"><h3>${escape(task.title)}</h3><p>Example task: ${escape(task.example)}</p><span>${escape(task.label)}</span></a>`).join('\n      ')}
     </div>
   </section>
 
@@ -119,4 +117,4 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
 
-module.exports = { renderShell, UPDATED_AT };
+module.exports = { renderShell, departmentTasks, UPDATED_AT };

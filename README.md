@@ -1786,6 +1786,10 @@ is from standalone commit `c054a18`. PGC check-ins, observations, feedback,
 documents and task records are still placeholders and are not connected. The
 profile's PGC form and Lesson observation tabs do not yet sync or rebuild
 documents; team-profile access does not establish access to a Drive document.
+The staff-development banner provides shortcuts to the four department task
+areas; the home-page task examples are not assigned tasks. Global Control's
+navigation search uses the same Core Administration scope as Assessment
+Manager, not staff-development or PGC document content.
 
 Set `LEARNING_AREA_MANAGER_DATABASE_URL` on WHS_APPSystem to the existing
 separate LA Manager database, not Core, KAMAR, Planner or another app's database.
