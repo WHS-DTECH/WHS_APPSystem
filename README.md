@@ -1803,8 +1803,8 @@ settings. If the Picker API key is invalid, paste a Google Docs or Drive file
 link instead; Google still checks the signed-in viewer's access.
 The app creates `la_pgc_documents` in the existing separate LA Manager database
 when the document feature is first used; no other database is modified.
-The home and staff-development banners link to Course Development and four department
-task areas; the My Dept Work examples are not assigned tasks. Course Development
+The home and staff-development banners link to Disciplines & Strands and four department
+task areas; the My Dept Work examples are not assigned tasks. Disciplines & Strands
 offers a subject selector and lists Learning Site, Practical HUB, Workbook and
 Textbook, but its resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
