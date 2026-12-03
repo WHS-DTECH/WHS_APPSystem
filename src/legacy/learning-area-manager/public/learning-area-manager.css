@@ -165,7 +165,9 @@
 .la-profile-hero p:last-child { margin: 0; color: var(--la-muted); }
 .la-profile-section { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; padding: 18px 0; border-top: 1px solid var(--la-line); }
 .la-profile-section h3 { margin: 0 0 6px; font-size: 16px; }
+.la-profile-section h3 a { color: #145e46; text-decoration: underline; }
 .la-profile-section p { margin: 0; color: var(--la-muted); font-size: 14px; }
+.la-profile-connect { margin: 14px 0; }
 .la-status-pill { flex-shrink: 0; padding: 6px 10px; border-radius: 999px; background: #f0f4f1; color: #52665f; font-size: 12px; font-weight: 700; }
 .whs-module-main.la-profile-page { width: min(1700px, 100%); }
 .la-profile-layout { display: grid; grid-template-columns: minmax(320px, .75fr) minmax(0, 1.5fr); align-items: start; gap: 22px; }

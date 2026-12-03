@@ -1796,7 +1796,8 @@ current download access to the source file; profile access alone is insufficient
 After connecting Google Drive, the profile's At a glance section shows whether
 each type has uploaded documents accessible to that viewer. This does not mark
 check-ins, observations or feedback as complete; inaccessible documents are
-not counted.
+not counted. The single connection is shared when switching between document
+tabs on that profile; a page reload or expired Google access requires reconnecting.
 The linked `Google_Drive` environment group supplies Google sign-in and Picker
 settings. If the Picker API key is invalid, paste a Google Docs or Drive file
 link instead; Google still checks the signed-in viewer's access.

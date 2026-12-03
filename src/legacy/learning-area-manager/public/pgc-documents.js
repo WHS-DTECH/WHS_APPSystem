@@ -7,15 +7,18 @@
   const importLink = document.getElementById('la-import-link');
   const status = document.getElementById('la-document-status');
   const list = document.getElementById('la-document-list');
+  const heading = document.getElementById('la-document-heading');
+  const tabLinks = document.querySelectorAll('[data-document-tab]');
   const uploadStatus = {
     pgc: document.getElementById('la-pgc-upload-status'),
     observation: document.getElementById('la-observation-upload-status')
   };
   const api = host.dataset.api;
-  const kind = host.dataset.kind;
+  let kind = host.dataset.kind;
   let config, client, token = '', expires = 0, pending, expiryTimer, pickerReady = false, pickerError = '';
+  let refreshSequence = 0;
 
-  function resetUploads(label = 'Connect Drive') {
+  function resetUploads(label = 'Not checked') {
     for (const indicator of Object.values(uploadStatus)) indicator.textContent = label;
   }
 
@@ -76,6 +79,7 @@
           clearTimeout(expiryTimer);
           expiryTimer = setTimeout(() => {
             token = '';
+            connect.textContent = 'Connect Google Drive';
             setConnected(false);
             resetUploads();
             list.replaceChildren();
@@ -101,6 +105,7 @@
   async function request(path, body, binary = false) {
     if (!token || expires <= Date.now()) {
       token = '';
+      connect.textContent = 'Connect Google Drive';
       setConnected(false);
       resetUploads();
       list.replaceChildren();
@@ -201,21 +206,52 @@
     }
   }
   async function refresh() {
+    const sequence = ++refreshSequence;
     let results;
     try {
       results = await Promise.all(['pgc', 'observation'].map(type => request('list', { kind: type })));
       if (!token || expires <= Date.now()) throw new Error('Google Drive access expired. Connect your school account again.');
     } catch (error) {
+      if (sequence !== refreshSequence) return;
       resetUploads('Unable to check');
       list.replaceChildren();
       throw error;
     }
+    if (sequence !== refreshSequence) return;
     for (const [index, type] of ['pgc', 'observation'].entries()) {
       uploadStatus[type].textContent = results[index].documents.length ? 'Uploaded' : 'None accessible';
     }
     render(results[kind === 'pgc' ? 0 : 1].documents);
     message('Imported documents are shown only while your Google account can access their Drive originals.');
   }
+  async function selectTab(selected) {
+    kind = selected === 'observation' ? 'observation' : 'pgc';
+    host.dataset.kind = kind;
+    heading.textContent = kind === 'pgc' ? 'PGC form' : 'Lesson observation';
+    for (const link of tabLinks) {
+      if (link.hasAttribute('data-document-jump')) continue;
+      const active = link.dataset.documentTab === kind;
+      link.classList.toggle('is-active', active);
+      if (active) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    list.replaceChildren();
+    if (token && expires > Date.now()) {
+      try { await refresh(); } catch (error) { message(error.message, true); }
+    } else {
+      ++refreshSequence;
+    }
+  }
+  for (const link of tabLinks) {
+    link.addEventListener('click', event => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      history.pushState(null, '', link.href);
+      selectTab(link.dataset.documentTab);
+      if (link.hasAttribute('data-document-jump')) document.getElementById('pgc-documents-heading').scrollIntoView();
+    });
+  }
+  globalThis.addEventListener('popstate', () => selectTab(new URL(location.href).searchParams.get('document')));
   function picker() {
     return new Promise((resolve, reject) => {
       let picker;
@@ -248,9 +284,11 @@
       await authorize();
       await refresh();
       setConnected(true);
+      connect.textContent = 'Reconnect Google Drive';
       if (pickerError) message(pickerError, true);
     } catch (error) {
       token = ''; clearTimeout(expiryTimer); setConnected(false); resetUploads(); list.replaceChildren();
+      connect.textContent = 'Connect Google Drive';
       if (!client) connect.textContent = 'Retry Google Drive setup';
       message(error.message, true);
     }
@@ -258,18 +296,19 @@
   });
   choose.addEventListener('click', async () => {
     choose.disabled = true;
+    const selectedKind = kind;
     try {
       if (!token || expires <= Date.now()) throw new Error('Google Drive access expired. Connect your school account again.');
       const file = await picker();
       if (!file) return;
-      await importDocument({ fileId: file.id });
+      await importDocument({ fileId: file.id }, selectedKind);
     } catch (error) { message(error.message, true); }
     finally { setConnected(Boolean(token && expires > Date.now())); }
   });
-  async function importDocument(source) {
+  async function importDocument(source, selectedKind) {
     if (!confirm('Import this document for this staff profile? If it was imported before, its saved copy will be refreshed. The Drive original will not be changed.')) return;
     message('Importing and checking the document...');
-    await request('import', { kind, ...source });
+    await request('import', { kind: selectedKind, ...source });
     try { await refresh(); }
     catch (error) { throw new Error('Document imported, but its status could not be refreshed: ' + error.message); }
     message('Document imported. Its Drive original was not changed.');
@@ -278,7 +317,7 @@
     setConnected(false);
     try {
       if (!linkInput.value.trim()) throw new Error('Paste a Google Docs or Drive document link.');
-      await importDocument({ fileUrl: linkInput.value.trim() });
+      await importDocument({ fileUrl: linkInput.value.trim() }, kind);
     } catch (error) { message(error.message, true); }
     finally { setConnected(Boolean(token && expires > Date.now())); }
   });
