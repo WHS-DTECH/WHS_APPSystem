@@ -24,9 +24,60 @@ function renderTeamHero({ baseUrl, coreUrl, heading, description, viewLabel, vie
       </nav>
       <nav class="la-team-shortcuts" aria-label="Department task shortcuts">
         ${departmentTasks(baseUrl, coreUrl).map(task => `<a href="${escape(task.url)}">${escape(task.title)}</a>`).join('\n        ')}
+        <a href="${escape(baseUrl + 'course-development')}">Course Development</a>
       </nav>
     </div>
   </section>`;
+}
+
+function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, wide = false }) {
+  const asset = file => escape(baseUrl + 'framework/' + file);
+  const date = new Intl.DateTimeFormat('en-NZ', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
+  }).format(new Date(UPDATED_AT));
+  const month = new Intl.DateTimeFormat('en-NZ', {
+    month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
+  }).format(new Date());
+  return `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escape(title)} | Learning Area Manager</title>
+${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` : ''}
+<link rel="icon" type="image/png" href="${asset('whs-logo.png')}">
+<link rel="stylesheet" href="${asset('account-controls.css')}">
+<link rel="stylesheet" href="${asset('module-shell.css')}">
+<link rel="stylesheet" href="${asset('learning-area-manager.css')}">
+</head><body class="whs-module-shell">
+<main class="whs-module-main la-home${wide ? ' la-profile-page' : ''}">
+  <header class="la-brand">
+    <img src="${asset('whs-logo.png')}" alt="Westland High School" width="72" height="72">
+    <div><p class="la-eyebrow">Learning Area Manager</p><h1>${escape(heading)}</h1></div>
+    ${standalone ? '<p class="la-development-label">Development workspace</p>' : ''}
+  </header>
+  ${body}
+</main>
+<footer class="whs-module-footer"><p>&copy; ${escape(month)} Westland High School</p>
+<p>Last Updated: <time datetime="${UPDATED_AT}">${escape(date)}</time></p>
+<p><a href="${escape(coreUrl)}/contact">Contact Web Master</a></p></footer>
+${script ? `<script src="${asset('staff-development.js')}" defer></script>` : ''}
+${documentScript ? `<script src="${asset('pgc-documents.js')}" defer></script>` : ''}
+${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
+</body></html>`;
+}
+
+function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
+  const body = `
+  <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
+  <section class="la-panel" aria-labelledby="course-development-heading">
+    <h2 id="course-development-heading">Course development resources</h2>
+    <ul>
+      <li>Learning Site</li>
+      <li>Practical HUB</li>
+      <li>Workbook</li>
+      <li>Textbook</li>
+    </ul>
+  </section>`;
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Course Development', heading: 'Course Development', body });
 }
 
 function renderShell({ baseUrl, coreUrl, standalone, canViewDepartment = false, activeView = 'my-work', now = new Date() }) {
@@ -134,4 +185,4 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
 
-module.exports = { renderShell, departmentTasks, renderTeamHero, UPDATED_AT };
+module.exports = { renderShell, renderPage, renderCourseDevelopment, departmentTasks, renderTeamHero, UPDATED_AT };

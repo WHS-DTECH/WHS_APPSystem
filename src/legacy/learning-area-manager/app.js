@@ -1,6 +1,6 @@
 const express = require('express');
 const path = require('path');
-const { renderShell } = require('./shell');
+const { renderShell, renderCourseDevelopment } = require('./shell');
 const { renderPgc, renderProfile } = require('./pgc');
 const { createDocumentRouter } = require('./documentRoutes');
 const normalise = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -25,6 +25,14 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
     const activeView = canViewDepartment && req.query.view === 'department' ? 'department' : 'my-work';
     res.type('html').send(renderShell({
       baseUrl: req.baseUrl.replace(/\/$/, '') + '/', coreUrl, standalone, canViewDepartment, activeView
+    }));
+  });
+  router.get('/course-development', (req, res) => {
+    const standalone = Boolean(req.moduleStandalone);
+    res.type('html').send(renderCourseDevelopment({
+      baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
+      coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
+      standalone
     }));
   });
   async function teamData(req, res, next) {
