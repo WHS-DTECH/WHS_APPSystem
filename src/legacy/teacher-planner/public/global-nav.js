@@ -141,6 +141,11 @@
         return module.name === name || (name === 'WHS Assessment Manager' && module.launchPath === '/launchpad/apps/whs-assessment-manager')
           || (name === 'WHS Relief Library' && module.launchPath === '/launchpad/apps/whs-relief-library');
       });
+      modules.forEach(function (module) {
+        if (!module.productionIntegration || used[module.path]) return;
+        used[module.path] = true;
+        link(nav, module.name, module.launchPath || module.path);
+      });
       if (data.isAdmin) {
         nav.appendChild(el('div', { 'class': 'gn-head' }, 'In Development'));
         (data.developmentProjects || []).forEach(function (project) {
