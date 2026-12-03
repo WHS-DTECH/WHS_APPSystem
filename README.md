@@ -1805,7 +1805,7 @@ The app creates `la_pgc_documents` in the existing separate LA Manager database
 when the document feature is first used; no other database is modified.
 The home and staff-development banners link to Disciplines & Strands and four department
 task areas; the My Dept Work examples are not assigned tasks. The home page defaults
-to Department Overview, with LA Members and Disciplines/Strands columns. Disciplines & Strands
+to Department Overview, with Learning Area Team and Disciplines/Strands columns. Disciplines & Strands
 offers a subject selector and lists Learning Site, Practical HUB, Workbook,
 Textbook, Newsletter, School magazine, Budgets and Health & Safety, but its
 resources are not connected or filtered yet. Global Control's
