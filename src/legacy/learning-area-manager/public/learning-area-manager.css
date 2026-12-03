@@ -87,7 +87,7 @@
 
 .la-overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .la-overview-grid .la-panel { min-width: 0; margin-top: 0; }
-.la-overview-grid h3 { margin-bottom: 12px; }
+.la-overview-grid h3 { margin-bottom: 0; }
 .la-work-grid,
 .la-subject-grid,
 .la-task-grid {

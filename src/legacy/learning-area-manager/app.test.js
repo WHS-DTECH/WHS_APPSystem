@@ -72,7 +72,8 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
     const defaultOverview = await (await fetch(url)).text();
     assert.match(defaultOverview, /id="department-view" class="la-view" aria-labelledby="department-heading">/);
-    assert.match(defaultOverview, /class="la-overview-grid">[\s\S]*id="overview-subjects-heading">Subjects<\/h3>[\s\S]*href="\/module\/course-development">View subjects<\/a>[\s\S]*id="overview-staff-heading">Staff<\/h3>[\s\S]*href="\/module\/staff-development">Staff development<\/a>/);
+    assert.match(defaultOverview, /<section class="la-panel" aria-labelledby="overview-subjects-heading">\s*<h3 id="overview-subjects-heading">Subjects<\/h3>\s*<\/section>\s*<section class="la-panel" aria-labelledby="overview-students-heading">\s*<h3 id="overview-students-heading">Students<\/h3>\s*<\/section>/);
+    assert.doesNotMatch(defaultOverview, /Your department|View subjects/);
     const overview = await (await fetch(url + '?view=department')).text();
     assert.match(overview, /Department Overview/);
     assert.match(overview, /class="la-view-link is-active" href="\?view=department" aria-current="page">Department Overview/);
