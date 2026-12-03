@@ -114,13 +114,13 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     </div>
   </section>
 
-  <section class="la-panel" aria-labelledby="department-tasks-heading">
+  ${selectedView === 'my-work' ? `<section class="la-panel" aria-labelledby="department-tasks-heading">
     <div class="la-section-heading"><div><p class="la-eyebrow">Team management</p><h2 id="department-tasks-heading">Department Tasks</h2></div></div>
     <p class="la-empty">These are examples, not assigned tasks. Department task records are not connected yet.</p>
     <div class="la-task-grid">
       ${departmentTasks(baseUrl, coreUrl).map(task => `<a class="la-task-card la-task-link" href="${escape(task.url)}"><h3>${escape(task.title)}</h3><p>Example task: ${escape(task.example)}</p><span>${escape(task.label)}</span></a>`).join('\n      ')}
     </div>
-  </section>
+  </section>` : ''}
 
   <p class="la-connection-note">${standalone ? 'Development only. ' : ''}No task records are connected. External Trello and Teacher Planner records will remain read-only.</p>
 </main>

@@ -61,6 +61,9 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.ok(overview.indexOf('Overdue') < overview.indexOf('Blocked'));
     assert.match(overview, /id="department-view" class="la-view" aria-labelledby="department-heading"/);
     assert.doesNotMatch(overview, /id="department-view" class="la-view" aria-labelledby="department-heading" hidden/);
+    assert.doesNotMatch(overview, /id="department-tasks-heading"|Example task:/);
+    assert.match(overview, /aria-label="Department task shortcuts"/);
+    assert.match(overview, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
 
     user = { roles: ['Teacher'] };
     const deniedOverview = await (await fetch(url + '?view=department')).text();
