@@ -38,6 +38,9 @@ test('Planner year badge follows selected and restored years while preserving ye
 test('integrated projects are excluded from development navigation without deleting registry details', async () => {
   let body;
   await navData(async sql => {
+    if (sql.includes("WHERE stage='released'")) {
+      return { rows: [{ slug: 'teacher-planner' }] };
+    }
     if (sql.includes('FROM module_builder_projects')) {
       assert.match(sql, /NOT EXISTS \(SELECT 1 FROM modules m WHERE m.module_key=p.slug\s+AND \(m.path LIKE '\/%' OR m.module_key='whs-assessment-manager'\)\)/);
       return { rows: [{ id: 'bus', name: 'Bus Controller App', app_url: 'https://bus.example.test' }] };
@@ -49,7 +52,8 @@ test('integrated projects are excluded from development navigation without delet
     { locals: { isAdmin: true }, set() {}, json(value) { body = value; } },
     error => { throw error; });
   assert.deepEqual(body.developmentProjects.map(project => project.name), ['Bus Controller App']);
-  assert.deepEqual(body.modules, [{ name: 'Teacher Planner', path: '/teacher-planner/', launchPath: '/launchpad/apps/teacher-planner' }]);
+  assert.deepEqual(body.modules, [{ name: 'Teacher Planner', path: '/teacher-planner/',
+    launchPath: '/launchpad/apps/teacher-planner', productionIntegration: true }]);
 });
 
 test('Teacher Planner renders once under Modules with its stable integrated launch link', () => {
