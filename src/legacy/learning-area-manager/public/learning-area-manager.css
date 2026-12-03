@@ -58,17 +58,7 @@
 
 .la-home button:focus-visible,
 .la-home a:focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
-.la-help,
-.la-view-bar > p { margin: 10px 0 0; color: var(--la-muted); font-size: 13px; }
-
-.la-view-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 20px 0;
-}
-.la-view-bar > p { margin: 0; text-align: right; }
+.la-help { margin: 10px 0 0; color: var(--la-muted); font-size: 13px; }
 .la-view-switch { display: flex; gap: 8px; flex-wrap: wrap; }
 .la-view-link {
   display: inline-block;
@@ -206,8 +196,6 @@
   .la-subject-grid,
   .la-task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .la-person-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .la-view-bar { align-items: flex-start; flex-direction: column; }
-  .la-view-bar > p { text-align: left; }
 }
 
 @media (max-width: 480px) {

@@ -1,4 +1,4 @@
-const { UPDATED_AT, departmentTasks } = require('./shell');
+const { UPDATED_AT, renderTeamHero } = require('./shell');
 
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -74,21 +74,13 @@ function renderPgc({ baseUrl, coreUrl, standalone, team, canViewDepartment, acti
   const viewLink = (view, label) => `<a class="la-view-link${activeView === view ? ' is-active' : ''}" href="?view=${view}"${activeView === view ? ' aria-current="page"' : ''}>${label}</a>`;
   const body = `
   <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
-  <section class="la-team-hero">
-    <div class="la-team-intro">
-      <p class="la-team-kicker">People first</p><h2>${overview ? 'Your team, in one place.' : 'Your professional growth.'}</h2>
-      <p>${overview ? 'Get to know where each team member is at, with a dedicated space for their professional growth.' : 'A personal space for your check-ins, observations, feedback and next steps.'}</p>
-    </div>
-    <div class="la-team-controls">
-      <nav class="la-view-switch" aria-label="Staff development view">
-        ${canViewDepartment ? viewLink('department', 'Department Overview') : ''}
-        ${viewLink('my-work', 'My profile')}
-      </nav>
-      <nav class="la-team-shortcuts" aria-label="Department task shortcuts">
-        ${departmentTasks(baseUrl, coreUrl).map(task => `<a href="${escape(task.url)}">${escape(task.title)}</a>`).join('\n        ')}
-      </nav>
-    </div>
-  </section>
+  ${renderTeamHero({
+    baseUrl, coreUrl, heading: overview ? 'Your team, in one place.' : 'Your professional growth.',
+    description: overview ? 'Get to know where each team member is at, with a dedicated space for their professional growth.' : 'A personal space for your check-ins, observations, feedback and next steps.',
+    viewLabel: 'Staff development view',
+    viewLinks: `${canViewDepartment ? viewLink('department', 'Department Overview') : ''}
+        ${viewLink('my-work', 'My profile')}`
+  })}
   ${overview ? `<section class="la-panel la-team-section" aria-labelledby="team-heading">
     <div class="la-section-heading"><div><p class="la-eyebrow">Your people</p><h2 id="team-heading">Team members</h2></div></div>
     <p class="la-view-note">Choose a person to open their profile. Team membership comes from current KAMAR staff and saved department assignments.</p>
