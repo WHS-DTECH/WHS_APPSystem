@@ -60,6 +60,7 @@ test('moderation authority bridge requires the registered Assessment Manager cli
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({ client_id: client, departments: ['Forged'], all: true })
     });
+
   assert.equal((await post(undefined, '')).status, 401);
   assert.equal((await post('teacher-planner:development')).status, 403);
   assert.equal(directoryReads, 0);
@@ -72,4 +73,20 @@ test('moderation authority bridge requires the registered Assessment Manager cli
   allowed = true; role = 'Teacher'; unavailable = true;
   assert.equal((await post()).status, 502);
   assert.equal(directoryReads, 1);
+  const laPost = (client = 'whs-learning-area-manager:development', token = 'A'.repeat(43)) => fetch(
+    `http://127.0.0.1:${server.address().port}/module-auth/learning-area-management-access`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ client_id: client, all: true, departments: ['Forged'] })
+    });
+  assert.equal((await laPost(undefined, '')).status, 401);
+  assert.equal((await laPost('whs-assessment-manager:development')).status, 403);
+  role = 'ADMIN'; unavailable = false;
+  const laResponse = await laPost();
+  assert.equal(laResponse.status, 200);
+  assert.equal(laResponse.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await laResponse.json(), { all: true, departments: [] });
+  allowed = false;
+  assert.equal((await laPost()).status, 401);
+  allowed = true; role = 'Teacher'; unavailable = true;
+  assert.equal((await laPost()).status, 502);
 });
