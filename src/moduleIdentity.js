@@ -9,6 +9,7 @@ const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
 const { userHasHubPermission } = require('./hubRoles');
 const { assessmentModerationAccess } = require('./assessmentModerationAccess');
 const { loadLearningAreaTeam } = require('./learningAreaTeam');
+const { loadLearningAreaTimetable } = require('./learningAreaTimetable');
 
 const hash = (value) => crypto.createHash('sha256').update(value).digest('base64url');
 const opaque = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -199,6 +200,19 @@ function createModuleIdentityRouter({
     catch {
       console.error('Learning Area Manager team directory load failed.');
       res.status(502).json({ error: 'The current team directory could not be loaded. Please retry.' });
+    }
+  }));
+  router.post('/learning-area-management-timetable', wrap(async (req, res) => {
+    const user = await identity(req, res);
+    if (!user) return;
+    if (req.body.client_id?.split(':')[0] !== 'whs-learning-area-manager') {
+      return deny(res, 'Staff timetables are restricted to Learning Area Manager.');
+    }
+    try { res.json(await loadLearningAreaTimetable(user, req.body.staff_id, directoryQuery, dbQuery)); }
+    catch (error) {
+      console.error('Learning Area Manager timetable request failed:', error.code || 'source_unavailable');
+      res.status(error.status || 502).json({ code: error.status ? error.code : 'source_unavailable',
+        error: error.status ? error.message : 'The KAMAR staff timetable could not be loaded. Please retry.' });
     }
   }));
   router.post('/attendance-classes', wrap(async (req, res) => {
