@@ -129,7 +129,9 @@ does not grant the staff development department overview.
 Its `POST /module-auth/learning-area-management-team` bridge checks the same
 authority for every request and returns only current staff matched to curated
 department assignments in the verified leader's scope, or all departments for
-global ADMINs. A staff member can see their own uniquely email-and-name-matched
+global ADMINs. It includes all confirmed department names for each already
+authorised staff member without granting access to additional people. A staff
+member can see their own uniquely email-and-name-matched
 profile. Duplicate, conflicting or unresolved assignments are excluded and flagged; school
 emails are used only for matching and are not returned. No PGC records, Trello
 data or document contents are supplied.

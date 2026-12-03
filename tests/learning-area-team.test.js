@@ -40,7 +40,7 @@ test('team directory verifies identity, limits department scope and excludes amb
   assert.deepEqual(result.access, { all: false, departments: ['Technology'] });
   assert.deepEqual(result.departments, ['Technology']);
   assert.deepEqual(result.people.map(person => person.id), ['1', '2']);
-  assert.deepEqual(result.people.find(person => person.id === '2').departments, ['Technology']);
+  assert.deepEqual(result.people.find(person => person.id === '2').departments, ['Technology', 'Science']);
   assert.equal(result.myId, '1');
   assert.equal(result.unmatched, true);
   assert.doesNotMatch(JSON.stringify(result), /example\.test|Science Example/);
