@@ -117,7 +117,7 @@ function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderP
       throw new BuilderError('An operation is running or unconfirmed. Inspect the provider and reconcile it before further changes.', 409);
     }
   }
-  router.use('/production', createProductionIntegrationRouter({ dbQuery, load, ensureIdle }));
+  router.use('/production', createProductionIntegrationRouter({ dbQuery, load, ensureIdle, providers }));
   function reviewData(project, environment, action) {
     option(action, Object.keys(ACTIONS), 'provisioning action');
     if (project.stage === 'archived' || project.stage === 'released') throw new BuilderError('Archived/released projects cannot be provisioned by the development wizard.');

@@ -575,8 +575,18 @@ confirm each readiness check, and supply the deployed Core commit and rollback
 plan. The review displays the access consequences; explicit consent and the
 project key are required for cutover. It atomically registers the embedded
 destination or changes an existing module from its recorded development URL,
-marks the project released, and records the administrator's attestations in
-operation history. Released embedded projects appear under Modules in the shared
+marks the project released, and automatically suspends the recorded Render
+development web service. The service must match its recorded ID, name, URL,
+repository, branch and workspace, must not be shared by another project or
+module, and must not be WHS_APPSystem itself. Databases remain running and
+separate. Suspension requires the configured Render workspace and API key, plus
+Render's `RENDER_SERVICE_ID` and the Core `APP_BASE_URL` (or `RENDER_EXTERNAL_URL`)
+to identify the current service. Resume the old web service in Render before
+using it for rollback.
+If suspension fails or its outcome is uncertain, the cutover remains recorded;
+inspect Render and the operation history before retrying or reconciling.
+The builder records the administrator's attestations in operation history.
+Released embedded projects appear under Modules in the shared
 navigation. Existing module settings, assignments, development resources
 and data are preserved. Existing app-wide assignments may immediately grant
 production access; administrators must review both active and inactive accounts.

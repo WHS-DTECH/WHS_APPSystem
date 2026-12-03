@@ -6,11 +6,11 @@
   <p>Target in WHS_APPSystem: <code><%= plan.path %></code> · project key: <code><%= plan.project.slug %></code></p>
 </section>
 <% if (completed) { %>
-  <section class="panel" role="status"><strong>Cutover recorded.</strong> Check the app in Modules and test access. The development service and all databases remain untouched.</section>
+  <section class="panel" role="status"><strong>Cutover recorded.</strong> The development web service is suspended. Check the app in Modules and test access. All databases remain untouched.</section>
 <% } %>
 <section class="panel mb-warning">
   <strong>This is a navigation cutover, not an automatic code merge or deployment.</strong>
-  <p>Integrate and deploy the app-specific web service first. Keep its database separate, configure its connection securely, preserve identities, verify backups and test the deployed app. No database merge is permitted.</p>
+  <p>Integrate and deploy the app-specific web service first. Keep its database separate, configure its connection securely, preserve identities, verify backups and test the deployed app. After cutover, the recorded development web service is automatically suspended; resume it in Render before using it for rollback. No database merge is permitted.</p>
   <p>Existing app-wide assignments can immediately grant production access. Global administrators also have access. Review <a href="/admin/hub-access">Global Hub Access</a> and <a href="/admin/teachers">teacher assignments</a>, including inactive accounts that may later be reactivated.</p>
 </section>
 <section class="panel">
@@ -18,7 +18,7 @@
   <dl>
     <dt>Repository</dt><dd><%= plan.project.repository || 'Not recorded' %> · branch <%= plan.project.branch %></dd>
     <dt>Current module</dt><dd><%= plan.existing ? plan.existing.path : 'Not registered' %></dd>
-    <dt>Development service</dt><dd><%= plan.developmentUrl || 'Not recorded' %> (will not be changed)</dd>
+    <dt>Development service</dt><dd><%= plan.developmentUrl || 'Not recorded' %> · <%= plan.developmentService.serviceId || 'No Render service ID recorded' %> (will be suspended after cutover)</dd>
     <dt>Currently assigned active accounts</dt><dd><%= plan.assignments.length %></dd>
   </dl>
   <details><summary>Show currently assigned active accounts</summary>

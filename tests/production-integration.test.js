@@ -32,17 +32,33 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
   const project = { id: 'project-id', slug: 'example-module', name: 'Example', description: 'Example app',
     repository: 'WHS-DTECH/example-module', branch: 'main', stage: 'development',
     revision: 1, mount_path: '/example-module/', listed_as_student_app: false };
-  const environments = [{ kind: 'development', config: { appUrl: 'https://dev.example.test/' } }];
+  const environments = [{ kind: 'development', config: { appUrl: 'https://dev.example.test/', serviceId: 'srv-test', serviceName: 'example-development' } }];
   const modules = [];
   const assignments = [{ id: 'person-id', display_name: 'Example', email: 'example@example.test' }];
   const writes = [];
+  const suspensions = [];
+  let suspensionError;
+  const providers = {
+    inspectDevelopmentService: async (_project, settings) => ({
+      id: settings.serviceId, name: settings.serviceName, url: new URL(settings.appUrl).origin, suspended: 'not_suspended'
+    }),
+    suspendDevelopmentService: async (_project, settings) => {
+      suspensions.push(settings.serviceId);
+      if (suspensionError) throw suspensionError;
+      return { suspended: 'suspended' };
+    }
+  };
+  const outcomes = [];
   const dbQuery = async (sql, params = []) => {
     if (sql.startsWith('SELECT * FROM module_builder_projects')) return { rows: [{ ...project }] };
     if (sql.startsWith('SELECT * FROM module_builder_environments')) return { rows: environments };
     if (sql.startsWith('SELECT 1 FROM module_builder_operations')) return { rows: [] };
     if (sql.startsWith('SELECT id,module_key')) return { rows: modules.map(item => ({ ...item })) };
     if (sql.startsWith('SELECT DISTINCT u.id')) return { rows: assignments.map(item => ({ ...item })) };
+    if (sql.startsWith('SELECT project_id FROM module_builder_environments')) return { rows: [] };
+    if (sql.startsWith('SELECT module_key FROM modules')) return { rows: [] };
     if (sql.startsWith('WITH locked AS MATERIALIZED')) { writes.push(params); return { rows: [{ id: 'audit-id' }] }; }
+    if (sql.startsWith('WITH completed AS')) { outcomes.push(params); return { rows: [{ id: 'project-id' }] }; }
     throw new Error('Unexpected query: ' + sql);
   };
   const app = express();
@@ -98,21 +114,23 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
         res.locals.activeRole = 'ADMIN';
         next();
       });
-      app.use('/module-builder', createModuleBuilderRouter({ dbQuery: query, providers: {} }));
+      app.use('/module-builder', createModuleBuilderRouter({ dbQuery: query, providers }));
       app.use((error, req, res, next) => { console.error(error); res.status(500).send('test failure'); });
       server = app.listen(0, '127.0.0.1');
       await new Promise(resolve => server.once('listening', resolve));
       const base = `http://127.0.0.1:${server.address().port}/module-builder/production/`;
-      for (const existing of [false, true]) {
+      for (const scenario of ['new', 'existing', 'uncertain']) {
+        const existing = scenario === 'existing';
         const id = crypto.randomUUID();
-        const slug = existing ? 'existing-app' : 'new-app';
+        const slug = `${scenario}-app`;
+        const developmentUrl = `https://${slug}.example.test/`;
         await query(`INSERT INTO module_builder_projects(id,slug,name,description,repository,branch,stage,revision,
           mount_path,listed_as_student_app,deployment_type) VALUES ($1,$2,'App','Description','owner/repo','main',
           'development',1,$3,false,'independent')`, [id, slug, `/${slug}/`]);
         await query(`INSERT INTO module_builder_environments VALUES ($1,'development',$2::jsonb)`,
-          [id, JSON.stringify({ appUrl: 'https://development.example.test/' })]);
+          [id, JSON.stringify({ appUrl: developmentUrl, serviceId: `srv-${scenario}`, serviceName: `${slug}-development` })]);
         if (existing) await query(`INSERT INTO modules(module_key,display_name,description,path,is_active)
-          VALUES ($1,'Existing name','Existing description','https://development.example.test/',true)`, [slug]);
+          VALUES ($1,'Existing name','Existing description',$2,true)`, [slug, developmentUrl]);
         const response = await fetch(base + id);
         assert.equal(response.status, 200);
         const cookie = response.headers.get('set-cookie').split(';')[0];
@@ -121,19 +139,42 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
           method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(body)
         });
+        if (scenario === 'new') {
+          await query(`INSERT INTO modules(module_key,path,is_active) VALUES ('other-service',$1,true)`, [developmentUrl + 'nested?view=1']);
+          assert.equal((await post('/review', { ...input, csrf })).status, 409);
+          await query("DELETE FROM modules WHERE module_key='other-service'");
+        }
         const review = await post('/review', { ...input, csrf });
         assert.equal(review.status, 200);
         const approval = (await review.text()).match(/name="approval" value="([^"]+)"/)[1];
-        assert.equal((await post('/confirm', { csrf, approval, confirm: slug, consent: 'yes' })).status, 302);
+        if (scenario === 'uncertain') suspensionError = new Error('provider connection failed');
+        assert.equal((await post('/confirm', { csrf, approval, confirm: slug, consent: 'yes' })).status,
+          scenario === 'uncertain' ? 502 : 302);
+        suspensionError = null;
         const module = (await query('SELECT * FROM modules WHERE module_key=$1', [slug])).rows[0];
         assert.equal(module.path, `/${slug}/`);
         assert.equal(module.display_name, existing ? 'Existing name' : 'App');
-        const saved = (await query('SELECT stage,deployment_type,revision FROM module_builder_projects WHERE id=$1', [id])).rows[0];
-        assert.deepEqual(saved, { stage: 'released', deployment_type: 'embedded', revision: 2 });
-        const audit = (await query('SELECT kind,status FROM module_builder_operations WHERE project_id=$1', [id])).rows;
-        assert.deepEqual(audit, [{ kind: 'production-cutover', status: 'succeeded' }]);
+        const saved = (await query('SELECT stage,deployment_type,revision,active_operation FROM module_builder_projects WHERE id=$1', [id])).rows[0];
+        assert.equal(saved.stage, 'released');
+        assert.equal(saved.deployment_type, 'embedded');
+        assert.equal(saved.revision, 2);
+        const audit = (await query('SELECT id,kind,status FROM module_builder_operations WHERE project_id=$1', [id])).rows;
+        assert.equal(audit.length, 1);
+        assert.equal(audit[0].kind, 'production-cutover');
+        assert.equal(audit[0].status, scenario === 'uncertain' ? 'uncertain' : 'succeeded');
+        assert.equal(saved.active_operation, scenario === 'uncertain' ? audit[0].id : null);
+        if (scenario === 'uncertain') {
+          assert.equal((await fetch(base + id, { headers: { cookie } })).status, 409);
+          const reconciled = await fetch(`http://127.0.0.1:${server.address().port}/module-builder/${id}/reconcile/${audit[0].id}`, {
+            method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ csrf, confirm: slug, inspected: 'yes', note: 'Checked the service in Render.' })
+          });
+          assert.equal(reconciled.status, 302);
+          assert.equal((await query('SELECT active_operation FROM module_builder_projects WHERE id=$1', [id])).rows[0].active_operation, null);
+          assert.equal((await query('SELECT status FROM module_builder_operations WHERE id=$1', [audit[0].id])).rows[0].status, 'resolved');
+        }
         const environment = (await query('SELECT config FROM module_builder_environments WHERE project_id=$1', [id])).rows[0];
-        assert.equal(environment.config.appUrl, 'https://development.example.test/');
+        assert.equal(environment.config.appUrl, developmentUrl);
       }
     } finally {
       if (server) await new Promise(resolve => server.close(resolve));
@@ -142,7 +183,7 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
       await admin.end();
     }
   });
-  app.use('/module-builder', createModuleBuilderRouter({ dbQuery, providers: {} }));
+  app.use('/module-builder', createModuleBuilderRouter({ dbQuery, providers }));
   app.use((error, req, res, next) => { console.error(error); res.status(500).send('test failure'); });
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -176,10 +217,19 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
   approval = await review();
   assert.equal((await post('/confirm', { csrf, approval, confirm: project.slug, consent: 'yes' })).status, 302);
   assert.equal(writes.length, 1);
+  assert.deepEqual(suspensions.slice(-1), ['srv-test']);
   assert.equal(writes[0][2], '/example-module/');
   assert.doesNotMatch(writes[0][7], /example@example.test/);
   assert.match(await (await fetch(base + route, { headers: { cookie } })).text(), /Cutover recorded/);
   assert.equal((await post('/confirm', { csrf, approval, confirm: project.slug, consent: 'yes' })).status, 409);
+  suspensionError = new Error('provider connection failed');
+  approval = await review();
+  const failed = await post('/confirm', { csrf, approval, confirm: project.slug, consent: 'yes' });
+  assert.equal(failed.status, 502);
+  assert.match(await failed.text(), /Cutover completed, but the development web service suspension was not confirmed/);
+  assert.equal(outcomes.at(-1)[1], 'uncertain');
+  assert.equal(outcomes.at(-1)[3], true);
+  suspensionError = null;
   modules.push({ id: 'other-module', module_key: 'other', path: '/example-module/child/', is_active: true });
   assert.equal((await fetch(base + route, { headers: { cookie } })).status, 409);
   modules.pop();

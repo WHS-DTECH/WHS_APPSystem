@@ -27,7 +27,7 @@ function createBuilderProviders({ env = process.env, fetchImpl = fetch } = {}) {
     renderEnvGroupId: sharedGroupId
   });
 
-  async function api(provider, endpoint, method = 'GET', body) {
+  async function api(provider, endpoint, method = 'GET', body, emptyResponse = false) {
     const github = provider === 'GitHub';
     const token = github ? env.MODULE_BUILDER_GITHUB_TOKEN : env.MODULE_BUILDER_RENDER_API_KEY;
     if (!token) throw new BuilderError(`${provider} provisioning credential is not configured.`, 503);
@@ -52,6 +52,7 @@ function createBuilderProviders({ env = process.env, fetchImpl = fetch } = {}) {
       throw new BuilderError(`${provider} returned HTTP ${response.status}. Check permissions, resource availability, plan eligibility and provider settings.`,
         502, method !== 'GET' && (response.status >= 500 || response.status === 408));
     }
+    if (emptyResponse) return;
     try { return await response.json(); } catch {
       throw new BuilderError(`${provider} returned an unreadable response. Check its dashboard.`, 502, method !== 'GET');
     }
@@ -259,6 +260,55 @@ function createBuilderProviders({ env = process.env, fetchImpl = fetch } = {}) {
     return result;
   }
 
+  async function inspectDevelopmentService(project, settings) {
+    const id = settings.serviceId;
+    if (!/^srv-[a-z0-9]+$/.test(id || '') || !project.repository || !settings.appUrl) {
+      throw new BuilderError('Record the development web service ID, HTTPS address and repository before production cutover.', 409);
+    }
+    if (!ownerId || !env.RENDER_SERVICE_ID || !(env.APP_BASE_URL || env.RENDER_EXTERNAL_URL)) {
+      throw new BuilderError('Render workspace and the current Core service identity must be configured before suspension.', 503);
+    }
+    let appOrigin, coreOrigin;
+    try {
+      appOrigin = new URL(settings.appUrl);
+      coreOrigin = new URL(env.APP_BASE_URL || env.RENDER_EXTERNAL_URL);
+    } catch { throw new BuilderError('Check the development and Core service addresses before suspension.', 409); }
+    if (appOrigin.protocol !== 'https:' || appOrigin.username || appOrigin.password ||
+        appOrigin.pathname !== '/' || appOrigin.search || appOrigin.hash ||
+        id === env.RENDER_SERVICE_ID || appOrigin.origin === coreOrigin.origin) {
+      throw new BuilderError('The development service must be separate from WHS_APPSystem and use its recorded HTTPS origin.', 409);
+    }
+    const remote = await api('Render', `/services/${id}`);
+    if (remote.id !== id || remote.ownerId !== ownerId || remote.type !== 'web_service' ||
+        remote.name !== settings.serviceName ||
+        String(remote.repo || '').replace(/\.git$/, '').toLowerCase() !== `https://github.com/${project.repository}`.toLowerCase() ||
+        remote.branch !== project.branch || !['suspended', 'not_suspended'].includes(remote.suspended)) {
+      throw new BuilderError('The recorded development service does not match its Render workspace, name, repository, branch or web-service type.', 409);
+    }
+    let remoteOrigin;
+    try { remoteOrigin = new URL(remote.serviceDetails.url).origin; } catch {
+      throw new BuilderError('Render did not return a valid development web service address.', 409);
+    }
+    if (remoteOrigin !== appOrigin.origin) throw new BuilderError('The recorded development address does not match the Render web service.', 409);
+    return { id, name: remote.name, url: appOrigin.origin, suspended: remote.suspended };
+  }
+
+  async function suspendDevelopmentService(project, settings) {
+    const service = await inspectDevelopmentService(project, settings);
+    if (service.suspended === 'suspended') return service;
+    await api('Render', `/services/${service.id}/suspend`, 'POST', undefined, true);
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (attempt) await new Promise(resolve => setTimeout(resolve, 500));
+        const observed = await inspectDevelopmentService(project, settings);
+        if (observed.suspended === 'suspended') return observed;
+      }
+    } catch {
+      throw new BuilderError('Render accepted suspension, but its final status could not be verified. Inspect Render before reconciliation.', 502, true);
+    }
+    throw new BuilderError('Render accepted suspension, but the service is not yet confirmed suspended. Inspect Render before reconciliation.', 502, true);
+  }
+
   async function setupStatus(project, settings) {
     const db = await api('Render', `/postgres/${settings.databaseId}`);
     if (db.owner?.id !== ownerId || db.region !== 'oregon' || !['basic_256mb', '0.1c-256mb'].includes(db.plan)) {
@@ -308,7 +358,7 @@ function createBuilderProviders({ env = process.env, fetchImpl = fetch } = {}) {
       appUrl: origin, deployId: deployment.id || '', commit: deployment.commit.id };
   }
 
-  return { configuration, preflight, setupStatus, repository, scaffold: (project, settings) => scaffold(project, settings), upgrade: (project, settings) => scaffold(project, settings, true), database, service, verify };
+  return { configuration, preflight, setupStatus, repository, scaffold: (project, settings) => scaffold(project, settings), upgrade: (project, settings) => scaffold(project, settings, true), database, service, verify, inspectDevelopmentService, suspendDevelopmentService };
 }
 
 module.exports = { BuilderError, createBuilderProviders };

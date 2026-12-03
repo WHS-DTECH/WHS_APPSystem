@@ -272,6 +272,57 @@ test('provider failures are explicit, redact response bodies, and mark ambiguous
   await assert.rejects(missing.database(project, settings), /workspace ID is not configured/);
 });
 
+test('cutover suspends only the verified development web service and confirms the outcome', async () => {
+  const serviceEnv = { ...env, RENDER_SERVICE_ID: 'srv-core', APP_BASE_URL: 'https://core.onrender.com' };
+  const serviceSettings = { serviceId: 'srv-fixture', serviceName: 'example-module-dev', appUrl: 'https://example.onrender.com/' };
+  const remote = { id: 'srv-fixture', ownerId: 'tea-fixture', type: 'web_service', name: 'example-module-dev',
+    repo: 'https://github.com/WHS-DTECH/example-module', branch: 'main', suspended: 'not_suspended',
+    serviceDetails: { url: 'https://example.onrender.com' } };
+  const calls = [];
+  let state = 'not_suspended';
+  const providers = createBuilderProviders({ env: serviceEnv, fetchImpl: async (url, init) => {
+    calls.push([url, init.method]);
+    if (init.method === 'POST') { state = 'suspended'; return { ok: true, status: 202 }; }
+    return reply({ ...remote, suspended: state });
+  } });
+  assert.equal((await providers.suspendDevelopmentService(project, serviceSettings)).suspended, 'suspended');
+  assert.deepEqual(calls.map(call => call[1]), ['GET', 'POST', 'GET']);
+  assert.equal(calls[1][0], 'https://api.render.com/v1/services/srv-fixture/suspend');
+  calls.length = 0;
+  await providers.suspendDevelopmentService(project, serviceSettings);
+  assert.deepEqual(calls.map(call => call[1]), ['GET']);
+
+  let reads = 0;
+  const delayed = createBuilderProviders({ env: serviceEnv, fetchImpl: async (url, init) => {
+    if (init.method === 'POST') return { ok: true, status: 202 };
+    return reply({ ...remote, suspended: ++reads >= 3 ? 'suspended' : 'not_suspended' });
+  } });
+  assert.equal((await delayed.suspendDevelopmentService(project, serviceSettings)).suspended, 'suspended');
+  assert.equal(reads, 3);
+
+  for (const altered of [
+    { ...remote, ownerId: 'tea-other' }, { ...remote, type: 'postgres' },
+    { ...remote, repo: 'https://github.com/other/project' },
+    { ...remote, serviceDetails: { url: 'https://other.onrender.com' } }
+  ]) {
+    const methods = [];
+    const invalid = createBuilderProviders({ env: serviceEnv, fetchImpl: async (url, init) => {
+      methods.push(init.method); return reply(altered);
+    } });
+    await assert.rejects(invalid.suspendDevelopmentService(project, serviceSettings), BuilderError);
+    assert.deepEqual(methods, ['GET']);
+  }
+  await assert.rejects(providers.suspendDevelopmentService(project, { ...serviceSettings, serviceId: 'srv-core' }), /separate from WHS_APPSystem/);
+  const uncertain = createBuilderProviders({ env: serviceEnv, fetchImpl: async (url, init) => {
+    if (init.method === 'POST') throw new Error('private');
+    return reply(remote);
+  } });
+  await assert.rejects(uncertain.suspendDevelopmentService(project, serviceSettings), error => error.uncertain && !error.message.includes('private'));
+  const notConfirmed = createBuilderProviders({ env: serviceEnv, fetchImpl: async (url, init) =>
+    init.method === 'POST' ? { ok: true, status: 202 } : reply(remote) });
+  await assert.rejects(notConfirmed.suspendDevelopmentService(project, serviceSettings), error => error.uncertain && /not yet confirmed/.test(error.message));
+});
+
 test('generated module router enforces supplied identity and supports a nested mount', async () => {
   const source = await fs.readFile(path.join(__dirname, '..', 'module-templates', 'node', 'app.js.template'), 'utf8');
   const exported = { exports: {} };

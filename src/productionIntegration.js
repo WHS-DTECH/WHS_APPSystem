@@ -42,7 +42,7 @@ function conflicts(path, modules, slug) {
   });
 }
 
-function createProductionIntegrationRouter({ dbQuery, load, ensureIdle }) {
+function createProductionIntegrationRouter({ dbQuery, load, ensureIdle, providers }) {
   const router = express.Router();
   router.use((req, res, next) => {
     if (req.user.is_active === false) {
@@ -71,6 +71,11 @@ function createProductionIntegrationRouter({ dbQuery, load, ensureIdle }) {
     if (existing && !existing.is_active) throw new BuilderError('The existing module is inactive. Review its access in App Module Management before cutover.', 409);
     const development = environments.find(item => item.kind === 'development');
     const developmentUrl = development?.config?.appUrl || '';
+    const developmentService = {
+      serviceId: development?.config?.serviceId || '',
+      serviceName: development?.config?.serviceName || '',
+      appUrl: developmentUrl
+    };
     if (existing && existing.path !== path &&
         (!developmentUrl || existing.path.replace(/\/+$/, '') !== developmentUrl.replace(/\/+$/, ''))) {
       throw new BuilderError('The existing module has a different destination, not the recorded development service. Review it manually; it will not be overwritten.', 409);
@@ -86,7 +91,19 @@ function createProductionIntegrationRouter({ dbQuery, load, ensureIdle }) {
       ORDER BY u.display_name,u.email,u.id::text`, [project.slug])).rows;
     return { project: { id: project.id, slug: project.slug, name: project.name, description: project.description,
       revision: project.revision, stage: project.stage, repository: project.repository, branch: project.branch },
-    path, existing, assignments, developmentUrl };
+    path, existing, assignments, developmentUrl, developmentService };
+  }
+  async function checkService(plan) {
+    const service = await providers.inspectDevelopmentService(plan.project, plan.developmentService);
+    const shared = await dbQuery(`SELECT project_id FROM module_builder_environments
+      WHERE project_id<>$1 AND (config->>'serviceId'=$2 OR lower(rtrim(config->>'appUrl','/'))=lower($3)) LIMIT 1`,
+    [plan.project.id, service.id, service.url]);
+    if (shared.rows.length) throw new BuilderError('Another project references this Render service. Review it manually before cutover.', 409);
+    const otherModule = (await dbQuery(`SELECT module_key FROM modules WHERE module_key<>$1
+      AND left(lower(path),length($2))=lower($2)
+      AND substring(path from length($2)+1 for 1) IN ('','/','?','#') LIMIT 1`, [plan.project.slug, service.url])).rows;
+    if (otherModule.length) throw new BuilderError('Another module uses this development service. Review it manually before cutover.', 409);
+    return service;
   }
   const fingerprint = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
   router.get('/', wrap(async (req, res) => {
@@ -103,6 +120,7 @@ function createProductionIntegrationRouter({ dbQuery, load, ensureIdle }) {
   router.post('/:id/review', wrap(async (req, res) => {
     const input = releaseInput(req.body);
     const plan = await snapshot(req.params.id);
+    plan.service = await checkService(plan);
     const approval = fingerprint({ plan, input });
     req.session.productionIntegrationReview = { projectId: plan.project.id, slug: plan.project.slug,
       input, approval, actor: req.user.id, expiresAt: Date.now() + 30 * 60 * 1000 };
@@ -116,13 +134,23 @@ function createProductionIntegrationRouter({ dbQuery, load, ensureIdle }) {
       throw new BuilderError('Review the cutover again and confirm the project key and access consequences.', 409);
     }
     const plan = await snapshot(req.params.id);
+    plan.service = await checkService(plan);
     if (fingerprint({ plan, input: pending.input }) !== pending.approval) {
       throw new BuilderError('The project, module or assignments changed. Review the cutover again.', 409);
     }
     const existing = plan.existing;
+    const operationId = crypto.randomUUID();
     const result = await dbQuery(`WITH locked AS MATERIALIZED (
       SELECT * FROM module_builder_projects WHERE id=$1 AND revision=$2 AND active_operation IS NULL
-        AND stage<>'archived' AND NOT listed_as_student_app FOR UPDATE
+        AND stage<>'archived' AND NOT listed_as_student_app
+        AND EXISTS (SELECT 1 FROM module_builder_environments e WHERE e.project_id=$1
+          AND e.kind='development' AND e.config->>'serviceId'=$10 AND e.config->>'appUrl'=$11)
+        AND NOT EXISTS (SELECT 1 FROM module_builder_environments e WHERE e.project_id<>$1
+          AND (e.config->>'serviceId'=$10 OR lower(rtrim(e.config->>'appUrl','/'))=lower($12)))
+        AND NOT EXISTS (SELECT 1 FROM modules m WHERE m.module_key<>module_builder_projects.slug
+          AND left(lower(m.path),length($12))=lower($12)
+          AND substring(m.path from length($12)+1 for 1) IN ('','/','?','#'))
+        FOR UPDATE
     ), updated AS (
       UPDATE modules m SET path=$3,updated_at=NOW() FROM locked
       WHERE $4<>'' AND m.module_key=locked.slug AND m.id::text=$4 AND m.path=$5
@@ -147,19 +175,38 @@ function createProductionIntegrationRouter({ dbQuery, load, ensureIdle }) {
       RETURNING id
     ), released AS (
       UPDATE module_builder_projects SET stage='released',deployment_type='embedded',revision=revision+1,
-        updated_by=$7,updated_at=NOW() WHERE id IN (SELECT id FROM locked)
+        updated_by=$7,updated_at=NOW(),active_operation=$13 WHERE id IN (SELECT id FROM locked)
         AND (EXISTS (SELECT 1 FROM updated) OR EXISTS (SELECT 1 FROM inserted)) RETURNING id
     ), audit AS (
-      INSERT INTO module_builder_operations(project_id,kind,status,actor_id,request_summary,result_summary,message,completed_at)
-      SELECT id,'production-cutover','succeeded',$7,$8::jsonb,$9::jsonb,
-        'Module destination and project stage updated after administrator review. Integration and database checks are administrator attestations.',NOW()
+      INSERT INTO module_builder_operations(id,project_id,kind,status,actor_id,request_summary,result_summary,message)
+      SELECT $13,id,'production-cutover','running',$7,$8::jsonb,$9::jsonb,
+        'Cutover recorded; development web service suspension is in progress.'
       FROM released RETURNING id
     ) SELECT id FROM audit`,
     [plan.project.id, plan.project.revision, plan.path, existing?.id || '', existing?.path || '',
       existing?.updated_at || null, req.user.id, JSON.stringify({ projectKey: plan.project.slug, input: pending.input }),
-      JSON.stringify({ path: plan.path, previousPath: existing?.path || null })]);
+      JSON.stringify({ path: plan.path, previousPath: existing?.path || null, serviceId: plan.service.id }),
+      plan.service.id, plan.developmentService.appUrl, plan.service.url, operationId]);
     if (!result.rows.length) throw new BuilderError('The project, module or destination changed during cutover. No cutover was completed; review again.', 409);
     delete req.session.productionIntegrationReview;
+    try {
+      await providers.suspendDevelopmentService(plan.project, plan.developmentService);
+      const recorded = await dbQuery(`WITH completed AS (
+        UPDATE module_builder_operations SET status='succeeded', completed_at=NOW(),
+          message='Cutover recorded and the development web service confirmed suspended.' WHERE id=$1 RETURNING project_id)
+        UPDATE module_builder_projects SET active_operation=NULL WHERE id IN (SELECT project_id FROM completed)
+          AND active_operation=$1 RETURNING id`, [operationId]);
+      if (!recorded.rows.length) throw new Error('Could not record suspension outcome.');
+    } catch (error) {
+      const uncertain = !(error instanceof BuilderError) || error.uncertain;
+      const message = 'Cutover completed, but the development web service suspension was not confirmed. Inspect Render and operation history before retrying.';
+      await dbQuery(`WITH completed AS (
+        UPDATE module_builder_operations SET status=$2, message=$3, completed_at=NOW() WHERE id=$1 RETURNING project_id)
+        UPDATE module_builder_projects SET active_operation=CASE WHEN $4 THEN active_operation ELSE NULL END
+          WHERE id IN (SELECT project_id FROM completed) AND active_operation=$1`,
+      [operationId, uncertain ? 'uncertain' : 'failed', message, uncertain]);
+      throw new BuilderError(message, 502, uncertain);
+    }
     req.session.productionIntegrationCompleted = plan.project.id;
     res.redirect(`/module-builder/production/${plan.project.id}`);
   }));
