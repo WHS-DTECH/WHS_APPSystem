@@ -20,11 +20,10 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
   router.get('/', (req, res) => {
     const standalone = Boolean(req.moduleStandalone);
     const coreUrl = standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '';
-    const canViewDepartment = req.user.roles.includes('ADMIN')
-      || req.user.module_roles?.includes('lead-teacher') === true;
-    const activeView = canViewDepartment && req.query.view === 'department' ? 'department' : 'my-work';
+    const activeView = req.query.view === undefined || req.query.view === 'department'
+      ? 'department' : 'my-work';
     res.type('html').send(renderShell({
-      baseUrl: req.baseUrl.replace(/\/$/, '') + '/', coreUrl, standalone, canViewDepartment, activeView
+      baseUrl: req.baseUrl.replace(/\/$/, '') + '/', coreUrl, standalone, activeView
     }));
   });
   router.get('/course-development', (req, res) => {

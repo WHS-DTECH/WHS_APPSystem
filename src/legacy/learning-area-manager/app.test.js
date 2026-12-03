@@ -22,7 +22,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.equal((await fetch(url)).status, 403);
     assert.equal((await fetch(url + 'course-development')).status, 403);
     user = { roles: ['Teacher'] };
-    const response = await fetch(url);
+    const response = await fetch(url + '?view=my-work');
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /text\/html/);
     const html = await response.text();
@@ -54,7 +54,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.doesNotMatch(html, /Shared knowledge|id="resources-heading"/);
     assert.match(html, /Submissions awaiting review/);
     assert.match(html, /Frequently used folders/);
-    assert.doesNotMatch(html, /Department Overview<\/a>/);
+    assert.match(html, /Department Overview<\/a>/);
     assert.match(html, /Last Updated:/);
     assert.ok(!html.includes('name="whs-global-control"'));
     const courseResponse = await fetch(url + 'course-development');
@@ -70,6 +70,9 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(course, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
 
     user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
+    const defaultOverview = await (await fetch(url)).text();
+    assert.match(defaultOverview, /id="department-view" class="la-view" aria-labelledby="department-heading">/);
+    assert.match(defaultOverview, /class="la-overview-grid">[\s\S]*id="overview-subjects-heading">Subjects<\/h3>[\s\S]*href="\/module\/course-development">View subjects<\/a>[\s\S]*id="overview-staff-heading">Staff<\/h3>[\s\S]*href="\/module\/staff-development">Staff development<\/a>/);
     const overview = await (await fetch(url + '?view=department')).text();
     assert.match(overview, /Department Overview/);
     assert.match(overview, /class="la-view-link is-active" href="\?view=department" aria-current="page">Department Overview/);
@@ -81,11 +84,19 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(overview, /aria-label="Department task shortcuts"/);
     assert.match(overview, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
     assert.match(overview, /class="la-team-home" href="\?view=my-work" aria-label="My Dept Work"/);
+    const myWork = await (await fetch(url + '?view=my-work')).text();
+    assert.match(myWork, /id="my-work-view" class="la-view" aria-labelledby="my-work-heading">/);
+    assert.match(myWork, /id="department-view" class="la-view" aria-labelledby="department-heading" hidden/);
+
+    user = { roles: ['ADMIN'] };
+    const adminHome = await (await fetch(url)).text();
+    assert.match(adminHome, /id="department-view" class="la-view" aria-labelledby="department-heading">/);
 
     user = { roles: ['Teacher'] };
-    const deniedOverview = await (await fetch(url + '?view=department')).text();
-    assert.match(deniedOverview, /id="my-work-view" class="la-view" aria-labelledby="my-work-heading"/);
-    assert.doesNotMatch(deniedOverview, /id="department-view"/);
+    const teacherHome = await (await fetch(url)).text();
+    assert.match(teacherHome, /id="department-view" class="la-view" aria-labelledby="department-heading">/);
+    const teacherOverview = await (await fetch(url + '?view=department')).text();
+    assert.match(teacherOverview, /id="department-view" class="la-view" aria-labelledby="department-heading">/);
   } finally { await new Promise((resolve) => server.close(resolve)); }
 });
 
@@ -113,7 +124,7 @@ test('department cards link through Global Control for embedded and standalone h
     ['whs-techstudent-tracker', 'Reporting and awards', 'Open Student Tracker / Awards']
   ];
   for (const [standalone, coreUrl] of [[false, ''], [true, 'https://core.example.test']]) {
-    const html = renderShell({ baseUrl: '/module/', coreUrl, standalone });
+    const html = renderShell({ baseUrl: '/module/', coreUrl, standalone, activeView: 'my-work' });
     const team = { people: [], myId: null, access: { all: false, departments: [] }, departments: [], unmatched: false };
     const dashboard = renderPgc({ baseUrl: '/module/', coreUrl, standalone, team, canViewDepartment: false, activeView: 'my-work' });
     const course = renderCourseDevelopment({ baseUrl: '/module/', coreUrl, standalone });

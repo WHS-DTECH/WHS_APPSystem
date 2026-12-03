@@ -99,7 +99,7 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Disciplines & Strands', heading: 'Disciplines & Strands', body, subjectScript: true });
 }
 
-function renderShell({ baseUrl, coreUrl, standalone, canViewDepartment = false, activeView = 'my-work', now = new Date() }) {
+function renderShell({ baseUrl, coreUrl, standalone, activeView = 'department', now = new Date() }) {
   const asset = (file) => escape(baseUrl + 'framework/' + file);
   const monthYear = new Intl.DateTimeFormat('en-NZ', {
     month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
@@ -108,7 +108,7 @@ function renderShell({ baseUrl, coreUrl, standalone, canViewDepartment = false, 
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
   }).format(new Date(UPDATED_AT));
   const title = 'WHS Learning Area Manager';
-  const selectedView = canViewDepartment && activeView === 'department' ? 'department' : 'my-work';
+  const selectedView = activeView === 'department' ? 'department' : 'my-work';
   const viewLink = (view, label) => `<a class="la-view-link${selectedView === view ? ' is-active' : ''}" href="?view=${view}"${selectedView === view ? ' aria-current="page"' : ''}>${label}</a>`;
   const workSection = (id, heading, message) => `
     <section class="la-work-card" aria-labelledby="${id}-heading">
@@ -136,7 +136,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     baseUrl, coreUrl, heading: 'Your team, in one place.',
     description: 'Find your department work and access the tools that support your team.',
     viewLabel: 'Work view',
-    viewLinks: canViewDepartment ? viewLink('department', 'Department Overview') : '',
+    viewLinks: viewLink('department', 'Department Overview'),
     homeLink: `<a class="la-team-home${selectedView === 'my-work' ? ' is-active' : ''}" href="?view=my-work" aria-label="My Dept Work" title="My Dept Work"${selectedView === 'my-work' ? ' aria-current="page"' : ''}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5M9.5 21v-7h5v7"/></svg></a>`
   })}
 
@@ -150,9 +150,19 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     </div>
   </section>
 
-  ${canViewDepartment ? `<section id="department-view" class="la-view" aria-labelledby="department-heading"${selectedView === 'department' ? '' : ' hidden'}>
-    <div class="la-section-heading"><div><p class="la-eyebrow">HOLA view</p><h2 id="department-heading">Department Overview</h2></div></div>
-  </section>` : ''}
+  <section id="department-view" class="la-view" aria-labelledby="department-heading"${selectedView === 'department' ? '' : ' hidden'}>
+    <div class="la-section-heading"><div><p class="la-eyebrow">Your department</p><h2 id="department-heading">Department Overview</h2></div></div>
+    <div class="la-overview-grid">
+      <section class="la-panel" aria-labelledby="overview-subjects-heading">
+        <h3 id="overview-subjects-heading">Subjects</h3>
+        <a class="la-profile-link" href="${escape(baseUrl + 'course-development')}">View subjects</a>
+      </section>
+      <section class="la-panel" aria-labelledby="overview-staff-heading">
+        <h3 id="overview-staff-heading">Staff</h3>
+        <a class="la-profile-link" href="${escape(baseUrl + 'staff-development')}">Staff development</a>
+      </section>
+    </div>
+  </section>
 
   ${selectedView === 'my-work' ? `<section class="la-panel" aria-labelledby="subjects-heading">
     ${renderSubjects()}
