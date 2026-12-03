@@ -263,6 +263,9 @@ test('provider verification retains only allowlisted metadata, never environment
 test('provider failures are explicit, redact response bodies, and mark ambiguous mutations uncertain', async () => {
   const denied = createBuilderProviders({ env, fetchImpl: async () => reply({ error: 'sensitive-echo' }, 401) });
   await assert.rejects(denied.database(project, settings), (error) => error.message.includes('HTTP 401') && !error.message.includes('sensitive') && !error.uncertain);
+  const githubDenied = createBuilderProviders({ env, fetchImpl: async () => reply({ message: 'Bad credentials' }, 401) });
+  await assert.rejects(githubDenied.preflight(), (error) =>
+    error.message.includes('MODULE_BUILDER_GITHUB_TOKEN') && error.message.includes('unexpired') && !error.message.includes('Bad credentials'));
   const timeout = createBuilderProviders({ env, fetchImpl: async () => { throw new Error('secret-request-content'); } });
   await assert.rejects(timeout.database(project, settings), (error) => error.uncertain && !error.message.includes('secret-request'));
   const missing = createBuilderProviders({ env: {} });

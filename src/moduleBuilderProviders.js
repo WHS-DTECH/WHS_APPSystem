@@ -46,6 +46,9 @@ function createBuilderProviders({ env = process.env, fetchImpl = fetch } = {}) {
     }
     if (!response.ok) {
       // Provider responses can echo submitted environment values. Never surface or log them.
+      if (github && response.status === 401) {
+        throw new BuilderError('GitHub rejected MODULE_BUILDER_GITHUB_TOKEN (HTTP 401). Check that the token is valid, unexpired and belongs to the configured GitHub owner, then retry.', 502);
+      }
       throw new BuilderError(`${provider} returned HTTP ${response.status}. Check permissions, resource availability, plan eligibility and provider settings.`,
         502, method !== 'GET' && (response.status >= 500 || response.status === 408));
     }
