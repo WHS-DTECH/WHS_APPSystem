@@ -29,7 +29,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(html, /framework\/whs-logo.png/);
     assert.doesNotMatch(html, /Find anything|la-search-panel/);
     assert.match(html, /class="la-team-hero"/);
-    assert.match(html, /href="\/module\/course-development">Course Development<\/a>/);
+    assert.match(html, /href="\/module\/course-development">Disciplines &amp; Strands<\/a>/);
     assert.match(html, /class="la-team-home is-active" href="\?view=my-work" aria-label="My Dept Work" title="My Dept Work" aria-current="page"/);
     assert.match(html, /id="my-work-heading">My Dept Work<\/h2>/);
     assert.match(html, /Due soon/);
@@ -59,11 +59,11 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     const courseResponse = await fetch(url + 'course-development');
     assert.equal(courseResponse.status, 200);
     const course = await courseResponse.text();
-    assert.match(course, /<h1>Course Development<\/h1>/);
+    assert.match(course, /<h1>Disciplines &amp; Strands<\/h1>/);
     for (const subject of ['all', 'FOOD', 'DTECH', 'TEXT', 'DVC', 'WOOD']) {
       assert.match(course, new RegExp(`data-subject="${subject}"`));
     }
-    assert.match(course, /data-context="course">Choose a subject\. Course development resources are not connected yet\./);
+    assert.match(course, /data-context="course">Choose a subject\. Disciplines &amp; Strands resources are not connected yet\./);
     assert.match(course, /framework\/learning-area-manager.js/);
     assert.match(course, /<li>Learning Site<\/li>\s*<li>Practical HUB<\/li>\s*<li>Workbook<\/li>\s*<li>Textbook<\/li>/);
     assert.match(course, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
@@ -87,7 +87,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
   } finally { await new Promise((resolve) => server.close(resolve)); }
 });
 
-test('Course Development subject choices update selection without claiming connected resources', () => {
+test('Disciplines & Strands subject choices update selection without claiming connected resources', () => {
   const status = { dataset: { context: 'course' }, textContent: '' };
   const buttons = ['all', 'DTECH'].map(subject => ({
     dataset: { subject }, attributes: {}, classList: { toggle() {} },
@@ -99,9 +99,9 @@ test('Course Development subject choices update selection without claiming conne
   buttons[1].click();
   assert.equal(buttons[1].attributes['aria-pressed'], 'true');
   assert.equal(buttons[0].attributes['aria-pressed'], 'false');
-  assert.equal(status.textContent, 'DTECH selected. Course development resources are not connected yet.');
+  assert.equal(status.textContent, 'DTECH selected. Disciplines & Strands resources are not connected yet.');
   buttons[0].click();
-  assert.equal(status.textContent, 'Choose a subject. Course development resources are not connected yet.');
+  assert.equal(status.textContent, 'Choose a subject. Disciplines & Strands resources are not connected yet.');
 });
 
 test('department cards link through Global Control for embedded and standalone hosting', () => {
@@ -127,7 +127,7 @@ test('department cards link through Global Control for embedded and standalone h
     assert.match(html, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
     assert.match(dashboard, /aria-label="Department task shortcuts"/);
     assert.match(dashboard, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
-    assert.match(dashboard, /href="\/module\/course-development">Course Development<\/a>/);
+    assert.match(dashboard, /href="\/module\/course-development">Disciplines &amp; Strands<\/a>/);
     assert.doesNotMatch(dashboard, /Department operations/);
     assert.match(html, /These are examples, not assigned tasks\./);
   }

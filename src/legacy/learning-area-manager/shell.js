@@ -24,7 +24,7 @@ function renderTeamHero({ baseUrl, coreUrl, heading, description, viewLabel, vie
       </nav>` : ''}
       <nav class="la-team-shortcuts" aria-label="Department task shortcuts">
         ${departmentTasks(baseUrl, coreUrl).map(task => `<a href="${escape(task.url)}">${escape(task.title)}</a>`).join('\n        ')}
-        <a href="${escape(baseUrl + 'course-development')}">Course Development</a>
+        <a href="${escape(baseUrl + 'course-development')}">Disciplines &amp; Strands</a>
       </nav>
     </div>
     ${homeLink}
@@ -81,10 +81,10 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
   <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
   <section class="la-panel" aria-labelledby="subjects-heading">
     ${renderSubjects('Choose a subject')}
-    <p id="la-subject-status" class="la-help" role="status" aria-live="polite" data-context="course">Choose a subject. Course development resources are not connected yet.</p>
+    <p id="la-subject-status" class="la-help" role="status" aria-live="polite" data-context="course">Choose a subject. Disciplines &amp; Strands resources are not connected yet.</p>
   </section>
   <section class="la-panel" aria-labelledby="course-development-heading">
-    <h2 id="course-development-heading">Course development resources</h2>
+    <h2 id="course-development-heading">Disciplines &amp; Strands resources</h2>
     <ul>
       <li>Learning Site</li>
       <li>Practical HUB</li>
@@ -92,7 +92,7 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
       <li>Textbook</li>
     </ul>
   </section>`;
-  return renderPage({ baseUrl, coreUrl, standalone, title: 'Course Development', heading: 'Course Development', body, subjectScript: true });
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Disciplines & Strands', heading: 'Disciplines & Strands', body, subjectScript: true });
 }
 
 function renderShell({ baseUrl, coreUrl, standalone, canViewDepartment = false, activeView = 'my-work', now = new Date() }) {

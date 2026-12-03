@@ -11,8 +11,8 @@
       if (subjectStatus) {
         if (subjectStatus.dataset.context === 'course') {
           subjectStatus.textContent = button.dataset.subject === 'all'
-            ? 'Choose a subject. Course development resources are not connected yet.'
-            : `${button.dataset.subject} selected. Course development resources are not connected yet.`;
+            ? 'Choose a subject. Disciplines & Strands resources are not connected yet.'
+            : `${button.dataset.subject} selected. Disciplines & Strands resources are not connected yet.`;
         } else {
           subjectStatus.textContent = button.dataset.subject === 'all'
             ? 'Choose a subject to focus its assignments, submissions and folders.'
