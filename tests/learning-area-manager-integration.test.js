@@ -74,5 +74,5 @@ test('embedded LA Manager rechecks access and uses scoped directory providers be
   assert.doesNotMatch(body, /Development workspace/);
   permitted = false;
   assert.equal((await fetch(base + '/staff-development')).status, 403);
-  assert.equal(teamReads, 1);
+  assert.equal(teamReads, 2, 'home and profile requests both recheck department access');
 });
