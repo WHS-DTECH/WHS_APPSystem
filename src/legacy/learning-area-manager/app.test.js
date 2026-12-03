@@ -39,7 +39,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(html, /Department task records are not connected yet\./);
     assert.match(html, /href="\/module\/staff-development"><h3>Staff development and PGC<\/h3>/);
     for (const [responsibility, example] of [
-      ['Curriculum and course planning', 'Review the Year 10 WOOD unit plan'],
+      ['Unit &amp; Lesson Planning', 'Review the Year 10 WOOD unit plan'],
       ['Assessment and moderation', 'Confirm the internal moderation schedule'],
       ['Reporting and awards', 'Complete the report audit for each subject'],
       ['Staff development and PGC', 'Complete Term 1 lesson observations']
@@ -74,7 +74,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
 
 test('department cards link through Global Control for embedded and standalone hosting', () => {
   const paths = [
-    ['whs-unit-library', 'Curriculum and course planning', 'Open WHS Unit Library'],
+    ['whs-unit-library', 'Unit &amp; Lesson Planning', 'Open WHS Unit Library'],
     ['whs-assessment-manager', 'Assessment and moderation', 'Open Assessment Manager'],
     ['whs-techstudent-tracker', 'Reporting and awards', 'Open Student Tracker / Awards']
   ];

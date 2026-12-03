@@ -5,7 +5,7 @@ const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
 
 function departmentTasks(baseUrl, coreUrl) {
   return [
-    { title: 'Curriculum and course planning', example: 'Review the Year 10 WOOD unit plan', label: 'Open WHS Unit Library', url: coreUrl + '/launchpad/apps/whs-unit-library' },
+    { title: 'Unit & Lesson Planning', example: 'Review the Year 10 WOOD unit plan', label: 'Open WHS Unit Library', url: coreUrl + '/launchpad/apps/whs-unit-library' },
     { title: 'Assessment and moderation', example: 'Confirm the internal moderation schedule', label: 'Open Assessment Manager', url: coreUrl + '/launchpad/apps/whs-assessment-manager' },
     { title: 'Reporting and awards', example: 'Complete the report audit for each subject', label: 'Open Student Tracker / Awards', url: coreUrl + '/launchpad/apps/whs-techstudent-tracker' },
     { title: 'Staff development and PGC', example: 'Complete Term 1 lesson observations', label: 'Open staff development', url: baseUrl + 'staff-development' }
