@@ -1,0 +1,47 @@
+<%- include('../partials/header') %>
+<link rel="stylesheet" href="/module-builder.css">
+<section class="page-title">
+  <p class="eyebrow"><a href="/module-builder/production">Production Integration Builder</a></p>
+  <h1><%= plan.project.name %></h1>
+  <p>Target in WHS_APPSystem: <code><%= plan.path %></code> · project key: <code><%= plan.project.slug %></code></p>
+</section>
+<% if (completed) { %>
+  <section class="panel" role="status"><strong>Cutover recorded.</strong> Check the app in Modules and test access. The development service and all databases remain untouched.</section>
+<% } %>
+<section class="panel mb-warning">
+  <strong>This is a navigation cutover, not an automatic code merge or deployment.</strong>
+  <p>Integrate and deploy the app-specific web service first. Keep its database separate, configure its connection securely, preserve identities, verify backups and test the deployed app. No database merge is permitted.</p>
+  <p>Existing app-wide assignments can immediately grant production access. Global administrators also have access. Review <a href="/admin/hub-access">Global Hub Access</a> and <a href="/admin/teachers">teacher assignments</a>, including inactive accounts that may later be reactivated.</p>
+</section>
+<section class="panel">
+  <h2>Current records</h2>
+  <dl>
+    <dt>Repository</dt><dd><%= plan.project.repository || 'Not recorded' %> · branch <%= plan.project.branch %></dd>
+    <dt>Current module</dt><dd><%= plan.existing ? plan.existing.path : 'Not registered' %></dd>
+    <dt>Development service</dt><dd><%= plan.developmentUrl || 'Not recorded' %> (will not be changed)</dd>
+    <dt>Currently assigned active accounts</dt><dd><%= plan.assignments.length %></dd>
+  </dl>
+  <details><summary>Show currently assigned active accounts</summary>
+    <% if (!plan.assignments.length) { %><p>No active account assignments found. Administrators are not listed here.</p><% } %>
+    <ul><% plan.assignments.forEach(person => { %><li><%= person.display_name %> (<%= person.email %>)</li><% }) %></ul>
+  </details>
+  <p>Assignments can change later; the app must enforce its own appropriate access and privacy rules. This list is not proof of effective permissions inside the app.</p>
+</section>
+<section class="panel">
+  <h2>Readiness confirmations</h2>
+  <p>These are your confirmations, not automated verification. Do not continue until each is true.</p>
+  <form method="post" action="/module-builder/production/<%= plan.project.id %>/review" class="mb-form">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <% Object.entries(checks).forEach(([key, label]) => { %>
+      <label class="mb-wide"><input type="checkbox" name="<%= key %>" value="yes" required> <%= label %></label>
+    <% }) %>
+    <label class="mb-wide">Deployed WHS_APPSystem integration commit (full 40-character SHA)
+      <input name="commit" pattern="[a-fA-F0-9]{40}" maxlength="40" required>
+    </label>
+    <label class="mb-wide">Rollback plan (no secrets; include the previous destination and recovery steps)
+      <textarea name="rollback" minlength="20" maxlength="1000" rows="3" required></textarea>
+    </label>
+    <button class="button button-primary" type="submit">Review cutover</button>
+  </form>
+</section>
+<%- include('../partials/footer') %>

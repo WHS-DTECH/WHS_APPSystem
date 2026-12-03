@@ -1,0 +1,22 @@
+<%- include('../partials/header') %>
+<link rel="stylesheet" href="/module-builder.css">
+<section class="page-title">
+  <p class="eyebrow">Administrator tools · <a href="/module-builder">Module Builder</a></p>
+  <h1>Production Integration Builder</h1>
+  <p>Move a reviewed, already-integrated web service into Modules. Each app keeps its own database; databases are never merged.</p>
+</section>
+<section class="panel">
+  <h2>Select an app</h2>
+  <p>This builder does not merge or deploy app code, migrate data, create resources or test the integration. Complete the app-specific integration and production checks first. Student-app handovers use their existing separate workflow.</p>
+  <% if (!projects.length) { %><p>No eligible projects are registered.</p><% } %>
+  <div class="mb-grid">
+    <% projects.forEach(project => { %>
+      <article class="panel mb-project">
+        <h3><%= project.name %></h3>
+        <p>Recorded stage: <%= project.stage %> · intended path: <code><%= project.mount_path %></code></p>
+        <a class="button" href="/module-builder/production/<%= project.id %>">Review integration</a>
+      </article>
+    <% }) %>
+  </div>
+</section>
+<%- include('../partials/footer') %>

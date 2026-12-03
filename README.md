@@ -559,6 +559,35 @@ must be saved with the policy values before new resources can be provisioned.
 Existing non-policy infrastructure can still be recorded without altering it.
 No GitHub subscription upgrade is performed automatically.
 
+### Production Integration Builder
+
+Global ADMIN can open **Administrator Dashboard > Production Integration
+Builder** (`/module-builder/production`). It handles the final navigation
+cutover after an app's web service has already been integrated and deployed in
+WHS_APPSystem. App databases always remain separate: this tool never merges,
+copies or migrates databases, deploys or merges code, creates provider resources,
+or deletes the development service. Each integration requires app-specific code,
+configuration, migration, access and acceptance testing; the builder does not
+verify that these have happened.
+
+Select a project, review the target path and current active account assignments,
+confirm each readiness check, and supply the deployed Core commit and rollback
+plan. The review displays the access consequences; explicit consent and the
+project key are required for cutover. It atomically registers the embedded
+destination or changes an existing module from its recorded development URL,
+marks the project released, and records the administrator's attestations in
+operation history. Existing module settings, assignments, development resources
+and data are preserved. Existing app-wide assignments may immediately grant
+production access; administrators must review both active and inactive accounts.
+Creating a module also runs the standard teaching-role setup.
+Changes to the project, module or displayed active assignments invalidate the review. An inactive module, a
+custom existing destination, an overlapping module path, locked project, or a
+student-app handover requires separate manual review. This workflow does not
+replace testing the integrated app or its privacy controls, and a recorded
+commit is an attestation, not proof of a live deployment.
+
+### Development project registry
+
 Global ADMIN can open **Modules > Module Builder** (`/module-builder`). The
 dashboard registers development projects and records separate development,
 staging and production infrastructure without executing their code in Core.
