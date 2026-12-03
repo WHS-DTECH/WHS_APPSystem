@@ -25,11 +25,13 @@ test('module scope is exact, current-path based, and never falls back to all mod
     ['/hubs/dtech-hub/roles', 'dtech'], ['/apps/guidance-counsellor-app/students', 'guidance'],
     ['/student-apps/guidance-counsellor-app', 'guidance'], ['/student-apps', 'apps'], ['/student-apps/new', 'apps'],
     ['/admin/kamar-uploader/', 'kamar'], ['/admin/technology-hub', 'technology'],
-    ['/admin/users', 'core'], ['/DTECH/10DTEC/', 'learning'], ['/ReleverPlan/', 'learning'],
+    ['/admin/users', 'core'], ['/whs-learning-area-manager', 'core'],
+    ['/whs-learning-area-manager/staff-development/profile/1', 'core'],
+    ['/DTECH/10DTEC/', 'learning'], ['/ReleverPlan/', 'learning'],
     ['/sewing-hub/', 'sewing'], ['/food-room/', 'food'], ['/workshop/', 'workshop']
   ]) assert.equal(moduleForPath(pathname)?.key, key, pathname);
   for (const pathname of [undefined, [], '//other.test/', 'https://other.test/', '/\\other.test',
-    '/food-room/?path=/admin', '/unknown', '/apps/future-app', '/dtech-hub-other']) {
+    '/food-room/?path=/admin', '/unknown', '/apps/future-app', '/dtech-hub-other', '/whs-learning-area-manager-other']) {
     assert.equal(moduleForPath(pathname), null, String(pathname));
   }
 });
@@ -163,8 +165,10 @@ test('Learning Sites navigation follows module permissions, not global promotion
 });
 
 test('Core students never query account data or see administrator pages', async () => {
-  const result = await search('/dashboard', 'users');
-  assert.deepEqual(result.body.results, []);
+  for (const page of ['/dashboard', '/whs-learning-area-manager/staff-development']) {
+    const result = await search(page, 'users');
+    assert.deepEqual(result.body.results, []);
+  }
   const admin = await search('/admin', 'fixture', {
     dbQuery: async (sql, params) => {
       assert.match(sql, /is_active = true/);

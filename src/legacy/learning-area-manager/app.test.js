@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const { createModuleRouter } = require('./app');
 const { renderShell } = require('./shell');
+const { renderPgc } = require('./pgc');
 
 test('module denies anonymous/student access and accepts a supplied teacher identity', async () => {
   let user;
@@ -22,7 +23,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(response.headers.get('content-type'), /text\/html/);
     const html = await response.text();
     assert.match(html, /framework\/whs-logo.png/);
-    assert.match(html, /Find anything/);
+    assert.doesNotMatch(html, /Find anything|la-search-panel/);
     assert.match(html, />My Dept Work<\/a>/);
     assert.match(html, /id="my-work-heading">My Dept Work<\/h2>/);
     assert.match(html, /Due soon/);
@@ -39,11 +40,11 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
       ['Curriculum and course planning', 'Review the Year 10 WOOD unit plan'],
       ['Assessment and moderation', 'Confirm the internal moderation schedule'],
       ['Reporting and awards', 'Complete the report audit for each subject'],
-      ['Staff development and PGC', 'Complete Term 1 lesson observations'],
-      ['Department operations', 'Collect equipment requests from each subject']
+      ['Staff development and PGC', 'Complete Term 1 lesson observations']
     ]) {
       assert.ok(html.includes(`<h3>${responsibility}</h3><p>Example task: ${example}</p>`));
     }
+    assert.doesNotMatch(html, /Department operations/);
     assert.doesNotMatch(html, /Shared knowledge|id="resources-heading"/);
     assert.match(html, /Frequently used folders/);
     assert.doesNotMatch(html, /Department Overview<\/a>/);
@@ -73,10 +74,16 @@ test('department cards link through Global Control for embedded and standalone h
   ];
   for (const [standalone, coreUrl] of [[false, ''], [true, 'https://core.example.test']]) {
     const html = renderShell({ baseUrl: '/module/', coreUrl, standalone });
+    const team = { people: [], myId: null, access: { all: false, departments: [] }, departments: [], unmatched: false };
+    const dashboard = renderPgc({ baseUrl: '/module/', coreUrl, standalone, team, canViewDepartment: false, activeView: 'my-work' });
     for (const [key, heading, label] of paths) {
       assert.ok(html.includes(`href="${coreUrl}/launchpad/apps/${key}"><h3>${heading}</h3>`));
       assert.ok(html.includes(`<span>${label}</span>`));
+      assert.ok(dashboard.includes(`href="${coreUrl}/launchpad/apps/${key}">${heading}</a>`));
     }
+    assert.match(dashboard, /aria-label="Department task shortcuts"/);
+    assert.match(dashboard, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
+    assert.doesNotMatch(dashboard, /Department operations/);
     assert.match(html, /These are examples, not assigned tasks\./);
   }
 });

@@ -1,14 +1,4 @@
 (() => {
-  const search = document.getElementById('la-search');
-  const searchStatus = document.getElementById('la-search-status');
-  if (search && searchStatus) {
-    search.addEventListener('input', () => {
-      searchStatus.textContent = search.value.trim()
-        ? 'No connected tasks or resources are available to search yet.'
-        : 'Search will cover connected team work, Trello tasks and resources. No search sources are connected yet.';
-    });
-  }
-
   const subjectStatus = document.getElementById('la-subject-status');
   const subjects = document.querySelectorAll('[data-subject]');
   subjects.forEach((button) => {
