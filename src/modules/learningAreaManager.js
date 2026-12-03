@@ -8,6 +8,7 @@ const { authorisedModuleUser } = require('../moduleIdentity');
 const { loadLearningAreaTeam } = require('../learningAreaTeam');
 const { loadLearningAreaTimetable } = require('../learningAreaTimetable');
 const { createModuleRouter } = require('../legacy/learning-area-manager/app');
+const { pickerPolicy } = require('../legacy/assessment-manager/googleDrive');
 
 const PREFIX = '/whs-learning-area-manager';
 const MODULE_KEY = 'whs-learning-area-manager';
@@ -78,10 +79,11 @@ function createLearningAreaManagerRouter({ env = process.env, dbQuery = coreQuer
       res.status(503).json({ error: 'Learning Area Manager is unavailable. Check its existing separate database and schema. No fallback or data migration is used.' });
     }
   });
-  router.use(helmet({ contentSecurityPolicy: { directives: { imgSrc: ["'self'", 'data:', 'https://lh3.googleusercontent.com'] } } }));
+  router.use(helmet(pickerPolicy(['https://lh3.googleusercontent.com'])));
   router.use(createModuleRouter({
     loadTeam: req => loadTeam(req.user, directoryQuery, dbQuery),
-    loadTimetable: (req, staffId) => loadTimetable(req.user, staffId, directoryQuery, dbQuery)
+    loadTimetable: (req, staffId) => loadTimetable(req.user, staffId, directoryQuery, dbQuery),
+    documentQuery: query, documentEnv: env
   }));
   return router;
 }
