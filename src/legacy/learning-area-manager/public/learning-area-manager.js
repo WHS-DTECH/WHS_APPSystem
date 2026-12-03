@@ -9,9 +9,15 @@
         item.setAttribute('aria-pressed', String(selected));
       });
       if (subjectStatus) {
-        subjectStatus.textContent = button.dataset.subject === 'all'
-          ? 'Choose a subject to focus its assignments, submissions and folders.'
-          : `${button.dataset.subject} selected. No assignment, submission or folder records are connected yet.`;
+        if (subjectStatus.dataset.context === 'course') {
+          subjectStatus.textContent = button.dataset.subject === 'all'
+            ? 'Choose a subject. Course development resources are not connected yet.'
+            : `${button.dataset.subject} selected. Course development resources are not connected yet.`;
+        } else {
+          subjectStatus.textContent = button.dataset.subject === 'all'
+            ? 'Choose a subject to focus its assignments, submissions and folders.'
+            : `${button.dataset.subject} selected. No assignment, submission or folder records are connected yet.`;
+        }
       }
     });
   });

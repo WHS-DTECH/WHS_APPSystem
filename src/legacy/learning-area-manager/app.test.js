@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const express = require('express');
 const { createModuleRouter } = require('./app');
 const { renderShell, renderCourseDevelopment } = require('./shell');
@@ -28,8 +30,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.doesNotMatch(html, /Find anything|la-search-panel/);
     assert.match(html, /class="la-team-hero"/);
     assert.match(html, /href="\/module\/course-development">Course Development<\/a>/);
-    assert.match(html, /class="la-view-link is-active" href="\?view=my-work" aria-current="page">My Dept Work/);
-    assert.match(html, />My Dept Work<\/a>/);
+    assert.match(html, /class="la-team-home is-active" href="\?view=my-work" aria-label="My Dept Work" title="My Dept Work" aria-current="page"/);
     assert.match(html, /id="my-work-heading">My Dept Work<\/h2>/);
     assert.match(html, /Due soon/);
     assert.match(html, /In progress/);
@@ -59,6 +60,11 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.equal(courseResponse.status, 200);
     const course = await courseResponse.text();
     assert.match(course, /<h1>Course Development<\/h1>/);
+    for (const subject of ['all', 'FOOD', 'DTECH', 'TEXT', 'DVC', 'WOOD']) {
+      assert.match(course, new RegExp(`data-subject="${subject}"`));
+    }
+    assert.match(course, /data-context="course">Choose a subject\. Course development resources are not connected yet\./);
+    assert.match(course, /framework\/learning-area-manager.js/);
     assert.match(course, /<li>Learning Site<\/li>\s*<li>Practical HUB<\/li>\s*<li>Workbook<\/li>\s*<li>Textbook<\/li>/);
     assert.match(course, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
 
@@ -66,19 +72,36 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     const overview = await (await fetch(url + '?view=department')).text();
     assert.match(overview, /Department Overview/);
     assert.match(overview, /class="la-view-link is-active" href="\?view=department" aria-current="page">Department Overview/);
-    assert.ok(overview.indexOf('Ready for review') < overview.indexOf('Overdue'));
-    assert.ok(overview.indexOf('Overdue') < overview.indexOf('Blocked'));
+    assert.doesNotMatch(overview, /Ready for review|Overdue|Blocked|id="subjects-heading"/);
     assert.match(overview, /id="department-view" class="la-view" aria-labelledby="department-heading"/);
     assert.doesNotMatch(overview, /id="department-view" class="la-view" aria-labelledby="department-heading" hidden/);
     assert.doesNotMatch(overview, /id="department-tasks-heading"|Example task:/);
     assert.match(overview, /aria-label="Department task shortcuts"/);
     assert.match(overview, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
+    assert.match(overview, /class="la-team-home" href="\?view=my-work" aria-label="My Dept Work"/);
 
     user = { roles: ['Teacher'] };
     const deniedOverview = await (await fetch(url + '?view=department')).text();
     assert.match(deniedOverview, /id="my-work-view" class="la-view" aria-labelledby="my-work-heading"/);
     assert.doesNotMatch(deniedOverview, /id="department-view"/);
   } finally { await new Promise((resolve) => server.close(resolve)); }
+});
+
+test('Course Development subject choices update selection without claiming connected resources', () => {
+  const status = { dataset: { context: 'course' }, textContent: '' };
+  const buttons = ['all', 'DTECH'].map(subject => ({
+    dataset: { subject }, attributes: {}, classList: { toggle() {} },
+    addEventListener(_event, listener) { this.click = listener; },
+    setAttribute(name, value) { this.attributes[name] = value; }
+  }));
+  const document = { getElementById: () => status, querySelectorAll: () => buttons };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/learning-area-manager.js'), 'utf8'), { document });
+  buttons[1].click();
+  assert.equal(buttons[1].attributes['aria-pressed'], 'true');
+  assert.equal(buttons[0].attributes['aria-pressed'], 'false');
+  assert.equal(status.textContent, 'DTECH selected. Course development resources are not connected yet.');
+  buttons[0].click();
+  assert.equal(status.textContent, 'Choose a subject. Course development resources are not connected yet.');
 });
 
 test('department cards link through Global Control for embedded and standalone hosting', () => {
