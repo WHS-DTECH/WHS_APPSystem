@@ -1,7 +1,6 @@
 const { cardLink, hasReadOnlyBoardGrant, createTrelloReader } = require('../teacher-planner/trelloRead');
 
 const BOARD_ID = '6b020b3780a1adbed48fd7a8';
-const BOARD_NAME = 'School Email ToDo';
 const BOARD_SHORT_LINK = 'QsFC8J3m';
 const LIST_ID = '6b1140cbf127a27aa438d58e';
 const LIST_NAME = 'Staff Overview';
@@ -25,10 +24,10 @@ async function readStaffOverviewCards({ env = process.env, fetchImpl = globalThi
     }
   }
   const [board, grant] = await Promise.all([
-    read('board', 'boards/' + BOARD_ID, { fields: 'id,name,shortLink,closed' }),
+    read('board', 'boards/' + BOARD_ID, { fields: 'id,shortLink,closed' }),
     read('grant', 'tokens/' + encodeURIComponent(token), { fields: 'permissions' })
   ]);
-  if (board?.id !== BOARD_ID || board.name !== BOARD_NAME || board.shortLink !== BOARD_SHORT_LINK || board.closed !== false) {
+  if (board?.id !== BOARD_ID || board.shortLink !== BOARD_SHORT_LINK || board.closed !== false) {
     throw Object.assign(new Error('Staff Overview is unavailable.'), { status: 502, code: 'board_mismatch' });
   }
   if (!hasReadOnlyBoardGrant(grant, BOARD_ID)) {
@@ -56,4 +55,4 @@ async function readStaffOverviewCards({ env = process.env, fetchImpl = globalThi
     .map(({ card }) => ({ title: card.name, url: cardLink(card.url) }));
 }
 
-module.exports = { BOARD_ID, BOARD_NAME, BOARD_SHORT_LINK, LIST_ID, LIST_NAME, readStaffOverviewCards };
+module.exports = { BOARD_ID, BOARD_SHORT_LINK, LIST_ID, LIST_NAME, readStaffOverviewCards };

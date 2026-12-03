@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  BOARD_ID, BOARD_NAME, BOARD_SHORT_LINK, LIST_ID, LIST_NAME, readStaffOverviewCards
+  BOARD_ID, BOARD_SHORT_LINK, LIST_ID, LIST_NAME, readStaffOverviewCards
 } = require('./staffOverviewTrello');
 
 const env = {
@@ -24,7 +24,7 @@ function trelloFixture() {
     calls.push({ url, options });
     let body;
     if (url.pathname === '/1/boards/' + BOARD_ID) {
-      body = { id: BOARD_ID, name: BOARD_NAME, shortLink: BOARD_SHORT_LINK, closed: false };
+      body = { id: BOARD_ID, shortLink: BOARD_SHORT_LINK, closed: false };
     } else if (url.pathname === '/1/tokens/' + env.TEACHER_PLANNER_TRELLO_TOKEN) {
       body = { permissions: [{ modelType: 'board', idModel: BOARD_ID, read: true, write: false }] };
     } else if (url.pathname === '/1/lists/' + LIST_ID) {
@@ -96,4 +96,25 @@ test('upstream failures identify the read stage without exposing credentials or 
     assert.ok(!error.message.includes(env.TEACHER_PLANNER_TRELLO_TOKEN));
     return true;
   });
+
+});
+
+test('board identity uses immutable identifiers rather than a mutable display name', async () => {
+  const fixture = trelloFixture();
+  const fetchImpl = async (input, options) => {
+    if (new URL(input).pathname === '/1/boards/' + BOARD_ID) {
+      return { ok: true, json: async () => ({
+        id: BOARD_ID, shortLink: BOARD_SHORT_LINK, name: 'Renamed board', closed: false
+      }) };
+    }
+    return fixture.fetchImpl(input, options);
+  };
+  assert.equal((await readStaffOverviewCards({ env, fetchImpl })).length, 2);
+  for (const change of [{ id: 'f'.repeat(24) }, { shortLink: 'different' }, { closed: true }]) {
+    await assert.rejects(readStaffOverviewCards({ env, fetchImpl: async (input, options) =>
+      new URL(input).pathname === '/1/boards/' + BOARD_ID
+        ? { ok: true, json: async () => ({ id: BOARD_ID, shortLink: BOARD_SHORT_LINK, closed: false, ...change }) }
+        : fixture.fetchImpl(input, options)
+    }), error => error.code === 'board_mismatch');
+  }
 });
