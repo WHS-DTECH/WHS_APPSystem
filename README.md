@@ -628,6 +628,48 @@ acceptance test, nor approval to release or migrate existing data.
 Test administrator/tester sign-in, unassigned-user denial, saving/reloading and
 the app's other required behaviours before wider access or integration.
 
+### Optional ChatGPT MCP setup
+
+From a project's guided setup or technical details, open **Optional ChatGPT MCP
+setup**. An administrator may request a development-only read-only connection,
+choose global administrators only or administrators plus assigned module Lead
+Teachers, and confirm the security review. Unchecking the option disables it.
+This does not provision infrastructure, grant access to existing systems or
+modify the module repository. Only Learning Area Manager currently has a
+connector; other projects are recorded as **review required**, not activated.
+Each requires separately reviewed tools, data ownership and permissions.
+
+The Learning Area Manager connector is disabled until explicitly enabled here.
+It currently offers only `get_learning_area_connection_status`, which reports
+that task, resource and calendar readers are not connected. It does not expose
+Trello, Teacher Planner, other records or writes; an unavailable source is not
+proof that no work exists. Current school account and module authority are
+rechecked for every request. Development projects only; staging and production
+require separate review. Saving its MCP setup changes the grant version and
+revokes existing codes and grants, including across disable/re-enable.
+
+After enabling, add a custom MCP app in a school-authorised ChatGPT workspace:
+
+- MCP URL: `https://whs-appsystem.onrender.com/integrations/learning-area-manager/mcp`
+  (use the actual Core `APP_BASE_URL` origin if different).
+- OAuth client ID: `learning-area-manager-chatgpt`; scope: `learning-area:read`.
+  This is a public client using authorisation code and PKCE S256, no secret or
+  refresh token. Grants last eight hours and are revocable.
+- Copy the exact callback shown by ChatGPT to
+  `LEARNING_AREA_MANAGER_MCP_REDIRECT_URI` on the **Core** Render service and
+  redeploy. Only the supported HTTPS ChatGPT callback paths are accepted; never
+  guess or reuse another connector's callback.
+- Sign in with an authorised school account, explicitly approve the status-only
+  consent, refresh the tools and test in ChatGPT. Deployment alone does not
+  verify the ChatGPT connection. Core migration `070_module_builder_mcp.sql`
+  stores the setup and isolated hashed OAuth codes/grants; it adds no LA Manager
+  business data.
+
+LA Manager tasks and resources are not implemented yet. Adding readers later
+requires explicit per-record authorisation, output schemas, a reviewed
+first-party bridge, school approval for data sent to ChatGPT, updated consent,
+and grant-version rotation so the status-only consent is not reused for new data.
+
 ### Confirmed development provisioning (technical workflow)
 
 1. Register a project with a unique key and intended embedded/independent hosting.

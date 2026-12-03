@@ -6,6 +6,7 @@ const { httpsAppUrl } = require('./appAddresses');
 const { developmentPolicyError } = require('./developmentPolicy');
 const { testerDirectory, newAppInput, newAppApproval, setupFingerprint, nextSetupAction } = require('./newDevelopmentApp');
 const { currentDirectory } = require('./kamarDirectory');
+const config = require('./config');
 
 const ROOT = '/module-builder';
 const KINDS = ['development', 'staging', 'production'];
@@ -196,6 +197,43 @@ function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderP
     if (!project) throw new BuilderError('This app is already registered. Open its existing setup; do not create duplicate resources.', 409);
     delete req.session.newAppReview;
     res.redirect(`${ROOT}/${project.id}/setup`);
+  }));
+  router.get('/:id/mcp', wrap(async (req, res) => {
+    const { project } = await load(req.params.id);
+    const setup = (await dbQuery('SELECT status,access_policy,updated_at FROM module_builder_mcp_setups WHERE project_id=$1', [project.id])).rows[0];
+    const supported = project.slug === 'whs-learning-area-manager';
+    const mcpUrl = supported ? new URL('/integrations/learning-area-manager/mcp', config.appBaseUrl).href : '';
+    res.render('module-builder/mcp', { title: 'ChatGPT MCP setup', project, setup, supported, mcpUrl });
+  }));
+  router.post('/:id/mcp', wrap(async (req, res) => {
+    const { project } = await load(req.params.id);
+    if (req.body.confirm !== 'yes') throw new BuilderError('Confirm the read-only setup and security review before saving.');
+    if (req.body.enable !== undefined && req.body.enable !== 'yes') throw new BuilderError('Choose a valid MCP setup option.');
+    const accessPolicy = option(req.body.accessPolicy, ['admins', 'leaders'], 'MCP access policy');
+    const supported = project.slug === 'whs-learning-area-manager';
+    const status = req.body.enable === 'yes' ? (supported ? 'enabled' : 'review_required') : 'disabled';
+    if (status !== 'disabled' && !['draft', 'development'].includes(project.stage)) {
+      throw new BuilderError('MCP setup is limited to development projects. Review staging and production separately.', 409);
+    }
+    const saved = await dbQuery(`WITH claimed AS (
+      UPDATE module_builder_projects SET revision=revision+1,updated_by=$4,updated_at=NOW()
+      WHERE id=$1 AND revision=$2 AND active_operation IS NULL
+        AND ($3='disabled' OR stage IN ('draft','development')) RETURNING id,slug
+    ), saved AS (
+      INSERT INTO module_builder_mcp_setups(project_id,status,access_policy,updated_by)
+      SELECT id,$3,$5,$4 FROM claimed
+      ON CONFLICT (project_id) DO UPDATE SET status=EXCLUDED.status,access_policy=EXCLUDED.access_policy,
+        version=gen_random_uuid(),updated_by=EXCLUDED.updated_by,updated_at=NOW()
+      RETURNING project_id
+    ), revoked_codes AS (
+      DELETE FROM learning_area_manager_mcp_codes
+      WHERE EXISTS (SELECT 1 FROM saved JOIN claimed ON claimed.id=saved.project_id WHERE claimed.slug='whs-learning-area-manager')
+    ), revoked_grants AS (
+      DELETE FROM learning_area_manager_mcp_grants
+      WHERE EXISTS (SELECT 1 FROM saved JOIN claimed ON claimed.id=saved.project_id WHERE claimed.slug='whs-learning-area-manager')
+    ) SELECT project_id FROM saved`, [project.id, project.revision, status, req.user.id, accessPolicy]);
+    if (!saved.rows.length) throw new BuilderError('Project changed or is locked. Reload and review MCP setup again.', 409);
+    res.redirect(`${ROOT}/${project.id}/mcp`);
   }));
   router.get('/:id/setup', wrap(async (req, res) => {
     const data = await load(req.params.id);
