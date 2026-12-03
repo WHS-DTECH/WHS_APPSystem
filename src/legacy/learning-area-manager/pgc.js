@@ -117,6 +117,7 @@ function renderPgc({ baseUrl, coreUrl, standalone, team, canViewDepartment, acti
 
 function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timetableError, team, requestedDepartment, documentTab = 'pgc', documentsAvailable = false }) {
   const section = (heading, description) => `<section class="la-profile-section"><div><h3>${heading}</h3><p>${description}</p></div><span class="la-status-pill">Not connected</span></section>`;
+  const documentSection = (kind, heading, description) => `<section class="la-profile-section"><div><h3>${heading}</h3><p>${description}</p></div><span class="la-status-pill"${documentsAvailable ? ` id="la-${kind}-upload-status" role="status"` : ''}>${documentsAvailable ? 'Connect Drive' : 'Unavailable'}</span></section>`;
   const backFilter = team && (team.access.all || team.access.departments.length)
     ? departmentFilter(team, requestedDepartment, false).selected : '';
   const documentLink = (tab, label) => `<a href="?document=${tab}${backFilter ? '&amp;department=' + encodeURIComponent(backFilter) : ''}"${documentTab === tab ? ' class="is-active" aria-current="page"' : ''}>${label}</a>`;
@@ -134,9 +135,10 @@ function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timeta
   </section>
   <section class="la-panel la-profile-content">
     <div class="la-section-heading"><div><p class="la-eyebrow">Professional growth</p><h2>At a glance</h2></div></div>
-    <p class="la-view-note">A place to understand progress and provide support. These sections are not connected to records yet.</p>
+    <p class="la-view-note">Connect Google Drive below to check which uploaded documents are available to you. Uploads do not indicate completion of check-ins, observations or feedback.</p>
+    ${documentSection('pgc', 'PGC form', 'Uploaded PGC documents available to your Google account.')}
     ${section('PGC check-ins', 'Check-in dates and progress will appear here when connected.')}
-    ${section('Lesson observation', 'Observation progress will appear here when connected.')}
+    ${documentSection('observation', 'Lesson observation', 'Uploaded observation documents available to your Google account. Observation progress is not connected.')}
     ${section('Observation feedback', 'Feedback is a separate step and may still be owed after an observation.')}
     ${section('Next steps', 'Agreed follow-up and next steps will appear here when connected.')}
   </section>
