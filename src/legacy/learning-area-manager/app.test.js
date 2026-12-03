@@ -52,6 +52,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     }
     assert.doesNotMatch(html, /Department operations/);
     assert.doesNotMatch(html, /Shared knowledge|id="resources-heading"/);
+    assert.match(html, /Submissions awaiting review/);
     assert.match(html, /Frequently used folders/);
     assert.doesNotMatch(html, /Department Overview<\/a>/);
     assert.match(html, /Last Updated:/);
@@ -65,7 +66,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     }
     assert.match(course, /data-context="course">Choose a subject\. Disciplines &amp; Strands resources are not connected yet\./);
     assert.match(course, /framework\/learning-area-manager.js/);
-    assert.match(course, /<li>Learning Site<\/li>\s*<li>Practical HUB<\/li>\s*<li>Workbook<\/li>\s*<li>Textbook<\/li>\s*<li>Newsletter<\/li>\s*<li>School magazine<\/li>/);
+    assert.match(course, /<li>Learning Site<\/li>\s*<li>Practical HUB<\/li>\s*<li>Workbook<\/li>\s*<li>Textbook<\/li>\s*<li>Newsletter<\/li>\s*<li>School magazine<\/li>\s*<li>Budgets<\/li>\s*<li>Health &amp; Safety<\/li>/);
     assert.match(course, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
 
     user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
@@ -76,6 +77,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(overview, /id="department-view" class="la-view" aria-labelledby="department-heading"/);
     assert.doesNotMatch(overview, /id="department-view" class="la-view" aria-labelledby="department-heading" hidden/);
     assert.doesNotMatch(overview, /id="department-tasks-heading"|Example task:/);
+    assert.doesNotMatch(overview, /Submissions awaiting review|Frequently used folders/);
     assert.match(overview, /aria-label="Department task shortcuts"/);
     assert.match(overview, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
     assert.match(overview, /class="la-team-home" href="\?view=my-work" aria-label="My Dept Work"/);
