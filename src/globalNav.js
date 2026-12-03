@@ -104,6 +104,9 @@ function navData(query, canManageHubRoles, datasetManagerUrl, canManageCourses =
       const user = req.user;
       const modules = await accessibleModules(user, query);
       const developmentProjects = await listDevelopmentProjects(user, query);
+      const releasedProjects = user ? (await query(`SELECT slug FROM module_builder_projects
+        WHERE stage='released' AND deployment_type='embedded' AND NOT listed_as_student_app`)).rows : [];
+      const releasedSlugs = new Set(releasedProjects.map((project) => project.slug));
       let assignRolesUrl = null;
       let datasetUrl = null;
       let courseManagementUrl = null;
@@ -198,7 +201,8 @@ function navData(query, canManageHubRoles, datasetManagerUrl, canManageCourses =
           && !developmentProjects.some((project) => project.slug === module.module_key))
           .map((module) => ({
             name: module.display_name, path: module.path,
-            launchPath: `/launchpad/apps/${encodeURIComponent(module.module_key)}`
+            launchPath: `/launchpad/apps/${encodeURIComponent(module.module_key)}`,
+            productionIntegration: releasedSlugs.has(module.module_key)
           }))
       });
     } catch (error) {

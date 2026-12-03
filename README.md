@@ -576,7 +576,8 @@ plan. The review displays the access consequences; explicit consent and the
 project key are required for cutover. It atomically registers the embedded
 destination or changes an existing module from its recorded development URL,
 marks the project released, and records the administrator's attestations in
-operation history. Existing module settings, assignments, development resources
+operation history. Released embedded projects appear under Modules in the shared
+navigation. Existing module settings, assignments, development resources
 and data are preserved. Existing app-wide assignments may immediately grant
 production access; administrators must review both active and inactive accounts.
 Creating a module also runs the standard teaching-role setup.

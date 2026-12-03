@@ -190,6 +190,36 @@ test('Relief Library is listed under Modules even when its display name is custo
   assert.equal(entries.filter(entry => entry.href === '/launchpad/apps/whs-relief-library').length, 1);
 });
 
+test('released embedded projects appear once under Modules, not Student Apps', async () => {
+  let data;
+  const modules = [
+    { module_key: 'whs-learning-area-manager', display_name: 'Learning Area Manager', path: '/whs-learning-area-manager/', is_active: true, has_access: true },
+    { module_key: 'student-app-example', display_name: 'Example App', path: '/student-apps/example', is_active: true, has_access: true }
+  ];
+  await navData(async sql => {
+    if (sql.includes('FROM modules m')) return { rows: modules };
+    if (sql.includes("stage='released'")) return { rows: [{ slug: 'whs-learning-area-manager' }] };
+    return { rows: [] };
+  }, async () => false, async () => null)(
+    { user: { id: 'admin', roles: ['ADMIN'] }, query: {} },
+    { locals: { isAdmin: true }, set() {}, json(value) { data = value; } },
+    error => { throw error; }
+  );
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'global-nav.js'), 'utf8');
+  const start = source.indexOf('var modules = data.modules || [];');
+  const end = source.indexOf("nav.appendChild(el('div', { 'class': 'gn-spacer' }));", start);
+  const entries = [];
+  new Function('data', 'nav', 'el', 'link', source.slice(start, end))(data,
+    { appendChild(node) { entries.push(node); } }, (tag, attrs, text) => ({ text }),
+    (nav, text, href) => entries.push({ text, href }));
+  const production = entries.findIndex(entry => entry.href === '/launchpad/apps/whs-learning-area-manager');
+  const student = entries.findIndex(entry => entry.href === '/launchpad/apps/student-app-example');
+  assert.ok(entries.findIndex(entry => entry.text === 'Modules') < production);
+  assert.ok(production < entries.findIndex(entry => entry.text === 'In Development'));
+  assert.ok(student > entries.findIndex(entry => entry.text === 'Student Apps'));
+  assert.equal(entries.filter(entry => entry.href === '/launchpad/apps/whs-learning-area-manager').length, 1);
+});
+
 test('HUB Dashboard, DTECH and Class Training use the requested navigation groups', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'global-nav.js'), 'utf8');
   const start = source.indexOf('var modules = data.modules || [];');
@@ -359,7 +389,7 @@ test('nav-data returns the module links for a signed in user and none for anonym
     assert.equal(user.email, 'v@x.nz');
     assert.equal(user.avatarUrl, 'https://example.invalid/avatar.png');
     assert.equal(user.role, 'ADMIN');
-    assert.deepEqual(user.modules, [{ name: 'Food Room Hub', path: '/food-room', launchPath: '/launchpad/apps/food-room' }]);
+    assert.deepEqual(user.modules, [{ name: 'Food Room Hub', path: '/food-room', launchPath: '/launchpad/apps/food-room', productionIntegration: false }]);
   });
 
 });
@@ -420,6 +450,7 @@ test('account role link uses the current app and the global role-management perm
   const checks = [];
   const query = async (sql, params) => {
     if (sql.includes('FROM modules')) return { rows: [] };
+    if (sql.includes('FROM module_builder_projects')) return { rows: [] };
     assert.match(sql, /SELECT hub_key FROM student_apps WHERE slug = \$1/);
     return { rows: params[0] === 'guidance-counsellor-app' ? [{ hub_key: 'app-guidance-counsellor-app' }] : [] };
   };
