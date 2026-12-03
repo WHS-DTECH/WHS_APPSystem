@@ -45,9 +45,20 @@
   </dl>
   <ol>
     <li>In an authorised ChatGPT workspace, open <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPT Plugins</a>, add a custom MCP server, and paste the MCP Server URL above. Use OAuth; if requested, use the client ID and scope above. No client secret is needed.</li>
-    <li>Copy the exact redirect URI from the MCP server's ChatGPT management page into <code>LEARNING_AREA_MANAGER_MCP_REDIRECT_URI</code> on the <strong>Global Control</strong> Render service, then redeploy that service. Never guess or reuse another connector's callback.</li>
+    <li>Copy the exact redirect URI from this MCP server's ChatGPT management page into the callback box below and save it. Never guess a callback or copy it from a different connector.</li>
     <li>Sign in with an authorised school account and approve the status-only consent. Refresh tools and test the connection in ChatGPT.</li>
   </ol>
+  <div id="callback-setup">
+    <h3>ChatGPT callback URL</h3>
+    <p>Callback status: <strong><%= callbackUri ? 'Configured' : 'Not configured' %></strong>. Saving applies it without a redeploy and invalidates existing LA Manager connections. Clear the field and save to remove the callback.</p>
+    <form action="/module-builder/<%= project.id %>/mcp/callback" method="post" class="mb-form">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <label class="mb-wide" for="callback-uri">Exact redirect URI from ChatGPT
+        <input id="callback-uri" name="callbackUri" type="url" maxlength="500" value="<%= callbackUri %>" placeholder="https://chatgpt.com/connector/oauth/..." autocomplete="off">
+      </label>
+      <button class="button button-primary" type="submit" <%= project.active_operation || !setup || setup.status !== 'enabled' ? 'disabled' : '' %>>Save callback URL</button>
+    </form>
+  </div>
   <p>The MCP Server URL is for ChatGPT, not a webpage to browse. Until the redirect URI is configured, opening it shows a callback configuration error.</p>
   <p>The connector is separate from the LA Manager app and its database. It cannot provide task or resource information until an explicit, reviewed reader is built. No automatic production promotion occurs.</p>
 </section>

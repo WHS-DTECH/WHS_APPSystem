@@ -58,6 +58,16 @@ test('Module Builder records opt-in setup and does not activate unsupported modu
     }
     if (sql.startsWith('WITH claimed AS')) {
       const project = Object.values(projects).find(item => item.id === values[0]);
+      if (sql.includes('UPDATE module_builder_mcp_setups SET callback_uri')) {
+        const setup = setups.get(values[0]);
+        if (!project || project.revision !== values[1] || project.active_operation ||
+            !['draft', 'development'].includes(project.stage) || !setup || setup.status !== 'enabled') return { rows: [] };
+        assert.match(sql, /DELETE FROM learning_area_manager_mcp_codes/);
+        assert.match(sql, /DELETE FROM learning_area_manager_mcp_grants/);
+        project.revision++;
+        setup.callback_uri = values[2];
+        return { rows: [{ project_id: project.id }] };
+      }
       if (!project || project.revision !== values[1] || project.active_operation ||
           (values[2] !== 'disabled' && !['draft', 'development'].includes(project.stage))) return { rows: [] };
       assert.match(sql, /DELETE FROM learning_area_manager_mcp_grants/);
@@ -89,7 +99,7 @@ test('Module Builder records opt-in setup and does not activate unsupported modu
   assert.match(html, /connection status only/);
   assert.match(html, /Plugin name<\/dt><dd>WHS Learning Area Manager/);
   assert.match(html, /MCP Server URL<\/dt><dd><code>https?:\/\/[^<]+\/integrations\/learning-area-manager\/mcp<\/code>/);
-  assert.match(html, /LEARNING_AREA_MANAGER_MCP_REDIRECT_URI/);
+  assert.match(html, /name="callbackUri"/);
   const post = (project, fields, role = 'ADMIN') => fetch(base + project.id + '/mcp', {
     method: 'POST', redirect: 'manual',
     headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded', 'x-role': role },
@@ -106,10 +116,33 @@ test('Module Builder records opt-in setup and does not activate unsupported modu
   const savedPage = await (await fetch(base + projects.la.id + '/mcp', { headers: { cookie } })).text();
   assert.match(savedPage, /Setup is saved\./);
   assert.match(savedPage, /every save invalidates existing connections/);
+  const callbackPost = (fields, role = 'ADMIN') => fetch(base + projects.la.id + '/mcp/callback', {
+    method: 'POST', redirect: 'manual',
+    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded', 'x-role': role },
+    body: new URLSearchParams(fields)
+  });
+  const callback = 'https://chatgpt.com/connector/oauth/fixture';
+  assert.equal((await callbackPost({ csrf, callbackUri: callback }, 'Teacher')).status, 403);
+  assert.equal((await callbackPost({ csrf: 'invalid', callbackUri: callback })).status, 403);
+  for (const invalid of ['http://chatgpt.com/connector/oauth/test', 'https://evil.example/connector/oauth/test',
+    'https://chatgpt.com/connector/oauth/test?next=x', 'https://user@chatgpt.com/connector/oauth/test',
+    'https://chatgpt.com/connector/oauth/../oauth/test']) {
+    assert.equal((await callbackPost({ csrf, callbackUri: invalid })).status, 400);
+  }
+  const callbackSaved = await callbackPost({ csrf, callbackUri: callback });
+  assert.equal(callbackSaved.status, 302);
+  assert.equal(callbackSaved.headers.get('location'), `/module-builder/${projects.la.id}/mcp#callback-setup`);
+  assert.equal(setups.get(projects.la.id).callback_uri, callback);
+  const callbackPage = await (await fetch(base + projects.la.id + '/mcp', { headers: { cookie } })).text();
+  assert.ok(callbackPage.includes(`value="${callback}"`));
+  assert.match(callbackPage, /Callback status: <strong>Configured<\/strong>/);
+  assert.equal((await callbackPost({ csrf, callbackUri: '' })).status, 302);
+  assert.equal(setups.get(projects.la.id).callback_uri, '');
   assert.equal((await post(projects.other, approved)).status, 302);
   assert.equal(setups.get(projects.other.id).status, 'review_required');
   assert.equal((await post(projects.la, { csrf, confirm: 'yes', accessPolicy: 'leaders' })).status, 302);
   assert.equal(setups.get(projects.la.id).status, 'disabled');
+  assert.equal((await callbackPost({ csrf, callbackUri: callback })).status, 409);
   projects.la.stage = 'released';
   assert.equal((await post(projects.la, approved)).status, 409);
 });
@@ -128,6 +161,7 @@ test('real PostgreSQL MCP setup changes revoke grants and preserve unsupported r
   const migration = await fs.readFile(path.join(__dirname, '..', 'migrations', '070_module_builder_mcp.sql'), 'utf8');
   // The migration is exercised in a temporary schema through temp-table equivalents.
   await client.query(migration.replaceAll('CREATE TABLE ', 'CREATE TEMP TABLE '));
+  await client.query(await fs.readFile(path.join(__dirname, '..', 'migrations', '071_learning_area_mcp_callback.sql'), 'utf8'));
   const user = crypto.randomUUID(), la = crypto.randomUUID(), other = crypto.randomUUID();
   await client.query('INSERT INTO users VALUES ($1)', [user]);
   await client.query(`INSERT INTO module_builder_projects(id,slug,name,stage) VALUES
@@ -141,7 +175,7 @@ test('real PostgreSQL MCP setup changes revoke grants and preserve unsupported r
   app.use((req, res, next) => { req.user = { id: user, roles: ['ADMIN'] }; res.locals.activeRole = 'ADMIN'; next(); });
   const origin = 'https://school.example.test', callback = 'https://chatgpt.com/connector/oauth/fixture';
   app.use(createLearningAreaManagerMcpRouter({
-    env: { APP_BASE_URL: origin, LEARNING_AREA_MANAGER_MCP_REDIRECT_URI: callback },
+    env: { APP_BASE_URL: origin, LEARNING_AREA_MANAGER_MCP_REDIRECT_URI: 'https://chatgpt.com/connector/oauth/old' },
     dbQuery: (...args) => client.query(...args),
     authorizeUser: async id => {
       const row = (await client.query("SELECT version FROM module_builder_mcp_setups WHERE project_id=$1 AND status='enabled'", [la])).rows[0];
@@ -161,14 +195,26 @@ test('real PostgreSQL MCP setup changes revoke grants and preserve unsupported r
     body: new URLSearchParams({ csrf, confirm: 'yes', accessPolicy: 'leaders', ...fields })
   });
   assert.equal((await post(la, { enable: 'yes' })).status, 302);
-  const before = (await client.query('SELECT * FROM module_builder_mcp_setups WHERE project_id=$1', [la])).rows[0];
-  assert.equal(before.status, 'enabled');
+  const callbackPost = value => fetch(base + la + '/mcp/callback', {
+    method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, callbackUri: value })
+  });
   const prefix = '/integrations/learning-area-manager', resource = origin + prefix + '/mcp';
+  const root = `http://127.0.0.1:${server.address().port}`;
   const verifier = crypto.randomBytes(32).toString('base64url');
   const params = new URLSearchParams({ client_id: 'learning-area-manager-chatgpt', redirect_uri: callback, resource,
     response_type: 'code', code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
     code_challenge_method: 'S256', scope: 'learning-area:read', state: 'fixture' });
-  const root = `http://127.0.0.1:${server.address().port}`;
+  const initial = (await client.query('SELECT * FROM module_builder_mcp_setups WHERE project_id=$1', [la])).rows[0];
+  assert.equal(initial.callback_uri, null);
+  const legacyParams = new URLSearchParams(params);
+  legacyParams.set('redirect_uri', 'https://chatgpt.com/connector/oauth/old');
+  assert.equal((await fetch(root + prefix + '/oauth/authorize?' + legacyParams, { headers: { cookie, host: 'school.example.test' } })).status, 200);
+  assert.equal((await callbackPost(callback)).status, 302);
+  const before = (await client.query('SELECT * FROM module_builder_mcp_setups WHERE project_id=$1', [la])).rows[0];
+  assert.equal(before.status, 'enabled');
+  assert.equal(before.callback_uri, callback);
+  assert.notEqual(before.version, initial.version);
   const consent = await fetch(root + prefix + '/oauth/authorize?' + params, { headers: { cookie, host: 'school.example.test' } });
   assert.equal(consent.status, 200);
   const fields = Object.fromEntries([...(await consent.text()).matchAll(/name="([^"]+)" value="([^"]*)"/g)]
@@ -203,10 +249,26 @@ test('real PostgreSQL MCP setup changes revoke grants and preserve unsupported r
     VALUES('code',$1,'learning-area-manager-chatgpt','https://chatgpt.com','challenge','resource',$2)`, [user, before.version]);
   await client.query(`INSERT INTO learning_area_manager_mcp_grants(token_hash,user_id,client_id,resource,scope,setup_version)
     VALUES('grant',$1,'learning-area-manager-chatgpt','resource','learning-area:read',$2)`, [user, before.version]);
+  const pending = await fetch(root + prefix + '/oauth/authorize?' + params, { headers: { cookie, host: 'school.example.test' } });
+  const pendingFields = Object.fromEntries([...(await pending.text()).matchAll(/name="([^"]+)" value="([^"]*)"/g)]
+    .map(match => [match[1], match[2].replaceAll('&amp;', '&')]));
+  assert.equal((await callbackPost('https://chatgpt.com/connector/oauth/replacement')).status, 302);
+  const changed = (await client.query('SELECT * FROM module_builder_mcp_setups WHERE project_id=$1', [la])).rows[0];
+  assert.notEqual(changed.version, before.version);
+  assert.equal((await client.query('SELECT * FROM learning_area_manager_mcp_codes')).rows.length, 0);
+  assert.equal((await client.query('SELECT * FROM learning_area_manager_mcp_grants')).rows.length, 0);
+  assert.equal((await tools()).status, 401);
+  const oldApproval = await fetch(root + prefix + '/oauth/authorize', { method: 'POST', redirect: 'manual',
+    headers: { cookie, host: 'school.example.test', origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ ...pendingFields, decision: 'allow' }) });
+  assert.equal(oldApproval.status, 400);
+  assert.notEqual((await fetch(root + prefix + '/oauth/authorize?' + params, { headers: { cookie, host: 'school.example.test' } })).status, 200);
+  assert.equal((await callbackPost('')).status, 302);
+  assert.equal((await fetch(root + prefix + '/oauth/authorize?' + params, { headers: { cookie, host: 'school.example.test' } })).status, 503);
   assert.equal((await post(la, {})).status, 302);
   const after = (await client.query('SELECT * FROM module_builder_mcp_setups WHERE project_id=$1', [la])).rows[0];
   assert.equal(after.status, 'disabled');
-  assert.notEqual(after.version, before.version);
+  assert.notEqual(after.version, changed.version);
   assert.equal((await client.query('SELECT * FROM learning_area_manager_mcp_codes')).rows.length, 0);
   assert.equal((await client.query('SELECT * FROM learning_area_manager_mcp_grants')).rows.length, 0);
   assert.equal((await tools()).status, 401);

@@ -43,6 +43,16 @@ const calendarsSchema = z.object({
     weeklyReference: z.boolean(), url: z.string().url() }).strict())
 }).strict();
 
+function chatGptMcpCallback(value) {
+  const callback = new URL(value);
+  if (callback.protocol !== 'https:' || callback.hostname !== 'chatgpt.com' || callback.username || callback.password ||
+      callback.port || callback.search || callback.hash ||
+      !/^(?:\/connector\/oauth\/[A-Za-z0-9_-]+|\/connector_platform_oauth_redirect)$/.test(callback.pathname)) {
+    throw new Error('Configure the exact ChatGPT MCP OAuth redirect URI.');
+  }
+  return callback.href;
+}
+
 function settings(env, integration = 'teacher-planner') {
   if (!['teacher-planner', 'student-tracker', 'dtech-catalogue', 'assessment-manager', 'learning-area-manager'].includes(integration)) throw new Error('Unknown MCP integration.');
   const base = new URL(env.APP_BASE_URL || env.RENDER_EXTERNAL_URL || config.appBaseUrl);
@@ -50,14 +60,11 @@ function settings(env, integration = 'teacher-planner') {
     'student-tracker': env.STUDENT_TRACKER_MCP_REDIRECT_URI, 'dtech-catalogue': env.DTECH_CATALOGUE_MCP_REDIRECT_URI,
     'assessment-manager': env.ASSESSMENT_MANAGER_MCP_REDIRECT_URI,
     'learning-area-manager': env.LEARNING_AREA_MANAGER_MCP_REDIRECT_URI }[integration];
-  const callback = redirect ? new URL(redirect) : null;
-  if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash ||
-      (callback && (callback.protocol !== 'https:' || callback.hostname !== 'chatgpt.com' || callback.username || callback.password ||
-      callback.port || callback.search || callback.hash ||
-      !/^(?:\/connector\/oauth\/[A-Za-z0-9_-]+|\/connector_platform_oauth_redirect)$/.test(callback.pathname)))) {
+  const callback = redirect ? chatGptMcpCallback(redirect) : undefined;
+  if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash) {
     throw new Error('Configure the HTTPS site origin and exact ChatGPT MCP OAuth redirect URI.');
   }
-  return { origin: base.origin, resource: new URL('/integrations/' + integration + '/mcp', base), callback: callback?.href };
+  return { origin: base.origin, resource: new URL('/integrations/' + integration + '/mcp', base), callback };
 }
 
 function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, callback, integration = 'teacher-planner' }) {
@@ -393,4 +400,4 @@ function createTeacherPlannerMcpRouter({ env = process.env, dbQuery = coreQuery,
   return router;
 }
 
-module.exports = { createTeacherPlannerMcpRouter, createReadOnlyMcpProvider, mcpSettings: settings, MCP_PATH, CLIENT_ID };
+module.exports = { createTeacherPlannerMcpRouter, createReadOnlyMcpProvider, mcpSettings: settings, chatGptMcpCallback, MCP_PATH, CLIENT_ID };

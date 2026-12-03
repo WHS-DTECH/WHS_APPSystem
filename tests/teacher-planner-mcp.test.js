@@ -32,6 +32,9 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
   const codes = new Map(), grants = new Map(), refreshTokens = new Map();
   const state = { signedIn: true, allowed: true, setupVersion: crypto.randomUUID(), reads: [], codes, grants, refreshTokens };
   const query = async (sql, values = []) => {
+    if (isLearningArea && sql.includes('SELECT s.callback_uri,s.version')) {
+      return { rows: [{ callback_uri: null, version: state.setupVersion }] };
+    }
     if (isTracker) assert.match(sql, /student_tracker_mcp_/, 'Tracker never reads or writes Planner grants');
     if (isCatalogue) assert.match(sql, /dtech_catalogue_mcp_/, 'Catalogue never reads or writes other MCP grants');
     if (isAssessment) assert.match(sql, /assessment_manager_mcp_/, 'Assessment Manager never reads or writes other MCP grants');
