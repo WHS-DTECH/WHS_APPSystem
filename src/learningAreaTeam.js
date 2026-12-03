@@ -65,8 +65,8 @@ async function loadLearningAreaTeam(user, directoryQuery, dbQuery) {
       if (!own) continue;
     }
     const names = rows.length === 1 && !blocked.has(person.id) ? rows[0] : [];
-    const visible = (own ? names : names.filter(allowed)).map(name => departments.get(norm(name)) || name);
-    if (!own && !visible.length) continue;
+    if (!own && !names.some(allowed)) continue;
+    const visible = names.map(name => departments.get(norm(name)) || name);
     const name = [person.first_name, person.last_name].map(value => String(value || '').trim()).filter(Boolean).join(' ');
     if (!name) continue;
     people.push({ id: person.id, name, code: code(person.code), departments: visible, own: Boolean(own) });
