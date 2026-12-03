@@ -20,6 +20,7 @@
     Reload and resume for slow deployments. Do not register another app to retry. Already-created resources remain billable.</p>
   <div class="mb-actions" id="setup-links">
     <a class="button" href="/module-builder/<%= project.id %>">Technical details / inspect and reconcile</a>
+    <a class="button" href="/module-builder/<%= project.id %>/mcp">Optional ChatGPT MCP setup</a>
     <a class="button" href="/module-builder">All development apps</a>
     <% if (project.repository) { %><a class="button" href="https://github.com/<%= project.repository %>">Open repository</a><% } %>
     <% if (environment.config.serviceId) { %><a class="button" href="https://dashboard.render.com/web/<%= environment.config.serviceId %>">Open Render service</a><% } %>

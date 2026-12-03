@@ -44,11 +44,12 @@ const calendarsSchema = z.object({
 }).strict();
 
 function settings(env, integration = 'teacher-planner') {
-  if (!['teacher-planner', 'student-tracker', 'dtech-catalogue', 'assessment-manager'].includes(integration)) throw new Error('Unknown MCP integration.');
+  if (!['teacher-planner', 'student-tracker', 'dtech-catalogue', 'assessment-manager', 'learning-area-manager'].includes(integration)) throw new Error('Unknown MCP integration.');
   const base = new URL(env.APP_BASE_URL || env.RENDER_EXTERNAL_URL || config.appBaseUrl);
   const redirect = { 'teacher-planner': env.TEACHER_PLANNER_MCP_REDIRECT_URI,
     'student-tracker': env.STUDENT_TRACKER_MCP_REDIRECT_URI, 'dtech-catalogue': env.DTECH_CATALOGUE_MCP_REDIRECT_URI,
-    'assessment-manager': env.ASSESSMENT_MANAGER_MCP_REDIRECT_URI }[integration];
+    'assessment-manager': env.ASSESSMENT_MANAGER_MCP_REDIRECT_URI,
+    'learning-area-manager': env.LEARNING_AREA_MANAGER_MCP_REDIRECT_URI }[integration];
   const callback = redirect ? new URL(redirect) : null;
   if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash ||
       (callback && (callback.protocol !== 'https:' || callback.hostname !== 'chatgpt.com' || callback.username || callback.password ||
@@ -72,12 +73,16 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
       denied: 'An active school account with DTECH teacher access is required.' },
     'assessment-manager': { clientId: 'assessment-manager-chatgpt', scope: 'assessment:read', table: 'assessment_manager_mcp',
       label: 'Assessment Manager', consentKey: 'assessmentManagerMcpConsent', clientName: 'WHS Assessment Manager',
-      denied: 'An active school account with Assessment Manager access is required.' }
+      denied: 'An active school account with Assessment Manager access is required.' },
+    'learning-area-manager': { clientId: 'learning-area-manager-chatgpt', scope: 'learning-area:read', table: 'learning_area_manager_mcp',
+      label: 'Learning Area Manager', consentKey: 'learningAreaManagerMcpConsent', clientName: 'WHS Learning Area Manager',
+      denied: 'An active school account with Learning Area Manager leader or administrator access is required.' }
   };
   const selected = integrations[integration];
   if (!selected) throw new Error('Unknown MCP integration.');
   const { clientId, scope, table, label, consentKey } = selected;
   const refreshEnabled = integration === 'dtech-catalogue';
+  const versionedSetup = integration === 'learning-area-manager';
   const client = { client_id: clientId, client_name: selected.clientName,
     redirect_uris: [callback], token_endpoint_auth_method: 'none',
     grant_types: refreshEnabled ? ['authorization_code', 'refresh_token'] : ['authorization_code'],
@@ -118,7 +123,10 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
       }
       const user = await authorizeUser(req.user.id);
       if (!user) throw new AccessDeniedError(selected.denied);
-      const binding = hash(JSON.stringify([user.id, registered.client_id, params.redirectUri, params.codeChallenge, params.state, resource.href, offlineAccess]));
+      if (versionedSetup && !user.mcpSetupVersion) throw new AccessDeniedError('Learning Area Manager MCP setup is unavailable.');
+      const bindingData = [user.id, registered.client_id, params.redirectUri, params.codeChallenge, params.state, resource.href, offlineAccess];
+      if (versionedSetup) bindingData.push(user.mcpSetupVersion);
+      const binding = hash(JSON.stringify(bindingData));
       if (req.method === 'GET') {
         const csrf = crypto.randomBytes(32).toString('base64url');
         req.session[consentKey] = { csrf, binding, expires: Date.now() + 5 * 60000 };
@@ -147,6 +155,9 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
         await query('DELETE FROM dtech_catalogue_mcp_token_families WHERE expires_at <= NOW()');
         await query(`INSERT INTO ${table}_codes(code_hash,user_id,client_id,redirect_uri,challenge,resource,offline_access)
           VALUES($1,$2,$3,$4,$5,$6,$7)`, [hash(code), user.id, registered.client_id, params.redirectUri, params.codeChallenge, resource.href, offlineAccess]);
+      } else if (versionedSetup) {
+        await query(`INSERT INTO ${table}_codes(code_hash,user_id,client_id,redirect_uri,challenge,resource,setup_version)
+          VALUES($1,$2,$3,$4,$5,$6,$7)`, [hash(code), user.id, registered.client_id, params.redirectUri, params.codeChallenge, resource.href, user.mcpSetupVersion]);
       } else {
         await query(`INSERT INTO ${table}_codes(code_hash,user_id,client_id,redirect_uri,challenge,resource)
           VALUES($1,$2,$3,$4,$5,$6)`, [hash(code), user.id, registered.client_id, params.redirectUri, params.codeChallenge, resource.href]);
@@ -169,8 +180,11 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
       if (!opaque(code) || redirectUri !== callback) throw new InvalidGrantError('Invalid authorisation code exchange.');
       const row = (await query(`DELETE FROM ${table}_codes
         WHERE code_hash=$1 AND client_id=$2 AND redirect_uri=$3 AND resource=$4 AND expires_at>NOW()
-        RETURNING ${refreshEnabled ? 'user_id,offline_access' : 'user_id'}`, [hash(code), registered.client_id, redirectUri, resource.href])).rows[0];
-      if (!row || !await authorizeUser(row.user_id)) throw new InvalidGrantError(label + ' authorisation expired or was withdrawn.');
+        RETURNING ${refreshEnabled ? 'user_id,offline_access' : versionedSetup ? 'user_id,setup_version' : 'user_id'}`, [hash(code), registered.client_id, redirectUri, resource.href])).rows[0];
+      const user = row && await authorizeUser(row.user_id);
+      if (!user || (versionedSetup && (!user.mcpSetupVersion || user.mcpSetupVersion !== row.setup_version))) {
+        throw new InvalidGrantError(label + ' authorisation expired or was withdrawn.');
+      }
       const token = crypto.randomBytes(32).toString('base64url');
       if (refreshEnabled) {
         const refreshToken = crypto.randomBytes(32).toString('base64url');
@@ -189,9 +203,15 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
         return { access_token: token, token_type: 'Bearer', expires_in: TOKEN_SECONDS,
           refresh_token: refreshToken, scope: scope + (row.offline_access ? ' offline_access' : '') };
       }
-      await query(`INSERT INTO ${table}_grants(token_hash,user_id,client_id,resource,scope,expires_at)
-        VALUES($1,$2,$3,$4,$5,NOW() + $6 * INTERVAL '1 second')`,
-      [hash(token), row.user_id, registered.client_id, resource.href, scope, TOKEN_SECONDS]);
+      if (versionedSetup) {
+        await query(`INSERT INTO ${table}_grants(token_hash,user_id,client_id,resource,scope,expires_at,setup_version)
+          VALUES($1,$2,$3,$4,$5,NOW() + $6 * INTERVAL '1 second',$7)`,
+        [hash(token), row.user_id, registered.client_id, resource.href, scope, TOKEN_SECONDS, row.setup_version]);
+      } else {
+        await query(`INSERT INTO ${table}_grants(token_hash,user_id,client_id,resource,scope,expires_at)
+          VALUES($1,$2,$3,$4,$5,NOW() + $6 * INTERVAL '1 second')`,
+        [hash(token), row.user_id, registered.client_id, resource.href, scope, TOKEN_SECONDS]);
+      }
       return { access_token: token, token_type: 'Bearer', expires_in: TOKEN_SECONDS, scope };
     }),
     exchangeRefreshToken: guard(async (registered, refreshToken, requestedScopes, requestedResource) => {
@@ -227,10 +247,13 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
     }),
     verifyAccessToken: guard(async token => {
       if (!opaque(token)) throw new InvalidTokenError('Invalid ' + label + ' token.');
-      const row = (await query(`SELECT user_id,client_id,resource,scope,expires_at FROM ${table}_grants
+      const row = (await query(`SELECT user_id,client_id,resource,scope,expires_at${versionedSetup ? ',setup_version' : ''} FROM ${table}_grants
         WHERE token_hash=$1 AND client_id=$2 AND resource=$3 AND scope=$4 AND expires_at>NOW()`,
       [hash(token), clientId, resource.href, scope])).rows[0];
-      if (!row || !await authorizeUser(row.user_id)) throw new InvalidTokenError(label + ' access expired or was withdrawn.');
+      const user = row && await authorizeUser(row.user_id);
+      if (!user || (versionedSetup && (!user.mcpSetupVersion || user.mcpSetupVersion !== row.setup_version))) {
+        throw new InvalidTokenError(label + ' access expired or was withdrawn.');
+      }
       return { token, clientId: row.client_id, resource: new URL(row.resource), scopes: [row.scope],
         expiresAt: new Date(row.expires_at).getTime() / 1000, extra: { userId: row.user_id } };
     }),

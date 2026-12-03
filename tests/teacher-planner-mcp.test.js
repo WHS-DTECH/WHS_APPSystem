@@ -10,6 +10,7 @@ const { createTeacherPlannerMcpData } = require('../src/teacherPlannerMcpData');
 const { createStudentTrackerMcpRouter } = require('../src/studentTrackerMcp');
 const { createDtechCatalogueMcpRouter } = require('../src/dtechCatalogueMcp');
 const { createAssessmentManagerMcpRouter } = require('../src/assessmentManagerMcp');
+const { createLearningAreaManagerMcpRouter } = require('../src/learningAreaManagerMcp');
 const { safeNext } = require('../src/globalNav');
 
 const origin = 'https://school.example.test';
@@ -21,21 +22,24 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
   const isTracker = integration === 'student-tracker';
   const isCatalogue = integration === 'dtech-catalogue';
   const isAssessment = integration === 'assessment-manager';
+  const isLearningArea = integration === 'learning-area-manager';
   const prefix = '/integrations/' + integration;
   const mcpPath = prefix + '/mcp';
   const resource = origin + mcpPath;
-  const clientId = isTracker ? 'student-tracker-chatgpt' : isCatalogue ? 'dtech-catalogue-chatgpt' : isAssessment ? 'assessment-manager-chatgpt' : CLIENT_ID;
-  const scope = isTracker ? 'tracker:read' : isCatalogue ? 'dtech-catalogue:read' : isAssessment ? 'assessment:read' : 'planner:read';
+  const clientId = isTracker ? 'student-tracker-chatgpt' : isCatalogue ? 'dtech-catalogue-chatgpt' : isAssessment ? 'assessment-manager-chatgpt' : isLearningArea ? 'learning-area-manager-chatgpt' : CLIENT_ID;
+  const scope = isTracker ? 'tracker:read' : isCatalogue ? 'dtech-catalogue:read' : isAssessment ? 'assessment:read' : isLearningArea ? 'learning-area:read' : 'planner:read';
   const owner = crypto.randomUUID();
   const codes = new Map(), grants = new Map(), refreshTokens = new Map();
-  const state = { signedIn: true, allowed: true, reads: [], codes, grants, refreshTokens };
+  const state = { signedIn: true, allowed: true, setupVersion: crypto.randomUUID(), reads: [], codes, grants, refreshTokens };
   const query = async (sql, values = []) => {
     if (isTracker) assert.match(sql, /student_tracker_mcp_/, 'Tracker never reads or writes Planner grants');
     if (isCatalogue) assert.match(sql, /dtech_catalogue_mcp_/, 'Catalogue never reads or writes other MCP grants');
     if (isAssessment) assert.match(sql, /assessment_manager_mcp_/, 'Assessment Manager never reads or writes other MCP grants');
+    if (isLearningArea) assert.match(sql, /learning_area_manager_mcp_/, 'Learning Area Manager never reads or writes other MCP grants');
     sql = sql.replaceAll('student_tracker_mcp', 'teacher_planner_mcp');
     sql = sql.replaceAll('dtech_catalogue_mcp', 'teacher_planner_mcp');
     sql = sql.replaceAll('assessment_manager_mcp', 'teacher_planner_mcp');
+    sql = sql.replaceAll('learning_area_manager_mcp', 'teacher_planner_mcp');
     if (sql.startsWith('DELETE') && sql.includes('expires_at <= NOW()')) return { rows: [] };
     if (sql.startsWith('WITH family AS')) {
       grants.set(values[0], { user_id: values[1], client_id: values[2], resource: values[3],
@@ -69,7 +73,8 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
     }
     if (sql.startsWith('INSERT INTO teacher_planner_mcp_codes')) {
       codes.set(values[0], { user_id: values[1], client_id: values[2], redirect_uri: values[3],
-        challenge: values[4], resource: values[5], offline_access: values[6] || false, expires_at: Date.now() + 300000 });
+        challenge: values[4], resource: values[5], offline_access: isCatalogue && values[6] || false,
+        setup_version: isLearningArea ? values[6] : undefined, expires_at: Date.now() + 300000 });
       return { rows: [] };
     }
     if (sql.includes('FROM teacher_planner_mcp_codes')) {
@@ -83,7 +88,8 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
     if (sql.startsWith('INSERT INTO teacher_planner_mcp_grants')) {
       assert.match(sql, /NOW\(\) \+ \$6 \* INTERVAL '1 second'/);
       grants.set(values[0], { user_id: values[1], client_id: values[2], resource: values[3],
-        scope: values[4], expires_at: new Date(Date.now() + values[5] * 1000) });
+        scope: values[4], expires_at: new Date(Date.now() + values[5] * 1000),
+        setup_version: isLearningArea ? values[6] : undefined });
       return { rows: [] };
     }
     if (sql.includes('FROM teacher_planner_mcp_grants')) {
@@ -107,13 +113,14 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
   app.set('views', path.join(__dirname, '..', 'views'));
   app.use(session({ secret: 'synthetic-mcp-session-secret', resave: false, saveUninitialized: false }));
   app.use((req, res, next) => { if (state.signedIn) req.user = { id: owner }; next(); });
-  if (isTracker || isCatalogue || isAssessment) app.use(createTeacherPlannerMcpRouter({ env: { APP_BASE_URL: origin } }));
-  const createRouter = isTracker ? createStudentTrackerMcpRouter : isCatalogue ? createDtechCatalogueMcpRouter : isAssessment ? createAssessmentManagerMcpRouter : createTeacherPlannerMcpRouter;
+  if (isTracker || isCatalogue || isAssessment || isLearningArea) app.use(createTeacherPlannerMcpRouter({ env: { APP_BASE_URL: origin } }));
+  const createRouter = isTracker ? createStudentTrackerMcpRouter : isCatalogue ? createDtechCatalogueMcpRouter : isAssessment ? createAssessmentManagerMcpRouter : isLearningArea ? createLearningAreaManagerMcpRouter : createTeacherPlannerMcpRouter;
   app.use(createRouter({ dbQuery: query, data: assessmentData || catalogueData || trackerData || data,
-    authorizeUser: async id => state.allowed && id === owner ? { id: owner } : undefined,
+    authorizeUser: async id => state.allowed && id === owner ? { id: owner, mcpSetupVersion: state.setupVersion } : undefined,
     env: { APP_BASE_URL: origin, STUDENT_TRACKER_MCP_APP_URL: 'https://tracker.example.test',
       ...(configured ? { [isTracker ? 'STUDENT_TRACKER_MCP_REDIRECT_URI' :
-        isCatalogue ? 'DTECH_CATALOGUE_MCP_REDIRECT_URI' : isAssessment ? 'ASSESSMENT_MANAGER_MCP_REDIRECT_URI' : 'TEACHER_PLANNER_MCP_REDIRECT_URI']: callback } : {}) } }));
+        isCatalogue ? 'DTECH_CATALOGUE_MCP_REDIRECT_URI' : isAssessment ? 'ASSESSMENT_MANAGER_MCP_REDIRECT_URI' :
+          isLearningArea ? 'LEARNING_AREA_MANAGER_MCP_REDIRECT_URI' : 'TEACHER_PLANNER_MCP_REDIRECT_URI']: callback } : {}) } }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -335,8 +342,42 @@ test('Assessment Manager MCP requires separate consent, offers read-only tools a
   assert.equal((await unconfigured.consent()).response.status, 503);
 });
 
+test('Learning Area Manager MCP is isolated, status-only and invalidated by setup changes', async t => {
+  const f = await fixture(t, { integration: 'learning-area-manager' });
+  const prefix = '/integrations/learning-area-manager';
+  const metadata = await (await f.call('/.well-known/oauth-protected-resource' + prefix + '/mcp')).json();
+  assert.deepEqual(metadata.scopes_supported, ['learning-area:read']);
+  assert.deepEqual(metadata.authorization_servers, [origin + prefix]);
+  assert.equal((await f.rpc(null, 'tools/list')).status, 401);
+  const consent = await f.consent();
+  assert.match(consent.html, /connection status only/);
+  const denied = await f.approve({ ...consent.fields, csrf: 'forged' });
+  assert.equal(new URL(denied.headers.get('location')).searchParams.get('error'), 'access_denied');
+  const token = await f.link();
+  assert.equal(token.scope, 'learning-area:read');
+  const listing = await (await f.rpc(token.access_token, 'tools/list')).json();
+  assert.deepEqual(listing.result.tools.map(tool => tool.name), ['get_learning_area_connection_status']);
+  assert.equal(listing.result.tools[0].annotations.readOnlyHint, true);
+  const result = await (await f.rpc(token.access_token, 'tools/call',
+    { name: 'get_learning_area_connection_status', arguments: {} })).json();
+  assert.equal(result.result.structuredContent.availability, 'not_connected');
+  assert.match(result.result.structuredContent.message, /does not mean there are no outstanding tasks/);
+  f.state.allowed = false;
+  assert.equal((await f.rpc(token.access_token, 'tools/list')).status, 401);
+  f.state.allowed = true;
+  f.state.setupVersion = crypto.randomUUID();
+  assert.equal((await f.rpc(token.access_token, 'tools/list')).status, 401);
+  const pending = await f.consent();
+  f.state.setupVersion = crypto.randomUUID();
+  const changed = await f.approve(pending.fields);
+  assert.equal(new URL(changed.headers.get('location')).searchParams.get('error'), 'access_denied');
+  const unconfigured = await fixture(t, { integration: 'learning-area-manager', configured: false });
+  assert.equal((await unconfigured.rpc(null, 'tools/list')).status, 401);
+  assert.equal((await unconfigured.consent()).response.status, 503);
+});
+
 test('signed-out MCP authorisation survives the school login return without truncating OAuth state', async t => {
-  for (const integration of ['teacher-planner', 'student-tracker', 'dtech-catalogue', 'assessment-manager']) {
+  for (const integration of ['teacher-planner', 'student-tracker', 'dtech-catalogue', 'assessment-manager', 'learning-area-manager']) {
     const { state, consent, call } = await fixture(t, { integration });
     state.signedIn = false;
     const oauthState = 's'.repeat(300);

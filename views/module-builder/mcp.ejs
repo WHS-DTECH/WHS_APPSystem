@@ -1,0 +1,44 @@
+<%- include('../partials/header') %>
+<link rel="stylesheet" href="/module-builder.css">
+<section class="page-title">
+  <p class="eyebrow"><a href="/module-builder/<%= project.id %>"><%= project.name %></a> &middot; Optional extension</p>
+  <h1>ChatGPT MCP setup</h1>
+  <p>Read-only development connection. This does not change existing applications or grant ChatGPT write access.</p>
+</section>
+<section class="panel">
+  <h2>1. Review the connection</h2>
+  <p>Current status: <strong><%= setup ? ({ enabled: 'Enabled in development', disabled: 'Disabled', review_required: 'Requested — implementation and security review required' }[setup.status] || 'Unknown') : 'Not requested' %></strong>.</p>
+  <% if (supported) { %>
+    <p>The Learning Area Manager connector currently exposes <strong>connection status only</strong>. Task, resource and calendar readers are not implemented. It does not expose Trello or Teacher Planner data.</p>
+    <p>MCP URL: <code><%= mcpUrl %></code><br>OAuth client ID: <code>learning-area-manager-chatgpt</code></p>
+    <p>Only global administrators or assigned LA Manager Lead Teachers may connect, according to the policy below. The school account and current assignment are checked for every request.</p>
+  <% } else { %>
+    <p>This project does not yet have a reviewed connector implementation. Requesting the extension saves your chosen access policy for review; it does not create an endpoint, connect ChatGPT or expose data. Each module needs its own reviewed tools and source permissions.</p>
+  <% } %>
+  <p>Use a school-authorised ChatGPT workspace. Anything later returned to ChatGPT is processed under that workspace's policies. No credentials, source data or callback values are copied to the module by this form.</p>
+  <form action="/module-builder/<%= project.id %>/mcp" method="post" class="mb-form">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <label class="mb-wide mb-tester-option"><input type="checkbox" name="enable" value="yes" <%= setup && setup.status !== 'disabled' ? 'checked' : '' %>> <span><%= supported ? 'Enable this development connector' : 'Request a read-only connector for review' %></span></label>
+    <label>Allowed users
+      <select name="accessPolicy">
+        <option value="leaders" <%= !setup || setup.access_policy === 'leaders' ? 'selected' : '' %>>Global administrators and assigned module Lead Teachers</option>
+        <option value="admins" <%= setup && setup.access_policy === 'admins' ? 'selected' : '' %>>Global administrators only</option>
+      </select>
+    </label>
+    <label class="mb-wide mb-tester-option"><input type="checkbox" name="confirm" value="yes" required> <span>I reviewed the read-only scope, permitted users, development-only status and remaining security review.</span></label>
+    <p class="mb-wide">Saving changes invalidates existing Learning Area Manager MCP grants; users must reconnect. Unchecking disables access. Other module requests remain inactive until implemented and reviewed.</p>
+    <button class="button button-primary" type="submit" <%= project.active_operation ? 'disabled' : '' %>>Save MCP setup</button>
+  </form>
+</section>
+<% if (supported) { %>
+<section class="panel">
+  <h2>2. Connect ChatGPT</h2>
+  <ol>
+    <li>In an authorised ChatGPT workspace, add a custom MCP app with the URL above and OAuth.</li>
+    <li>Copy the exact callback ChatGPT supplies into <code>LEARNING_AREA_MANAGER_MCP_REDIRECT_URI</code> on the Global Control Render service, then redeploy. Never guess or reuse another connector's callback.</li>
+    <li>Sign in with an authorised school account and approve the status-only consent. Refresh tools and test the connection in ChatGPT.</li>
+  </ol>
+  <p>The connector is separate from the LA Manager app and its database. It cannot provide task or resource information until an explicit, reviewed reader is built. No automatic production promotion occurs.</p>
+</section>
+<% } %>
+<%- include('../partials/footer') %>
