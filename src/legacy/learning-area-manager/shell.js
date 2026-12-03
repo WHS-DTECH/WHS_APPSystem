@@ -90,6 +90,8 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
       <li>Practical HUB</li>
       <li>Workbook</li>
       <li>Textbook</li>
+      <li>Newsletter</li>
+      <li>School magazine</li>
     </ul>
   </section>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Disciplines & Strands', heading: 'Disciplines & Strands', body, subjectScript: true });

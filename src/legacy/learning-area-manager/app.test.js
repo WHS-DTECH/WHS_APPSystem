@@ -65,7 +65,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     }
     assert.match(course, /data-context="course">Choose a subject\. Disciplines &amp; Strands resources are not connected yet\./);
     assert.match(course, /framework\/learning-area-manager.js/);
-    assert.match(course, /<li>Learning Site<\/li>\s*<li>Practical HUB<\/li>\s*<li>Workbook<\/li>\s*<li>Textbook<\/li>/);
+    assert.match(course, /<li>Learning Site<\/li>\s*<li>Practical HUB<\/li>\s*<li>Workbook<\/li>\s*<li>Textbook<\/li>\s*<li>Newsletter<\/li>\s*<li>School magazine<\/li>/);
     assert.match(course, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
 
     user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
