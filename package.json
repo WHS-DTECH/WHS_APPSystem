@@ -17,6 +17,7 @@
     "node": ">=22.23.4 <23"
   },
   "dependencies": {
+    "@xmldom/xmldom": "^0.8.11",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@aws-sdk/client-s3": "^3.1152.0",
     "@modelcontextprotocol/sdk": "^1.32.2",

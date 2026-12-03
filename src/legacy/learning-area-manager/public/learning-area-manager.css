@@ -171,9 +171,18 @@
 .la-profile-layout { display: grid; grid-template-columns: minmax(320px, .75fr) minmax(0, 1.5fr); align-items: start; gap: 22px; }
 .la-profile-details { min-width: 0; }
 .la-document-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.la-document-panel { grid-column: 1 / -1; min-width: 0; }
 .la-document-tabs a { padding: 9px 12px; border: 1px solid #a8c0b3; border-radius: 8px; color: #145e46; font-weight: 700; text-decoration: none; }
 .la-document-tabs a.is-active { background: #145e46; border-color: #145e46; color: #fff; }
 .la-document-tabs a:focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
+.la-document-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.la-document-actions button, .la-document-record button { padding: 9px 12px; border: 1px solid #145e46; border-radius: 8px; background: #145e46; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.la-document-actions button:disabled, .la-document-record button:disabled { opacity: .5; cursor: not-allowed; }
+.la-document-record { margin-top: 16px; padding: 12px; border: 1px solid var(--la-line); border-radius: 8px; }
+.la-document-record summary { color: #145e46; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
+.la-document-table-scroll { max-width: 100%; margin: 12px 0; overflow-x: auto; }
+.la-document-table { width: 100%; border-collapse: collapse; }
+.la-document-table td { min-width: 110px; padding: 8px; border: 1px solid var(--la-line); vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
 .la-timetable-panel { min-width: 0; margin-top: 0; }
 .la-timetable-scroll { overflow-x: auto; }
 .la-timetable { width: 100%; min-width: 620px; border-collapse: collapse; table-layout: fixed; font-size: 13px; }

@@ -1783,9 +1783,19 @@ authentication and checks current module access on each request. Staff and
 timetables come from the existing scoped Core/KAMAR providers; verified
 department leadership is still required for team access. The embedded source
 is from standalone commit `c054a18`. PGC check-ins, observations, feedback,
-documents and task records are still placeholders and are not connected. The
-profile's PGC form and Lesson observation tabs do not yet sync or rebuild
-documents; team-profile access does not establish access to a Drive document.
+and task records are still placeholders and are not connected. The profile's
+PGC form and Lesson observation tabs can import existing Google Docs or DOCX
+files into a read-only text-and-table form and export the imported Word copy.
+Images, comments and some formatting are not displayed in the form; Google
+Docs conversion can also omit comments, revision history or formatting from
+the Word copy, so review the original. App editing is not connected yet. Re-importing
+the same file explicitly refreshes that saved copy; other historical documents
+remain separate. Original Drive files and their sharing settings are never
+changed. Each viewer must connect the same school Google account and retain
+current download access to the source file; profile access alone is insufficient.
+The linked `Google_Drive` environment group supplies the Google Picker settings.
+The app creates `la_pgc_documents` in the existing separate LA Manager database
+when the document feature is first used; no other database is modified.
 The staff-development banner provides shortcuts to the four department task
 areas; the home-page task examples are not assigned tasks. Global Control's
 navigation search uses the same Core Administration scope as Assessment

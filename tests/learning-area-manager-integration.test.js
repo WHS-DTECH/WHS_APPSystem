@@ -64,9 +64,13 @@ test('embedded LA Manager rechecks access and uses scoped directory providers be
   assert.doesNotMatch(html, /Development workspace|Development only/);
   const profile = await fetch(base + '/staff-development/profile/1');
   assert.equal(profile.status, 200);
+  assert.match(profile.headers.get('content-security-policy'), /https:\/\/accounts\.google\.com/);
+  assert.equal(profile.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
   const body = await profile.text();
   assert.match(body, /Example Teacher/);
   assert.match(body, /DTECH/);
+  assert.match(body, /Connect Google Drive/);
+  assert.match(body, /pgc-documents\.js/);
   assert.doesNotMatch(body, /Development workspace/);
   permitted = false;
   assert.equal((await fetch(base + '/staff-development')).status, 403);

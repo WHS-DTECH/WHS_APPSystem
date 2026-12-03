@@ -2,10 +2,11 @@ const express = require('express');
 const path = require('path');
 const { renderShell } = require('./shell');
 const { renderPgc, renderProfile } = require('./pgc');
+const { createDocumentRouter } = require('./documentRoutes');
 const normalise = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Embedded hosting supplies req.user from Global Control; never trust identity headers.
-function createModuleRouter({ loadTeam, loadTimetable } = {}) {
+function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEnv, documentDrive } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -66,6 +67,8 @@ function createModuleRouter({ loadTeam, loadTimetable } = {}) {
         activeView: canViewDepartment && req.query.view !== 'my-work' ? 'department' : 'my-work'
       }));
   });
+  if (documentQuery) router.use('/staff-development/profile/:id/documents', teamData,
+    createDocumentRouter({ query: documentQuery, env: documentEnv, drive: documentDrive }));
   router.get('/staff-development/profile/:id', teamData, async (req, res, next) => {
     try {
       const person = req.team.people.find(item => item.id === req.params.id);
@@ -91,7 +94,8 @@ function createModuleRouter({ loadTeam, loadTimetable } = {}) {
         baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
         coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
         standalone, person, timetable, timetableError, team: req.team, requestedDepartment: req.query.department,
-        documentTab: req.query.document === 'observation' ? 'observation' : 'pgc'
+        documentTab: req.query.document === 'observation' ? 'observation' : 'pgc',
+        documentsAvailable: Boolean(documentQuery)
       }));
     } catch (error) { next(error); }
   });

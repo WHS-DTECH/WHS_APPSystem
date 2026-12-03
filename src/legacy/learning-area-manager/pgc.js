@@ -17,7 +17,7 @@ function departmentFilter(team, requested, useDefault = true) {
   return { mine, selected };
 }
 
-function frame({ baseUrl, coreUrl, standalone, title, body, script = false, wide = false }) {
+function frame({ baseUrl, coreUrl, standalone, title, body, script = false, documentScript = false, wide = false }) {
   const asset = file => escape(baseUrl + 'framework/' + file);
   const date = new Intl.DateTimeFormat('en-NZ', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
@@ -47,6 +47,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
 <p>Last Updated: <time datetime="${UPDATED_AT}">${escape(date)}</time></p>
 <p><a href="${escape(coreUrl)}/contact">Contact Web Master</a></p></footer>
 ${script ? `<script src="${asset('staff-development.js')}" defer></script>` : ''}
+${documentScript ? `<script src="${asset('pgc-documents.js')}" defer></script>` : ''}
 ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
@@ -110,11 +111,11 @@ function renderPgc({ baseUrl, coreUrl, standalone, team, canViewDepartment, acti
     <div class="la-section-heading"><div><p class="la-eyebrow">Your space</p><h2 id="my-profile-heading">My profile</h2></div></div>
     ${self ? `<div class="la-person-grid">${memberCard(self, baseUrl)}</div>` : '<p class="la-empty">Your school sign-in could not be uniquely matched to a current KAMAR staff record. Ask an administrator to check your name and school email.</p>'}
   </section>`}
-  <p class="la-connection-note">PGC progress and document links are not connected yet. No observations, feedback or check-ins are inferred from the staff directory.</p>`;
+  <p class="la-connection-note">PGC progress is not connected yet. Documents can be imported from individual profiles; no observations, feedback or check-ins are inferred from the staff directory.</p>`;
   return frame({ baseUrl, coreUrl, standalone, title: 'Staff development and PGC', body, script: overview });
 }
 
-function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timetableError, team, requestedDepartment, documentTab = 'pgc' }) {
+function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timetableError, team, requestedDepartment, documentTab = 'pgc', documentsAvailable = false }) {
   const section = (heading, description) => `<section class="la-profile-section"><div><h3>${heading}</h3><p>${description}</p></div><span class="la-status-pill">Not connected</span></section>`;
   const backFilter = team && (team.access.all || team.access.departments.length)
     ? departmentFilter(team, requestedDepartment, false).selected : '';
@@ -139,21 +140,28 @@ function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timeta
     ${section('Observation feedback', 'Feedback is a separate step and may still be owed after an observation.')}
     ${section('Next steps', 'Agreed follow-up and next steps will appear here when connected.')}
   </section>
-  <section class="la-panel" aria-labelledby="pgc-documents-heading">
+  </div>
+  <section class="la-panel la-timetable-panel" aria-labelledby="timetable-heading">
+    <div class="la-section-heading"><div><p class="la-eyebrow">Teaching week</p><h2 id="timetable-heading">Timetable</h2></div></div>
+    ${timetableContent}
+  </section>
+  <section class="la-panel la-document-panel" aria-labelledby="pgc-documents-heading">
     <h2 id="pgc-documents-heading">PGC documents</h2>
     <nav class="la-document-tabs" aria-label="PGC document sections">
       ${documentLink('pgc', 'PGC form')}
       ${documentLink('observation', 'Lesson observation')}
     </nav>
     <h3>${documentTab === 'observation' ? 'Lesson observation' : 'PGC form'}</h3>
-    <p class="la-empty">Document sync is not connected yet. Existing Drive permissions will continue to apply.</p>
+    ${documentsAvailable ? `<div id="la-documents" data-kind="${documentTab}" data-api="${escape(baseUrl + 'staff-development/profile/' + encodeURIComponent(person.id) + '/documents/')}">
+      <p class="la-view-note">Import an existing Google Drive document to review its read-only form and export a Word copy. Each viewer must have current access to the source document. The original is never changed; Google Docs conversion may omit comments, history or formatting.</p>
+      <div class="la-document-actions"><button type="button" id="la-connect-documents">Connect Google Drive</button>
+      <button type="button" id="la-import-document" disabled>Choose and import document</button></div>
+      <p id="la-document-status" role="status" aria-live="polite">Connect your school Google account to view imported documents.</p>
+      <div id="la-document-list"></div>
+    </div>` : '<p class="la-empty">Document import is not available in this workspace.</p>'}
   </section>
-  </div>
-  <section class="la-panel la-timetable-panel" aria-labelledby="timetable-heading">
-    <div class="la-section-heading"><div><p class="la-eyebrow">Teaching week</p><h2 id="timetable-heading">Timetable</h2></div></div>
-    ${timetableContent}
-  </section></div>`;
-  return frame({ baseUrl, coreUrl, standalone, title: person.name + ' | Staff development', body, wide: true });
+  </div>`;
+  return frame({ baseUrl, coreUrl, standalone, title: person.name + ' | Staff development', body, documentScript: documentsAvailable, wide: true });
 }
 
 module.exports = { renderPgc, renderProfile };

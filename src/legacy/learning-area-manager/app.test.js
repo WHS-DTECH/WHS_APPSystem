@@ -140,7 +140,7 @@ test('team dashboard and profiles enforce current scope and fail closed', async 
   assert.match(html, /Feedback is a separate step/);
   assert.match(html, /aria-label="PGC document sections"/);
   assert.match(html, /document=pgc" class="is-active" aria-current="page">PGC form/);
-  assert.match(html, /Document sync is not connected yet/);
+  assert.match(html, /Document import is not available in this workspace/);
   const observationHtml = await (await fetch(url + '/profile/1?document=observation')).text();
   assert.match(observationHtml, /document=observation" class="is-active" aria-current="page">Lesson observation/);
   assert.match(html, /Not connected/);
