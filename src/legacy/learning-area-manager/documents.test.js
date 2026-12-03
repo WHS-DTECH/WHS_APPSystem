@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const express = require('express');
 const JSZip = require('jszip');
 const { importDocument, DOCX } = require('./documents');
@@ -79,6 +81,56 @@ test('Drive sign-in can be configured without the optional Picker', () => {
   assert.throws(() => configuration({}), /sign-in is not configured/);
 });
 
+test('profile upload indicators reflect accessible documents for both tabs and clear on expiry or failure', async () => {
+  const nodes = {};
+  function node() {
+    return {
+      textContent: '', disabled: false, value: '', dataset: {}, listeners: {},
+      addEventListener(event, callback) { this.listeners[event] = callback; },
+      setAttribute() {}, append() {}, replaceChildren() {}
+    };
+  }
+  for (const id of ['la-documents', 'la-connect-documents', 'la-import-document', 'la-document-link',
+    'la-import-link', 'la-document-status', 'la-document-list', 'la-pgc-upload-status', 'la-observation-upload-status']) {
+    nodes[id] = node();
+  }
+  nodes['la-documents'].dataset = { api: '/documents/', kind: 'observation' };
+  let observationUploaded = false, failObservation = false, expiry;
+  const lists = [];
+  const context = {
+    document: { getElementById: id => nodes[id], createElement: node },
+    fetch: async (url, options) => {
+      if (url.endsWith('config')) return { ok: true, json: async () => ({ clientId: 'client', scope: 'scope', csrf: 'csrf' }) };
+      if (url.endsWith('import')) { observationUploaded = true; return { ok: true, json: async () => ({}) }; }
+      const { kind } = JSON.parse(options.body);
+      lists.push(kind);
+      if (kind === 'observation' && failObservation) return { ok: false, json: async () => ({ error: 'Drive unavailable' }) };
+      return { ok: true, json: async () => ({ documents: kind === 'pgc' || observationUploaded ? [{ id: '1', title: 'Example' }] : [] }) };
+    },
+    google: { accounts: { oauth2: { initTokenClient: options => ({
+      requestAccessToken: () => options.callback({ access_token: 'token', expires_in: 300 })
+    }) } } },
+    setTimeout: callback => { expiry = callback; return 1; }, clearTimeout() {}, confirm: () => true
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/pgc-documents.js'), 'utf8'), context);
+  await new Promise(resolve => setImmediate(resolve));
+  await nodes['la-connect-documents'].listeners.click();
+  assert.deepEqual(lists, ['pgc', 'observation']);
+  assert.equal(nodes['la-pgc-upload-status'].textContent, 'Uploaded');
+  assert.equal(nodes['la-observation-upload-status'].textContent, 'None accessible');
+  nodes['la-document-link'].value = 'https://docs.google.com/document/d/fixture_drive_id/edit';
+  await nodes['la-import-link'].listeners.click();
+  assert.equal(nodes['la-observation-upload-status'].textContent, 'Uploaded');
+  expiry();
+  assert.equal(nodes['la-pgc-upload-status'].textContent, 'Connect Drive');
+  assert.equal(nodes['la-observation-upload-status'].textContent, 'Connect Drive');
+  failObservation = true;
+  await nodes['la-connect-documents'].listeners.click();
+  assert.equal(nodes['la-pgc-upload-status'].textContent, 'Connect Drive');
+  assert.equal(nodes['la-observation-upload-status'].textContent, 'Connect Drive');
+  assert.match(nodes['la-document-status'].textContent, /Drive unavailable/);
+});
+
 test('profile documents preserve multiple imports and recheck profile, account and Drive access', async t => {
   const file = await sample();
   let canViewProfile = true, canViewDrive = true, version = '1';
@@ -119,6 +171,9 @@ test('profile documents preserve multiple imports and recheck profile, account a
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/module/staff-development/profile/1/documents/`;
+  const profile = await (await fetch(base.replace('/documents/', ''))).text();
+  assert.match(profile, /id="la-pgc-upload-status" role="status">Connect Drive/);
+  assert.match(profile, /id="la-observation-upload-status" role="status">Connect Drive/);
   const config = await (await fetch(base + 'config')).json();
   const post = (url, body, token = 'valid', csrf = config.csrf) => fetch(base + url, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-pgc-csrf': csrf, 'x-pgc-drive-token': token },
