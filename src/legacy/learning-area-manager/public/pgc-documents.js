@@ -3,11 +3,19 @@
   if (!host) return;
   const connect = document.getElementById('la-connect-documents');
   const choose = document.getElementById('la-import-document');
+  const linkInput = document.getElementById('la-document-link');
+  const importLink = document.getElementById('la-import-link');
   const status = document.getElementById('la-document-status');
   const list = document.getElementById('la-document-list');
   const api = host.dataset.api;
   const kind = host.dataset.kind;
-  let config, client, token = '', expires = 0, pending;
+  let config, client, token = '', expires = 0, pending, pickerReady = false, pickerError = '';
+
+  function setConnected(connected) {
+    choose.disabled = !connected || !pickerReady;
+    linkInput.disabled = !connected;
+    importLink.disabled = !connected;
+  }
 
   function message(text, error = false) {
     status.textContent = text;
@@ -31,14 +39,21 @@
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Google Drive setup is unavailable.');
     config = result;
-    await Promise.all([
-      globalThis.google?.accounts?.oauth2 ? Promise.resolve() : script('https://accounts.google.com/gsi/client'),
-      globalThis.gapi ? Promise.resolve() : script('https://apis.google.com/js/api.js')
-    ]);
-    await new Promise((resolve, reject) => globalThis.gapi.load('picker', {
-      callback: resolve, onerror: () => reject(new Error('Google Drive chooser could not load.')),
-      timeout: 20000, ontimeout: () => reject(new Error('Google Drive chooser timed out.'))
-    }));
+    if (!globalThis.google?.accounts?.oauth2) await script('https://accounts.google.com/gsi/client');
+    pickerReady = false;
+    pickerError = '';
+    if (config.pickerConfigured) {
+      try {
+        if (!globalThis.gapi) await script('https://apis.google.com/js/api.js');
+        await new Promise((resolve, reject) => globalThis.gapi.load('picker', {
+          callback: resolve, onerror: () => reject(new Error('Google Drive chooser could not load.')),
+          timeout: 20000, ontimeout: () => reject(new Error('Google Drive chooser timed out.'))
+        }));
+        pickerReady = true;
+      } catch (error) { pickerError = error.message + ' You can import using a document link.'; }
+    } else {
+      pickerError = 'Google Drive chooser is not configured. You can import using a document link.';
+    }
     client = globalThis.google.accounts.oauth2.initTokenClient({
       client_id: config.clientId, scope: config.scope, include_granted_scopes: false,
       callback: result => {
@@ -58,7 +73,7 @@
     });
     connect.disabled = false;
     connect.textContent = 'Connect Google Drive';
-    message('Connect your school Google account to view imported documents.');
+    message(pickerError || 'Connect your school Google account to view imported documents.', Boolean(pickerError));
   }
   function authorize() {
     return new Promise((resolve, reject) => {
@@ -70,7 +85,7 @@
   async function request(path, body, binary = false) {
     if (!token || expires <= Date.now()) {
       token = '';
-      choose.disabled = true;
+      setConnected(false);
       throw new Error('Google Drive access expired. Connect your school account again.');
     }
     const response = await fetch(api + path, {
@@ -203,9 +218,10 @@
       }
       await authorize();
       await refresh();
-      choose.disabled = false;
+      setConnected(true);
+      if (pickerError) message(pickerError, true);
     } catch (error) {
-      token = ''; choose.disabled = true; list.replaceChildren();
+      token = ''; setConnected(false); list.replaceChildren();
       if (!client) connect.textContent = 'Retry Google Drive setup';
       message(error.message, true);
     }
@@ -217,13 +233,24 @@
       if (!token || expires <= Date.now()) throw new Error('Google Drive access expired. Connect your school account again.');
       const file = await picker();
       if (!file) return;
-      if (!confirm('Import this document for this staff profile? If it was imported before, its saved copy will be refreshed. The Drive original will not be changed.')) return;
-      message('Importing and checking the document...');
-      await request('import', { kind, fileId: file.id });
-      await refresh();
-      message('Document imported. Its Drive original was not changed.');
+      await importDocument({ fileId: file.id });
     } catch (error) { message(error.message, true); }
-    finally { choose.disabled = !token || expires <= Date.now(); }
+    finally { setConnected(Boolean(token && expires > Date.now())); }
+  });
+  async function importDocument(source) {
+    if (!confirm('Import this document for this staff profile? If it was imported before, its saved copy will be refreshed. The Drive original will not be changed.')) return;
+    message('Importing and checking the document...');
+    await request('import', { kind, ...source });
+    await refresh();
+    message('Document imported. Its Drive original was not changed.');
+  }
+  importLink.addEventListener('click', async () => {
+    setConnected(false);
+    try {
+      if (!linkInput.value.trim()) throw new Error('Paste a Google Docs or Drive document link.');
+      await importDocument({ fileUrl: linkInput.value.trim() });
+    } catch (error) { message(error.message, true); }
+    finally { setConnected(Boolean(token && expires > Date.now())); }
   });
   prepare().catch(error => { connect.disabled = false; connect.textContent = 'Retry Google Drive setup'; message(error.message, true); });
 })();
