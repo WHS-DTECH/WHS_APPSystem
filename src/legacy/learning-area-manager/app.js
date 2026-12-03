@@ -3,10 +3,17 @@ const path = require('path');
 const { renderShell, renderCourseDevelopment } = require('./shell');
 const { renderPgc, renderProfile } = require('./pgc');
 const { createDocumentRouter } = require('./documentRoutes');
+const { readStaffOverviewCards } = require('./staffOverviewTrello');
 const normalise = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const STAFF_OVERVIEW_DEPARTMENT = 'Technology';
+
+function canViewStaffOverview(team) {
+  return team.access.departments.some(name => normalise(name) === normalise(STAFF_OVERVIEW_DEPARTMENT));
+}
 
 // Embedded hosting supplies req.user from Global Control; never trust identity headers.
-function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEnv, documentDrive } = {}) {
+function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEnv, documentDrive,
+  trelloEnv = process.env, trelloFetch } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -17,13 +24,14 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
     next();
   });
   router.use('/framework', express.static(path.join(__dirname, 'public')));
-  router.get('/', (req, res) => {
+  router.get('/', teamData, (req, res) => {
     const standalone = Boolean(req.moduleStandalone);
     const coreUrl = standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '';
     const activeView = req.query.view === undefined || req.query.view === 'department'
       ? 'department' : 'my-work';
     res.type('html').send(renderShell({
-      baseUrl: req.baseUrl.replace(/\/$/, '') + '/', coreUrl, standalone, activeView
+      baseUrl: req.baseUrl.replace(/\/$/, '') + '/', coreUrl, standalone, activeView,
+      showStaffOverview: canViewStaffOverview(req.team)
     }));
   });
   router.get('/course-development', (req, res) => {
@@ -60,6 +68,19 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       res.status(503).type('text').send('The team directory or department access could not be verified. Please retry.');
     }
   }
+  router.get('/api/staff-overview', teamData, async (req, res) => {
+    if (!canViewStaffOverview(req.team)) {
+      return res.status(403).json({ error: 'Staff Overview is not available for this department.' });
+    }
+    try {
+      const cards = await readStaffOverviewCards({ env: trelloEnv, fetchImpl: trelloFetch });
+      res.json({ cards });
+    } catch (error) {
+      if (error.status === 503) console.warn('Staff Overview Trello integration is not configured.');
+      else console.error('Staff Overview Trello read failed.');
+      res.status(error.status === 503 ? 503 : 502).json({ error: 'Staff Overview is unavailable.' });
+    }
+  });
   router.get('/staff-development', teamData, (req, res) => {
       const team = req.team;
       const canViewDepartment = team.access.all || team.access.departments.length > 0;

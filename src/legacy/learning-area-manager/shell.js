@@ -99,7 +99,7 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Disciplines & Strands', heading: 'Disciplines & Strands', body, subjectScript: true });
 }
 
-function renderShell({ baseUrl, coreUrl, standalone, activeView = 'department', now = new Date() }) {
+function renderShell({ baseUrl, coreUrl, standalone, activeView = 'department', showStaffOverview = false, now = new Date() }) {
   const asset = (file) => escape(baseUrl + 'framework/' + file);
   const monthYear = new Intl.DateTimeFormat('en-NZ', {
     month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
@@ -155,6 +155,12 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     <div class="la-overview-grid">
       <section class="la-panel" aria-labelledby="overview-members-heading">
         <h3 id="overview-members-heading">Learning Area Team</h3>
+        ${showStaffOverview && selectedView === 'department' ? `<section class="la-staff-overview" id="la-staff-overview" aria-labelledby="la-staff-overview-heading" data-api="${escape(baseUrl + 'api/staff-overview')}">
+          <h4 id="la-staff-overview-heading">Staff Overview</h4>
+          <p class="la-help" id="la-staff-overview-status" role="status" aria-live="polite">Loading Staff Overview...</p>
+          <div class="la-staff-overview-cards" id="la-staff-overview-cards"></div>
+          <button class="la-staff-overview-retry" id="la-staff-overview-retry" type="button" hidden>Retry</button>
+        </section>` : ''}
       </section>
       <section class="la-panel" aria-labelledby="overview-disciplines-heading">
         <h3 id="overview-disciplines-heading">Disciplines/Strands</h3>

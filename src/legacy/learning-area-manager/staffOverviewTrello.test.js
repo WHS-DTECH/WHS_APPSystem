@@ -1,0 +1,88 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  BOARD_ID, BOARD_NAME, BOARD_SHORT_LINK, LIST_ID, LIST_NAME, readStaffOverviewCards
+} = require('./staffOverviewTrello');
+
+const env = {
+  TEACHER_PLANNER_TRELLO_API_KEY: 'a'.repeat(32),
+  TEACHER_PLANNER_TRELLO_TOKEN: 't'.repeat(32)
+};
+
+function trelloFixture() {
+  const calls = [];
+  const cards = [
+    { id: '1'.repeat(24), idBoard: BOARD_ID, idList: LIST_ID, name: 'Later card',
+      url: 'https://trello.com/c/later1/later-card', closed: false, pos: 2048 },
+    { id: '2'.repeat(24), idBoard: BOARD_ID, idList: LIST_ID, name: 'Earlier card',
+      url: 'https://trello.com/c/early1/earlier-card', closed: false, pos: 1024 },
+    { id: '3'.repeat(24), idBoard: BOARD_ID, idList: LIST_ID, name: 'Archived card',
+      url: 'https://trello.com/c/archive1/archived-card', closed: true, pos: 512 }
+  ];
+  const fetchImpl = async (input, options) => {
+    const url = new URL(input);
+    calls.push({ url, options });
+    let body;
+    if (url.pathname === '/1/boards/' + BOARD_ID) {
+      body = { id: BOARD_ID, name: BOARD_NAME, shortLink: BOARD_SHORT_LINK, closed: false };
+    } else if (url.pathname === '/1/tokens/' + env.TEACHER_PLANNER_TRELLO_TOKEN) {
+      body = { permissions: [{ modelType: 'board', idModel: BOARD_ID, read: true, write: false }] };
+    } else if (url.pathname === '/1/lists/' + LIST_ID) {
+      body = { id: LIST_ID, idBoard: BOARD_ID, name: LIST_NAME, closed: false };
+    } else if (url.pathname === '/1/lists/' + LIST_ID + '/cards') {
+      body = cards;
+    } else {
+      throw new Error('Unexpected Trello request: ' + url.pathname);
+    }
+    return { ok: true, json: async () => body };
+  };
+  return { calls, cards, fetchImpl };
+}
+
+test('reads only the configured Staff Overview list, returns active cards in Trello order, and refreshes', async () => {
+  const fixture = trelloFixture();
+  const cards = await readStaffOverviewCards({ env, fetchImpl: fixture.fetchImpl });
+  assert.deepEqual(cards, [
+    { title: 'Earlier card', url: 'https://trello.com/c/early1/earlier-card' },
+    { title: 'Later card', url: 'https://trello.com/c/later1/later-card' }
+  ]);
+  assert.ok(fixture.calls.every(({ options }) => options.method === 'GET'));
+  const cardCalls = fixture.calls.filter(({ url }) => url.pathname.includes('/cards'));
+  assert.equal(cardCalls.length, 1);
+  assert.equal(cardCalls[0].url.pathname, '/1/lists/' + LIST_ID + '/cards');
+  assert.equal(cardCalls[0].url.searchParams.get('filter'), 'open');
+
+  fixture.cards[0].name = 'Changed in Trello';
+  const refreshed = await readStaffOverviewCards({ env, fetchImpl: fixture.fetchImpl });
+  assert.equal(refreshed[1].title, 'Changed in Trello');
+});
+
+test('fails closed when the verified list identity or read-only grant does not match', async () => {
+  const fixture = trelloFixture();
+  const invalidListFetch = async (input, options) => {
+    const url = new URL(input);
+    if (url.pathname === '/1/lists/' + LIST_ID) {
+      return { ok: true, json: async () => ({ id: LIST_ID, idBoard: BOARD_ID, name: 'Different list', closed: false }) };
+    }
+    return fixture.fetchImpl(input, options);
+  };
+  await assert.rejects(readStaffOverviewCards({ env, fetchImpl: invalidListFetch }), /unavailable/);
+
+  const invalidGrantFetch = async (input, options) => {
+    const url = new URL(input);
+    if (url.pathname === '/1/tokens/' + env.TEACHER_PLANNER_TRELLO_TOKEN) {
+      return { ok: true, json: async () => ({ permissions: [{ modelType: 'board', idModel: BOARD_ID, read: true, write: true }] }) };
+    }
+    return fixture.fetchImpl(input, options);
+  };
+  await assert.rejects(readStaffOverviewCards({ env, fetchImpl: invalidGrantFetch }), /unavailable/);
+});
+
+test('reports missing server-side credentials without making a Trello request', async () => {
+  let called = false;
+  await assert.rejects(readStaffOverviewCards({
+    env: {},
+    fetchImpl: async () => { called = true; }
+  }), error => error.status === 503 && /unavailable/.test(error.message));
+  assert.equal(called, false);
+});
