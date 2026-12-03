@@ -151,15 +151,13 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
   </section>
 
   <section id="department-view" class="la-view" aria-labelledby="department-heading"${selectedView === 'department' ? '' : ' hidden'}>
-    <div class="la-section-heading"><div><p class="la-eyebrow">Your department</p><h2 id="department-heading">Department Overview</h2></div></div>
+    <div class="la-section-heading"><div><h2 id="department-heading">Department Overview</h2></div></div>
     <div class="la-overview-grid">
       <section class="la-panel" aria-labelledby="overview-subjects-heading">
         <h3 id="overview-subjects-heading">Subjects</h3>
-        <a class="la-profile-link" href="${escape(baseUrl + 'course-development')}">View subjects</a>
       </section>
-      <section class="la-panel" aria-labelledby="overview-staff-heading">
-        <h3 id="overview-staff-heading">Staff</h3>
-        <a class="la-profile-link" href="${escape(baseUrl + 'staff-development')}">Staff development</a>
+      <section class="la-panel" aria-labelledby="overview-students-heading">
+        <h3 id="overview-students-heading">Students</h3>
       </section>
     </div>
   </section>
