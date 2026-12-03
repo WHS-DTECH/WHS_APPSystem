@@ -92,6 +92,8 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
       <li>Textbook</li>
       <li>Newsletter</li>
       <li>School magazine</li>
+      <li>Budgets</li>
+      <li>Health &amp; Safety</li>
     </ul>
   </section>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Disciplines & Strands', heading: 'Disciplines & Strands', body, subjectScript: true });
@@ -159,7 +161,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
       <section class="la-subject-card" aria-labelledby="assignments-heading">
         <h3 id="assignments-heading">Current assignments</h3>
         <p class="la-empty">No assignment records are connected yet.</p>
-      </section>` : ''}
+      </section>
       <section class="la-subject-card" aria-labelledby="submissions-heading">
         <h3 id="submissions-heading">Submissions awaiting review</h3>
         <p class="la-empty">No submission records are connected yet.</p>
@@ -169,7 +171,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
         <p class="la-empty">No department folders have been added yet.</p>
       </section>
     </div>
-  </section>
+  </section>` : ''}
 
   ${selectedView === 'my-work' ? `<section class="la-panel" aria-labelledby="department-tasks-heading">
     <div class="la-section-heading"><div><p class="la-eyebrow">Team management</p><h2 id="department-tasks-heading">Department Tasks</h2></div></div>

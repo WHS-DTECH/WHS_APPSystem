@@ -1806,8 +1806,8 @@ when the document feature is first used; no other database is modified.
 The home and staff-development banners link to Disciplines & Strands and four department
 task areas; the My Dept Work examples are not assigned tasks. Disciplines & Strands
 offers a subject selector and lists Learning Site, Practical HUB, Workbook,
-Textbook, Newsletter and School magazine, but its resources are not connected or
-filtered yet. Global Control's
+Textbook, Newsletter, School magazine, Budgets and Health & Safety, but its
+resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
 
