@@ -79,6 +79,7 @@ test('history APIs remain admin-only, validate filters and IDs, and missing migr
   }, connect: async () => assert.fail('No current-data writes expected') };
   const dependencies = { './db': { pool }, './store': { init: async () => {} }, './history': history,
     './departments': require('../src/legacy/kamar-uploader/departments'),
+    './staffDepartments': require('../src/legacy/kamar-uploader/staffDepartments'),
     './studentTimetable': require('../src/legacy/kamar-uploader/studentTimetable'),
     './assessment': require('../src/legacy/kamar-uploader/assessment'),
     '../../config': { appBaseUrl: 'https://school.example.test' }, '../../db': {} };
@@ -198,6 +199,7 @@ test('PostgreSQL preserves baselines, statuses, snapshots, rollback and immutabi
     connect: async () => ({ query: (...args) => client.query(...args), release() {} }) } },
     './store': { init: async () => {} }, './history': history,
     './departments': require('../src/legacy/kamar-uploader/departments'),
+    './staffDepartments': require('../src/legacy/kamar-uploader/staffDepartments'),
     './studentTimetable': require('../src/legacy/kamar-uploader/studentTimetable'),
     './assessment': require('../src/legacy/kamar-uploader/assessment'),
     '../../config': { appBaseUrl: 'https://school.example.test' }, '../../db': {} };

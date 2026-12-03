@@ -83,6 +83,17 @@
         </form>
         <div id="uploadResult" style="margin-top:1.5rem;" role="status" aria-live="polite"></div>
     </div>
+    <div class="container" style="max-width:900px;margin:2rem auto;background:#fff;padding:2rem;border-radius:12px;">
+        <h2>Staff departments</h2>
+        <p>Upload a KAMAR staff export with column headings for Code, Last Name, First Name and Departments (Comma).
+            Only uniquely matched current staff are updated. Blank departments, staff status and leadership roles are left unchanged.</p>
+        <form id="departmentUploadForm">
+            <label for="departmentCsvFile">Staff departments CSV:</label>
+            <input type="file" id="departmentCsvFile" accept=".csv" required />
+            <button type="submit" id="departmentUploadBtn">Update staff departments</button>
+        </form>
+        <div id="departmentUploadResult" role="status" aria-live="polite"></div>
+    </div>
     <div id="departmentTableContainer" style="max-width:1400px;margin:2rem auto;padding:0 2rem;overflow-x:auto;"></div>
     <script src="vendor/papaparse/papaparse.min.js"></script>
     <script src="staff_upload.js"></script>

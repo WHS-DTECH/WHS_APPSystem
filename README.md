@@ -151,6 +151,16 @@ clearing the school-wide directory. The legacy importer targets the moved base
 table. Website-only seed rows use negative IDs to avoid collisions with later
 imports of original positive IDs.
 
+In the ADMIN-only **Kamar Uploader > Staff Upload** page, the staff table shows
+the saved primary department and department list, or flags unmatched and
+ambiguous records. **Staff departments** accepts a KAMAR CSV with column
+headings for Code, First Name, Last Name and Departments (Comma). It updates
+only staff whose code and name uniquely match current KAMAR staff, skips blank
+departments and conflicting records, and reports skipped rows. The first listed
+department becomes primary. This separate import does not alter staff status,
+other staff details, classes or reviewed leadership roles; it does not create a
+KAMAR staff-upload history snapshot.
+
 The new `leadership_roles` JSONB array stores each staff member's department,
 HOL/HOLA/TIC role, acting/on-leave flags, source URL and review date. Initial roles
 were reviewed from the school staff page on 22 October 2026; this is a dated

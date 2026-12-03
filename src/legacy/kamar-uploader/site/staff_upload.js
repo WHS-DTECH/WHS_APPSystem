@@ -9,18 +9,26 @@ function setDefaultUploadDateToday() {
   uploadDateInput.value = `${yyyy}-${mm}-${dd}`;
 }
 
-function fetchAndRenderStaffUploadTable() {
-  fetch('/api/staff_upload/all')
-    .then(res => res.json())
-    .then(result => {
-      if (result && Array.isArray(result.staff)) {
-        renderStaffUploadTable(result.staff);
+async function fetchAndRenderStaffUploadTable() {
+  const container = document.getElementById('departmentTableContainer');
+  try {
+    const response = await fetch('/api/staff_upload/all');
+    const result = await response.json();
+    if (!response.ok || !Array.isArray(result.staff)) throw new Error('Failed to load staff upload data.');
+    try {
+      const departmentResponse = await fetch('/api/staff_upload/departments');
+      const departments = await departmentResponse.json();
+      if (!departmentResponse.ok || !Array.isArray(departments.assignments)) {
+        throw new Error('Staff department assignments are unavailable.');
       }
-    })
-    .catch(() => {
-      const container = document.getElementById('departmentTableContainer');
-      if (container) container.innerHTML = '<div class="error">Failed to load staff upload data.</div>';
-    });
+      renderStaffUploadTable(result.staff, departments.assignments);
+    } catch (error) {
+      renderStaffUploadTable(result.staff, null);
+      container.insertAdjacentHTML('afterbegin', '<div class="error">Staff department assignments are unavailable. Retry or contact an administrator.</div>');
+    }
+  } catch (error) {
+    if (container) container.innerHTML = '<div class="error">Failed to load staff upload data.</div>';
+  }
 }
 
 function ensureUploadProgressUi() {
@@ -166,17 +174,91 @@ function prepareStaffCsv(rows) {
   return { headers, data, inferredHeaders: true };
 }
 
-function renderStaffUploadTable(rows) {
+function renderStaffUploadTable(rows, assignments) {
   const container = document.getElementById('departmentTableContainer');
   if (!container) return;
+  const departmentsById = new Map((assignments || []).map(item => [String(item.id), item]));
   let html = '<h2>Staff Upload Table</h2>';
-  html += '<table class="staff-table"><thead><tr><th>ID</th><th>Code</th><th>Last Name</th><th>First Name</th><th>Title</th><th>Email (School)</th><th>Status</th><th>UploadYear</th><th>UploadTerm</th><th>UploadDate</th></tr></thead><tbody>';
+  html += '<table class="staff-table"><thead><tr><th>ID</th><th>Code</th><th>Last Name</th><th>First Name</th><th>Title</th><th>Email (School)</th><th>Primary department</th><th>Departments</th><th>Status</th><th>UploadYear</th><th>UploadTerm</th><th>UploadDate</th></tr></thead><tbody>';
   rows.forEach(row => {
-    html += `<tr><td>${escHtml(row.id)}</td><td>${escHtml(row.code)}</td><td>${escHtml(row.last_name)}</td><td>${escHtml(row.first_name)}</td><td>${escHtml(row.title)}</td><td>${escHtml(row.email_school)}</td><td>${escHtml(row.status || 'Current')}</td><td>${escHtml(row.upload_year)}</td><td>${escHtml(row.upload_term)}</td><td>${escHtml(row.upload_date)}</td></tr>`;
+    const assignment = departmentsById.get(String(row.id));
+    const label = !assignments ? 'Unavailable' : !assignment || assignment.status === 'review' ? 'Needs review' :
+      assignment.status === 'unassigned' ? 'Not assigned' : '';
+    html += `<tr><td>${escHtml(row.id)}</td><td>${escHtml(row.code)}</td><td>${escHtml(row.last_name)}</td><td>${escHtml(row.first_name)}</td><td>${escHtml(row.title)}</td><td>${escHtml(row.email_school)}</td><td>${escHtml(label || assignment.department || 'Not set')}</td><td>${escHtml(label || assignment.departments_comma || 'Not set')}</td><td>${escHtml(row.status || 'Current')}</td><td>${escHtml(row.upload_year)}</td><td>${escHtml(row.upload_term)}</td><td>${escHtml(row.upload_date)}</td></tr>`;
   });
   html += '</tbody></table>';
   container.innerHTML = html;
 }
+
+function parseDepartmentCsv(text) {
+  const parsed = Papa.parse(text, { skipEmptyLines: 'greedy' });
+  if (parsed.errors.length) throw new Error('The CSV could not be parsed. Check the file and try again.');
+  const rows = parsed.data;
+  if (rows.length < 2) throw new Error('The CSV has no staff rows.');
+  const headers = rows[0].map(normalizeHeader);
+  const index = aliases => {
+    for (const alias of aliases) {
+      const found = headers.indexOf(alias);
+      if (found !== -1) return found;
+    }
+    return -1;
+  };
+  const columns = {
+    code: index(['code', 'staffcode']),
+    last_name: index(['lastname', 'surname', 'familyname']),
+    first_name: index(['firstname', 'givenname', 'forename']),
+    title: index(['title']),
+    departments: index(['departmentscomma', 'departments', 'department'])
+  };
+  if (['code', 'last_name', 'first_name', 'departments'].some(field => columns[field] < 0)) {
+    throw new Error('The CSV needs column headings for Code, Last Name, First Name and Departments (Comma).');
+  }
+  return rows.slice(1).map(row => Object.fromEntries(Object.entries(columns).map(([field, position]) =>
+    [field, position < 0 ? '' : String(row[position] || '').trim()])));
+}
+
+document.getElementById('departmentUploadForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = document.getElementById('departmentUploadBtn');
+  const output = document.getElementById('departmentUploadResult');
+  const file = document.getElementById('departmentCsvFile').files[0];
+  if (!file) return;
+  button.disabled = true;
+  output.textContent = 'Reading staff departments...';
+  let submitted = false;
+  try {
+    const staff = parseDepartmentCsv(await file.text());
+    submitted = true;
+    const response = await fetch('/api/staff_upload/departments', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      submitted = false;
+      throw new Error(result.error || 'Department import failed.');
+    }
+    output.replaceChildren();
+    const summary = document.createElement('p');
+    summary.textContent = `Departments updated: ${result.updated}; added: ${result.inserted}; skipped: ${result.skipped.length}. Staff status was not changed.`;
+    output.append(summary);
+    if (result.skipped.length) {
+      const list = document.createElement('ul');
+      for (const item of result.skipped) {
+        const entry = document.createElement('li');
+        entry.textContent = `${item.name}: ${item.reason}`;
+        list.append(entry);
+      }
+      output.append(list);
+    }
+    await fetchAndRenderStaffUploadTable();
+  } catch (error) {
+    output.textContent = submitted
+      ? 'Could not confirm the import result. Refresh the staff list and check assignments before retrying.'
+      : 'Department import failed: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 
 // Call on page load
 window.addEventListener('DOMContentLoaded', () => {
