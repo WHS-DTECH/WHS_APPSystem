@@ -137,7 +137,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     description: 'Find your department work and access the tools that support your team.',
     viewLabel: 'Work view',
     viewLinks: viewLink('department', 'Department Overview'),
-    homeLink: `<a class="la-team-home${selectedView === 'my-work' ? ' is-active' : ''}" href="?view=my-work" aria-label="My Dept Work" title="My Dept Work"${selectedView === 'my-work' ? ' aria-current="page"' : ''}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5M9.5 21v-7h5v7"/></svg></a>`
+    homeLink: `<a class="la-team-home${selectedView === 'my-work' ? ' is-active' : ''}" href="?view=my-work" aria-label="My Dept Work" title="My Dept Work"${selectedView === 'my-work' ? ' aria-current="page"' : ''}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h12l-2 7H7L5 8Zm12 0 4-3M7 15l-2 3m10-3 2 3"/><circle cx="5" cy="19" r="2"/></svg></a>`
   })}
 
   <section id="my-work-view" class="la-view" aria-labelledby="my-work-heading"${selectedView === 'my-work' ? '' : ' hidden'}>

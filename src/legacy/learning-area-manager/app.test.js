@@ -31,6 +31,8 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(html, /class="la-team-hero"/);
     assert.match(html, /href="\/module\/course-development">Disciplines &amp; Strands<\/a>/);
     assert.match(html, /class="la-team-home is-active" href="\?view=my-work" aria-label="My Dept Work" title="My Dept Work" aria-current="page"/);
+    assert.match(html, /<circle cx="5" cy="19" r="2"\/>/);
+    assert.doesNotMatch(html, /M3 10\.5 12 3 9 7\.5/);
     assert.match(html, /id="my-work-heading">My Dept Work<\/h2>/);
     assert.match(html, /Due soon/);
     assert.match(html, /In progress/);
