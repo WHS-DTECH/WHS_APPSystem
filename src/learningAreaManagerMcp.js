@@ -9,7 +9,7 @@ const { tokenHandler } = require('@modelcontextprotocol/sdk/server/auth/handlers
 const { revocationHandler } = require('@modelcontextprotocol/sdk/server/auth/handlers/revoke.js');
 const { metadataHandler } = require('@modelcontextprotocol/sdk/server/auth/handlers/metadata.js');
 const { requireBearerAuth } = require('@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js');
-const { createReadOnlyMcpProvider, mcpSettings } = require('./teacherPlannerMcp');
+const { createReadOnlyMcpProvider, mcpSettings, chatGptMcpCallback } = require('./teacherPlannerMcp');
 const { authorisedModuleUser } = require('./moduleIdentity');
 const { query: coreQuery } = require('./db');
 
@@ -43,13 +43,13 @@ function createLearningAreaManagerMcpRouter({ env = process.env, dbQuery = coreQ
   router.use((req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); next(); });
   router.use(rateLimit({ windowMs: 60000, limit: 120 }));
   let configured;
-  try { configured = mcpSettings(env, 'learning-area-manager'); }
+  try { configured = mcpSettings({ ...env, LEARNING_AREA_MANAGER_MCP_REDIRECT_URI: undefined }, 'learning-area-manager'); }
   catch {
     console.warn('Learning Area Manager MCP is disabled: configure its HTTPS origin and exact ChatGPT redirect URI.');
     router.use((req, res) => res.status(503).json({ error: 'Learning Area Manager MCP HTTPS origin or callback is invalid.' }));
     return router;
   }
-  const { origin, resource, callback } = configured;
+  const { origin, resource } = configured;
   const issuer = origin + PREFIX;
   router.use(issuerMetadataPath, metadataHandler({
     issuer, authorization_endpoint: issuer + '/oauth/authorize', token_endpoint: issuer + '/oauth/token',
@@ -59,23 +59,47 @@ function createLearningAreaManagerMcpRouter({ env = process.env, dbQuery = coreQ
   }));
   router.use(metadataPath, metadataHandler({ resource: resource.href, authorization_servers: [issuer],
     scopes_supported: [SCOPE], resource_name: 'WHS Learning Area Manager' }));
-  if (!callback) {
-    router.all(MCP_PATH, (req, res) => res.status(401).set('WWW-Authenticate',
-      `Bearer resource_metadata="${origin + metadataPath}", scope="${SCOPE}"`).json({ error: 'Configure the exact ChatGPT callback before linking.' }));
-    router.use((req, res) => res.status(503).json({ error: 'Set LEARNING_AREA_MANAGER_MCP_REDIRECT_URI to the exact ChatGPT callback in Render.' }));
-    return router;
-  }
-  const provider = createReadOnlyMcpProvider({ query: dbQuery,
-    authorizeUser: authorizeUser || (id => authorizeLearningAreaUser(id, dbQuery)),
-    origin, resource, callback, integration: 'learning-area-manager' });
   router.use(PREFIX, express.urlencoded({ extended: false, limit: '32kb' }), express.json({ limit: '32kb' }));
+  router.use(PREFIX + '/oauth/authorize', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100 }));
+  router.use(PREFIX + '/oauth/token', rateLimit({ windowMs: 15 * 60 * 1000, limit: 50 }));
+  router.use(PREFIX + '/oauth/revoke', rateLimit({ windowMs: 15 * 60 * 1000, limit: 50 }));
+  router.use(PREFIX, async (req, res, next) => {
+    try {
+      const setup = (await dbQuery(`SELECT s.callback_uri,s.version FROM module_builder_mcp_setups s
+        JOIN module_builder_projects p ON p.id=s.project_id
+        WHERE p.slug=$1 AND p.stage IN ('draft','development') AND s.status='enabled'`, ['whs-learning-area-manager'])).rows[0];
+      const value = setup && (setup.callback_uri ?? env.LEARNING_AREA_MANAGER_MCP_REDIRECT_URI);
+      if (!value) {
+        if (req.path.replace(/\/$/, '') === '/mcp') {
+          return res.status(401).set('WWW-Authenticate',
+            `Bearer resource_metadata="${origin + metadataPath}", scope="${SCOPE}"`).json({ error: 'Enable the connector and configure the exact ChatGPT callback in Module Builder.' });
+        }
+        return res.status(503).json({ error: 'Enable the connector and configure the exact ChatGPT callback in Module Builder.' });
+      }
+      const callback = chatGptMcpCallback(value);
+      if (setup.callback_uri !== null && callback !== value) throw new Error('Invalid callback configuration.');
+      const currentUser = authorizeUser || (id => authorizeLearningAreaUser(id, dbQuery));
+      const provider = createReadOnlyMcpProvider({ query: dbQuery,
+        authorizeUser: async id => {
+          const user = await currentUser(id);
+          return user && user.mcpSetupVersion === setup.version ? user : undefined;
+        },
+        origin, resource, callback, integration: 'learning-area-manager' });
+      req.learningAreaMcp = { callback, provider };
+      next();
+    } catch (error) {
+      console.error('Learning Area Manager MCP callback configuration could not be loaded or validated.');
+      res.status(503).json({ error: 'Learning Area Manager MCP configuration is unavailable. Contact an administrator.' });
+    }
+  });
   router.use(PREFIX + '/oauth/authorize',
-    helmet.contentSecurityPolicy({ directives: { ...policy, formAction: ["'self'", callback] } }),
-    (req, res, next) => { res.set('Referrer-Policy', 'same-origin'); next(); }, authorizationHandler({ provider }));
-  router.use(PREFIX + '/oauth/token', tokenHandler({ provider }));
-  router.use(PREFIX + '/oauth/revoke', revocationHandler({ provider }));
-  router.use(MCP_PATH, requireBearerAuth({ verifier: provider, requiredScopes: [SCOPE],
-    expectedResource: resource, resourceMetadataUrl: origin + metadataPath }));
+    (req, res, next) => helmet.contentSecurityPolicy({ directives: { ...policy, formAction: ["'self'", req.learningAreaMcp.callback] } })(req, res, next),
+    (req, res, next) => { res.set('Referrer-Policy', 'same-origin'); next(); },
+    (req, res, next) => authorizationHandler({ provider: req.learningAreaMcp.provider, rateLimit: false })(req, res, next));
+  router.use(PREFIX + '/oauth/token', (req, res, next) => tokenHandler({ provider: req.learningAreaMcp.provider, rateLimit: false })(req, res, next));
+  router.use(PREFIX + '/oauth/revoke', (req, res, next) => revocationHandler({ provider: req.learningAreaMcp.provider, rateLimit: false })(req, res, next));
+  router.use(MCP_PATH, (req, res, next) => requireBearerAuth({ verifier: req.learningAreaMcp.provider, requiredScopes: [SCOPE],
+    expectedResource: resource, resourceMetadataUrl: origin + metadataPath })(req, res, next));
   router.all(MCP_PATH, async (req, res, next) => {
     if (req.get('origin') && ![origin, 'https://chatgpt.com'].includes(req.get('origin'))) {
       return res.status(403).json({ error: 'Unapproved MCP request origin.' });

@@ -7,6 +7,7 @@ const { developmentPolicyError } = require('./developmentPolicy');
 const { testerDirectory, newAppInput, newAppApproval, setupFingerprint, nextSetupAction } = require('./newDevelopmentApp');
 const { currentDirectory } = require('./kamarDirectory');
 const config = require('./config');
+const { chatGptMcpCallback } = require('./teacherPlannerMcp');
 
 const ROOT = '/module-builder';
 const KINDS = ['development', 'staging', 'production'];
@@ -200,10 +201,11 @@ function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderP
   }));
   router.get('/:id/mcp', wrap(async (req, res) => {
     const { project } = await load(req.params.id);
-    const setup = (await dbQuery('SELECT status,access_policy,updated_at FROM module_builder_mcp_setups WHERE project_id=$1', [project.id])).rows[0];
+    const setup = (await dbQuery('SELECT status,access_policy,updated_at,callback_uri FROM module_builder_mcp_setups WHERE project_id=$1', [project.id])).rows[0];
     const supported = project.slug === 'whs-learning-area-manager';
     const mcpUrl = supported ? new URL('/integrations/learning-area-manager/mcp', config.appBaseUrl).href : '';
-    res.render('module-builder/mcp', { title: 'ChatGPT MCP setup', project, setup, supported, mcpUrl });
+    const callbackUri = supported && setup ? (setup.callback_uri ?? process.env.LEARNING_AREA_MANAGER_MCP_REDIRECT_URI ?? '') : '';
+    res.render('module-builder/mcp', { title: 'ChatGPT MCP setup', project, setup, supported, mcpUrl, callbackUri });
   }));
   router.post('/:id/mcp', wrap(async (req, res) => {
     const { project } = await load(req.params.id);
@@ -234,6 +236,33 @@ function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderP
     ) SELECT project_id FROM saved`, [project.id, project.revision, status, req.user.id, accessPolicy]);
     if (!saved.rows.length) throw new BuilderError('Project changed or is locked. Reload and review MCP setup again.', 409);
     res.redirect(`${ROOT}/${project.id}/mcp${supported && status === 'enabled' ? '#connect-chatgpt' : ''}`);
+  }));
+  router.post('/:id/mcp/callback', wrap(async (req, res) => {
+    const { project } = await load(req.params.id);
+    if (project.slug !== 'whs-learning-area-manager') throw new BuilderError('This connector does not support a callback setup.', 409);
+    const supplied = text(req.body.callbackUri, 'ChatGPT redirect URI', 500);
+    let callback = '';
+    if (supplied) {
+      try { callback = chatGptMcpCallback(supplied); }
+      catch { throw new BuilderError('Use the exact HTTPS redirect URI shown by ChatGPT, without a query or fragment.'); }
+      if (callback !== supplied) throw new BuilderError('Use the exact HTTPS redirect URI shown by ChatGPT.');
+    }
+    const saved = await dbQuery(`WITH claimed AS (
+      UPDATE module_builder_projects SET revision=revision+1,updated_by=$4,updated_at=NOW()
+      WHERE id=$1 AND revision=$2 AND active_operation IS NULL AND slug='whs-learning-area-manager'
+        AND stage IN ('draft','development')
+        AND EXISTS (SELECT 1 FROM module_builder_mcp_setups WHERE project_id=$1 AND status='enabled')
+      RETURNING id
+    ), saved AS (
+      UPDATE module_builder_mcp_setups SET callback_uri=$3,version=gen_random_uuid(),updated_by=$4,updated_at=NOW()
+      WHERE project_id IN (SELECT id FROM claimed) AND status='enabled' RETURNING project_id
+    ), revoked_codes AS (
+      DELETE FROM learning_area_manager_mcp_codes WHERE EXISTS (SELECT 1 FROM saved)
+    ), revoked_grants AS (
+      DELETE FROM learning_area_manager_mcp_grants WHERE EXISTS (SELECT 1 FROM saved)
+    ) SELECT project_id FROM saved`, [project.id, project.revision, callback, req.user.id]);
+    if (!saved.rows.length) throw new BuilderError('Enable the development connector first, or reload if the project changed or is locked.', 409);
+    res.redirect(`${ROOT}/${project.id}/mcp#callback-setup`);
   }));
   router.get('/:id/setup', wrap(async (req, res) => {
     const data = await load(req.params.id);

@@ -657,15 +657,18 @@ After enabling, add a custom MCP app in a school-authorised ChatGPT workspace:
 - OAuth client ID: `learning-area-manager-chatgpt`; scope: `learning-area:read`.
   This is a public client using authorisation code and PKCE S256, no secret or
   refresh token. Grants last eight hours and are revocable.
-- Copy the exact redirect URI from the MCP server's ChatGPT management page to
-  `LEARNING_AREA_MANAGER_MCP_REDIRECT_URI` on the **Core** Render service and
-  redeploy. Only the supported HTTPS ChatGPT callback paths are accepted; never
-  guess or reuse another connector's callback.
+- Copy the exact redirect URI from this MCP server's ChatGPT management page
+  into the callback box in Module Builder and save it. Only supported HTTPS
+  ChatGPT callback paths are accepted; never guess or copy another connector's
+  callback. The saved value applies immediately and changing it invalidates
+  existing LA Manager consent, codes and grants. Clearing it disables linking.
+  Existing `LEARNING_AREA_MANAGER_MCP_REDIRECT_URI` settings remain a fallback
+  until the callback box is saved; after that the saved value takes precedence.
 - Sign in with an authorised school account, explicitly approve the status-only
   consent, refresh the tools and test in ChatGPT. Deployment alone does not
-  verify the ChatGPT connection. Core migration `070_module_builder_mcp.sql`
-  stores the setup and isolated hashed OAuth codes/grants; it adds no LA Manager
-  business data.
+  verify the ChatGPT connection. Core migrations `070_module_builder_mcp.sql`
+  and `071_learning_area_mcp_callback.sql` store the setup, callback and isolated
+  hashed OAuth codes/grants; they add no LA Manager business data.
 
 LA Manager tasks and resources are not implemented yet. Adding readers later
 requires explicit per-record authorisation, output schemas, a reviewed
