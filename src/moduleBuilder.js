@@ -233,7 +233,7 @@ function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderP
       WHERE EXISTS (SELECT 1 FROM saved JOIN claimed ON claimed.id=saved.project_id WHERE claimed.slug='whs-learning-area-manager')
     ) SELECT project_id FROM saved`, [project.id, project.revision, status, req.user.id, accessPolicy]);
     if (!saved.rows.length) throw new BuilderError('Project changed or is locked. Reload and review MCP setup again.', 409);
-    res.redirect(`${ROOT}/${project.id}/mcp`);
+    res.redirect(`${ROOT}/${project.id}/mcp${supported && status === 'enabled' ? '#connect-chatgpt' : ''}`);
   }));
   router.get('/:id/setup', wrap(async (req, res) => {
     const data = await load(req.params.id);

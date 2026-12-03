@@ -8,9 +8,11 @@
 <section class="panel">
   <h2>1. Review the connection</h2>
   <p>Current status: <strong><%= setup ? ({ enabled: 'Enabled in development', disabled: 'Disabled', review_required: 'Requested — implementation and security review required' }[setup.status] || 'Unknown') : 'Not requested' %></strong>.</p>
+  <% if (supported && setup && setup.status === 'enabled') { %>
+    <p class="mb-provider-status"><strong>Setup is saved.</strong> Continue to <a href="#connect-chatgpt">Connect ChatGPT</a>. Save again only if you intend to change the setup; every save invalidates existing connections.</p>
+  <% } %>
   <% if (supported) { %>
     <p>The Learning Area Manager connector currently exposes <strong>connection status only</strong>. Task, resource and calendar readers are not implemented. It does not expose Trello or Teacher Planner data.</p>
-    <p>MCP URL: <code><%= mcpUrl %></code><br>OAuth client ID: <code>learning-area-manager-chatgpt</code></p>
     <p>Only global administrators or assigned LA Manager Lead Teachers may connect, according to the policy below. The school account and current assignment are checked for every request.</p>
   <% } else { %>
     <p>This project does not yet have a reviewed connector implementation. Requesting the extension saves your chosen access policy for review; it does not create an endpoint, connect ChatGPT or expose data. Each module needs its own reviewed tools and source permissions.</p>
@@ -31,13 +33,22 @@
   </form>
 </section>
 <% if (supported) { %>
-<section class="panel">
+<section class="panel" id="connect-chatgpt">
   <h2>2. Connect ChatGPT</h2>
+  <% if (!setup || setup.status !== 'enabled') { %><p>First enable and save the connector above.</p><% } %>
+  <p>Enter these details when ChatGPT asks you to add a custom MCP server:</p>
+  <dl>
+    <dt>Plugin name</dt><dd>WHS Learning Area Manager</dd>
+    <dt>MCP Server URL</dt><dd><code><%= mcpUrl %></code></dd>
+    <dt>OAuth client ID</dt><dd><code>learning-area-manager-chatgpt</code></dd>
+    <dt>OAuth scope</dt><dd><code>learning-area:read</code></dd>
+  </dl>
   <ol>
-    <li>In an authorised ChatGPT workspace, add a custom MCP app with the URL above and OAuth.</li>
-    <li>Copy the exact callback ChatGPT supplies into <code>LEARNING_AREA_MANAGER_MCP_REDIRECT_URI</code> on the Global Control Render service, then redeploy. Never guess or reuse another connector's callback.</li>
+    <li>In an authorised ChatGPT workspace, open <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPT Plugins</a>, add a custom MCP server, and paste the MCP Server URL above. Use OAuth; if requested, use the client ID and scope above. No client secret is needed.</li>
+    <li>Copy the exact redirect URI from the MCP server's ChatGPT management page into <code>LEARNING_AREA_MANAGER_MCP_REDIRECT_URI</code> on the <strong>Global Control</strong> Render service, then redeploy that service. Never guess or reuse another connector's callback.</li>
     <li>Sign in with an authorised school account and approve the status-only consent. Refresh tools and test the connection in ChatGPT.</li>
   </ol>
+  <p>The MCP Server URL is for ChatGPT, not a webpage to browse. Until the redirect URI is configured, opening it shows a callback configuration error.</p>
   <p>The connector is separate from the LA Manager app and its database. It cannot provide task or resource information until an explicit, reviewed reader is built. No automatic production promotion occurs.</p>
 </section>
 <% } %>
