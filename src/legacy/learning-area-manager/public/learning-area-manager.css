@@ -73,6 +73,7 @@
 
 .la-view { margin: 24px 0; }
 .la-view[hidden] { display: none; }
+#department-view { box-sizing: border-box; width: 100%; }
 .la-view-note { margin: -4px 0 14px; color: var(--la-muted); font-size: 13px; }
 .la-section-heading {
   display: flex;
