@@ -87,18 +87,30 @@ test('profile upload indicators reflect accessible documents for both tabs and c
     return {
       textContent: '', disabled: false, value: '', dataset: {}, listeners: {},
       addEventListener(event, callback) { this.listeners[event] = callback; },
-      setAttribute() {}, append() {}, replaceChildren() {}
+      setAttribute() {}, removeAttribute() {}, hasAttribute(name) { return name === 'data-document-jump' && this.jump; },
+      classList: { toggle() {} }, append() {}, replaceChildren() {}, scrollIntoView() {}
     };
   }
   for (const id of ['la-documents', 'la-connect-documents', 'la-import-document', 'la-document-link',
-    'la-import-link', 'la-document-status', 'la-document-list', 'la-pgc-upload-status', 'la-observation-upload-status']) {
+    'la-import-link', 'la-document-status', 'la-document-list', 'la-pgc-upload-status', 'la-observation-upload-status',
+    'la-document-heading', 'pgc-documents-heading']) {
     nodes[id] = node();
   }
   nodes['la-documents'].dataset = { api: '/documents/', kind: 'observation' };
-  let observationUploaded = false, failObservation = false, expiry;
+  const links = ['pgc', 'observation'].map(kind => {
+    const link = node();
+    link.dataset.documentTab = kind;
+    link.href = `https://app.test/profile?document=${kind}`;
+    return link;
+  });
+  let observationUploaded = false, failObservation = false, expiry, signIns = 0, popstate;
   const lists = [];
+  const location = { href: links[1].href };
   const context = {
-    document: { getElementById: id => nodes[id], createElement: node },
+    document: { getElementById: id => nodes[id], createElement: node, querySelectorAll: () => links },
+    location, URL,
+    history: { pushState: (_state, _title, url) => { location.href = url; } },
+    addEventListener: (event, callback) => { if (event === 'popstate') popstate = callback; },
     fetch: async (url, options) => {
       if (url.endsWith('config')) return { ok: true, json: async () => ({ clientId: 'client', scope: 'scope', csrf: 'csrf' }) };
       if (url.endsWith('import')) { observationUploaded = true; return { ok: true, json: async () => ({}) }; }
@@ -108,7 +120,7 @@ test('profile upload indicators reflect accessible documents for both tabs and c
       return { ok: true, json: async () => ({ documents: kind === 'pgc' || observationUploaded ? [{ id: '1', title: 'Example' }] : [] }) };
     },
     google: { accounts: { oauth2: { initTokenClient: options => ({
-      requestAccessToken: () => options.callback({ access_token: 'token', expires_in: 300 })
+      requestAccessToken: () => { signIns++; options.callback({ access_token: 'token', expires_in: 300 }); }
     }) } } },
     setTimeout: callback => { expiry = callback; return 1; }, clearTimeout() {}, confirm: () => true
   };
@@ -118,16 +130,25 @@ test('profile upload indicators reflect accessible documents for both tabs and c
   assert.deepEqual(lists, ['pgc', 'observation']);
   assert.equal(nodes['la-pgc-upload-status'].textContent, 'Uploaded');
   assert.equal(nodes['la-observation-upload-status'].textContent, 'None accessible');
+  links[0].listeners.click({ button: 0, preventDefault() {} });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes['la-document-heading'].textContent, 'PGC form');
+  assert.equal(signIns, 1, 'switching document tabs reuses the same connection');
+  assert.deepEqual(lists, ['pgc', 'observation', 'pgc', 'observation']);
+  location.href = links[1].href;
+  await popstate();
+  assert.equal(nodes['la-document-heading'].textContent, 'Lesson observation');
+  assert.equal(signIns, 1, 'browser history also retains the connection');
   nodes['la-document-link'].value = 'https://docs.google.com/document/d/fixture_drive_id/edit';
   await nodes['la-import-link'].listeners.click();
   assert.equal(nodes['la-observation-upload-status'].textContent, 'Uploaded');
   expiry();
-  assert.equal(nodes['la-pgc-upload-status'].textContent, 'Connect Drive');
-  assert.equal(nodes['la-observation-upload-status'].textContent, 'Connect Drive');
+  assert.equal(nodes['la-pgc-upload-status'].textContent, 'Not checked');
+  assert.equal(nodes['la-observation-upload-status'].textContent, 'Not checked');
   failObservation = true;
   await nodes['la-connect-documents'].listeners.click();
-  assert.equal(nodes['la-pgc-upload-status'].textContent, 'Connect Drive');
-  assert.equal(nodes['la-observation-upload-status'].textContent, 'Connect Drive');
+  assert.equal(nodes['la-pgc-upload-status'].textContent, 'Not checked');
+  assert.equal(nodes['la-observation-upload-status'].textContent, 'Not checked');
   assert.match(nodes['la-document-status'].textContent, /Drive unavailable/);
 });
 
@@ -172,8 +193,11 @@ test('profile documents preserve multiple imports and recheck profile, account a
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/module/staff-development/profile/1/documents/`;
   const profile = await (await fetch(base.replace('/documents/', ''))).text();
-  assert.match(profile, /id="la-pgc-upload-status" role="status">Connect Drive/);
-  assert.match(profile, /id="la-observation-upload-status" role="status">Connect Drive/);
+  assert.match(profile, /id="la-pgc-upload-status" role="status">Not checked/);
+  assert.match(profile, /id="la-observation-upload-status" role="status">Not checked/);
+  assert.equal((profile.match(/id="la-connect-documents"/g) || []).length, 1);
+  assert.match(profile, /data-document-tab="pgc" data-document-jump>PGC form/);
+  assert.match(profile, /data-document-tab="observation" data-document-jump>Lesson observation/);
   const config = await (await fetch(base + 'config')).json();
   const post = (url, body, token = 'valid', csrf = config.csrf) => fetch(base + url, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-pgc-csrf': csrf, 'x-pgc-drive-token': token },
