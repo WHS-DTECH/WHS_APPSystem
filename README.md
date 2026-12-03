@@ -650,12 +650,14 @@ revokes existing codes and grants, including across disable/re-enable.
 
 After enabling, add a custom MCP app in a school-authorised ChatGPT workspace:
 
+- Plugin name: `WHS Learning Area Manager`. The setup page shows the exact MCP
+  Server URL to paste into ChatGPT; it is not a webpage to browse.
 - MCP URL: `https://whs-appsystem.onrender.com/integrations/learning-area-manager/mcp`
   (use the actual Core `APP_BASE_URL` origin if different).
 - OAuth client ID: `learning-area-manager-chatgpt`; scope: `learning-area:read`.
   This is a public client using authorisation code and PKCE S256, no secret or
   refresh token. Grants last eight hours and are revocable.
-- Copy the exact callback shown by ChatGPT to
+- Copy the exact redirect URI from the MCP server's ChatGPT management page to
   `LEARNING_AREA_MANAGER_MCP_REDIRECT_URI` on the **Core** Render service and
   redeploy. Only the supported HTTPS ChatGPT callback paths are accepted; never
   guess or reuse another connector's callback.

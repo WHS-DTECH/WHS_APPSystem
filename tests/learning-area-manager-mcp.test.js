@@ -87,6 +87,9 @@ test('Module Builder records opt-in setup and does not activate unsupported modu
   const html = await page.text();
   const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
   assert.match(html, /connection status only/);
+  assert.match(html, /Plugin name<\/dt><dd>WHS Learning Area Manager/);
+  assert.match(html, /MCP Server URL<\/dt><dd><code>https?:\/\/[^<]+\/integrations\/learning-area-manager\/mcp<\/code>/);
+  assert.match(html, /LEARNING_AREA_MANAGER_MCP_REDIRECT_URI/);
   const post = (project, fields, role = 'ADMIN') => fetch(base + project.id + '/mcp', {
     method: 'POST', redirect: 'manual',
     headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded', 'x-role': role },
@@ -96,8 +99,13 @@ test('Module Builder records opt-in setup and does not activate unsupported modu
   assert.equal((await post(projects.la, approved, 'Teacher')).status, 403);
   assert.equal((await post(projects.la, { ...approved, csrf: 'invalid' })).status, 403);
   assert.equal((await post(projects.la, { ...approved, confirm: 'no' })).status, 400);
-  assert.equal((await post(projects.la, approved)).status, 302);
+  const enabled = await post(projects.la, approved);
+  assert.equal(enabled.status, 302);
+  assert.equal(enabled.headers.get('location'), `/module-builder/${projects.la.id}/mcp#connect-chatgpt`);
   assert.equal(setups.get(projects.la.id).status, 'enabled');
+  const savedPage = await (await fetch(base + projects.la.id + '/mcp', { headers: { cookie } })).text();
+  assert.match(savedPage, /Setup is saved\./);
+  assert.match(savedPage, /every save invalidates existing connections/);
   assert.equal((await post(projects.other, approved)).status, 302);
   assert.equal(setups.get(projects.other.id).status, 'review_required');
   assert.equal((await post(projects.la, { csrf, confirm: 'yes', accessPolicy: 'leaders' })).status, 302);
