@@ -42,7 +42,7 @@ function conflicts(path, modules, slug) {
   });
 }
 
-function createProductionIntegrationRouter({ dbQuery, load, ensureIdle, providers }) {
+function createProductionIntegrationRouter({ dbQuery, load, ensureIdle, providers, refreshCosts }) {
   const router = express.Router();
   router.use((req, res, next) => {
     if (req.user.is_active === false) {
@@ -113,7 +113,8 @@ function createProductionIntegrationRouter({ dbQuery, load, ensureIdle, provider
   }));
   router.get('/:id', wrap(async (req, res) => {
     const plan = await snapshot(req.params.id);
-    const completed = req.session.productionIntegrationCompleted === plan.project.id;
+    const completed = req.session.productionIntegrationCompleted?.projectId === plan.project.id
+      ? req.session.productionIntegrationCompleted : null;
     delete req.session.productionIntegrationCompleted;
     res.render('module-builder/production', { title: 'Production integration', plan, checks, completed });
   }));
@@ -189,6 +190,7 @@ function createProductionIntegrationRouter({ dbQuery, load, ensureIdle, provider
       plan.service.id, plan.developmentService.appUrl, plan.service.url, operationId]);
     if (!result.rows.length) throw new BuilderError('The project, module or destination changed during cutover. No cutover was completed; review again.', 409);
     delete req.session.productionIntegrationReview;
+    let suspensionError;
     try {
       await providers.suspendDevelopmentService(plan.project, plan.developmentService);
       const recorded = await dbQuery(`WITH completed AS (
@@ -205,9 +207,18 @@ function createProductionIntegrationRouter({ dbQuery, load, ensureIdle, provider
         UPDATE module_builder_projects SET active_operation=CASE WHEN $4 THEN active_operation ELSE NULL END
           WHERE id IN (SELECT project_id FROM completed) AND active_operation=$1`,
       [operationId, uncertain ? 'uncertain' : 'failed', message, uncertain]);
-      throw new BuilderError(message, 502, uncertain);
+      suspensionError = new BuilderError(message, 502, uncertain);
     }
-    req.session.productionIntegrationCompleted = plan.project.id;
+    let costsRefreshed = false;
+    try { costsRefreshed = await refreshCosts(req.user.id); }
+    catch (error) {
+      console.error('[production-integration] Render costs refresh failed:', error.message);
+    }
+    if (suspensionError) {
+      if (!costsRefreshed) suspensionError.message += ' The Render cost report could not be refreshed; refresh it manually.';
+      throw suspensionError;
+    }
+    req.session.productionIntegrationCompleted = { projectId: plan.project.id, costsRefreshed };
     res.redirect(`/module-builder/production/${plan.project.id}`);
   }));
   return router;

@@ -586,6 +586,11 @@ using it for rollback.
 If suspension fails or its outcome is uncertain, the cutover remains recorded;
 inspect Render and the operation history before retrying or reconciling.
 The builder records the administrator's attestations in operation history.
+After cutover it refreshes the Render inventory in GitHub & Render Costs;
+GitHub and exchange-rate snapshots are unchanged. If the refresh fails, the
+cutover is not undone and the administrator is prompted to refresh manually.
+The report still shows full-month estimates for suspended resources, not their
+actual prorated charges.
 Released embedded projects appear under Modules in the shared
 navigation. Existing module settings, assignments, development resources
 and data are preserved. Existing app-wide assignments may immediately grant
@@ -1778,7 +1783,9 @@ authentication and checks current module access on each request. Staff and
 timetables come from the existing scoped Core/KAMAR providers; verified
 department leadership is still required for team access. The embedded source
 is from standalone commit `c054a18`. PGC check-ins, observations, feedback,
-documents and task records are still placeholders and are not connected.
+documents and task records are still placeholders and are not connected. The
+profile's PGC form and Lesson observation tabs do not yet sync or rebuild
+documents; team-profile access does not establish access to a Drive document.
 
 Set `LEARNING_AREA_MANAGER_DATABASE_URL` on WHS_APPSystem to the existing
 separate LA Manager database, not Core, KAMAR, Planner or another app's database.

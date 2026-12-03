@@ -9,6 +9,7 @@
   <p>On confirmation, <%= plan.existing ? 'the existing module destination will change from ' + plan.existing.path : 'a new active module will be registered' %> to <code><%= plan.path %></code>, and the project record will be marked released and embedded.</p>
   <p>The existing module's name, active status and assignments will not be changed. Creating a module also runs the standard teaching-role setup. Existing app-wide assignments may grant immediate access; <%= plan.assignments.length %> active accounts are currently assigned, plus administrators. This does not verify app-level permissions. Review all assignments before confirming.</p>
   <p>After the navigation cutover, Render web service <strong><%= plan.service.name %></strong> (<code><%= plan.service.id %></code>) will be suspended automatically. Its current status is <%= plan.service.suspended %>. The old site will be unavailable until resumed in Render; databases are not suspended or changed.</p>
+  <p>The Render inventory in GitHub &amp; Render Costs will be refreshed after cutover. Its compute figures are full-month estimates, not actual prorated charges.</p>
   <p>No app code, database, data or credentials will be changed. An administrator attested that integration and testing are already complete; this builder has not verified them. If suspension cannot be confirmed, check Render and operation history before retrying.</p>
   <dl><dt>Integration commit</dt><dd><code><%= input.commit %></code></dd>
     <dt>Rollback</dt><dd><%= input.rollback %></dd></dl>

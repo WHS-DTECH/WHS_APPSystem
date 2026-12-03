@@ -131,6 +131,11 @@ test('team dashboard and profiles enforce current scope and fail closed', async 
   assert.match(html, /class="la-avatar la-avatar-large" role="img" aria-label="Staff code TST">TST<\/span>/);
   for (const section of ['PGC check-ins', 'Lesson observation', 'Observation feedback', 'Next steps']) assert.ok(html.includes(section));
   assert.match(html, /Feedback is a separate step/);
+  assert.match(html, /aria-label="PGC document sections"/);
+  assert.match(html, /document=pgc" class="is-active" aria-current="page">PGC form/);
+  assert.match(html, /Document sync is not connected yet/);
+  const observationHtml = await (await fetch(url + '/profile/1?document=observation')).text();
+  assert.match(observationHtml, /document=observation" class="is-active" aria-current="page">Lesson observation/);
   assert.match(html, /Not connected/);
   assert.match(html, /<h2 id="timetable-heading">Timetable<\/h2>/);
   assert.match(html, /1 &lt;Class&gt;<br>Room 1/);

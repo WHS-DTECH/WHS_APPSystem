@@ -206,6 +206,31 @@ function privateRepositoryCheck(snapshot, managed) {
   }));
 }
 
+async function refreshRenderCosts({ dbQuery = query, providers = createCostProviders(), actorId, now = () => new Date() }) {
+  const attemptedAt = now().toISOString();
+  let data = null, error = null;
+  try { data = await providers.render(); }
+  catch (failure) {
+    if (!(failure instanceof CostReportError)) throw failure;
+    error = failure.message;
+    console.warn(`[infrastructure-costs] ${error}`);
+  }
+  const saved = await dbQuery(`INSERT INTO infrastructure_cost_report (id,snapshot,updated_by,updated_at)
+    VALUES (1,jsonb_build_object('render',jsonb_build_object('data',$1::jsonb,'error',$2::text,'attemptedAt',$3::text)),$4,NOW())
+    ON CONFLICT (id) DO UPDATE SET snapshot=jsonb_set(infrastructure_cost_report.snapshot, '{render}',
+      jsonb_build_object('data',CASE WHEN $2::text IS NULL THEN $1::jsonb
+        ELSE COALESCE(infrastructure_cost_report.snapshot->'render'->'data','null'::jsonb) END,
+        'error',$2::text,'attemptedAt',$3::text)),
+      updated_by=$4,updated_at=NOW()
+    WHERE COALESCE(infrastructure_cost_report.snapshot->'render'->>'attemptedAt','') <= $3::text
+    RETURNING snapshot->'render' AS render`,
+  [data === null ? null : JSON.stringify(data), error, attemptedAt, actorId]);
+  const current = saved.rows[0]?.render || (await dbQuery(
+    "SELECT snapshot->'render' AS render FROM infrastructure_cost_report WHERE id=1"
+  )).rows[0]?.render;
+  return Boolean(current?.data && !current.error);
+}
+
 function createInfrastructureCostsRouter({ dbQuery = query, providers = createCostProviders(), now = () => new Date(), mail = sendEmail } = {}) {
   const router = express.Router();
   let refreshing = false;
@@ -249,16 +274,20 @@ function createInfrastructureCostsRouter({ dbQuery = query, providers = createCo
     try {
       const previous = await load();
       const entries = await Promise.all(['render', 'github', 'exchange'].map(async name => {
-        try { return [name, { data: await providers[name](), error: null, attemptedAt: now().toISOString() }]; }
+        const attemptedAt = now().toISOString();
+        try { return [name, { data: await providers[name](), error: null, attemptedAt }]; }
         catch (error) {
           if (!(error instanceof CostReportError)) throw error;
           console.warn(`[infrastructure-costs] ${error.message}`);
-          return [name, { data: previous[name]?.data || null, error: error.message, attemptedAt: now().toISOString() }];
+          return [name, { data: previous[name]?.data || null, error: error.message, attemptedAt }];
         }
       }));
       await dbQuery(`INSERT INTO infrastructure_cost_report (id, snapshot, updated_by, updated_at)
         VALUES (1,$1::jsonb,$2,NOW()) ON CONFLICT (id) DO UPDATE
-        SET snapshot=EXCLUDED.snapshot || jsonb_build_object('studentAccounts',
+        SET snapshot=(CASE WHEN COALESCE(infrastructure_cost_report.snapshot->'render'->>'attemptedAt','') >
+          COALESCE(EXCLUDED.snapshot->'render'->>'attemptedAt','')
+          THEN jsonb_set(EXCLUDED.snapshot,'{render}',infrastructure_cost_report.snapshot->'render')
+          ELSE EXCLUDED.snapshot END) || jsonb_build_object('studentAccounts',
           COALESCE(infrastructure_cost_report.snapshot->'studentAccounts', '[]'::jsonb),
           'workspaceSubscriptions', COALESCE(infrastructure_cost_report.snapshot->'workspaceSubscriptions', '{}'::jsonb),
           'privateRepositories', COALESCE(infrastructure_cost_report.snapshot->'privateRepositories', '[]'::jsonb),
@@ -379,5 +408,5 @@ function createInfrastructureCostsRouter({ dbQuery = query, providers = createCo
   return router;
 }
 
-module.exports = { createCostProviders, createInfrastructureCostsRouter, costSummary, CostReportError,
+module.exports = { createCostProviders, createInfrastructureCostsRouter, refreshRenderCosts, costSummary, CostReportError,
   renderServiceCost, renderDatabaseCost, githubAccountCost };
