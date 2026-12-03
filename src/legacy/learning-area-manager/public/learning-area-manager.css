@@ -181,6 +181,10 @@
 .whs-module-main.la-profile-page { width: min(1700px, 100%); }
 .la-profile-layout { display: grid; grid-template-columns: minmax(320px, .75fr) minmax(0, 1.5fr); align-items: start; gap: 22px; }
 .la-profile-details { min-width: 0; }
+.la-document-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.la-document-tabs a { padding: 9px 12px; border: 1px solid #a8c0b3; border-radius: 8px; color: #145e46; font-weight: 700; text-decoration: none; }
+.la-document-tabs a.is-active { background: #145e46; border-color: #145e46; color: #fff; }
+.la-document-tabs a:focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
 .la-timetable-panel { min-width: 0; margin-top: 0; }
 .la-timetable-scroll { overflow-x: auto; }
 .la-timetable { width: 100%; min-width: 620px; border-collapse: collapse; table-layout: fixed; font-size: 13px; }

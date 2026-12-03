@@ -6,7 +6,9 @@
   <p>Target in WHS_APPSystem: <code><%= plan.path %></code> · project key: <code><%= plan.project.slug %></code></p>
 </section>
 <% if (completed) { %>
-  <section class="panel" role="status"><strong>Cutover recorded.</strong> The development web service is suspended. Check the app in Modules and test access. All databases remain untouched.</section>
+  <section class="panel" role="status"><strong>Cutover recorded.</strong> The development web service is suspended. Check the app in Modules and test access. All databases remain untouched.
+    <% if (completed.costsRefreshed) { %>The Render cost report was refreshed.<% } else { %>The Render cost report could not be refreshed; <a href="/admin/infrastructure-costs">refresh it manually</a>.<% } %>
+  </section>
 <% } %>
 <section class="panel mb-warning">
   <strong>This is a navigation cutover, not an automatic code merge or deployment.</strong>

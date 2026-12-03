@@ -7,6 +7,7 @@ const { Pool } = require('pg');
 const crypto = require('node:crypto');
 const { createModuleBuilderRouter } = require('../src/moduleBuilder');
 const { releaseInput, conflicts } = require('../src/productionIntegration');
+const { refreshRenderCosts, CostReportError } = require('../src/infrastructureCosts');
 
 const checks = { integration: 'yes', database: 'yes', backup: 'yes', access: 'yes', testing: 'yes', rollbackReady: 'yes' };
 const input = { ...checks, commit: 'a'.repeat(40), rollback: 'Restore the previous service destination.' };
@@ -37,6 +38,7 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
   const assignments = [{ id: 'person-id', display_name: 'Example', email: 'example@example.test' }];
   const writes = [];
   const suspensions = [];
+  const costRefreshes = [];
   let suspensionError;
   const providers = {
     inspectDevelopmentService: async (_project, settings) => ({
@@ -48,6 +50,7 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
       return { suspended: 'suspended' };
     }
   };
+  const refreshCosts = async actor => { costRefreshes.push(actor); return true; };
   const outcomes = [];
   const dbQuery = async (sql, params = []) => {
     if (sql.startsWith('SELECT * FROM module_builder_projects')) return { rows: [{ ...project }] };
@@ -96,6 +99,7 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
         CREATE TABLE module_builder_operations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),project_id uuid,
           kind text,status text,actor_id uuid,request_summary jsonb,result_summary jsonb,message text,
           created_at timestamptz DEFAULT NOW(),completed_at timestamptz);
+        CREATE TABLE infrastructure_cost_report(id integer PRIMARY KEY,snapshot jsonb,updated_by uuid,updated_at timestamptz);
         CREATE TABLE hub_roles(id uuid,hub_key text);
         CREATE TABLE user_hub_roles(user_id uuid,hub_role_id uuid,area_key text);
         CREATE TABLE hub_role_permissions(hub_role_id uuid,hub_permission_id uuid);
@@ -104,6 +108,15 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
       `);
       const user = crypto.randomUUID();
       await query('INSERT INTO users VALUES ($1,$2,$3,true)', [user, 'Admin', 'admin@example.test']);
+      await query(`INSERT INTO infrastructure_cost_report(id,snapshot) VALUES (1,$1::jsonb)`,
+        [JSON.stringify({ github: { data: { retained: true } }, workspaceSubscriptions: { fixture: { monthlyUsd: 25 } } })]);
+      let renderFails = false;
+      const refreshRealCosts = actorId => refreshRenderCosts({ dbQuery: query, actorId,
+        providers: { render: async () => {
+          if (renderFails) throw new CostReportError('Render unavailable.');
+          return { resources: [{ id: 'srv-fixture', status: 'suspended' }], workspaces: [] };
+        } }
+      });
       const app = express();
       app.set('view engine', 'ejs');
       app.set('views', path.join(__dirname, '..', 'views'));
@@ -114,7 +127,7 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
         res.locals.activeRole = 'ADMIN';
         next();
       });
-      app.use('/module-builder', createModuleBuilderRouter({ dbQuery: query, providers }));
+      app.use('/module-builder', createModuleBuilderRouter({ dbQuery: query, providers, refreshCosts: refreshRealCosts }));
       app.use((error, req, res, next) => { console.error(error); res.status(500).send('test failure'); });
       server = app.listen(0, '127.0.0.1');
       await new Promise(resolve => server.once('listening', resolve));
@@ -148,9 +161,14 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
         assert.equal(review.status, 200);
         const approval = (await review.text()).match(/name="approval" value="([^"]+)"/)[1];
         if (scenario === 'uncertain') suspensionError = new Error('provider connection failed');
+        renderFails = scenario !== 'new';
         assert.equal((await post('/confirm', { csrf, approval, confirm: slug, consent: 'yes' })).status,
           scenario === 'uncertain' ? 502 : 302);
         suspensionError = null;
+        if (existing) {
+          const completedPage = await fetch(base + id, { headers: { cookie } });
+          assert.match(await completedPage.text(), /Render cost report could not be refreshed/);
+        }
         const module = (await query('SELECT * FROM modules WHERE module_key=$1', [slug])).rows[0];
         assert.equal(module.path, `/${slug}/`);
         assert.equal(module.display_name, existing ? 'Existing name' : 'App');
@@ -175,6 +193,11 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
         }
         const environment = (await query('SELECT config FROM module_builder_environments WHERE project_id=$1', [id])).rows[0];
         assert.equal(environment.config.appUrl, developmentUrl);
+        const costs = (await query('SELECT snapshot FROM infrastructure_cost_report WHERE id=1')).rows[0].snapshot;
+        assert.equal(costs.github.data.retained, true);
+        assert.equal(costs.workspaceSubscriptions.fixture.monthlyUsd, 25);
+        assert.equal(costs.render.data.resources[0].status, 'suspended');
+        assert.equal(costs.render.error, scenario !== 'new' ? 'Render unavailable.' : null);
       }
     } finally {
       if (server) await new Promise(resolve => server.close(resolve));
@@ -183,7 +206,7 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
       await admin.end();
     }
   });
-  app.use('/module-builder', createModuleBuilderRouter({ dbQuery, providers }));
+  app.use('/module-builder', createModuleBuilderRouter({ dbQuery, providers, refreshCosts }));
   app.use((error, req, res, next) => { console.error(error); res.status(500).send('test failure'); });
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -218,6 +241,7 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
   assert.equal((await post('/confirm', { csrf, approval, confirm: project.slug, consent: 'yes' })).status, 302);
   assert.equal(writes.length, 1);
   assert.deepEqual(suspensions.slice(-1), ['srv-test']);
+  assert.equal(costRefreshes.at(-1), 'admin-id');
   assert.equal(writes[0][2], '/example-module/');
   assert.doesNotMatch(writes[0][7], /example@example.test/);
   assert.match(await (await fetch(base + route, { headers: { cookie } })).text(), /Cutover recorded/);

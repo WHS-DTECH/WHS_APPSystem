@@ -107,10 +107,11 @@ function renderPgc({ baseUrl, coreUrl, standalone, team, canViewDepartment, acti
   return frame({ baseUrl, coreUrl, standalone, title: 'Staff development and PGC', body, script: overview });
 }
 
-function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timetableError, team, requestedDepartment }) {
+function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timetableError, team, requestedDepartment, documentTab = 'pgc' }) {
   const section = (heading, description) => `<section class="la-profile-section"><div><h3>${heading}</h3><p>${description}</p></div><span class="la-status-pill">Not connected</span></section>`;
   const backFilter = team && (team.access.all || team.access.departments.length)
     ? departmentFilter(team, requestedDepartment, false).selected : '';
+  const documentLink = (tab, label) => `<a href="?document=${tab}${backFilter ? '&amp;department=' + encodeURIComponent(backFilter) : ''}"${documentTab === tab ? ' class="is-active" aria-current="page"' : ''}>${label}</a>`;
   const timetableContent = timetable ? `<p class="la-view-note">Current KAMAR upload: ${escape(timetable.year)}${timetable.term ? ' &middot; ' + escape(timetable.term) : ''}${timetable.uploadedOn ? ' &middot; uploaded ' + escape(timetable.uploadedOn) : ''}. A dash means no entry was supplied.</p>
     <div class="la-timetable-scroll"><table class="la-timetable"><thead><tr><th scope="col">Period</th>${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map(day => `<th scope="col">${day}</th>`).join('')}</tr></thead>
       <tbody>${timetable.periods.map(period => `<tr><th scope="row">${escape(period.label)}</th>${period.cells.map(cell => `<td>${cell ? cell.split(/;\s*/).map(escape).join('<br>') : '&mdash;'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` :
@@ -131,7 +132,15 @@ function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timeta
     ${section('Observation feedback', 'Feedback is a separate step and may still be owed after an observation.')}
     ${section('Next steps', 'Agreed follow-up and next steps will appear here when connected.')}
   </section>
-  <section class="la-panel"><h2>PGC documents</h2><p class="la-empty">Document links have not been added yet. Existing Drive permissions will continue to apply.</p></section>
+  <section class="la-panel" aria-labelledby="pgc-documents-heading">
+    <h2 id="pgc-documents-heading">PGC documents</h2>
+    <nav class="la-document-tabs" aria-label="PGC document sections">
+      ${documentLink('pgc', 'PGC form')}
+      ${documentLink('observation', 'Lesson observation')}
+    </nav>
+    <h3>${documentTab === 'observation' ? 'Lesson observation' : 'PGC form'}</h3>
+    <p class="la-empty">Document sync is not connected yet. Existing Drive permissions will continue to apply.</p>
+  </section>
   </div>
   <section class="la-panel la-timetable-panel" aria-labelledby="timetable-heading">
     <div class="la-section-heading"><div><p class="la-eyebrow">Teaching week</p><h2 id="timetable-heading">Timetable</h2></div></div>

@@ -9,6 +9,7 @@ const { currentDirectory } = require('./kamarDirectory');
 const config = require('./config');
 const { chatGptMcpCallback } = require('./teacherPlannerMcp');
 const { createProductionIntegrationRouter } = require('./productionIntegration');
+const { refreshRenderCosts } = require('./infrastructureCosts');
 
 const ROOT = '/module-builder';
 const KINDS = ['development', 'staging', 'production'];
@@ -76,6 +77,7 @@ function environmentInput(body) {
 const digest = (value) => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderProviders(),
+  refreshCosts = actorId => refreshRenderCosts({ dbQuery, actorId }),
   loadDirectory = async () => {
     await require('./legacy/kamar-uploader/store').init();
     return currentDirectory();
@@ -117,7 +119,7 @@ function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderP
       throw new BuilderError('An operation is running or unconfirmed. Inspect the provider and reconcile it before further changes.', 409);
     }
   }
-  router.use('/production', createProductionIntegrationRouter({ dbQuery, load, ensureIdle, providers }));
+  router.use('/production', createProductionIntegrationRouter({ dbQuery, load, ensureIdle, providers, refreshCosts }));
   function reviewData(project, environment, action) {
     option(action, Object.keys(ACTIONS), 'provisioning action');
     if (project.stage === 'archived' || project.stage === 'released') throw new BuilderError('Archived/released projects cannot be provisioned by the development wizard.');

@@ -90,7 +90,8 @@ function createModuleRouter({ loadTeam, loadTimetable } = {}) {
       res.type('html').send(renderProfile({
         baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
         coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
-        standalone, person, timetable, timetableError, team: req.team, requestedDepartment: req.query.department
+        standalone, person, timetable, timetableError, team: req.team, requestedDepartment: req.query.department,
+        documentTab: req.query.document === 'observation' ? 'observation' : 'pgc'
       }));
     } catch (error) { next(error); }
   });
