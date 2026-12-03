@@ -43,6 +43,7 @@ const { appDestination } = require('./appAddresses');
 const { createTeacherPlannerRouter } = require('./modules/teacherPlanner');
 const { createAssessmentManagerRouter } = require('./modules/assessmentManager');
 const { createReliefLibraryRouter } = require('./modules/reliefLibrary');
+const { createLearningAreaManagerRouter } = require('./modules/learningAreaManager');
 const { createTypingAttendanceRouter } = require('./modules/typingAttendance');
 const { createBusControllerRouter, renderFirebaseUsers } = require('./busController');
 const { createTeacherPlannerMcpRouter } = require('./teacherPlannerMcp');
@@ -121,6 +122,7 @@ const teacherPlanner = createTeacherPlannerRouter({ env: moduleEnv, legacyTrello
 app.use('/teacher-planner', teacherPlanner);
 app.use('/whs-assessment-manager', createAssessmentManagerRouter({ env: moduleEnv }));
 app.use('/relief-plan', createReliefLibraryRouter());
+app.use('/whs-learning-area-manager', createLearningAreaManagerRouter({ env: moduleEnv }));
 
 app.get('/healthz', (req, res) => {
   res.status(200).json({ ok: true });

@@ -216,13 +216,15 @@ function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderP
     const accessPolicy = option(req.body.accessPolicy, ['admins', 'leaders'], 'MCP access policy');
     const supported = project.slug === 'whs-learning-area-manager';
     const status = req.body.enable === 'yes' ? (supported ? 'enabled' : 'review_required') : 'disabled';
-    if (status !== 'disabled' && !['draft', 'development'].includes(project.stage)) {
-      throw new BuilderError('MCP setup is limited to development projects. Review staging and production separately.', 409);
+    if (status !== 'disabled' && !['draft', 'development'].includes(project.stage) &&
+        !(supported && project.stage === 'released')) {
+      throw new BuilderError('Only the reviewed Learning Area Manager connector supports released projects. Review other connectors separately.', 409);
     }
     const saved = await dbQuery(`WITH claimed AS (
       UPDATE module_builder_projects SET revision=revision+1,updated_by=$4,updated_at=NOW()
       WHERE id=$1 AND revision=$2 AND active_operation IS NULL
-        AND ($3='disabled' OR stage IN ('draft','development')) RETURNING id,slug
+        AND ($3='disabled' OR stage IN ('draft','development')
+          OR (stage='released' AND slug='whs-learning-area-manager')) RETURNING id,slug
     ), saved AS (
       INSERT INTO module_builder_mcp_setups(project_id,status,access_policy,updated_by)
       SELECT id,$3,$5,$4 FROM claimed
@@ -252,7 +254,7 @@ function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderP
     const saved = await dbQuery(`WITH claimed AS (
       UPDATE module_builder_projects SET revision=revision+1,updated_by=$4,updated_at=NOW()
       WHERE id=$1 AND revision=$2 AND active_operation IS NULL AND slug='whs-learning-area-manager'
-        AND stage IN ('draft','development')
+        AND stage IN ('draft','development','released')
         AND EXISTS (SELECT 1 FROM module_builder_mcp_setups WHERE project_id=$1 AND status='enabled')
       RETURNING id
     ), saved AS (

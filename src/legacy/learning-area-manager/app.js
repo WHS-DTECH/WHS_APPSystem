@@ -1,0 +1,100 @@
+const express = require('express');
+const path = require('path');
+const { renderShell } = require('./shell');
+const { renderPgc, renderProfile } = require('./pgc');
+const normalise = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Embedded hosting supplies req.user from Global Control; never trust identity headers.
+function createModuleRouter({ loadTeam, loadTimetable } = {}) {
+  const router = express.Router();
+  router.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!req.user) return res.status(401).json({ error: 'School sign-in required.' });
+    if (!req.user.roles?.some((role) => ['ADMIN', 'Teacher'].includes(role))) {
+      return res.status(403).json({ error: 'Teacher access required.' });
+    }
+    next();
+  });
+  router.use('/framework', express.static(path.join(__dirname, 'public')));
+  router.get('/', (req, res) => {
+    const standalone = Boolean(req.moduleStandalone);
+    const coreUrl = standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '';
+    const canViewDepartment = req.user.roles.includes('ADMIN')
+      || req.user.module_roles?.includes('lead-teacher') === true;
+    const activeView = canViewDepartment && req.query.view === 'department' ? 'department' : 'my-work';
+    res.type('html').send(renderShell({
+      baseUrl: req.baseUrl.replace(/\/$/, '') + '/', coreUrl, standalone, canViewDepartment, activeView
+    }));
+  });
+  async function teamData(req, res, next) {
+    try {
+      if (!loadTeam) throw new Error('Team directory provider not configured.');
+      const team = await loadTeam(req);
+      if (typeof team?.access?.all !== 'boolean' || !Array.isArray(team.access.departments)
+        || team.access.departments.some(name => typeof name !== 'string')
+        || !Array.isArray(team.departments) || team.departments.some(name => typeof name !== 'string')
+        || !Array.isArray(team.people) || typeof team.unmatched !== 'boolean'
+        || (team.myId !== null && typeof team.myId !== 'string')
+        || team.people.some(person => typeof person.id !== 'string' || typeof person.name !== 'string'
+          || typeof person.code !== 'string' || typeof person.own !== 'boolean'
+          || !Array.isArray(person.departments) || person.departments.some(name => typeof name !== 'string'))
+        || new Set(team.people.map(person => person.id)).size !== team.people.length
+        || team.people.some(person => person.own !== (person.id === team.myId))) {
+        throw new Error('Invalid team directory response.');
+      }
+      const authorised = person => person.own || team.access.all
+        || person.departments.some(name => team.access.departments.some(item => normalise(item) === normalise(name)));
+      team.people = team.people.filter(authorised);
+      req.team = team;
+      next();
+    } catch (error) {
+      console.error('Staff development team directory load failed:', error.message);
+      res.status(503).type('text').send('The team directory or department access could not be verified. Please retry.');
+    }
+  }
+  router.get('/staff-development', teamData, (req, res) => {
+      const team = req.team;
+      const canViewDepartment = team.access.all || team.access.departments.length > 0;
+      if (req.query.view === 'department' && !canViewDepartment) {
+        return res.status(403).type('text').send('Department Overview is available to verified HoLAs and global administrators.');
+      }
+      const standalone = Boolean(req.moduleStandalone);
+      res.type('html').send(renderPgc({
+        baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
+        coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
+        standalone, team, canViewDepartment, requestedDepartment: req.query.department,
+        activeView: canViewDepartment && req.query.view !== 'my-work' ? 'department' : 'my-work'
+      }));
+  });
+  router.get('/staff-development/profile/:id', teamData, async (req, res, next) => {
+    try {
+      const person = req.team.people.find(item => item.id === req.params.id);
+      if (!person) return res.status(404).type('text').send('Profile not found or not authorised.');
+      let timetable, timetableError = '';
+      try {
+        if (!loadTimetable) throw new Error('Timetable provider not configured.');
+        timetable = await loadTimetable(req, person.id);
+        if (!Number.isInteger(timetable?.year) || typeof timetable.term !== 'string'
+          || typeof timetable.uploadedOn !== 'string' || !Array.isArray(timetable.periods)
+          || !timetable.periods.length || timetable.periods.some(period => typeof period.label !== 'string'
+            || !Array.isArray(period.cells) || period.cells.length !== 5
+            || period.cells.some(cell => typeof cell !== 'string'))) throw new Error('Invalid timetable response.');
+      } catch (error) {
+        timetable = undefined;
+        if (error.code === 'profile_not_found') return res.status(404).type('text').send('Profile not found or not authorised.');
+        console.error('Staff development timetable load failed:', error.code || error.message);
+        timetableError = ['timetable_not_found', 'ambiguous_staff', 'ambiguous_timetable', 'invalid_timetable'].includes(error.code)
+          ? error.message : 'The KAMAR staff timetable could not be loaded. Please retry.';
+      }
+      const standalone = Boolean(req.moduleStandalone);
+      res.type('html').send(renderProfile({
+        baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
+        coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
+        standalone, person, timetable, timetableError, team: req.team, requestedDepartment: req.query.department
+      }));
+    } catch (error) { next(error); }
+  });
+  return router;
+}
+
+module.exports = { createModuleRouter };

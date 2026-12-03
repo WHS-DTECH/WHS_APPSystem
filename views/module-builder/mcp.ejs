@@ -3,11 +3,11 @@
 <section class="page-title">
   <p class="eyebrow"><a href="/module-builder/<%= project.id %>"><%= project.name %></a> &middot; Optional extension</p>
   <h1>ChatGPT MCP setup</h1>
-  <p>Read-only development connection. This does not change existing applications or grant ChatGPT write access.</p>
+  <p>Read-only <%= supported ? 'status-only' : 'development' %> connection. This does not change existing applications or grant ChatGPT write access.</p>
 </section>
 <section class="panel">
   <h2>1. Review the connection</h2>
-  <p>Current status: <strong><%= setup ? ({ enabled: 'Enabled in development', disabled: 'Disabled', review_required: 'Requested — implementation and security review required' }[setup.status] || 'Unknown') : 'Not requested' %></strong>.</p>
+  <p>Current status: <strong><%= setup ? ({ enabled: supported && project.stage === 'released' ? 'Enabled in production' : 'Enabled in development', disabled: 'Disabled', review_required: 'Requested — implementation and security review required' }[setup.status] || 'Unknown') : 'Not requested' %></strong>.</p>
   <% if (supported && setup && setup.status === 'enabled') { %>
     <p class="mb-provider-status"><strong>Setup is saved.</strong> Continue to <a href="#connect-chatgpt">Connect ChatGPT</a>. Save again only if you intend to change the setup; every save invalidates existing connections.</p>
   <% } %>
@@ -20,14 +20,14 @@
   <p>Use a school-authorised ChatGPT workspace. Anything later returned to ChatGPT is processed under that workspace's policies. No credentials, source data or callback values are copied to the module by this form.</p>
   <form action="/module-builder/<%= project.id %>/mcp" method="post" class="mb-form">
     <input type="hidden" name="csrf" value="<%= csrf %>">
-    <label class="mb-wide mb-tester-option"><input type="checkbox" name="enable" value="yes" <%= setup && setup.status !== 'disabled' ? 'checked' : '' %>> <span><%= supported ? 'Enable this development connector' : 'Request a read-only connector for review' %></span></label>
+    <label class="mb-wide mb-tester-option"><input type="checkbox" name="enable" value="yes" <%= setup && setup.status !== 'disabled' ? 'checked' : '' %>> <span><%= supported ? 'Enable this status-only connector' : 'Request a read-only connector for review' %></span></label>
     <label>Allowed users
       <select name="accessPolicy">
         <option value="leaders" <%= !setup || setup.access_policy === 'leaders' ? 'selected' : '' %>>Global administrators and assigned module Lead Teachers</option>
         <option value="admins" <%= setup && setup.access_policy === 'admins' ? 'selected' : '' %>>Global administrators only</option>
       </select>
     </label>
-    <label class="mb-wide mb-tester-option"><input type="checkbox" name="confirm" value="yes" required> <span>I reviewed the read-only scope, permitted users, development-only status and remaining security review.</span></label>
+    <label class="mb-wide mb-tester-option"><input type="checkbox" name="confirm" value="yes" required> <span>I reviewed the read-only scope, permitted users and remaining security review.</span></label>
     <p class="mb-wide">Saving changes invalidates existing Learning Area Manager MCP grants; users must reconnect. Unchecking disables access. Other module requests remain inactive until implemented and reviewed.</p>
     <button class="button button-primary" type="submit" <%= project.active_operation ? 'disabled' : '' %>>Save MCP setup</button>
   </form>
@@ -60,7 +60,7 @@
     </form>
   </div>
   <p>The MCP Server URL is for ChatGPT, not a webpage to browse. Until the redirect URI is configured, opening it shows a callback configuration error.</p>
-  <p>The connector is separate from the LA Manager app and its database. It cannot provide task or resource information until an explicit, reviewed reader is built. No automatic production promotion occurs.</p>
+  <p>The connector is separate from the LA Manager app and its database. It cannot provide task or resource information until an explicit, reviewed reader is built.</p>
 </section>
 <% } %>
 <%- include('../partials/footer') %>

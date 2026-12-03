@@ -10,7 +10,7 @@ const { Client } = require('pg');
 const { authorizeLearningAreaUser, createLearningAreaManagerMcpRouter } = require('../src/learningAreaManagerMcp');
 const { createModuleBuilderRouter } = require('../src/moduleBuilder');
 
-test('Learning Area MCP requires an enabled development setup and current administrator or module leader access', async () => {
+test('Learning Area MCP requires an enabled development or released setup and current administrator or module leader access', async () => {
   const version = crypto.randomUUID();
   let setup = { access_policy: 'leaders', version };
   let user = { id: 'user', roles: ['Teacher'], module_roles: ['lead-teacher'] };
@@ -18,7 +18,7 @@ test('Learning Area MCP requires an enabled development setup and current admini
   const query = async (sql, params) => {
     if (sql.includes('module_builder_mcp_setups')) {
       assert.deepEqual(params, ['whs-learning-area-manager']);
-      assert.match(sql, /p\.stage IN \('draft','development'\)/);
+      assert.match(sql, /p\.stage IN \('draft','development','released'\)/);
       assert.match(sql, /s\.status='enabled'/);
       return { rows: setup ? [setup] : [] };
     }
@@ -61,7 +61,7 @@ test('Module Builder records opt-in setup and does not activate unsupported modu
       if (sql.includes('UPDATE module_builder_mcp_setups SET callback_uri')) {
         const setup = setups.get(values[0]);
         if (!project || project.revision !== values[1] || project.active_operation ||
-            !['draft', 'development'].includes(project.stage) || !setup || setup.status !== 'enabled') return { rows: [] };
+            !['draft', 'development', 'released'].includes(project.stage) || !setup || setup.status !== 'enabled') return { rows: [] };
         assert.match(sql, /DELETE FROM learning_area_manager_mcp_codes/);
         assert.match(sql, /DELETE FROM learning_area_manager_mcp_grants/);
         project.revision++;
@@ -69,7 +69,8 @@ test('Module Builder records opt-in setup and does not activate unsupported modu
         return { rows: [{ project_id: project.id }] };
       }
       if (!project || project.revision !== values[1] || project.active_operation ||
-          (values[2] !== 'disabled' && !['draft', 'development'].includes(project.stage))) return { rows: [] };
+          (values[2] !== 'disabled' && !['draft', 'development'].includes(project.stage) &&
+            !(project.slug === 'whs-learning-area-manager' && project.stage === 'released'))) return { rows: [] };
       assert.match(sql, /DELETE FROM learning_area_manager_mcp_grants/);
       project.revision++;
       setups.set(project.id, { status: values[2], access_policy: values[4] });
@@ -144,7 +145,10 @@ test('Module Builder records opt-in setup and does not activate unsupported modu
   assert.equal(setups.get(projects.la.id).status, 'disabled');
   assert.equal((await callbackPost({ csrf, callbackUri: callback })).status, 409);
   projects.la.stage = 'released';
-  assert.equal((await post(projects.la, approved)).status, 409);
+  assert.equal((await post(projects.la, approved)).status, 302);
+  assert.equal((await callbackPost({ csrf, callbackUri: callback })).status, 302);
+  projects.other.stage = 'released';
+  assert.equal((await post(projects.other, approved)).status, 409);
 });
 
 test('real PostgreSQL MCP setup changes revoke grants and preserve unsupported requests as inactive', {
@@ -245,6 +249,8 @@ test('real PostgreSQL MCP setup changes revoke grants and preserve unsupported r
   });
   const toolResponse = await tools();
   assert.equal(toolResponse.status, 200, toolResponse.body);
+  await client.query("UPDATE module_builder_projects SET stage='released' WHERE id=$1", [la]);
+  assert.equal((await tools()).status, 200, 'existing read-only grant remains valid after release');
   await client.query(`INSERT INTO learning_area_manager_mcp_codes(code_hash,user_id,client_id,redirect_uri,challenge,resource,setup_version)
     VALUES('code',$1,'learning-area-manager-chatgpt','https://chatgpt.com','challenge','resource',$2)`, [user, before.version]);
   await client.query(`INSERT INTO learning_area_manager_mcp_grants(token_hash,user_id,client_id,resource,scope,setup_version)
