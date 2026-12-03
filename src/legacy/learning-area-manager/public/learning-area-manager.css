@@ -131,6 +131,10 @@
 .la-team-shortcuts a:hover,
 .la-team-hero .la-view-link:hover { background: #34745b; }
 .la-team-hero .la-view-link.is-active { border-color: #fff; background: #fff; color: #174e3c; }
+.la-team-home { grid-column: 1 / -1; justify-self: end; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid #b7d4c2; border-radius: 8px; color: #fff; }
+.la-team-home:hover { background: #34745b; }
+.la-team-home.is-active { border-color: #fff; background: #fff; color: #174e3c; }
+.la-team-home svg { width: 22px; height: 22px; }
 .la-team-section { padding: clamp(20px, 3vw, 30px); }
 .la-team-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 12px; }
 .la-team-filters label { display: grid; gap: 6px; min-width: 200px; color: var(--la-ink); font-size: 13px; font-weight: 700; }

@@ -12,25 +12,35 @@ function departmentTasks(baseUrl, coreUrl) {
   ];
 }
 
-function renderTeamHero({ baseUrl, coreUrl, heading, description, viewLabel, viewLinks }) {
+function renderTeamHero({ baseUrl, coreUrl, heading, description, viewLabel, viewLinks, homeLink = '' }) {
   return `<section class="la-team-hero">
     <div class="la-team-intro">
       <p class="la-team-kicker">People first</p><h2>${escape(heading)}</h2>
       <p>${escape(description)}</p>
     </div>
     <div class="la-team-controls">
-      <nav class="la-view-switch" aria-label="${escape(viewLabel)}">
+      ${viewLinks ? `<nav class="la-view-switch" aria-label="${escape(viewLabel)}">
         ${viewLinks}
-      </nav>
+      </nav>` : ''}
       <nav class="la-team-shortcuts" aria-label="Department task shortcuts">
         ${departmentTasks(baseUrl, coreUrl).map(task => `<a href="${escape(task.url)}">${escape(task.title)}</a>`).join('\n        ')}
         <a href="${escape(baseUrl + 'course-development')}">Course Development</a>
       </nav>
     </div>
+    ${homeLink}
   </section>`;
 }
 
-function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, wide = false }) {
+function renderSubjects(label = 'Filter by subject') {
+  return `<div class="la-section-heading"><div><p class="la-eyebrow">Browse by learning area</p><h2 id="subjects-heading">Subjects</h2></div></div>
+    <div class="la-subject-list" role="group" aria-label="${escape(label)}">
+      <button type="button" class="la-subject is-active" data-subject="all" aria-pressed="true">All subjects</button>
+      ${['FOOD', 'DTECH', 'TEXT', 'DVC', 'WOOD'].map(subject =>
+        `<button type="button" class="la-subject" data-subject="${subject}" aria-pressed="false">${subject}</button>`).join('')}
+    </div>`;
+}
+
+function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, subjectScript = false, wide = false }) {
   const asset = file => escape(baseUrl + 'framework/' + file);
   const date = new Intl.DateTimeFormat('en-NZ', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
@@ -61,6 +71,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
 <p><a href="${escape(coreUrl)}/contact">Contact Web Master</a></p></footer>
 ${script ? `<script src="${asset('staff-development.js')}" defer></script>` : ''}
 ${documentScript ? `<script src="${asset('pgc-documents.js')}" defer></script>` : ''}
+${subjectScript ? `<script src="${asset('learning-area-manager.js')}" defer></script>` : ''}
 ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
@@ -68,6 +79,10 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
   const body = `
   <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
+  <section class="la-panel" aria-labelledby="subjects-heading">
+    ${renderSubjects('Choose a subject')}
+    <p id="la-subject-status" class="la-help" role="status" aria-live="polite" data-context="course">Choose a subject. Course development resources are not connected yet.</p>
+  </section>
   <section class="la-panel" aria-labelledby="course-development-heading">
     <h2 id="course-development-heading">Course development resources</h2>
     <ul>
@@ -77,7 +92,7 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
       <li>Textbook</li>
     </ul>
   </section>`;
-  return renderPage({ baseUrl, coreUrl, standalone, title: 'Course Development', heading: 'Course Development', body });
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Course Development', heading: 'Course Development', body, subjectScript: true });
 }
 
 function renderShell({ baseUrl, coreUrl, standalone, canViewDepartment = false, activeView = 'my-work', now = new Date() }) {
@@ -117,8 +132,8 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     baseUrl, coreUrl, heading: 'Your team, in one place.',
     description: 'Find your department work and access the tools that support your team.',
     viewLabel: 'Work view',
-    viewLinks: `${viewLink('my-work', 'My Dept Work')}
-        ${canViewDepartment ? viewLink('department', 'Department Overview') : ''}`
+    viewLinks: canViewDepartment ? viewLink('department', 'Department Overview') : '',
+    homeLink: `<a class="la-team-home${selectedView === 'my-work' ? ' is-active' : ''}" href="?view=my-work" aria-label="My Dept Work" title="My Dept Work"${selectedView === 'my-work' ? ' aria-current="page"' : ''}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5M9.5 21v-7h5v7"/></svg></a>`
   })}
 
   <section id="my-work-view" class="la-view" aria-labelledby="my-work-heading"${selectedView === 'my-work' ? '' : ' hidden'}>
@@ -133,27 +148,16 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
 
   ${canViewDepartment ? `<section id="department-view" class="la-view" aria-labelledby="department-heading"${selectedView === 'department' ? '' : ' hidden'}>
     <div class="la-section-heading"><div><p class="la-eyebrow">HOLA view</p><h2 id="department-heading">Department Overview</h2></div></div>
-    <p class="la-view-note">Connected work will show its owner, due date and a direct link to the record.</p>
-    <div class="la-work-grid">
-      ${workSection('ready-review', 'Ready for review', 'No connected work is awaiting review.')}
-      ${workSection('overdue', 'Overdue', 'No connected overdue work.')}
-      ${workSection('blocked', 'Blocked', 'No connected work is marked blocked.')}
-    </div>
   </section>` : ''}
 
-  <section class="la-panel" aria-labelledby="subjects-heading">
-    <div class="la-section-heading"><div><p class="la-eyebrow">Browse by learning area</p><h2 id="subjects-heading">Subjects</h2></div></div>
-    <div class="la-subject-list" role="group" aria-label="Filter by subject">
-      <button type="button" class="la-subject is-active" data-subject="all" aria-pressed="true">All subjects</button>
-      ${['FOOD', 'DTECH', 'TEXT', 'DVC', 'WOOD'].map((subject) =>
-        `<button type="button" class="la-subject" data-subject="${subject}" aria-pressed="false">${subject}</button>`).join('')}
-    </div>
+  ${selectedView === 'my-work' ? `<section class="la-panel" aria-labelledby="subjects-heading">
+    ${renderSubjects()}
     <p id="la-subject-status" class="la-help" role="status" aria-live="polite">Choose a subject to focus its assignments, submissions and folders.</p>
     <div class="la-subject-grid">
       <section class="la-subject-card" aria-labelledby="assignments-heading">
         <h3 id="assignments-heading">Current assignments</h3>
         <p class="la-empty">No assignment records are connected yet.</p>
-      </section>
+      </section>` : ''}
       <section class="la-subject-card" aria-labelledby="submissions-heading">
         <h3 id="submissions-heading">Submissions awaiting review</h3>
         <p class="la-empty">No submission records are connected yet.</p>
@@ -173,7 +177,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
     </div>
   </section>` : ''}
 
-  <p class="la-connection-note">${standalone ? 'Development only. ' : ''}No task records are connected. External Trello and Teacher Planner records will remain read-only.</p>
+  ${selectedView === 'my-work' ? `<p class="la-connection-note">${standalone ? 'Development only. ' : ''}No task records are connected. External Trello and Teacher Planner records will remain read-only.</p>` : ''}
 </main>
 <footer class="whs-module-footer">
 <p>&copy; ${escape(monthYear)} Westland High School</p>
