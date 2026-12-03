@@ -1,0 +1,23 @@
+<%- include('../partials/header') %>
+<link rel="stylesheet" href="/module-builder.css">
+<section class="page-title">
+  <p class="eyebrow"><a href="/module-builder/production/<%= plan.project.id %>">Back to readiness</a></p>
+  <h1>Review production cutover</h1>
+</section>
+<section class="panel mb-warning">
+  <h2><%= plan.project.name %></h2>
+  <p>On confirmation, <%= plan.existing ? 'the existing module destination will change from ' + plan.existing.path : 'a new active module will be registered' %> to <code><%= plan.path %></code>, and the project record will be marked released and embedded.</p>
+  <p>The existing module's name, active status and assignments will not be changed. Creating a module also runs the standard teaching-role setup. Existing app-wide assignments may grant immediate access; <%= plan.assignments.length %> active accounts are currently assigned, plus administrators. This does not verify app-level permissions. Review all assignments before confirming.</p>
+  <p>No app code, service, database, data, credentials or provider resource will be changed. An administrator attested that integration and testing are already complete; this builder has not verified them.</p>
+  <dl><dt>Integration commit</dt><dd><code><%= input.commit %></code></dd>
+    <dt>Rollback</dt><dd><%= input.rollback %></dd></dl>
+  <ul><% input.checks.forEach(key => { %><li><%= checks[key] %></li><% }) %></ul>
+  <form action="/module-builder/production/<%= plan.project.id %>/confirm" method="post" class="mb-form">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <input type="hidden" name="approval" value="<%= approval %>">
+    <label class="mb-wide"><input type="checkbox" name="consent" value="yes" required> I approve this production navigation and access change.</label>
+    <label>Type project key <code><%= plan.project.slug %></code><input name="confirm" required></label>
+    <button class="button button-primary" type="submit">Confirm production cutover</button>
+  </form>
+</section>
+<%- include('../partials/footer') %>
