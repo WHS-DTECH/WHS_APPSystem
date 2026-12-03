@@ -93,9 +93,12 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       const cards = await readStaffOverviewCards({ env: trelloEnv, fetchImpl: trelloFetch });
       res.json({ cards });
     } catch (error) {
+      const code = ['board_read_failed', 'grant_read_failed', 'list_read_failed', 'cards_read_failed',
+        'board_mismatch', 'grant_mismatch', 'list_mismatch', 'invalid_cards'].includes(error.code)
+        ? error.code : 'unavailable';
       if (error.status === 503) console.warn('Staff Overview Trello integration is not configured.');
-      else console.error('Staff Overview Trello read failed.');
-      res.status(error.status === 503 ? 503 : 502).json({ error: 'Staff Overview is unavailable.' });
+      else console.error('Staff Overview Trello read failed:', code, error.upstreamStatus || '');
+      res.status(error.status === 503 ? 503 : 502).json({ error: 'Staff Overview is unavailable.', code });
     }
   });
   router.get('/staff-development', teamData, (req, res) => {
