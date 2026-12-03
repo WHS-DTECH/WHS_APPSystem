@@ -691,7 +691,7 @@ the app's other required behaviours before wider access or integration.
 ### Optional ChatGPT MCP setup
 
 From a project's guided setup or technical details, open **Optional ChatGPT MCP
-setup**. An administrator may request a development-only read-only connection,
+setup**. An administrator may request a read-only connection,
 choose global administrators only or administrators plus assigned module Lead
 Teachers, and confirm the security review. Unchecking the option disables it.
 This does not provision infrastructure, grant access to existing systems or
@@ -704,8 +704,9 @@ It currently offers only `get_learning_area_connection_status`, which reports
 that task, resource and calendar readers are not connected. It does not expose
 Trello, Teacher Planner, other records or writes; an unavailable source is not
 proof that no work exists. Current school account and module authority are
-rechecked for every request. Development projects only; staging and production
-require separate review. Saving its MCP setup changes the grant version and
+rechecked for every request. The reviewed status-only Learning Area Manager
+connector remains available after release; other projects remain development-only
+until separately reviewed. Saving its MCP setup changes the grant version and
 revokes existing codes and grants, including across disable/re-enable.
 
 After enabling, add a custom MCP app in a school-authorised ChatGPT workspace:
@@ -1758,6 +1759,32 @@ steps above before updating any customised destination.
 Embedded checks: `node --test tests\assessment-manager-integration.test.js`.
 The imported app suite is `npm test --prefix src\legacy\assessment-manager`;
 its optional PostgreSQL checks require isolated disposable test databases.
+
+## Learning Area Manager integration
+
+The embedded app is at `/whs-learning-area-manager/`. It uses Global Control
+authentication and checks current module access on each request. Staff and
+timetables come from the existing scoped Core/KAMAR providers; verified
+department leadership is still required for team access. The embedded source
+is from standalone commit `c054a18`. PGC check-ins, observations, feedback,
+documents and task records are still placeholders and are not connected.
+
+Set `LEARNING_AREA_MANAGER_DATABASE_URL` on WHS_APPSystem to the existing
+separate LA Manager database, not Core, KAMAR, Planner or another app's database.
+For local PostgreSQL only, optionally set `LEARNING_AREA_MANAGER_DATABASE_SSL=false`.
+The app checks that `001_initial.sql` is recorded in its existing
+`module_migrations` history; it does not run migrations or copy data on startup.
+The current standalone application uses the same database for its session
+and migration history; the embedded app does not create LA Manager records.
+If the database or baseline is unavailable, the embedded app fails closed.
+Back up the existing database and verify restoration, the configured target,
+access, profiles, timetables and rollback before using the Production Integration
+Builder to switch navigation. Keep the standalone service available for rollback.
+No database is merged, and no new service or database is created.
+
+The existing status-only ChatGPT connector retains its existing access policy
+after release. It still exposes no task, resource, calendar or PGC content and
+never gains write access through this integration.
 
 ## Teacher Planner integration
 

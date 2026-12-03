@@ -1,0 +1,199 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const { createModuleRouter } = require('./app');
+const { renderShell } = require('./shell');
+
+test('module denies anonymous/student access and accepts a supplied teacher identity', async () => {
+  let user;
+  const app = express();
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/module/', createModuleRouter());
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const url = `http://127.0.0.1:${server.address().port}/module/`;
+  try {
+    assert.equal((await fetch(url)).status, 401);
+    user = { roles: ['Student'] };
+    assert.equal((await fetch(url)).status, 403);
+    user = { roles: ['Teacher'] };
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /text\/html/);
+    const html = await response.text();
+    assert.match(html, /framework\/whs-logo.png/);
+    assert.match(html, /Find anything/);
+    assert.match(html, />My Dept Work<\/a>/);
+    assert.match(html, /id="my-work-heading">My Dept Work<\/h2>/);
+    assert.match(html, /Due soon/);
+    assert.match(html, /In progress/);
+    assert.match(html, /Returned for changes/);
+    assert.match(html, /FOOD/);
+    assert.match(html, /DTECH/);
+    assert.doesNotMatch(html, /Department calendar|calendar-heading/);
+    assert.match(html, /id="department-tasks-heading">Department Tasks<\/h2>/);
+    assert.match(html, /These are examples, not assigned tasks\./);
+    assert.match(html, /Department task records are not connected yet\./);
+    assert.match(html, /href="\/module\/staff-development"><h3>Staff development and PGC<\/h3>/);
+    for (const [responsibility, example] of [
+      ['Curriculum and course planning', 'Review the Year 10 WOOD unit plan'],
+      ['Assessment and moderation', 'Confirm the internal moderation schedule'],
+      ['Reporting and awards', 'Complete the report audit for each subject'],
+      ['Staff development and PGC', 'Complete Term 1 lesson observations'],
+      ['Department operations', 'Collect equipment requests from each subject']
+    ]) {
+      assert.ok(html.includes(`<h3>${responsibility}</h3><p>Example task: ${example}</p>`));
+    }
+    assert.doesNotMatch(html, /Shared knowledge|id="resources-heading"/);
+    assert.match(html, /Frequently used folders/);
+    assert.doesNotMatch(html, /Department Overview<\/a>/);
+    assert.match(html, /Last Updated:/);
+    assert.ok(!html.includes('name="whs-global-control"'));
+
+    user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
+    const overview = await (await fetch(url + '?view=department')).text();
+    assert.match(overview, /Department Overview/);
+    assert.ok(overview.indexOf('Ready for review') < overview.indexOf('Overdue'));
+    assert.ok(overview.indexOf('Overdue') < overview.indexOf('Blocked'));
+    assert.match(overview, /id="department-view" class="la-view" aria-labelledby="department-heading"/);
+    assert.doesNotMatch(overview, /id="department-view" class="la-view" aria-labelledby="department-heading" hidden/);
+
+    user = { roles: ['Teacher'] };
+    const deniedOverview = await (await fetch(url + '?view=department')).text();
+    assert.match(deniedOverview, /id="my-work-view" class="la-view" aria-labelledby="my-work-heading"/);
+    assert.doesNotMatch(deniedOverview, /id="department-view"/);
+  } finally { await new Promise((resolve) => server.close(resolve)); }
+});
+
+test('department cards link through Global Control for embedded and standalone hosting', () => {
+  const paths = [
+    ['whs-unit-library', 'Curriculum and course planning', 'Open WHS Unit Library'],
+    ['whs-assessment-manager', 'Assessment and moderation', 'Open Assessment Manager'],
+    ['whs-techstudent-tracker', 'Reporting and awards', 'Open Student Tracker / Awards']
+  ];
+  for (const [standalone, coreUrl] of [[false, ''], [true, 'https://core.example.test']]) {
+    const html = renderShell({ baseUrl: '/module/', coreUrl, standalone });
+    for (const [key, heading, label] of paths) {
+      assert.ok(html.includes(`href="${coreUrl}/launchpad/apps/${key}"><h3>${heading}</h3>`));
+      assert.ok(html.includes(`<span>${label}</span>`));
+    }
+    assert.match(html, /These are examples, not assigned tasks\./);
+  }
+});
+
+test('team dashboard and profiles enforce current scope and fail closed', async t => {
+  let user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
+  let team = {
+    access: { all: false, departments: [] }, departments: [], myId: '1', unmatched: false,
+    people: [
+      { id: '1', name: 'Synthetic <Teacher>', code: 'TST', departments: ['Technology'], own: true },
+      { id: '2', name: 'Another Person', code: 'OTH', departments: ['Technology', 'Science'], own: false },
+      { id: '3', name: 'Science Person', code: 'SCI', departments: ['Science'], own: false },
+      { id: '4', name: 'Admin Person', code: 'ADM', departments: ['Administration'], own: false }
+    ]
+  };
+  let failed = false, timetableFailed = false, timetableCalls = 0;
+  const app = express();
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/module/', createModuleRouter({
+    loadTeam: async () => {
+      if (failed) throw new Error('Directory unavailable');
+      return structuredClone(team);
+    },
+    loadTimetable: async (req, id) => {
+      timetableCalls++;
+      if (timetableFailed) throw Object.assign(new Error('No current timetable found.'), { code: 'timetable_not_found' });
+      return { year: 2026, term: 'Term 4', uploadedOn: '2026-10-12', periods: [
+        { label: 'Period 1', cells: [id + ' <Class>; Room 1', '', '', '', ''] }
+      ] };
+    }
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = `http://127.0.0.1:${server.address().port}/module/staff-development`;
+
+  let response = await fetch(url);
+  let html = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(html, /My profile/);
+  assert.doesNotMatch(html, /Department Overview<\/a>/);
+  assert.match(html, /Synthetic &lt;Teacher&gt;/);
+  assert.match(html, /aria-label="Staff code TST">TST<\/span>/);
+  assert.doesNotMatch(html, /Another Person|Science Person/);
+  assert.equal((await fetch(url + '?view=department')).status, 403, 'module Lead Teacher alone is not HOLA');
+  assert.equal((await fetch(url + '/profile/2')).status, 404);
+  assert.equal(timetableCalls, 0, 'unauthorised profiles never request a timetable');
+  response = await fetch(url + '/profile/1');
+  html = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(html, /Synthetic &lt;Teacher&gt;/);
+  assert.match(html, /class="la-avatar la-avatar-large" role="img" aria-label="Staff code TST">TST<\/span>/);
+  for (const section of ['PGC check-ins', 'Lesson observation', 'Observation feedback', 'Next steps']) assert.ok(html.includes(section));
+  assert.match(html, /Feedback is a separate step/);
+  assert.match(html, /Not connected/);
+  assert.match(html, /<h2 id="timetable-heading">Timetable<\/h2>/);
+  assert.match(html, /1 &lt;Class&gt;<br>Room 1/);
+  assert.match(html, /2026 &middot; Term 4 &middot; uploaded 2026-10-12/);
+  team.people[0].code = '';
+  html = await (await fetch(url)).text();
+  assert.match(html, /aria-label="Staff code unavailable">&mdash;<\/span>/);
+  team.people[0].code = 'TST';
+  timetableFailed = true;
+  html = await (await fetch(url + '/profile/1')).text();
+  assert.match(html, /No current timetable found/);
+  timetableFailed = false;
+
+  team.access = { all: false, departments: ['Technology'] };
+  team.departments = ['Technology'];
+  response = await fetch(url);
+  html = await response.text();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.match(html, /Department Overview/);
+  assert.match(html, /<option value="dept:Technology" selected>Technology<\/option>/);
+  assert.doesNotMatch(html, /<option value="dept:Science">/);
+  assert.match(html, /Synthetic &lt;Teacher&gt;/);
+  assert.match(html, /Another Person/);
+  assert.match(html, /Technology \/ Science/);
+  assert.doesNotMatch(html, /Science Person/);
+  assert.match(html, /href="\/module\/staff-development\/profile\/2\?department=dept%3ATechnology"/);
+  assert.equal((await fetch(url + '/profile/2')).status, 200);
+  html = await (await fetch(url + '/profile/2?department=dept%3ATechnology')).text();
+  assert.match(html, /href="\/module\/staff-development\?view=department&amp;department=dept%3ATechnology"/);
+  assert.equal((await fetch(url + '/profile/3')).status, 404);
+  team.unmatched = true;
+  assert.match(await (await fetch(url)).text(), /could not be matched uniquely/);
+  user = { roles: ['ADMIN'] }; team.access = { all: true, departments: [] };
+  team.departments = ['Administration', 'Science', 'Technology'];
+  html = await (await fetch(url + '?view=department')).text();
+  assert.match(html, /Science Person/);
+  assert.match(html, /data-name="science person"[^>]* hidden>/);
+  assert.match(html, /<option value="dept:Technology" selected>/);
+  assert.equal((await fetch(url + '/profile/3')).status, 200);
+  team.people[0].departments = ['Technology', 'Science'];
+  html = await (await fetch(url)).text();
+  assert.match(html, /<option value="" selected>Choose a department<\/option>/);
+  assert.match(html, /<option value="mine">All my departments<\/option>/);
+  assert.match(html, /data-name="synthetic &lt;teacher&gt;"[^>]* hidden>/);
+  html = await (await fetch(url + '?department=mine')).text();
+  assert.match(html, /<option value="mine" selected>/);
+  assert.match(html, />3 team members<\/p>/);
+  assert.match(html, /data-name="admin person"[^>]* hidden>/);
+  html = await (await fetch(url + '?department=all')).text();
+  assert.match(html, />4 team members<\/p>/);
+  html = await (await fetch(url + '?department=dept%3AScience')).text();
+  assert.match(html, /<option value="dept:Science" selected>/);
+  assert.match(html, />3 team members<\/p>/);
+  team.people[0].own = false; team.myId = null;
+  html = await (await fetch(url)).text();
+  assert.match(html, /Your department could not be verified/);
+  assert.match(html, /<option value="" selected>/);
+  failed = true;
+  assert.equal((await fetch(url)).status, 503);
+  assert.equal((await fetch(url + '/profile/1')).status, 503);
+  failed = false; team.access = { all: true, departments: 'invalid' };
+  assert.equal((await fetch(url)).status, 503, 'malformed authority must fail closed');
+  user = null;
+  assert.equal((await fetch(url)).status, 401);
+});

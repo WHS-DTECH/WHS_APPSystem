@@ -21,7 +21,7 @@ const CLIENT_ID = 'learning-area-manager-chatgpt';
 async function authorizeLearningAreaUser(id, dbQuery = coreQuery) {
   const setup = (await dbQuery(`SELECT s.access_policy,s.version FROM module_builder_mcp_setups s
     JOIN module_builder_projects p ON p.id=s.project_id
-    WHERE p.slug=$1 AND p.stage IN ('draft','development') AND s.status='enabled'`, ['whs-learning-area-manager'])).rows[0];
+    WHERE p.slug=$1 AND p.stage IN ('draft','development','released') AND s.status='enabled'`, ['whs-learning-area-manager'])).rows[0];
   if (!setup || !['admins', 'leaders'].includes(setup.access_policy)) return undefined;
   const user = await authorisedModuleUser(id, 'whs-learning-area-manager', dbQuery);
   if (!user) return undefined;
@@ -67,7 +67,7 @@ function createLearningAreaManagerMcpRouter({ env = process.env, dbQuery = coreQ
     try {
       const setup = (await dbQuery(`SELECT s.callback_uri,s.version FROM module_builder_mcp_setups s
         JOIN module_builder_projects p ON p.id=s.project_id
-        WHERE p.slug=$1 AND p.stage IN ('draft','development') AND s.status='enabled'`, ['whs-learning-area-manager'])).rows[0];
+        WHERE p.slug=$1 AND p.stage IN ('draft','development','released') AND s.status='enabled'`, ['whs-learning-area-manager'])).rows[0];
       const value = setup && (setup.callback_uri ?? env.LEARNING_AREA_MANAGER_MCP_REDIRECT_URI);
       if (!value) {
         if (req.path.replace(/\/$/, '') === '/mcp') {
@@ -105,10 +105,10 @@ function createLearningAreaManagerMcpRouter({ env = process.env, dbQuery = coreQ
       return res.status(403).json({ error: 'Unapproved MCP request origin.' });
     }
     const server = new McpServer({ name: 'whs-learning-area-manager', version: '1.0.0' }, {
-      instructions: 'This is a read-only development connector. Tasks, resources, calendar, Trello and Teacher Planner data are not connected. Do not infer that no work exists from unavailable sources. No writes are supported.'
+      instructions: 'This is a read-only status-only connector. Tasks, resources, calendar, Trello and Teacher Planner data are not connected. Do not infer that no work exists from unavailable sources. No writes are supported.'
     });
     server.registerTool('get_learning_area_connection_status', {
-      description: 'Report which Learning Area Manager data sources are connected to this development MCP. This does not read or count tasks.',
+      description: 'Report which Learning Area Manager data sources are connected to this MCP. This does not read or count tasks.',
       inputSchema: z.object({}).strict(),
       outputSchema: z.object({
         availability: z.literal('not_connected'),
