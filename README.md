@@ -133,6 +133,12 @@ global ADMINs. A staff member can see their own uniquely email-and-name-matched
 profile. Duplicate, conflicting or unresolved assignments are excluded and flagged; school
 emails are used only for matching and are not returned. No PGC records, Trello
 data or document contents are supplied.
+The registered Learning Area Manager client may also call
+`POST /module-auth/learning-area-management-timetable` for a profile ID. It
+rechecks that person's current profile scope and unique current KAMAR staff code,
+then returns only their current New Zealand school year's staff timetable
+periods and upload metadata. Missing or ambiguous records fail explicitly; no
+student timetable or PGC information is returned.
 
 Migration `037_kamar_departments.sql` moves the existing `food_room.department`
 table, including its rows/IDs and owned sequence, into `public.department` under
