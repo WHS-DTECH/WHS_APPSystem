@@ -7,13 +7,13 @@ const { readStaffOverviewCards } = require('./staffOverviewTrello');
 const normalise = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const STAFF_OVERVIEW_DEPARTMENT = 'Technology';
 
-function canViewStaffOverview(team) {
-  return team.access.departments.some(name => normalise(name) === normalise(STAFF_OVERVIEW_DEPARTMENT));
+function canViewStaffOverview(departments) {
+  return departments.some(name => normalise(name) === normalise(STAFF_OVERVIEW_DEPARTMENT));
 }
 
 // Embedded hosting supplies req.user from Global Control; never trust identity headers.
 function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEnv, documentDrive,
-  trelloEnv = process.env, trelloFetch } = {}) {
+  loadLeadershipDepartments, trelloEnv = process.env, trelloFetch } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -24,14 +24,14 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
     next();
   });
   router.use('/framework', express.static(path.join(__dirname, 'public')));
-  router.get('/', teamData, (req, res) => {
+  router.get('/', teamData, staffOverviewAccess, (req, res) => {
     const standalone = Boolean(req.moduleStandalone);
     const coreUrl = standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '';
     const activeView = req.query.view === undefined || req.query.view === 'department'
       ? 'department' : 'my-work';
     res.type('html').send(renderShell({
       baseUrl: req.baseUrl.replace(/\/$/, '') + '/', coreUrl, standalone, activeView,
-      showStaffOverview: canViewStaffOverview(req.team)
+      showStaffOverview: req.canViewStaffOverview
     }));
   });
   router.get('/course-development', (req, res) => {
@@ -68,8 +68,25 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       res.status(503).type('text').send('The team directory or department access could not be verified. Please retry.');
     }
   }
-  router.get('/api/staff-overview', teamData, async (req, res) => {
-    if (!canViewStaffOverview(req.team)) {
+  async function staffOverviewAccess(req, res, next) {
+    try {
+      let departments = req.team.access.departments;
+      if (req.team.access.all) {
+        if (!loadLeadershipDepartments) throw new Error('Leadership provider not configured.');
+        departments = await loadLeadershipDepartments(req);
+        if (!Array.isArray(departments) || departments.some(name => typeof name !== 'string')) {
+          throw new Error('Invalid leadership response.');
+        }
+      }
+      req.canViewStaffOverview = canViewStaffOverview(departments);
+      next();
+    } catch (error) {
+      console.error('Staff Overview leadership verification failed:', error.message);
+      res.status(503).type('text').send('Department leadership could not be verified. Please retry.');
+    }
+  }
+  router.get('/api/staff-overview', teamData, staffOverviewAccess, async (req, res) => {
+    if (!req.canViewStaffOverview) {
       return res.status(403).json({ error: 'Staff Overview is not available for this department.' });
     }
     try {

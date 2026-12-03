@@ -1812,7 +1812,8 @@ resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
 The Department Overview's Staff Overview panel is available only to users with
-verified Technology HoLA access. It reads active cards in Trello order from
+verified Technology HoLA access, including administrators whose leadership is
+independently verified; administrator access alone is insufficient. It reads active cards in Trello order from
 list `6b1140cbf127a27aa438d58e` on the private School Email ToDo board
 (`6b020b3780a1adbed48fd7a8`, short link `QsFC8J3m`). The server verifies the
 board, read-only grant, and exact list identity on each request; Trello

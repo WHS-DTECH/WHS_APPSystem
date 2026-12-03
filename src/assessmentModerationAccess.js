@@ -2,6 +2,10 @@ const { loadDepartments, normaliseDirectoryName } = require('./legacy/kamar-uplo
 
 async function assessmentModerationAccess(user, directoryQuery, dbQuery) {
   if (user.roles?.includes('ADMIN')) return { all: true, departments: [] };
+  return { all: false, departments: await verifiedLeadershipDepartments(user, directoryQuery, dbQuery) };
+}
+
+async function verifiedLeadershipDepartments(user, directoryQuery, dbQuery) {
   const [staff, accounts] = await Promise.all([
     directoryQuery(`SELECT code,first_name,last_name,email_school FROM staff_upload WHERE status='Current'`),
     dbQuery(`SELECT u.id::text,u.display_name,
@@ -14,12 +18,12 @@ async function assessmentModerationAccess(user, directoryQuery, dbQuery) {
   if (accounts.rows.length !== 1 || account.id !== user.id || account.student_account || matches.length !== 1 ||
       !person.code?.trim() || staff.rows.filter(other => other.code?.trim().toUpperCase() === person.code.trim().toUpperCase()).length !== 1 ||
       !normal(account.display_name) || normal(account.display_name) !== normal([person.first_name, person.last_name].filter(Boolean).join(' '))) {
-    return { all: false, departments: [] };
+    return [];
   }
   const departments = await loadDepartments(dbQuery, staff.rows);
-  return { all: false, departments: departments.filter(department => department.leaders.some(leader =>
+  return departments.filter(department => department.leaders.some(leader =>
     leader.name === department.teacher && ['HOL', 'HOLA'].includes(leader.role) && !leader.onLeave &&
-    leader.source && leader.reviewedOn && leader.staffCode === person.code.trim().toUpperCase())).map(department => department.name) };
+    leader.source && leader.reviewedOn && leader.staffCode === person.code.trim().toUpperCase())).map(department => department.name);
 }
 
-module.exports = { assessmentModerationAccess };
+module.exports = { assessmentModerationAccess, verifiedLeadershipDepartments };

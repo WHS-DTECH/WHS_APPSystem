@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assessmentModerationAccess } = require('../src/assessmentModerationAccess');
+const { assessmentModerationAccess, verifiedLeadershipDepartments } = require('../src/assessmentModerationAccess');
 const express = require('express');
 const { createModuleIdentityRouter } = require('../src/moduleIdentity');
 
@@ -34,6 +34,25 @@ test('moderation HoLA access requires a unique active staff identity and current
   assert.deepEqual((await load()).departments, []);
   assert.deepEqual(await assessmentModerationAccess({ roles: ['ADMIN'] }), { all: true, departments: [] });
   await assert.rejects(assessmentModerationAccess(user, async () => { throw new Error('Directory unavailable'); }, async () => ({ rows: [account] })), /Directory unavailable/);
+});
+
+test('administrator leadership is verified independently of broad administrator access', async () => {
+  const user = { id: 'owner', email: 'synthetic@example.test', roles: ['ADMIN'] };
+  const staff = [{ code: 'TST', first_name: 'Synthetic', last_name: 'Teacher', email_school: user.email }];
+  const account = { id: user.id, display_name: 'Synthetic Teacher', student_account: false };
+  const role = { role: 'HOLA', department: 'Technology', source: 'https://school.example.test/staff', reviewedOn: '2026-11-18' };
+  let leaders = [{ first_name: 'Synthetic', last_name: 'Teacher', department: 'Technology', leadership_roles: [role] }];
+  const load = () => verifiedLeadershipDepartments(user, async () => ({ rows: staff }), async sql =>
+    ({ rows: sql.includes('FROM public.department') ? leaders : [account] }));
+  assert.deepEqual(await load(), ['Technology']);
+  leaders[0].leadership_roles = [{ ...role, onLeave: true }];
+  assert.deepEqual(await load(), []);
+  leaders[0].leadership_roles = [role];
+  account.display_name = 'Different Person';
+  assert.deepEqual(await load(), []);
+  account.display_name = 'Synthetic Teacher';
+  leaders.push({ first_name: 'Other', last_name: 'Leader', department: 'Technology', leadership_roles: [role] });
+  assert.deepEqual(await load(), []);
 });
 
 test('moderation authority bridge requires the registered Assessment Manager client and a current grant', async t => {
