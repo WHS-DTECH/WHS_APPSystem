@@ -120,6 +120,12 @@ then first name. It uses the existing module grant and current access check; no
 Kamar admin login, school email addresses, student data or browser access to tokens
 is needed. Staff upload failures return 502 rather than an empty list. Deploy
 Global Control as well as Teacher Planner when introducing this integration.
+The same current-staff and curated department directory supports Learning Area
+Manager's Staff development and PGC page. Its grant-authenticated
+`POST /module-auth/learning-area-management-access` endpoint is restricted to
+that client and applies the same verified HOL/HOLA and global ADMIN rules as
+Assessment Manager's moderation-access bridge. Module Lead Teacher status alone
+does not grant the staff development department overview.
 
 Migration `037_kamar_departments.sql` moves the existing `food_room.department`
 table, including its rows/IDs and owned sequence, into `public.department` under

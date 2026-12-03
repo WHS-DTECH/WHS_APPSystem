@@ -176,6 +176,18 @@ function createModuleIdentityRouter({
       res.status(502).json({ error: 'Current HoLA authority could not be verified. Retry shortly.' });
     }
   }));
+  router.post('/learning-area-management-access', wrap(async (req, res) => {
+    const user = await identity(req, res);
+    if (!user) return;
+    if (req.body.client_id?.split(':')[0] !== 'whs-learning-area-manager') {
+      return deny(res, 'Department overview access is restricted to Learning Area Manager.');
+    }
+    try { res.json(await assessmentModerationAccess(user, directoryQuery, dbQuery)); }
+    catch {
+      console.error('Learning Area Manager department authority check failed.');
+      res.status(502).json({ error: 'Current HoLA authority could not be verified. Retry shortly.' });
+    }
+  }));
   router.post('/attendance-classes', wrap(async (req, res) => {
     const user = await identity(req, res);
     if (!user) return;
