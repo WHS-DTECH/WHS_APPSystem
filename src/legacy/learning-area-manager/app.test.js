@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const { createModuleRouter } = require('./app');
-const { renderShell } = require('./shell');
+const { renderShell, renderCourseDevelopment } = require('./shell');
 const { renderPgc } = require('./pgc');
 
 test('module denies anonymous/student access and accepts a supplied teacher identity', async () => {
@@ -15,8 +15,10 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
   const url = `http://127.0.0.1:${server.address().port}/module/`;
   try {
     assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url + 'course-development')).status, 401);
     user = { roles: ['Student'] };
     assert.equal((await fetch(url)).status, 403);
+    assert.equal((await fetch(url + 'course-development')).status, 403);
     user = { roles: ['Teacher'] };
     const response = await fetch(url);
     assert.equal(response.status, 200);
@@ -25,6 +27,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(html, /framework\/whs-logo.png/);
     assert.doesNotMatch(html, /Find anything|la-search-panel/);
     assert.match(html, /class="la-team-hero"/);
+    assert.match(html, /href="\/module\/course-development">Course Development<\/a>/);
     assert.match(html, /class="la-view-link is-active" href="\?view=my-work" aria-current="page">My Dept Work/);
     assert.match(html, />My Dept Work<\/a>/);
     assert.match(html, /id="my-work-heading">My Dept Work<\/h2>/);
@@ -52,6 +55,12 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.doesNotMatch(html, /Department Overview<\/a>/);
     assert.match(html, /Last Updated:/);
     assert.ok(!html.includes('name="whs-global-control"'));
+    const courseResponse = await fetch(url + 'course-development');
+    assert.equal(courseResponse.status, 200);
+    const course = await courseResponse.text();
+    assert.match(course, /<h1>Course Development<\/h1>/);
+    assert.match(course, /<li>Learning Site<\/li>\s*<li>Practical HUB<\/li>\s*<li>Workbook<\/li>\s*<li>Textbook<\/li>/);
+    assert.match(course, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
 
     user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
     const overview = await (await fetch(url + '?view=department')).text();
@@ -82,6 +91,9 @@ test('department cards link through Global Control for embedded and standalone h
     const html = renderShell({ baseUrl: '/module/', coreUrl, standalone });
     const team = { people: [], myId: null, access: { all: false, departments: [] }, departments: [], unmatched: false };
     const dashboard = renderPgc({ baseUrl: '/module/', coreUrl, standalone, team, canViewDepartment: false, activeView: 'my-work' });
+    const course = renderCourseDevelopment({ baseUrl: '/module/', coreUrl, standalone });
+    assert.match(course, /href="\/module\/framework\/learning-area-manager.css"/);
+    if (standalone) assert.match(course, /href="https:\/\/core.example.test\/contact"/);
     for (const [key, heading, label] of paths) {
       assert.ok(html.includes(`href="${coreUrl}/launchpad/apps/${key}"><h3>${heading}</h3>`));
       assert.ok(html.includes(`<span>${label}</span>`));
@@ -92,6 +104,7 @@ test('department cards link through Global Control for embedded and standalone h
     assert.match(html, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
     assert.match(dashboard, /aria-label="Department task shortcuts"/);
     assert.match(dashboard, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
+    assert.match(dashboard, /href="\/module\/course-development">Course Development<\/a>/);
     assert.doesNotMatch(dashboard, /Department operations/);
     assert.match(html, /These are examples, not assigned tasks\./);
   }

@@ -1,4 +1,4 @@
-const { UPDATED_AT, renderTeamHero } = require('./shell');
+const { renderPage, renderTeamHero } = require('./shell');
 
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -15,41 +15,6 @@ function departmentFilter(team, requested, useDefault = true) {
   const selected = typeof requested === 'string' && options.has(requested) ? requested
     : useDefault && mine.length === 1 ? 'dept:' + mine[0] : '';
   return { mine, selected };
-}
-
-function frame({ baseUrl, coreUrl, standalone, title, body, script = false, documentScript = false, wide = false }) {
-  const asset = file => escape(baseUrl + 'framework/' + file);
-  const date = new Intl.DateTimeFormat('en-NZ', {
-    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
-  }).format(new Date(UPDATED_AT));
-  const month = new Intl.DateTimeFormat('en-NZ', {
-    month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
-  }).format(new Date());
-  return `<!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(title)} | Learning Area Manager</title>
-${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` : ''}
-<link rel="icon" type="image/png" href="${asset('whs-logo.png')}">
-<link rel="stylesheet" href="${asset('account-controls.css')}">
-<link rel="stylesheet" href="${asset('module-shell.css')}">
-<link rel="stylesheet" href="${asset('learning-area-manager.css')}">
-</head><body class="whs-module-shell">
-<main class="whs-module-main la-home${wide ? ' la-profile-page' : ''}">
-  <header class="la-brand">
-    <img src="${asset('whs-logo.png')}" alt="Westland High School" width="72" height="72">
-    <div><p class="la-eyebrow">Learning Area Manager</p><h1>Staff development and PGC</h1></div>
-    ${standalone ? '<p class="la-development-label">Development workspace</p>' : ''}
-  </header>
-  ${body}
-</main>
-<footer class="whs-module-footer"><p>&copy; ${escape(month)} Westland High School</p>
-<p>Last Updated: <time datetime="${UPDATED_AT}">${escape(date)}</time></p>
-<p><a href="${escape(coreUrl)}/contact">Contact Web Master</a></p></footer>
-${script ? `<script src="${asset('staff-development.js')}" defer></script>` : ''}
-${documentScript ? `<script src="${asset('pgc-documents.js')}" defer></script>` : ''}
-${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
-</body></html>`;
 }
 
 function memberCard(person, baseUrl, filter = '', hidden = false) {
@@ -104,7 +69,7 @@ function renderPgc({ baseUrl, coreUrl, standalone, team, canViewDepartment, acti
     ${self ? `<div class="la-person-grid">${memberCard(self, baseUrl)}</div>` : '<p class="la-empty">Your school sign-in could not be uniquely matched to a current KAMAR staff record. Ask an administrator to check your name and school email.</p>'}
   </section>`}
   <p class="la-connection-note">PGC progress is not connected yet. Documents can be imported from individual profiles; no observations, feedback or check-ins are inferred from the staff directory.</p>`;
-  return frame({ baseUrl, coreUrl, standalone, title: 'Staff development and PGC', body, script: overview });
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Staff development and PGC', body, script: overview });
 }
 
 function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timetableError, team, requestedDepartment, documentTab = 'pgc', documentsAvailable = false }) {
@@ -160,7 +125,7 @@ function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timeta
     </div>` : '<p class="la-empty">Document import is not available in this workspace.</p>'}
   </section>
   </div>`;
-  return frame({ baseUrl, coreUrl, standalone, title: person.name + ' | Staff development', body, documentScript: documentsAvailable, wide: true });
+  return renderPage({ baseUrl, coreUrl, standalone, title: person.name + ' | Staff development', body, documentScript: documentsAvailable, wide: true });
 }
 
 module.exports = { renderPgc, renderProfile };
