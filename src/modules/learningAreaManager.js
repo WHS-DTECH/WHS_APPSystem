@@ -6,6 +6,7 @@ const { query: coreQuery } = require('../db');
 const { query: kamarQuery } = require('../legacy/kamar-uploader/db');
 const { authorisedModuleUser } = require('../moduleIdentity');
 const { loadLearningAreaTeam } = require('../learningAreaTeam');
+const { verifiedLeadershipDepartments } = require('../assessmentModerationAccess');
 const { loadLearningAreaTimetable } = require('../learningAreaTimetable');
 const { createModuleRouter } = require('../legacy/learning-area-manager/app');
 const { pickerPolicy } = require('../legacy/assessment-manager/googleDrive');
@@ -82,6 +83,7 @@ function createLearningAreaManagerRouter({ env = process.env, dbQuery = coreQuer
   router.use(helmet(pickerPolicy(['https://lh3.googleusercontent.com'])));
   router.use(createModuleRouter({
     loadTeam: req => loadTeam(req.user, directoryQuery, dbQuery),
+    loadLeadershipDepartments: req => verifiedLeadershipDepartments(req.user, directoryQuery, dbQuery),
     loadTimetable: (req, staffId) => loadTimetable(req.user, staffId, directoryQuery, dbQuery),
     documentQuery: query, documentEnv: env, trelloEnv: env
   }));

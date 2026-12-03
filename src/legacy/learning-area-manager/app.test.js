@@ -185,6 +185,7 @@ test('Staff Overview reports loading, empty and unavailable states and retries w
 test('Staff Overview is visible and retrievable only for its mapped HoLA department', async t => {
   let user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
   let department = 'Technology';
+  let adminDepartments = [], leadershipUnavailable = false;
   const calls = [];
   const env = {
     TEACHER_PLANNER_TRELLO_API_KEY: 'a'.repeat(32),
@@ -195,9 +196,13 @@ test('Staff Overview is visible and retrievable only for its mapped HoLA departm
   app.use('/module/', createModuleRouter({
     trelloEnv: env,
     loadTeam: async () => ({
-      access: { all: false, departments: [department] }, departments: [department],
+      access: { all: user.roles.includes('ADMIN'), departments: user.roles.includes('ADMIN') ? [] : [department] }, departments: [department],
       myId: null, unmatched: false, people: []
     }),
+    loadLeadershipDepartments: async () => {
+      if (leadershipUnavailable) throw new Error('Directory unavailable');
+      return adminDepartments;
+    },
     trelloFetch: async (input, options) => {
       const url = new URL(input);
       calls.push({ url, options });
@@ -251,7 +256,16 @@ test('Staff Overview is visible and retrievable only for its mapped HoLA departm
 
   department = '';
   user = { roles: ['ADMIN'] };
+  assert.doesNotMatch(await (await fetch(url)).text(), /id="la-staff-overview"/);
   assert.equal((await fetch(url + 'api/staff-overview')).status, 403, 'global admins without the mapped HoLA grant are excluded');
+  adminDepartments = ['Technology'];
+  assert.match(await (await fetch(url)).text(), /id="la-staff-overview"/);
+  assert.equal((await fetch(url + 'api/staff-overview')).status, 200, 'a verified Technology HoLA retains access as administrator');
+  adminDepartments = [];
+  assert.equal((await fetch(url + 'api/staff-overview')).status, 403, 'leadership is rechecked on every request');
+  leadershipUnavailable = true;
+  assert.equal((await fetch(url)).status, 503);
+  assert.equal((await fetch(url + 'api/staff-overview')).status, 503);
   assert.equal((await fetch(url + 'course-development')).status, 200, 'Disciplines & Strands remains available');
 });
 

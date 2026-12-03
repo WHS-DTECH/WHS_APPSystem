@@ -76,3 +76,31 @@ test('embedded LA Manager rechecks access and uses scoped directory providers be
   assert.equal((await fetch(base + '/staff-development')).status, 403);
   assert.equal(teamReads, 2, 'home and profile requests both recheck department access');
 });
+
+test('embedded administrator HoLA is verified against current leadership, not the broad admin grant', async t => {
+  const identity = { id: 'admin', email: 'synthetic@example.test', roles: ['ADMIN'] };
+  const staff = [{ code: 'TST', first_name: 'Synthetic', last_name: 'Teacher', email_school: identity.email }];
+  const account = { id: identity.id, display_name: 'Synthetic Teacher', student_account: false };
+  let leaders = [{ first_name: 'Synthetic', last_name: 'Teacher', department: 'Technology', leadership_roles: [{
+    role: 'HOLA', department: 'Technology', source: 'https://school.example.test/staff', reviewedOn: '2026-11-18'
+  }] }];
+  const app = express();
+  app.use((req, res, next) => { req.user = identity; next(); });
+  app.use('/module', createLearningAreaManagerRouter({
+    authorizeUser: async () => identity,
+    moduleQuery: async () => ({ rows: [{ name: '001_initial.sql' }] }),
+    directoryQuery: async () => ({ rows: staff }),
+    dbQuery: async sql => ({ rows: sql.includes('FROM public.department') ? leaders : [account] }),
+    loadTeam: async () => ({
+      access: { all: true, departments: [] }, departments: ['Technology'], myId: null, unmatched: false, people: []
+    })
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}/module`;
+  assert.match(await (await fetch(base + '/')).text(), /id="la-staff-overview"/);
+  leaders = [];
+  assert.doesNotMatch(await (await fetch(base + '/')).text(), /id="la-staff-overview"/);
+  assert.equal((await fetch(base + '/api/staff-overview')).status, 403);
+});
