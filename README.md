@@ -1811,6 +1811,14 @@ Textbook, Newsletter, School magazine, Budgets and Health & Safety, but its
 resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
+The Department Overview's Staff Overview panel is available only to users with
+verified Technology HoLA access. It reads active cards in Trello order from
+list `6b1140cbf127a27aa438d58e` on the private School Email ToDo board
+(`6b020b3780a1adbed48fd7a8`, short link `QsFC8J3m`). The server verifies the
+board, read-only grant, and exact list identity on each request; Trello
+credentials remain server-side and the page cannot change cards. Other
+departments cannot retrieve the list. An empty list and an unavailable Trello
+read are shown as distinct states, with retry for failures.
 
 Set `LEARNING_AREA_MANAGER_DATABASE_URL` on WHS_APPSystem to the existing
 separate LA Manager database, not Core, KAMAR, Planner or another app's database.

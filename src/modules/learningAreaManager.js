@@ -83,7 +83,7 @@ function createLearningAreaManagerRouter({ env = process.env, dbQuery = coreQuer
   router.use(createModuleRouter({
     loadTeam: req => loadTeam(req.user, directoryQuery, dbQuery),
     loadTimetable: (req, staffId) => loadTimetable(req.user, staffId, directoryQuery, dbQuery),
-    documentQuery: query, documentEnv: env
+    documentQuery: query, documentEnv: env, trelloEnv: env
   }));
   return router;
 }

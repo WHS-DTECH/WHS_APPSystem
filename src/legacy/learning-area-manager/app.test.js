@@ -11,7 +11,15 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
   let user;
   const app = express();
   app.use((req, res, next) => { req.user = user; next(); });
-  app.use('/module/', createModuleRouter());
+  app.use('/module/', createModuleRouter({
+    loadTeam: async req => {
+      const isHola = req.user.module_roles?.includes('lead-teacher');
+      const departments = isHola ? ['Technology'] : [];
+      return {
+        access: { all: false, departments }, departments, myId: null, unmatched: false, people: []
+      };
+    }
+  }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const url = `http://127.0.0.1:${server.address().port}/module/`;
@@ -74,7 +82,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
     const defaultOverview = await (await fetch(url)).text();
     assert.match(defaultOverview, /id="department-view" class="la-view" aria-labelledby="department-heading">/);
-    assert.match(defaultOverview, /<section class="la-panel" aria-labelledby="overview-members-heading">\s*<h3 id="overview-members-heading">Learning Area Team<\/h3>\s*<\/section>\s*<section class="la-panel" aria-labelledby="overview-disciplines-heading">\s*<h3 id="overview-disciplines-heading">Disciplines\/Strands<\/h3>\s*<\/section>/);
+    assert.match(defaultOverview, /<section class="la-panel" aria-labelledby="overview-members-heading">\s*<h3 id="overview-members-heading">Learning Area Team<\/h3>\s*<section class="la-staff-overview" id="la-staff-overview"[\s\S]*?<\/section>\s*<\/section>\s*<section class="la-panel" aria-labelledby="overview-disciplines-heading">\s*<h3 id="overview-disciplines-heading">Disciplines\/Strands<\/h3>\s*<\/section>/);
     assert.doesNotMatch(defaultOverview, /Your department|View subjects/);
     const overview = await (await fetch(url + '?view=department')).text();
     assert.match(overview, /Department Overview/);
@@ -110,7 +118,10 @@ test('Disciplines & Strands subject choices update selection without claiming co
     addEventListener(_event, listener) { this.click = listener; },
     setAttribute(name, value) { this.attributes[name] = value; }
   }));
-  const document = { getElementById: () => status, querySelectorAll: () => buttons };
+  const document = {
+    getElementById: id => id === 'la-subject-status' ? status : null,
+    querySelectorAll: () => buttons
+  };
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/learning-area-manager.js'), 'utf8'), { document });
   buttons[1].click();
   assert.equal(buttons[1].attributes['aria-pressed'], 'true');
@@ -118,6 +129,130 @@ test('Disciplines & Strands subject choices update selection without claiming co
   assert.equal(status.textContent, 'DTECH selected. Disciplines & Strands resources are not connected yet.');
   buttons[0].click();
   assert.equal(status.textContent, 'Choose a subject. Disciplines & Strands resources are not connected yet.');
+});
+
+test('Staff Overview reports loading, empty and unavailable states and retries with safe Trello links', async () => {
+  function node(dataset = {}) {
+    return {
+      dataset, children: [], listeners: {}, hidden: false, disabled: false, textContent: '',
+      addEventListener(event, listener) { this.listeners[event] = listener; },
+      appendChild(child) { this.children.push(child); },
+      replaceChildren(...children) { this.children = children; }
+    };
+  }
+  const elements = {
+    'la-staff-overview': node({ api: '/module/api/staff-overview' }),
+    'la-staff-overview-status': node(),
+    'la-staff-overview-cards': node(),
+    'la-staff-overview-retry': node()
+  };
+  const outcomes = [
+    new Error('offline'),
+    { ok: true, json: async () => ({ cards: [] }) },
+    { ok: true, json: async () => ({ cards: [{ title: 'Staff checklist', url: 'https://trello.com/c/card123/staff-checklist' }] }) }
+  ];
+  const document = {
+    getElementById: id => elements[id] || null,
+    querySelectorAll: () => [],
+    createElement: () => node()
+  };
+  const fetchImpl = async () => {
+    const outcome = outcomes.shift();
+    if (outcome instanceof Error) throw outcome;
+    return outcome;
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/learning-area-manager.js'), 'utf8'), {
+    document, fetch: fetchImpl, URL
+  });
+  assert.equal(elements['la-staff-overview-status'].textContent, 'Loading Staff Overview...');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(elements['la-staff-overview-status'].textContent, 'Staff Overview is unavailable');
+  assert.equal(elements['la-staff-overview-retry'].hidden, false);
+
+  await elements['la-staff-overview-retry'].listeners.click();
+  assert.equal(elements['la-staff-overview-status'].textContent, 'No Staff Overview cards.');
+  assert.equal(elements['la-staff-overview-retry'].hidden, true);
+
+  await elements['la-staff-overview-retry'].listeners.click();
+  const link = elements['la-staff-overview-cards'].children[0];
+  assert.equal(elements['la-staff-overview-status'].textContent, '');
+  assert.equal(link.textContent, 'Staff checklist');
+  assert.equal(link.href, 'https://trello.com/c/card123/staff-checklist');
+  assert.equal(link.target, '_blank');
+  assert.equal(link.rel, 'noopener noreferrer');
+});
+
+test('Staff Overview is visible and retrievable only for its mapped HoLA department', async t => {
+  let user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
+  let department = 'Technology';
+  const calls = [];
+  const env = {
+    TEACHER_PLANNER_TRELLO_API_KEY: 'a'.repeat(32),
+    TEACHER_PLANNER_TRELLO_TOKEN: 't'.repeat(32)
+  };
+  const app = express();
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/module/', createModuleRouter({
+    trelloEnv: env,
+    loadTeam: async () => ({
+      access: { all: false, departments: [department] }, departments: [department],
+      myId: null, unmatched: false, people: []
+    }),
+    trelloFetch: async (input, options) => {
+      const url = new URL(input);
+      calls.push({ url, options });
+      let body;
+      if (url.pathname === '/1/boards/6b020b3780a1adbed48fd7a8') {
+        body = { id: '6b020b3780a1adbed48fd7a8', name: 'School Email ToDo', shortLink: 'QsFC8J3m', closed: false };
+      } else if (url.pathname === '/1/tokens/' + env.TEACHER_PLANNER_TRELLO_TOKEN) {
+        body = { permissions: [{ modelType: 'board', idModel: '6b020b3780a1adbed48fd7a8', read: true, write: false }] };
+      } else if (url.pathname === '/1/lists/6b1140cbf127a27aa438d58e') {
+        body = { id: '6b1140cbf127a27aa438d58e', idBoard: '6b020b3780a1adbed48fd7a8', name: 'Staff Overview', closed: false };
+      } else if (url.pathname === '/1/lists/6b1140cbf127a27aa438d58e/cards') {
+        body = [{
+          id: '1'.repeat(24), idBoard: '6b020b3780a1adbed48fd7a8',
+          idList: '6b1140cbf127a27aa438d58e', name: 'Staff checklist',
+          url: 'https://trello.com/c/card123/staff-checklist', closed: false, pos: 1024
+        }];
+      } else {
+        throw new Error('Unexpected Trello request: ' + url.pathname);
+      }
+      return { ok: true, json: async () => body };
+    }
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = `http://127.0.0.1:${server.address().port}/module/`;
+
+  let response = await fetch(url);
+  let html = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(html, /id="la-staff-overview"[^>]+data-api="\/module\/api\/staff-overview"/);
+  assert.match(html, /<h4 id="la-staff-overview-heading">Staff Overview<\/h4>/);
+  assert.match(html, /id="overview-disciplines-heading">Disciplines\/Strands<\/h3>/);
+
+  response = await fetch(url + 'api/staff-overview');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), {
+    cards: [{ title: 'Staff checklist', url: 'https://trello.com/c/card123/staff-checklist' }]
+  });
+  assert.ok(calls.every(({ options }) => options.method === 'GET'));
+  assert.equal(calls.filter(({ url: requestUrl }) => requestUrl.pathname.endsWith('/cards')).length, 1);
+  assert.equal(calls.filter(({ url: requestUrl }) => requestUrl.pathname.includes('/lists/')).length, 2);
+
+  department = 'Science';
+  html = await (await fetch(url)).text();
+  assert.doesNotMatch(html, /id="la-staff-overview"/);
+  const callsBeforeDeniedRequest = calls.length;
+  assert.equal((await fetch(url + 'api/staff-overview')).status, 403);
+  assert.equal(calls.length, callsBeforeDeniedRequest, 'other departments never trigger a Trello read');
+
+  department = '';
+  user = { roles: ['ADMIN'] };
+  assert.equal((await fetch(url + 'api/staff-overview')).status, 403, 'global admins without the mapped HoLA grant are excluded');
+  assert.equal((await fetch(url + 'course-development')).status, 200, 'Disciplines & Strands remains available');
 });
 
 test('department cards link through Global Control for embedded and standalone hosting', () => {
