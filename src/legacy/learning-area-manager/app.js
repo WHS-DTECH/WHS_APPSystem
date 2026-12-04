@@ -1,7 +1,7 @@
 const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
-const { renderShell, renderCourseDevelopment } = require('./shell');
+const { renderShell, renderCourseDevelopment, renderBudgetResources } = require('./shell');
 const { renderPgc, renderProfile } = require('./pgc');
 const { createDocumentRouter } = require('./documentRoutes');
 const { readStaffOverviewCards, readStaffOverviewChecklists, updateStaffOverviewItem } = require('./staffOverviewTrello');
@@ -38,6 +38,14 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
   router.get('/course-development', (req, res) => {
     const standalone = Boolean(req.moduleStandalone);
     res.type('html').send(renderCourseDevelopment({
+      baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
+      coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
+      standalone
+    }));
+  });
+  router.get('/budget-resources', (req, res) => {
+    const standalone = Boolean(req.moduleStandalone);
+    res.type('html').send(renderBudgetResources({
       baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
       coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
       standalone

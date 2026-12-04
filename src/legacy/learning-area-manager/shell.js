@@ -25,6 +25,7 @@ function renderTeamHero({ baseUrl, coreUrl, heading, description, viewLabel, vie
       <nav class="la-team-shortcuts" aria-label="Department task shortcuts">
         ${departmentTasks(baseUrl, coreUrl).map(task => `<a href="${escape(task.url)}">${escape(task.title)}</a>`).join('\n        ')}
         <a href="${escape(baseUrl + 'course-development')}">Disciplines &amp; Strands</a>
+        <a href="${escape(baseUrl + 'budget-resources')}">Budget &amp; Resources</a>
       </nav>
     </div>
     ${homeLink}
@@ -97,6 +98,16 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
     </ul>
   </section>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Disciplines & Strands', heading: 'Disciplines & Strands', body, subjectScript: true });
+}
+
+function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
+  const body = `
+  <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
+  <section class="la-panel" aria-labelledby="budget-resources-heading">
+    <h2 id="budget-resources-heading">Budget &amp; Resources</h2>
+    <p class="la-empty">No budget or resource records have been added yet.</p>
+  </section>`;
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Budget & Resources', heading: 'Budget & Resources', body });
 }
 
 function renderShell({ baseUrl, coreUrl, standalone, activeView = 'department', showStaffOverview = false, now = new Date() }) {
@@ -219,4 +230,4 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
 
-module.exports = { renderShell, renderPage, renderCourseDevelopment, departmentTasks, renderTeamHero, UPDATED_AT };
+module.exports = { renderShell, renderPage, renderCourseDevelopment, renderBudgetResources, departmentTasks, renderTeamHero, UPDATED_AT };

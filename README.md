@@ -1803,7 +1803,7 @@ settings. If the Picker API key is invalid, paste a Google Docs or Drive file
 link instead; Google still checks the signed-in viewer's access.
 The app creates `la_pgc_documents` in the existing separate LA Manager database
 when the document feature is first used; no other database is modified.
-The home and staff-development banners link to Disciplines & Strands and four department
+The home and staff-development banners link to Disciplines & Strands, Budget & Resources and four department
 task areas; the My Dept Work examples are not assigned tasks. The home page defaults
 to Department Overview, with Learning Area Team and Disciplines/Strands columns. Disciplines & Strands
 offers a subject selector and lists Learning Site, Practical HUB, Workbook,
@@ -1811,6 +1811,9 @@ Textbook, Newsletter, School magazine, Budgets and Health & Safety, but its
 resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
+Budget & Resources opens `/budget-resources` within the module, with a return
+link to the homepage. It is an empty page ready for future content; no budget
+or resource records are connected.
 The Department Overview's Staff Overview panel is available only to users with
 verified Technology HoLA access, including administrators whose leadership is
 independently verified; administrator access alone is insufficient. It reads active cards in Trello order from
