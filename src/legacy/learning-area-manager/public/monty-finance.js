@@ -6,6 +6,8 @@
   const status = document.getElementById('la-monty-status');
   const content = document.getElementById('la-monty-content');
   const heading = document.getElementById('budget-workspace-heading');
+  const workspace = document.getElementById('la-budget-workspace');
+  const sources = document.getElementById('la-budget-sources');
   const tabs = document.querySelectorAll('.la-budget-tabs a');
   const disciplines = { dtech: 'DTECH', text: 'TEXT', food: 'FOOD', wood: 'WOOD' };
   let client, token = '', expires = 0, expiryTimer, sequence = 0;
@@ -78,7 +80,7 @@
       if (!response.ok) throw new Error(result.error || 'MONTY finance summary is unavailable. Retry or reconnect Google Drive.');
       if (expires <= Date.now()) throw new Error('Google Drive access expired. Connect your school account again.');
       render(result);
-      message('Latest accessible MONTY summary loaded. Amounts and percentages are shown as reported, not recalculated.');
+      message('Connected to Google Drive. Latest accessible MONTY summary loaded. Amounts and percentages are shown as reported, not recalculated.');
     } catch (error) {
       if (requestNumber !== sequence) return;
       content.replaceChildren();
@@ -115,7 +117,7 @@
           }
           token = result.access_token;
           expires = Date.now() + lifetime * 1000;
-          connect.textContent = 'Reconnect Google Drive';
+          connect.textContent = 'Change Google account';
           expiryTimer = setTimeout(() => {
             clearConnection();
             message('Google Drive access expired. Connect your school account again.', true);
@@ -135,20 +137,27 @@
     catch (error) { message('Google sign-in could not start: ' + error.message, true); }
   });
   refresh.addEventListener('click', load);
-  function select(discipline) {
-    host.dataset.discipline = discipline;
-    heading.textContent = disciplines[discipline];
+  function select(selected) {
+    workspace.hidden = selected === 'sources';
+    sources.hidden = selected !== 'sources';
     for (const tab of tabs) {
-      const active = new URL(tab.href).searchParams.get('tab') === discipline;
+      const active = new URL(tab.href).searchParams.get('tab') === selected;
       tab.classList.toggle('is-active', active);
       if (active) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
+    if (selected === 'sources') {
+      sequence++;
+      content.replaceChildren();
+      return;
+    }
+    host.dataset.discipline = selected;
+    heading.textContent = disciplines[selected];
     load();
   }
   for (const tab of tabs) tab.addEventListener('click', event => {
     const discipline = new URL(tab.href).searchParams.get('tab');
-    if (!Object.hasOwn(disciplines, discipline) || event.button !== 0 ||
+    if ((!Object.hasOwn(disciplines, discipline) && discipline !== 'sources') || event.button !== 0 ||
         event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     history.pushState(null, '', tab.href);
@@ -156,9 +165,9 @@
   });
   globalThis.addEventListener('popstate', () => {
     const discipline = new URL(location.href).searchParams.get('tab') || 'dtech';
-    if (Object.hasOwn(disciplines, discipline)) select(discipline);
+    if (Object.hasOwn(disciplines, discipline) || discipline === 'sources') select(discipline);
     else location.reload();
   });
-  globalThis.addEventListener('pageshow', event => { if (event.persisted) load(); });
+  globalThis.addEventListener('pageshow', event => { if (event.persisted && !workspace.hidden) load(); });
   prepare();
 })();

@@ -67,6 +67,111 @@ test('budget page indexes only MONTY PDFs below the table, newest first with the
   assert.match(section, /href="https:\/\/drive\.google\.com\/drive\/folders\/1M2A2nsd-IZtApEnu2GDbKXkXEFKU0cWj"/);
 });
 
+test('one Google connection covers all five budget tabs, source-first visits and history until access expires', async () => {
+  for (const initialTab of ['dtech', 'sources']) {
+    function node() {
+      return {
+        dataset: {}, children: [], listeners: {}, attributes: {}, hidden: false, disabled: false, textContent: '',
+        classList: { toggle() {} },
+        addEventListener(event, listener) { this.listeners[event] = listener; },
+        setAttribute(name, value) { this.attributes[name] = value; },
+        removeAttribute(name) { delete this.attributes[name]; },
+        append(...children) { this.children.push(...children); },
+        replaceChildren(...children) { this.children = children; }
+      };
+    }
+    const ids = ['la-monty-summary', 'la-monty-connect', 'la-monty-refresh', 'la-monty-status',
+      'la-monty-content', 'budget-workspace-heading', 'la-budget-workspace', 'la-budget-sources'];
+    const elements = Object.fromEntries(ids.map(id => [id, node()]));
+    elements['la-monty-summary'].dataset = { api: '/module/api/budget/monty/', discipline: 'dtech' };
+    elements['la-budget-workspace'].hidden = initialTab === 'sources';
+    elements['la-budget-sources'].hidden = initialTab !== 'sources';
+    const tabs = ['dtech', 'text', 'food', 'wood', 'sources'].map(tab =>
+      Object.assign(node(), { href: 'https://school.example/module/budget-resources?tab=' + tab }));
+    const location = { href: tabs.find(tab => tab.href.endsWith(initialTab)).href,
+      reload() { assert.fail('Budget tab switching must not reload the page'); } };
+    const listeners = {}, reads = [];
+    let authorizations = 0, clients = 0, expire, deferNext = false, finishRead;
+    const flush = () => new Promise(resolve => setImmediate(resolve));
+    vm.runInNewContext(fs.readFileSync(require.resolve('./public/monty-finance.js'), 'utf8'), {
+      document: { getElementById: id => elements[id], querySelectorAll: () => tabs, createElement: node },
+      URL, location, history: { pushState(_state, _title, href) { location.href = href; } },
+      addEventListener(event, listener) { listeners[event] = listener; },
+      setTimeout(callback) { expire = callback; return 1; }, clearTimeout() {},
+      google: { accounts: { oauth2: {
+        hasGrantedAllScopes: () => true,
+        initTokenClient(config) {
+          clients++;
+          return { requestAccessToken() {
+            authorizations++;
+            config.callback({ access_token: 'synthetic-shared-token', expires_in: 3600 });
+          } };
+        }
+      } } },
+      fetch: async (url, options) => {
+        if (url.endsWith('config')) return { ok: true, json: async () => ({ clientId: 'synthetic', scope: 'readonly' }) };
+        assert.equal(options.headers['x-monty-drive-token'], 'synthetic-shared-token');
+        const discipline = url.split('/').at(-1);
+        assert.notEqual(discipline, 'sources', 'source links must not trigger a finance read');
+        reads.push(discipline);
+        const result = { ok: true, json: async () => ({
+          heading: discipline, period: 'Synthetic period', headers: ['Account'],
+          rows: [['Materials']], totals: ['Totals'],
+          source: { receivedDate: '2026-10-05', year: '2026', title: 'Synthetic report',
+            url: 'https://drive.google.com/file/d/synthetic/view' }
+        }) };
+        if (deferNext) {
+          deferNext = false;
+          return new Promise(resolve => { finishRead = () => resolve(result); });
+        }
+        return result;
+      }
+    });
+    await flush();
+    const clickTab = async selected => {
+      let prevented = false;
+      tabs.find(tab => tab.href.endsWith(selected)).listeners.click({
+        button: 0, preventDefault() { prevented = true; }
+      });
+      assert.equal(prevented, true);
+      await flush();
+    };
+    await clickTab('dtech');
+    elements['la-monty-connect'].listeners.click();
+    await flush();
+    for (const selected of ['text', 'sources', 'food', 'wood', 'sources', 'dtech']) {
+      await clickTab(selected);
+      assert.equal(elements['la-budget-workspace'].hidden, selected === 'sources');
+      assert.equal(elements['la-budget-sources'].hidden, selected !== 'sources');
+      if (selected !== 'sources') assert.equal(elements['la-monty-content'].children[0].textContent, selected);
+    }
+    assert.equal(authorizations, 1);
+    assert.equal(clients, 1);
+    assert.equal(elements['la-monty-connect'].textContent, 'Change Google account');
+    location.href = tabs.at(-1).href;
+    listeners.popstate();
+    await flush();
+    assert.equal(elements['la-budget-sources'].hidden, false);
+    location.href = tabs[2].href;
+    listeners.popstate();
+    await flush();
+    assert.equal(elements['la-monty-content'].children[0].textContent, 'food');
+    assert.equal(authorizations, 1);
+    deferNext = true;
+    await clickTab('wood');
+    await clickTab('sources');
+    finishRead();
+    await flush();
+    assert.equal(elements['la-monty-content'].children.length, 0, 'a pending read cannot repopulate the hidden workspace');
+    const count = reads.length;
+    expire();
+    await clickTab('dtech');
+    assert.equal(reads.length, count, 'expired access is not reused');
+    assert.equal(elements['la-monty-content'].children.length, 0);
+    assert.equal(elements['la-monty-connect'].textContent, 'Connect Google Drive');
+  }
+});
+
 test('module denies anonymous/student access and accepts a supplied teacher identity', async () => {
   let user;
   const app = express();
@@ -143,7 +248,8 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
       assert.ok(workspace.includes(`href="/module/budget-resources?tab=${tab}" class="is-active" aria-current="page"`));
       assert.ok(workspace.includes(`data-discipline="${tab}" data-api="/module/api/budget/monty/"`));
       assert.match(workspace, /framework\/monty-finance\.js/);
-      assert.doesNotMatch(workspace, /<table|drive\.google\.com|docs\.google\.com/);
+      assert.match(workspace, /id="la-budget-workspace" class="la-budget-workspace" aria-labelledby="budget-workspace-heading">/);
+      assert.match(workspace, /id="la-budget-sources" class="la-budget-sources" hidden/);
     }
     const defaultBudget = await (await fetch(url + 'budget-resources')).text();
     assert.match(defaultBudget, /id="budget-workspace-heading">DTECH<\/h2>/);
@@ -152,6 +258,9 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
       ['dtech', 'DTECH'], ['text', 'TEXT'], ['food', 'FOOD'], ['wood', 'WOOD'], ['sources', 'Source Files']
     ]);
     assert.match(budgetHtml, /href="\/module\/budget-resources\?tab=sources" class="is-active" aria-current="page"/);
+    assert.match(budgetHtml, /id="la-budget-workspace" class="la-budget-workspace" aria-labelledby="budget-workspace-heading" hidden/);
+    assert.match(budgetHtml, /id="la-budget-sources" class="la-budget-sources">/);
+    assert.match(budgetHtml, /framework\/monty-finance\.js/);
     assert.match(html, /class="la-team-home is-active" href="\?view=my-work" aria-label="My Dept Work" title="My Dept Work" aria-current="page"/);
     assert.match(html, /<circle cx="5" cy="19" r="2"\/>/);
     assert.doesNotMatch(html, /M3 10\.5 12 3 9 7\.5/);

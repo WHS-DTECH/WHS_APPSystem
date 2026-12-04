@@ -106,6 +106,7 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone, activeTab = 'dtec
     ['dtech', 'DTECH'], ['text', 'TEXT'], ['food', 'FOOD'], ['wood', 'WOOD'], ['sources', 'Source Files']
   ];
   const selectedTab = tabs.find(([id]) => id === activeTab) || tabs[0];
+  const disciplineTab = selectedTab[0] === 'sources' ? tabs[0] : selectedTab;
   const montyYears = [
     { year: 2026, reports: [
       ['2026-10-05', '1pfZAT8HMZEjm__fqPhBdO1LydtWhIpab'],
@@ -176,10 +177,9 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone, activeTab = 'dtec
       ${tabs.map(([id, label]) => `<a href="${escape(baseUrl + 'budget-resources?tab=' + id)}"${id === selectedTab[0] ? ' class="is-active" aria-current="page"' : ''}>${escape(label)}</a>`).join('\n      ')}
     </nav>
     <div class="la-budget-sheet">
-      ${selectedTab[0] === 'sources' ? sourceFiles : `
-      <section class="la-budget-workspace" aria-labelledby="budget-workspace-heading">
-        <h2 id="budget-workspace-heading">${escape(selectedTab[1])}</h2>
-        <div id="la-monty-summary" data-discipline="${escape(selectedTab[0])}" data-api="${escape(baseUrl + 'api/budget/monty/')}">
+      <section id="la-budget-workspace" class="la-budget-workspace" aria-labelledby="budget-workspace-heading"${selectedTab[0] === 'sources' ? ' hidden' : ''}>
+        <h2 id="budget-workspace-heading">${escape(disciplineTab[1])}</h2>
+        <div id="la-monty-summary" data-discipline="${escape(disciplineTab[0])}" data-api="${escape(baseUrl + 'api/budget/monty/')}">
           <h3>MONTY finance summary</h3>
           <p>Connect your school Google account to read the newest MONTY report you can access. Figures refresh when you switch disciplines or choose Refresh.</p>
           <div class="la-document-actions">
@@ -190,11 +190,12 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone, activeTab = 'dtec
           <div id="la-monty-content"></div>
           <noscript>Enable JavaScript to connect Google Drive and read the latest MONTY summary.</noscript>
         </div>
-      </section>`}
+      </section>
+      <div id="la-budget-sources" class="la-budget-sources"${selectedTab[0] !== 'sources' ? ' hidden' : ''}>${sourceFiles}</div>
     </div>
   </div>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Budget & Resources', heading: 'Budget & Resources', body,
-    budgetScript: selectedTab[0] !== 'sources' });
+    budgetScript: true });
 }
 
 function renderShell({ baseUrl, coreUrl, standalone, activeView = 'department', showStaffOverview = false, now = new Date() }) {
