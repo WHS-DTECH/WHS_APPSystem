@@ -172,6 +172,14 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone, activeTab = 'dtec
   </section>`;
   const body = `
   <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
+  <section class="la-budget-controls" aria-label="MONTY Google Drive connection">
+    <div class="la-document-actions">
+      <button type="button" id="la-monty-connect">Connect Google Drive</button>
+      <button type="button" id="la-monty-refresh" disabled>Refresh</button>
+    </div>
+    <p id="la-monty-status" class="la-help" role="status" aria-live="polite">Preparing Google Drive connection...</p>
+    <noscript>Enable JavaScript to connect Google Drive and read the latest MONTY summary.</noscript>
+  </section>
   <div class="la-budget-pages">
     <nav class="la-budget-tabs" aria-label="Budget &amp; Resources pages">
       ${tabs.map(([id, label]) => `<a href="${escape(baseUrl + 'budget-resources?tab=' + id)}"${id === selectedTab[0] ? ' class="is-active" aria-current="page"' : ''}>${escape(label)}</a>`).join('\n      ')}
@@ -182,13 +190,7 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone, activeTab = 'dtec
         <div id="la-monty-summary" data-discipline="${escape(disciplineTab[0])}" data-api="${escape(baseUrl + 'api/budget/monty/')}">
           <h3>MONTY finance summary</h3>
           <p>Connect your school Google account to read the newest MONTY report you can access. Figures refresh when you switch disciplines or choose Refresh.</p>
-          <div class="la-document-actions">
-            <button type="button" id="la-monty-connect">Connect Google Drive</button>
-            <button type="button" id="la-monty-refresh" disabled>Refresh</button>
-          </div>
-          <p id="la-monty-status" class="la-help" role="status" aria-live="polite">Preparing Google Drive connection...</p>
           <div id="la-monty-content"></div>
-          <noscript>Enable JavaScript to connect Google Drive and read the latest MONTY summary.</noscript>
         </div>
       </section>
       <div id="la-budget-sources" class="la-budget-sources"${selectedTab[0] !== 'sources' ? ' hidden' : ''}>${sourceFiles}</div>

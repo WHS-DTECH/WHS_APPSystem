@@ -215,6 +215,9 @@
 .la-document-table-scroll { max-width: 100%; margin: 12px 0; overflow-x: auto; }
 .la-document-table { width: 100%; border-collapse: collapse; }
 .la-budget-scroll { max-width: 100%; overflow-x: auto; }
+.la-budget-controls { max-width: 720px; margin: 22px 0 0 auto; text-align: right; }
+.la-budget-controls .la-document-actions { justify-content: flex-end; }
+.la-budget-controls .la-help { margin: 6px 0 0; }
 .la-budget-pages { width: 100%; min-width: 0; margin-top: 22px; }
 .la-budget-tabs { display: flex; flex-wrap: wrap; align-items: end; padding: 8px 8px 0; gap: 4px; }
 .la-budget-tabs a { position: relative; padding: 12px 20px; border: 1px solid #a8c0b3; border-radius: 12px 12px 0 0; background: #e8f3ec; color: #245c43; font-weight: 700; text-decoration: none; box-shadow: 0 -3px 0 #f4f8f5; }
@@ -263,6 +266,8 @@
 }
 
 @media (max-width: 480px) {
+  .la-budget-controls { text-align: left; }
+  .la-budget-controls .la-document-actions { justify-content: flex-start; }
   .la-brand { align-items: flex-start; flex-wrap: wrap; }
   .la-brand img { width: 48px; height: 48px; }
   .la-development-label { margin-left: 64px; }

@@ -67,6 +67,19 @@ test('budget page indexes only MONTY PDFs below the table, newest first with the
   assert.match(section, /href="https:\/\/drive\.google\.com\/drive\/folders\/1M2A2nsd-IZtApEnu2GDbKXkXEFKU0cWj"/);
 });
 
+test('budget Google controls are shared above the tab set, including Source Files', () => {
+  for (const activeTab of ['dtech', 'text', 'food', 'wood', 'sources']) {
+    const html = renderBudgetResources({ baseUrl: '/module/', coreUrl: '', standalone: false, activeTab });
+    const controls = html.match(/<section class="la-budget-controls"[^>]*>[\s\S]*?<\/section>/)[0];
+    for (const id of ['la-monty-connect', 'la-monty-refresh', 'la-monty-status']) {
+      assert.ok(controls.includes(`id="${id}"`));
+      assert.equal(html.split(`id="${id}"`).length - 1, 1);
+    }
+    assert.ok(html.indexOf(controls) < html.indexOf('<div class="la-budget-pages">'));
+    assert.doesNotMatch(controls, /\shidden(?:\s|>)/);
+  }
+});
+
 test('one Google connection covers all five budget tabs, source-first visits and history until access expires', async () => {
   for (const initialTab of ['dtech', 'sources']) {
     function node() {
@@ -176,7 +189,16 @@ test('one Google connection covers all five budget tabs, source-first visits and
     await clickTab('sources');
     finishRead();
     await flush();
-    assert.equal(elements['la-monty-content'].children.length, 0, 'a pending read cannot repopulate the hidden workspace');
+    assert.equal(elements['la-budget-workspace'].hidden, true);
+    assert.equal(elements['la-budget-sources'].hidden, false);
+    assert.equal(elements['la-monty-content'].children[0].textContent, 'wood');
+    assert.equal(elements['la-monty-refresh'].disabled, false, 'shared controls remain usable after a read finishes on Source Files');
+    percentages.wood = '54';
+    await elements['la-monty-refresh'].listeners.click();
+    assert.equal(reads.at(-1), 'wood');
+    assert.equal(tabs[3].textContent, 'WOOD 54%', 'Refresh on Source Files updates the shared tab percentages');
+    assert.equal(elements['la-budget-sources'].hidden, false);
+    assert.equal(authorizations, 1);
     const count = reads.length;
     expire();
     await clickTab('dtech');

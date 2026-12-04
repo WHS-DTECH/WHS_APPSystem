@@ -166,11 +166,7 @@
       if (active) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
-    if (selected === 'sources') {
-      sequence++;
-      content.replaceChildren();
-      return;
-    }
+    if (selected === 'sources') return;
     host.dataset.discipline = selected;
     heading.textContent = disciplines[selected];
     load();
