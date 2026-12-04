@@ -12,7 +12,11 @@ test('MONTY endpoints require module teacher access, use the signed-in identity 
   const app = express();
   app.use((req, res, next) => { req.user = user; next(); });
   app.use('/module/', createModuleRouter({
-    montyEnv: { GOOGLE_DRIVE_CLIENT_ID: 'synthetic-client' },
+    montyConnection: {
+      router: express.Router().get('/config', (_req, res) => res.json({ connected: true, csrf: 'synthetic-csrf' })),
+      access: async () => ({ token: 'synthetic-token', connectionId: 'synthetic-connection' }),
+      unchanged: async () => {}
+    },
     montyFinance: { read: async (token, current, discipline) => {
       calls++;
       assert.equal(current, user);
@@ -33,15 +37,15 @@ test('MONTY endpoints require module teacher access, use the signed-in identity 
     assert.equal((await fetch(base + 'wood')).status, 403);
     user = { roles: ['Teacher'], email: 'teacher@example.invalid' };
     const config = await (await fetch(base + 'config')).json();
-    assert.deepEqual(config, { clientId: 'synthetic-client', scope: 'openid email https://www.googleapis.com/auth/drive.readonly' });
-    const response = await fetch(base + 'wood', { headers: { 'x-monty-drive-token': 'synthetic-token' } });
+    assert.deepEqual(config, { connected: true, csrf: 'synthetic-csrf' });
+    const response = await fetch(base + 'wood');
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal((await response.json()).heading, '335 Graphics');
     assert.equal((await fetch(base + 'other')).status, 400);
     assert.equal(calls, 1);
     fail = true;
-    const unavailable = await fetch(base + 'wood', { headers: { 'x-monty-drive-token': 'synthetic-token' } });
+    const unavailable = await fetch(base + 'wood');
     assert.equal(unavailable.status, 502);
     assert.deepEqual(await unavailable.json(), { error: 'The latest MONTY PDF cannot be verified.' });
   } finally { await new Promise(resolve => server.close(resolve)); }
@@ -80,7 +84,7 @@ test('budget Google controls are shared above the tab set, including Source File
   }
 });
 
-test('one Google connection covers all five budget tabs, source-first visits and history until access expires', async () => {
+test('saved Google connection restores on each page load and covers every tab without authorising again', async () => {
   for (const initialTab of ['dtech', 'sources']) {
     function node() {
       return {
@@ -103,35 +107,34 @@ test('one Google connection covers all five budget tabs, source-first visits and
       Object.assign(node(), { href: 'https://school.example/module/budget-resources?tab=' + tab,
         textContent: tab === 'sources' ? 'Source Files' : tab.toUpperCase() }));
     const location = { href: tabs.find(tab => tab.href.endsWith(initialTab)).href,
+      assign(url) { assert.match(url, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth/); authorizations++; },
       reload() { assert.fail('Budget tab switching must not reload the page'); } };
     const listeners = {}, reads = [];
-    let authorizations = 0, clients = 0, expire, deferNext = false, finishRead, failNext = false;
+    let authorizations = 0, deferNext = false, finishRead, failNext = false, revoked = false;
     const percentages = { dtech: '90', text: '30', food: '97', wood: '52' };
     const flush = () => new Promise(resolve => setImmediate(resolve));
     vm.runInNewContext(fs.readFileSync(require.resolve('./public/monty-finance.js'), 'utf8'), {
       document: { getElementById: id => elements[id], querySelectorAll: () => tabs, createElement: node },
       URL, location, history: { pushState(_state, _title, href) { location.href = href; } },
       addEventListener(event, listener) { listeners[event] = listener; },
-      setTimeout(callback) { expire = callback; return 1; }, clearTimeout() {},
-      google: { accounts: { oauth2: {
-        hasGrantedAllScopes: () => true,
-        initTokenClient(config) {
-          clients++;
-          return { requestAccessToken() {
-            authorizations++;
-            config.callback({ access_token: 'synthetic-shared-token', expires_in: 3600 });
-          } };
-        }
-      } } },
+      clearTimeout() {},
+      setTimeout() { assert.fail('Persistent access renews on the server, not a browser expiry timer'); },
       fetch: async (url, options) => {
-        if (url.endsWith('config')) return { ok: true, json: async () => ({ clientId: 'synthetic', scope: 'readonly' }) };
-        assert.equal(options.headers['x-monty-drive-token'], 'synthetic-shared-token');
+        if (url.endsWith('config')) return { ok: true, json: async () => ({ mode: 'persistent', connected: true, csrf: 'synthetic-csrf' }) };
+        if (url.endsWith('connect')) {
+          assert.equal(options.method, 'POST');
+          assert.equal(options.headers['x-monty-csrf'], 'synthetic-csrf');
+          assert.equal(JSON.parse(options.body).tab, 'dtech');
+          return { ok: true, json: async () => ({ url: 'https://accounts.google.com/o/oauth2/v2/auth?synthetic=1' }) };
+        }
+        assert.equal(options.headers, undefined, 'Drive credentials never reach the browser');
         const discipline = url.split('/').at(-1);
         assert.notEqual(discipline, 'sources', 'source links must not trigger a finance read');
         reads.push(discipline);
+        if (revoked) return { ok: false, status: 409, json: async () => ({ error: 'Google access was revoked. Connect again.' }) };
         if (failNext) {
           failNext = false;
-          return { ok: false, json: async () => ({ error: 'Latest MONTY unavailable.' }) };
+          return { ok: false, status: 502, json: async () => ({ error: 'Latest MONTY unavailable.' }) };
         }
         const result = { ok: true, json: async () => ({
           heading: discipline, period: 'Synthetic period', headers: ['Account'],
@@ -155,9 +158,6 @@ test('one Google connection covers all five budget tabs, source-first visits and
       assert.equal(prevented, true);
       await flush();
     };
-    await clickTab('dtech');
-    elements['la-monty-connect'].listeners.click();
-    await flush();
     assert.deepEqual(tabs.map(tab => tab.textContent), ['DTECH 90%', 'TEXT 30%', 'FOOD 97%', 'WOOD 52%', 'Source Files']);
     for (const selected of ['text', 'sources', 'food', 'wood', 'sources', 'dtech']) {
       await clickTab(selected);
@@ -165,8 +165,7 @@ test('one Google connection covers all five budget tabs, source-first visits and
       assert.equal(elements['la-budget-sources'].hidden, selected !== 'sources');
       if (selected !== 'sources') assert.equal(elements['la-monty-content'].children[0].textContent, selected);
     }
-    assert.equal(authorizations, 1);
-    assert.equal(clients, 1);
+    assert.equal(authorizations, 0);
     assert.equal(elements['la-monty-connect'].textContent, 'Change Google account');
     Object.assign(percentages, { dtech: '88', text: '0', food: '123.45', wood: '' });
     await elements['la-monty-refresh'].listeners.click();
@@ -183,7 +182,7 @@ test('one Google connection covers all five budget tabs, source-first visits and
     listeners.popstate();
     await flush();
     assert.equal(elements['la-monty-content'].children[0].textContent, 'food');
-    assert.equal(authorizations, 1);
+    assert.equal(authorizations, 0);
     deferNext = true;
     await clickTab('wood');
     await clickTab('sources');
@@ -198,14 +197,18 @@ test('one Google connection covers all five budget tabs, source-first visits and
     assert.equal(reads.at(-1), 'wood');
     assert.equal(tabs[3].textContent, 'WOOD 54%', 'Refresh on Source Files updates the shared tab percentages');
     assert.equal(elements['la-budget-sources'].hidden, false);
-    assert.equal(authorizations, 1);
-    const count = reads.length;
-    expire();
+    assert.equal(authorizations, 0);
+    revoked = true;
     await clickTab('dtech');
-    assert.equal(reads.length, count, 'expired access is not reused');
+    const count = reads.length;
+    await clickTab('text');
+    assert.equal(reads.length, count, 'revoked access is not retried until reconnecting');
     assert.equal(elements['la-monty-content'].children.length, 0);
     assert.equal(elements['la-monty-connect'].textContent, 'Connect Google Drive');
     assert.deepEqual(tabs.map(tab => tab.textContent), ['DTECH', 'TEXT', 'FOOD', 'WOOD', 'Source Files']);
+    await clickTab('dtech');
+    await elements['la-monty-connect'].listeners.click();
+    assert.equal(authorizations, 1, 'only an explicit reconnect opens Google');
   }
 });
 
