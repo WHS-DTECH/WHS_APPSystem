@@ -46,7 +46,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     const budgetHtml = await budgetResponse.text();
     assert.match(budgetHtml, /<h1>Budget &amp; Resources<\/h1>/);
     assert.match(budgetHtml, /<th scope="col">Disciplines<\/th><th scope="col">Budgets 2026<\/th><th scope="col">Budgets 2027<\/th>/);
-    for (const discipline of ['TEXT/WOOD/DVC', 'DTECH', 'FOOD']) {
+    for (const discipline of ['TEXT', 'WOOD/DVC', 'DTECH', 'FOOD']) {
       assert.ok(budgetHtml.includes(`<tr><th scope="row">${discipline}</th><td></td><td></td></tr>`));
     }
     assert.match(budgetHtml, /href="\/module\/">&larr; Learning Area Manager<\/a>/);

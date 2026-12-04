@@ -109,7 +109,7 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
       <table class="la-budget-table" aria-labelledby="budget-resources-heading">
         <thead><tr><th scope="col">Disciplines</th><th scope="col">Budgets 2026</th><th scope="col">Budgets 2027</th></tr></thead>
         <tbody>
-          ${['TEXT/WOOD/DVC', 'DTECH', 'FOOD'].map(discipline =>
+          ${['TEXT', 'WOOD/DVC', 'DTECH', 'FOOD'].map(discipline =>
             `<tr><th scope="row">${discipline}</th><td></td><td></td></tr>`).join('\n          ')}
         </tbody>
       </table>
