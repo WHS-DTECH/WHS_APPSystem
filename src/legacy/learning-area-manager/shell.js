@@ -101,6 +101,16 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
 }
 
 function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
+  const montyYears = [
+    { year: 2026, reports: [
+      ['2026-10-05', '1pfZAT8HMZEjm__fqPhBdO1LydtWhIpab'],
+      ['2026-09-10', '1c5YJ9X_9M9rGv-OmpiBSa7gL80PYxhT2'],
+      ['2026-08-11', '1xnWIq-Al1vHsV5BNbJ7cxYvjnitL5sOB'],
+      ['2026-06-17', '1mqqlS-Voe2HiK53fJRE-KAJI5lOR7Fj2'],
+      ['2026-05-13', '1tTC3v01KsXnA76K1UaiADLYfHIy4o2_p'],
+      ['2026-04-18', '1tuG6QzQt77ajE8yaJLmH9XBiF78XqnJi']
+    ] }
+  ];
   const rows = [
     { discipline: 'TEXT', budgets: [
       [['Textiles budget spreadsheet', '1J8jq9cS8w_0WoYFKinXwt4XfN-vjGP_n']],
@@ -144,6 +154,16 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
         </tbody>
       </table>
     </div>
+  </section>
+  <section class="la-panel la-monty-reports" aria-labelledby="monty-reports-heading">
+    <h2 id="monty-reports-heading">MONTY Finance Reports</h2>
+    <p>Reports are listed by year folder, newest received date first. Links open the original PDFs in Google Drive.</p>
+    ${montyYears.map(({ year, reports }) => `
+    <h3>${escape(year)}</h3>
+    <ul>
+      ${reports.map(([date, id]) => `<li><a href="https://drive.google.com/file/d/${escape(id)}/view">MONTY Budget Holder Report - received ${escape(date)}.pdf</a></li>`).join('\n      ')}
+    </ul>`).join('')}
+    <p><a href="https://drive.google.com/drive/folders/1M2A2nsd-IZtApEnu2GDbKXkXEFKU0cWj">Open budget folders in Google Drive</a></p>
   </section>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Budget & Resources', heading: 'Budget & Resources', body });
 }
