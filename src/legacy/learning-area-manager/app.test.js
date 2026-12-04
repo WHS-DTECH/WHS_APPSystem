@@ -7,6 +7,46 @@ const { createModuleRouter } = require('./app');
 const { renderShell, renderCourseDevelopment, renderBudgetResources } = require('./shell');
 const { renderPgc } = require('./pgc');
 
+test('MONTY endpoints require module teacher access, use the signed-in identity and return explicit failures', async () => {
+  let user, fail = false, calls = 0;
+  const app = express();
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/module/', createModuleRouter({
+    montyEnv: { GOOGLE_DRIVE_CLIENT_ID: 'synthetic-client' },
+    montyFinance: { read: async (token, current, discipline) => {
+      calls++;
+      assert.equal(current, user);
+      assert.equal(token, 'synthetic-token');
+      assert.equal(discipline, 'wood');
+      if (fail) throw new Error('The latest MONTY PDF cannot be verified.');
+      return { heading: '335 Graphics', rows: [], totals: [] };
+    } }
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${server.address().port}/module/api/budget/monty/`;
+  try {
+    for (const path of ['config', 'wood']) {
+      assert.equal((await fetch(base + path)).status, 401);
+    }
+    user = { roles: ['Student'] };
+    assert.equal((await fetch(base + 'wood')).status, 403);
+    user = { roles: ['Teacher'], email: 'teacher@example.invalid' };
+    const config = await (await fetch(base + 'config')).json();
+    assert.deepEqual(config, { clientId: 'synthetic-client', scope: 'openid email https://www.googleapis.com/auth/drive.readonly' });
+    const response = await fetch(base + 'wood', { headers: { 'x-monty-drive-token': 'synthetic-token' } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal((await response.json()).heading, '335 Graphics');
+    assert.equal((await fetch(base + 'other')).status, 400);
+    assert.equal(calls, 1);
+    fail = true;
+    const unavailable = await fetch(base + 'wood', { headers: { 'x-monty-drive-token': 'synthetic-token' } });
+    assert.equal(unavailable.status, 502);
+    assert.deepEqual(await unavailable.json(), { error: 'The latest MONTY PDF cannot be verified.' });
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
 test('budget page indexes only MONTY PDFs below the table, newest first with the latest duplicate files', () => {
   const html = renderBudgetResources({ baseUrl: '/module/', coreUrl: '', standalone: false, activeTab: 'sources' });
   const section = html.match(/<section class="la-panel la-monty-reports"[^>]*>(.*?)<\/section>/s)[1];
@@ -101,6 +141,8 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
       const workspace = await workspaceResponse.text();
       assert.ok(workspace.includes(`<h2 id="budget-workspace-heading">${label}</h2>`));
       assert.ok(workspace.includes(`href="/module/budget-resources?tab=${tab}" class="is-active" aria-current="page"`));
+      assert.ok(workspace.includes(`data-discipline="${tab}" data-api="/module/api/budget/monty/"`));
+      assert.match(workspace, /framework\/monty-finance\.js/);
       assert.doesNotMatch(workspace, /<table|drive\.google\.com|docs\.google\.com/);
     }
     const defaultBudget = await (await fetch(url + 'budget-resources')).text();

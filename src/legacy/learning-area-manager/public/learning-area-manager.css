@@ -224,6 +224,14 @@
 .la-budget-sheet > .la-panel { box-sizing: border-box; width: 100%; min-width: 0; }
 .la-budget-sheet > .la-panel:first-child { margin-top: 0; }
 .la-budget-workspace { min-height: 360px; }
+.la-monty-scroll { max-width: 100%; overflow-x: auto; margin: 16px 0; }
+.la-monty-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13px; }
+.la-monty-table caption { text-align: left; font-weight: 700; margin-bottom: 8px; }
+.la-monty-table th, .la-monty-table td { padding: 10px; border: 1px solid var(--la-line); text-align: right; }
+.la-monty-table th:first-child { text-align: left; }
+.la-monty-table thead { background: #e8f3ec; }
+.la-monty-table tfoot { background: #edf2ef; font-weight: 700; }
+#la-monty-content a { color: #145e46; overflow-wrap: anywhere; }
 .la-budget-table { width: 100%; min-width: 540px; border-collapse: collapse; table-layout: fixed; }
 .la-budget-table th, .la-budget-table td { padding: 14px; border: 1px solid var(--la-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .la-budget-table th:first-child { width: 20%; }

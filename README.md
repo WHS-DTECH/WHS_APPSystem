@@ -1812,7 +1812,7 @@ resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
 Budget & Resources opens `/budget-resources` within the module, with a return
-link to the homepage. Stacked page tabs open empty DTECH, TEXT, FOOD and WOOD
+link to the homepage. Stacked page tabs open DTECH, TEXT, FOOD and WOOD
 workspaces, with DTECH selected by default. A fifth Source Files tab retains the
 budget table and MONTY reports together. Tabs use `?tab=dtech|text|food|wood|sources`
 links, so selections survive refresh and can be bookmarked without JavaScript.
@@ -1828,6 +1828,26 @@ per received date, choosing the most recently modified Drive file when names
 are duplicated. Older reports without MONTY in their names are excluded.
 This is a curated link index, not an automatic Drive sync; new reports require
 an index update. The original PDFs and their sharing permissions are unchanged.
+The discipline pages separately read live MONTY summaries using the existing
+school Google Drive connection (`GOOGLE_DRIVE_CLIENT_ID`, read-only scope).
+Connect the same school account used for LA Manager. On connection, discipline
+switch and Refresh, the server discovers the fixed parent folder's year folders
+and selects the newest MONTY received date in the newest year containing reports,
+using modification time to break duplicate-date ties. Only PDFs named
+`MONTY Budget Holder Report - received YYYY-MM-DD.pdf` are accepted.
+Verified MONTY headings map DTECH to `310 Digital Technology`, FOOD to `330 Food`,
+WOOD (including DVC) to `335 Graphics`, and TEXT to `400 Textiles`.
+Each tab shows only account summary rows, reported totals, the PDF period label,
+received date and original source link; transactions are never returned.
+Column positions and monetary totals are verified against the original PDF.
+Unsupported layouts, missing summaries or removed access show an error rather
+than substituting older figures. Both API endpoints require the existing module
+teacher/admin access, and each read verifies the Google identity and current
+file access/version. No finance records, PDFs or tokens are saved in a database
+or browser storage. The short-lived token stays in page memory, shared while
+switching discipline tabs. A full page reload requires reconnecting Drive;
+returning from Source Files may also require reconnecting. This live summary reader does not automatically
+change the curated Source Files link index.
 The Department Overview's Staff Overview panel is available only to users with
 verified Technology HoLA access, including administrators whose leadership is
 independently verified; administrator access alone is insufficient. It reads active cards in Trello order from
