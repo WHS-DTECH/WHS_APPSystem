@@ -221,8 +221,8 @@
 .la-budget-tabs a.is-active { z-index: 1; margin-bottom: -1px; padding-top: 16px; padding-bottom: 13px; border-bottom-color: #fff; background: #fff; color: #145e46; }
 .la-budget-tabs a:focus-visible { z-index: 2; outline: 3px solid #2e74a2; outline-offset: -4px; }
 .la-budget-sheet { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #a8c0b3; border-radius: 8px; background: #fff; padding: 20px; box-shadow: 4px 4px 0 #e8f3ec, 8px 8px 0 #f4f8f5; }
-.la-budget-sheet > .la-panel { box-sizing: border-box; width: 100%; min-width: 0; }
-.la-budget-sheet > .la-panel:first-child { margin-top: 0; }
+.la-budget-sources > .la-panel { box-sizing: border-box; width: 100%; min-width: 0; }
+.la-budget-sources > .la-panel:first-child { margin-top: 0; }
 .la-budget-workspace { min-height: 360px; }
 .la-monty-scroll { max-width: 100%; overflow-x: auto; margin: 16px 0; }
 .la-monty-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13px; }

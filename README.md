@@ -1816,6 +1816,8 @@ link to the homepage. Stacked page tabs open DTECH, TEXT, FOOD and WOOD
 workspaces, with DTECH selected by default. A fifth Source Files tab retains the
 budget table and MONTY reports together. Tabs use `?tab=dtech|text|food|wood|sources`
 links, so selections survive refresh and can be bookmarked without JavaScript.
+With JavaScript, all five tabs switch within the same page, including Source
+Files, so one Google Drive connection is shared across the full tab set.
 The source table lists TEXT, WOOD/DVC, DTECH and FOOD in separate rows
 with Budgets 2026 and Budgets 2027 columns. The eight cells index 13 original
 Google Sheets files, with the finance-issued budget first and supporting
@@ -1845,8 +1847,10 @@ than substituting older figures. Both API endpoints require the existing module
 teacher/admin access, and each read verifies the Google identity and current
 file access/version. No finance records, PDFs or tokens are saved in a database
 or browser storage. The short-lived token stays in page memory, shared while
-switching discipline tabs. A full page reload requires reconnecting Drive;
-returning from Source Files may also require reconnecting. This live summary reader does not automatically
+switching any of the five budget tabs. The connected button offers an optional
+Change Google account action; switching tabs never requests a new connection.
+A full page reload or expired Google access requires reconnecting Drive.
+This live summary reader does not automatically
 change the curated Source Files link index.
 The Department Overview's Staff Overview panel is available only to users with
 verified Technology HoLA access, including administrators whose leadership is
