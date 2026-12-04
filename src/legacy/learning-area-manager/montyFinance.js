@@ -184,7 +184,8 @@ function createMontyFinance({ fetchImpl = fetch, parse = readMontyPdf } = {}) {
     }
     const summary = parsed.summaries[discipline];
     if (!summary) throw new Error('The latest MONTY PDF has no verified summary for this discipline. No older figures have been substituted.');
-    return { headers: HEADERS, ...summary, period: parsed.period,
+    const percentages = Object.fromEntries(Object.entries(parsed.summaries).map(([key, value]) => [key, value.totals[5]]));
+    return { headers: HEADERS, ...summary, percentages, period: parsed.period,
       source: { id: selected.id, title: selected.name, year: selected.year, receivedDate: selected.receivedDate,
         url: 'https://drive.google.com/file/d/' + selected.id + '/view' } };
   }

@@ -87,11 +87,13 @@ test('one Google connection covers all five budget tabs, source-first visits and
     elements['la-budget-workspace'].hidden = initialTab === 'sources';
     elements['la-budget-sources'].hidden = initialTab !== 'sources';
     const tabs = ['dtech', 'text', 'food', 'wood', 'sources'].map(tab =>
-      Object.assign(node(), { href: 'https://school.example/module/budget-resources?tab=' + tab }));
+      Object.assign(node(), { href: 'https://school.example/module/budget-resources?tab=' + tab,
+        textContent: tab === 'sources' ? 'Source Files' : tab.toUpperCase() }));
     const location = { href: tabs.find(tab => tab.href.endsWith(initialTab)).href,
       reload() { assert.fail('Budget tab switching must not reload the page'); } };
     const listeners = {}, reads = [];
-    let authorizations = 0, clients = 0, expire, deferNext = false, finishRead;
+    let authorizations = 0, clients = 0, expire, deferNext = false, finishRead, failNext = false;
+    const percentages = { dtech: '90', text: '30', food: '97', wood: '52' };
     const flush = () => new Promise(resolve => setImmediate(resolve));
     vm.runInNewContext(fs.readFileSync(require.resolve('./public/monty-finance.js'), 'utf8'), {
       document: { getElementById: id => elements[id], querySelectorAll: () => tabs, createElement: node },
@@ -114,9 +116,13 @@ test('one Google connection covers all five budget tabs, source-first visits and
         const discipline = url.split('/').at(-1);
         assert.notEqual(discipline, 'sources', 'source links must not trigger a finance read');
         reads.push(discipline);
+        if (failNext) {
+          failNext = false;
+          return { ok: false, json: async () => ({ error: 'Latest MONTY unavailable.' }) };
+        }
         const result = { ok: true, json: async () => ({
           heading: discipline, period: 'Synthetic period', headers: ['Account'],
-          rows: [['Materials']], totals: ['Totals'],
+          rows: [['Materials']], totals: ['Totals'], percentages: { ...percentages },
           source: { receivedDate: '2026-10-05', year: '2026', title: 'Synthetic report',
             url: 'https://drive.google.com/file/d/synthetic/view' }
         }) };
@@ -139,6 +145,7 @@ test('one Google connection covers all five budget tabs, source-first visits and
     await clickTab('dtech');
     elements['la-monty-connect'].listeners.click();
     await flush();
+    assert.deepEqual(tabs.map(tab => tab.textContent), ['DTECH 90%', 'TEXT 30%', 'FOOD 97%', 'WOOD 52%', 'Source Files']);
     for (const selected of ['text', 'sources', 'food', 'wood', 'sources', 'dtech']) {
       await clickTab(selected);
       assert.equal(elements['la-budget-workspace'].hidden, selected === 'sources');
@@ -148,6 +155,13 @@ test('one Google connection covers all five budget tabs, source-first visits and
     assert.equal(authorizations, 1);
     assert.equal(clients, 1);
     assert.equal(elements['la-monty-connect'].textContent, 'Change Google account');
+    Object.assign(percentages, { dtech: '88', text: '0', food: '123.45', wood: '' });
+    await elements['la-monty-refresh'].listeners.click();
+    assert.deepEqual(tabs.map(tab => tab.textContent), ['DTECH 88%', 'TEXT 0%', 'FOOD 123.45%', 'WOOD', 'Source Files']);
+    failNext = true;
+    await elements['la-monty-refresh'].listeners.click();
+    assert.deepEqual(tabs.map(tab => tab.textContent), ['DTECH', 'TEXT', 'FOOD', 'WOOD', 'Source Files']);
+    assert.equal(elements['la-monty-status'].textContent, 'Latest MONTY unavailable.');
     location.href = tabs.at(-1).href;
     listeners.popstate();
     await flush();
@@ -169,6 +183,7 @@ test('one Google connection covers all five budget tabs, source-first visits and
     assert.equal(reads.length, count, 'expired access is not reused');
     assert.equal(elements['la-monty-content'].children.length, 0);
     assert.equal(elements['la-monty-connect'].textContent, 'Connect Google Drive');
+    assert.deepEqual(tabs.map(tab => tab.textContent), ['DTECH', 'TEXT', 'FOOD', 'WOOD', 'Source Files']);
   }
 });
 

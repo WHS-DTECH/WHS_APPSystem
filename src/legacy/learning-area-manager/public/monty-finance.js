@@ -16,6 +16,22 @@
     status.textContent = text;
     status.setAttribute('role', error ? 'alert' : 'status');
   }
+  function setTabPercentages(percentages) {
+    if (!percentages || typeof percentages !== 'object' || Array.isArray(percentages)) {
+      throw new Error('The MONTY tab percentages could not be verified.');
+    }
+    for (const tab of tabs) {
+      const discipline = new URL(tab.href).searchParams.get('tab');
+      if (!Object.hasOwn(disciplines, discipline)) continue;
+      const percentage = percentages[discipline];
+      if (percentage !== undefined && percentage !== '' &&
+          (typeof percentage !== 'string' || !/^-?\d+(?:\.\d{1,2})?$/.test(percentage))) {
+        throw new Error('The MONTY tab percentages could not be verified.');
+      }
+      tab.textContent = disciplines[discipline] +
+        (percentage !== undefined && percentage !== '' ? ` ${percentage}%` : '');
+    }
+  }
   function clearConnection() {
     token = '';
     expires = 0;
@@ -23,6 +39,7 @@
     clearTimeout(expiryTimer);
     refresh.disabled = true;
     content.replaceChildren();
+    setTabPercentages({});
     connect.textContent = 'Connect Google Drive';
   }
   function element(tag, text) {
@@ -64,6 +81,7 @@
   async function load() {
     const requestNumber = ++sequence;
     content.replaceChildren();
+    setTabPercentages({});
     if (!token || expires <= Date.now()) {
       clearConnection();
       message('Connect your school Google account to read the latest MONTY summary.');
@@ -80,10 +98,12 @@
       if (!response.ok) throw new Error(result.error || 'MONTY finance summary is unavailable. Retry or reconnect Google Drive.');
       if (expires <= Date.now()) throw new Error('Google Drive access expired. Connect your school account again.');
       render(result);
+      setTabPercentages(result.percentages);
       message('Connected to Google Drive. Latest accessible MONTY summary loaded. Amounts and percentages are shown as reported, not recalculated.');
     } catch (error) {
       if (requestNumber !== sequence) return;
       content.replaceChildren();
+      setTabPercentages({});
       message(error.message, true);
     } finally {
       if (requestNumber === sequence) refresh.disabled = !token || expires <= Date.now();

@@ -127,6 +127,7 @@ test('live reader discovers year folders with pagination and selects latest rece
   assert.equal(result.source.receivedDate, '2026-10-05');
   assert.equal(result.source.year, '2026');
   assert.deepEqual(result.headers, headers);
+  assert.deepEqual(result.percentages, { dtech: '40' });
   assert.deepEqual(state.downloads, ['synthetic_latest_report']);
   assert.equal(state.pages, 2);
   assert.doesNotMatch(JSON.stringify(result), /Transactions|Private transaction/);
@@ -138,6 +139,26 @@ test('live reader discovers year folders with pagination and selects latest rece
     parents: ['synthetic_2027_folder'], name: 'MONTY Budget Holder Report - received 2027-02-05.pdf' });
   assert.equal((await finance.read(token, user, 'dtech')).source.year, '2027',
     'a newer year folder is used automatically once it contains MONTY reports');
+});
+
+test('one latest-report read returns each discipline total percentage, not its first account percentage', async () => {
+  const state = driveFixture();
+  const summaries = Object.fromEntries(Object.entries({ dtech: '90', text: '30', food: '97', wood: '52' })
+    .map(([discipline, percentage]) => [discipline, {
+      discipline, heading: discipline, rows: [['Example account', '1.00', '2.00', '10.00', '8.00', '20']],
+      totals: ['Totals', '1.00', '2.00', '10.00', '8.00', percentage]
+    }]));
+  const finance = createMontyFinance({ fetchImpl: state.fetchImpl,
+    parse: async () => ({ period: 'Synthetic period', summaries }) });
+  const result = await finance.read(token, user, 'dtech');
+  assert.deepEqual(result.percentages, { dtech: '90', text: '30', food: '97', wood: '52' });
+  assert.deepEqual(result.rows, summaries.dtech.rows);
+  assert.equal(state.downloads.length, 1, 'one source supplies all four tab percentages');
+  summaries.text.totals[5] = '';
+  summaries.food.totals[5] = '105';
+  const refreshed = await finance.read(token, user, 'food');
+  assert.equal(refreshed.percentages.text, '', 'blank totals are not replaced with account percentages or zero');
+  assert.equal(refreshed.percentages.food, '105');
 });
 
 test('reader enforces account identity, current source access and valid latest report; never falls back to older figures', async () => {
