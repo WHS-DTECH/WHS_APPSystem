@@ -153,6 +153,18 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
   <section id="department-view" class="la-view" aria-labelledby="department-heading"${selectedView === 'department' ? '' : ' hidden'}>
     <div class="la-section-heading"><div><h2 id="department-heading">Department Overview</h2></div></div>
     <div class="la-overview-grid">
+      ${showStaffOverview && selectedView === 'department' ? `<aside class="la-panel la-checklist-panel" id="la-checklist-panel" aria-labelledby="la-checklist-heading" hidden>
+        <div class="la-checklist-toolbar">
+          <h3 id="la-checklist-heading" tabindex="-1">Staff checklist</h3>
+          <button type="button" id="la-checklist-close" aria-label="Close checklist">Close</button>
+        </div>
+        <p id="la-checklist-status" class="la-help" role="status" aria-live="polite"></p>
+        <div id="la-checklist-items"></div>
+        <div class="la-checklist-toolbar">
+          <button type="button" id="la-checklist-refresh">Refresh checklist</button>
+          <a id="la-checklist-trello" target="_blank" rel="noopener noreferrer">Open in Trello</a>
+        </div>
+      </aside>` : ''}
       <section class="la-panel" aria-labelledby="overview-members-heading">
         <h3 id="overview-members-heading">Learning Area Team</h3>
         ${showStaffOverview && selectedView === 'department' ? `<section class="la-staff-overview" id="la-staff-overview" aria-labelledby="la-staff-overview-heading" data-api="${escape(baseUrl + 'api/staff-overview')}">

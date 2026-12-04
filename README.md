@@ -1818,7 +1818,16 @@ list `6b1140cbf127a27aa438d58e` on the private School Email ToDo board
 (`6b020b3780a1adbed48fd7a8`, short link `QsFC8J3m`). The server verifies the
 board, read-only grant, and exact list identity on each request. Board identity
 uses its fixed ID and short link, not its editable display name. Trello
-credentials remain server-side and the page cannot change cards. Other
+credentials remain server-side. Clicking a staff code opens its live checklist
+in a panel to the left on widescreens, or stacked below on smaller screens.
+Verified Technology HoLAs can tick and untick existing items directly in Trello,
+using the existing `TEACHER_PLANNER_TRELLO_WRITE_TOKEN` (the read-only token is
+unchanged). Each change checks the current department authority, session CSRF
+token, card/list membership, checklist membership, writer grant and prior item
+state, then rereads Trello to confirm the saved state. No cards are moved and no
+Planner or PGC completion records are updated. The panel retains an original
+Trello link and a refresh control; failed or conflicting saves require a
+refresh before editing again. Other
 departments cannot retrieve the list. An empty list and an unavailable Trello
 read are shown as distinct states, with retry for failures.
 

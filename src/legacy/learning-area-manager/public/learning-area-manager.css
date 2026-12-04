@@ -91,8 +91,30 @@
 .la-staff-overview { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--la-line); }
 .la-staff-overview h4 { margin: 0 0 8px; font-size: 15px; }
 .la-staff-overview-cards { display: grid; gap: 8px; }
-.la-staff-overview-card { display: block; min-width: 0; padding: 10px 12px; border: 1px solid var(--la-line); border-radius: 8px; color: var(--la-ink); font-weight: 650; text-decoration: none; overflow-wrap: anywhere; }
+.la-staff-overview-card { display: block; width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--la-line); border-radius: 8px; background: #fff; color: var(--la-ink); font: inherit; font-weight: 650; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .la-staff-overview-card:hover { border-color: #58856f; background: #f3f7f4; }
+.la-staff-overview-card[aria-expanded="true"] { border-color: #145e46; background: #e8f2ed; }
+.la-checklist-panel[hidden] { display: none; }
+.la-checklist-panel { grid-column: 1 / -1; grid-row: 2; align-self: start; }
+.la-checklist-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.la-checklist-toolbar button { padding: 7px 10px; border: 1px solid #8eaa9d; border-radius: 8px; background: #fff; color: var(--la-ink); font: inherit; cursor: pointer; }
+.la-checklist-toolbar a { color: #145e46; font-size: 13px; }
+.la-checklist-group { margin: 18px 0; }
+.la-checklist-group h4 { margin: 0 0 10px; overflow-wrap: anywhere; }
+.la-checklist-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid var(--la-line); overflow-wrap: anywhere; }
+.la-checklist-item input { flex-shrink: 0; margin-top: 3px; width: 18px; height: 18px; accent-color: #145e46; }
+.la-checklist-item input:focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
+.la-checklist-item input:checked + span { color: var(--la-muted); text-decoration: line-through; }
+.la-checklist-toolbar button:disabled, .la-staff-overview-card:disabled { opacity: .6; cursor: wait; }
+@media (min-width: 1500px) {
+  .whs-module-main.la-home.la-checklist-open { width: min(1700px, 100%); }
+  .la-checklist-open .la-overview-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .la-checklist-open .la-checklist-panel { grid-column: 1; grid-row: 1; }
+  .la-checklist-open > .la-brand,
+  .la-checklist-open > .la-team-hero,
+  .la-checklist-open #department-view > .la-section-heading { margin-left: calc((100% - 28px) / 3 + 14px); }
+  .la-checklist-open > .la-team-hero { width: auto; }
+}
 .la-staff-overview-retry { margin-top: 8px; padding: 8px 12px; border: 1px solid #145e46; border-radius: 8px; background: #145e46; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .la-staff-overview-retry[hidden] { display: none; }
 .la-work-grid,

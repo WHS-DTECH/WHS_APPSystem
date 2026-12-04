@@ -30,4 +30,17 @@ function createTrelloReader({ key, token, fetchImpl = globalThis.fetch }) {
   };
 }
 
-module.exports = { cardLink, hasReadOnlyBoardGrant, createTrelloReader, LEGACY_TODO_BOARD };
+async function cardChecklists(read, cardId) {
+  const lists = await read('cards/' + cardId + '/checklists', {
+    fields: 'id,idCard,name,pos', checkItems: 'all', checkItem_fields: 'id,name,state,pos'
+  });
+  const id = /^[0-9a-f]{24}$/i;
+  if (!Array.isArray(lists) || !lists.every(list => list && id.test(list.id) && list.idCard === cardId &&
+      typeof list.name === 'string' && Array.isArray(list.checkItems) && list.checkItems.every(item =>
+        item && id.test(item.id) && typeof item.name === 'string' && ['complete', 'incomplete'].includes(item.state)))) {
+    throw new Error('Invalid checklist data.');
+  }
+  return lists;
+}
+
+module.exports = { cardLink, hasReadOnlyBoardGrant, createTrelloReader, cardChecklists, LEGACY_TODO_BOARD };

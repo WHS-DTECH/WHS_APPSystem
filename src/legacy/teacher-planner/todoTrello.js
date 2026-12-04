@@ -1,5 +1,5 @@
 const express = require('express');
-const { cardLink, hasReadOnlyBoardGrant, createTrelloReader, LEGACY_TODO_BOARD } = require('./trelloRead');
+const { cardLink, hasReadOnlyBoardGrant, createTrelloReader, cardChecklists, LEGACY_TODO_BOARD } = require('./trelloRead');
 
 const BOARD = LEGACY_TODO_BOARD;
 const BOARD_URL = 'https://trello.com/b/QsFC8J3m/school-email-todo';
@@ -83,12 +83,6 @@ function assessmentCompletionMode(description) {
   return sources.length === 1 && modes.length === 1 && modes[0] === 'manual' ? 'manual' : 'assessment';
 }
 
-function validChecklists(value, cardId) {
-  return Array.isArray(value) && value.every(list => list && ID.test(list.id) && list.idCard === cardId &&
-    typeof list.name === 'string' && Array.isArray(list.checkItems) && list.checkItems.every(item =>
-      item && ID.test(item.id) && typeof item.name === 'string' && ['complete', 'incomplete'].includes(item.state)));
-}
-
 async function undoDestination(read, card, selected) {
   const todo = selected.find(list => normalize(list.name) === 'TO DO');
   if (!todo) throw Object.assign(new Error('The TO DO list is unavailable. Check Trello before retrying.'), { status: 409 });
@@ -111,14 +105,6 @@ async function undoDestination(read, card, selected) {
     if (found || actions.length < 100) break;
   }
   return destination;
-}
-
-async function cardChecklists(read, cardId) {
-  const lists = await read('cards/' + cardId + '/checklists', {
-    fields: 'id,idCard,name,pos', checkItems: 'all', checkItem_fields: 'id,name,state,pos'
-  });
-  if (!validChecklists(lists, cardId)) throw new Error('Invalid checklist data.');
-  return lists;
 }
 
 async function completionToday(read, card, now = new Date()) {
