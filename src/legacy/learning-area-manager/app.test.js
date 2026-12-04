@@ -45,7 +45,10 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.equal(budgetResponse.status, 200);
     const budgetHtml = await budgetResponse.text();
     assert.match(budgetHtml, /<h1>Budget &amp; Resources<\/h1>/);
-    assert.match(budgetHtml, /No budget or resource records have been added yet\./);
+    assert.match(budgetHtml, /<th scope="col">Disciplines<\/th><th scope="col">Budgets 2026<\/th><th scope="col">Budgets 2027<\/th>/);
+    for (const discipline of ['TEXT/WOOD/DVC', 'DTECH', 'FOOD']) {
+      assert.ok(budgetHtml.includes(`<tr><th scope="row">${discipline}</th><td></td><td></td></tr>`));
+    }
     assert.match(budgetHtml, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
     assert.match(html, /class="la-team-home is-active" href="\?view=my-work" aria-label="My Dept Work" title="My Dept Work" aria-current="page"/);
     assert.match(html, /<circle cx="5" cy="19" r="2"\/>/);

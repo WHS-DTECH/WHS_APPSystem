@@ -105,7 +105,15 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
   <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
   <section class="la-panel" aria-labelledby="budget-resources-heading">
     <h2 id="budget-resources-heading">Budget &amp; Resources</h2>
-    <p class="la-empty">No budget or resource records have been added yet.</p>
+    <div class="la-budget-scroll">
+      <table class="la-budget-table" aria-labelledby="budget-resources-heading">
+        <thead><tr><th scope="col">Disciplines</th><th scope="col">Budgets 2026</th><th scope="col">Budgets 2027</th></tr></thead>
+        <tbody>
+          ${['TEXT/WOOD/DVC', 'DTECH', 'FOOD'].map(discipline =>
+            `<tr><th scope="row">${discipline}</th><td></td><td></td></tr>`).join('\n          ')}
+        </tbody>
+      </table>
+    </div>
   </section>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Budget & Resources', heading: 'Budget & Resources', body });
 }
