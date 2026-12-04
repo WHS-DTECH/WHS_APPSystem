@@ -1870,16 +1870,22 @@ Department Overview also shows TEXT, FOOD, DTECH and WOOD rows under
 Disciplines/Strands for the same verified Technology HoLAs authorised for
 Staff Overview. Selecting a row opens an app-only Strand Overview beside the
 rows on widescreens, or below the overview on smaller screens. Its Tasks section
-contains a read-only `Budgets - x%` link to that discipline's budget tab, using
+contains only a read-only `Budget - x%` link to that discipline's budget tab, using
 the same latest MONTY Totals percentage. This is financial information, not a
 completion checkbox; no checklist records or Trello content are created or
 changed. Staff and strand pop-outs are mutually exclusive.
 The department-scoped `/api/strand-overview/budgets` rechecks access before
 reading finance and returns only the percentages, report period and source,
-not account rows. Opening or refreshing a strand reads the latest accessible
-report through the shared Google connection; closed panels do not fetch PDFs.
+not account rows. Opening a strand reads the latest accessible report using its
+saved server-side Google connection. While visible, it refreshes silently every five minutes and
+when returning to the page; hidden/closed panels do not fetch PDFs and automatic
+reads cannot overlap. Google tokens, connection buttons, success messages,
+report dates and source-PDF links are never shown in the strand checklist.
+The existing Budget & Resources page retains Google connection controls and
+report details; authorise Google there once after persistent setup. If access
+is missing or a read fails, a concise error directs the user to that budget link
+instead of displaying a stale percentage or silently pretending to be connected.
 Unavailable/blank values never become zero or cached older percentages.
-Google consent started here returns to the selected Strand Overview.
 Persistent MONTY Google setup on the Core Render service:
 
 1. Keep the existing `GOOGLE_DRIVE_CLIENT_ID`. Set `GOOGLE_DRIVE_CLIENT_SECRET`
