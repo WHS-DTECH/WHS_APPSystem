@@ -8,7 +8,7 @@ const { renderShell, renderCourseDevelopment, renderBudgetResources } = require(
 const { renderPgc } = require('./pgc');
 
 test('budget page indexes only MONTY PDFs below the table, newest first with the latest duplicate files', () => {
-  const html = renderBudgetResources({ baseUrl: '/module/', coreUrl: '', standalone: false });
+  const html = renderBudgetResources({ baseUrl: '/module/', coreUrl: '', standalone: false, activeTab: 'sources' });
   const section = html.match(/<section class="la-panel la-monty-reports"[^>]*>(.*?)<\/section>/s)[1];
   assert.ok(html.indexOf('id="monty-reports-heading"') > html.indexOf('</table>'));
   assert.match(section, /<h2 id="monty-reports-heading">MONTY Finance Reports<\/h2>/);
@@ -61,7 +61,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(html, /class="la-team-hero"/);
     assert.match(html, /href="\/module\/course-development">Disciplines &amp; Strands<\/a>/);
     assert.match(html, /href="\/module\/budget-resources">Budget &amp; Resources<\/a>/);
-    const budgetResponse = await fetch(url + 'budget-resources');
+    const budgetResponse = await fetch(url + 'budget-resources?tab=sources');
     assert.equal(budgetResponse.status, 200);
     const budgetHtml = await budgetResponse.text();
     assert.match(budgetHtml, /<h1>Budget &amp; Resources<\/h1>/);
@@ -95,6 +95,21 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
       [['Food budget spreadsheet', sheet('1K24al2su0i6G1MKYIMn9F3ay8y1iCgpE')]]
     ]);
     assert.match(budgetHtml, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
+    for (const [tab, label] of [['dtech', 'DTECH'], ['text', 'TEXT'], ['food', 'FOOD'], ['wood', 'WOOD']]) {
+      const workspaceResponse = await fetch(url + `budget-resources?tab=${tab}`);
+      assert.equal(workspaceResponse.status, 200);
+      const workspace = await workspaceResponse.text();
+      assert.ok(workspace.includes(`<h2 id="budget-workspace-heading">${label}</h2>`));
+      assert.ok(workspace.includes(`href="/module/budget-resources?tab=${tab}" class="is-active" aria-current="page"`));
+      assert.doesNotMatch(workspace, /<table|drive\.google\.com|docs\.google\.com/);
+    }
+    const defaultBudget = await (await fetch(url + 'budget-resources')).text();
+    assert.match(defaultBudget, /id="budget-workspace-heading">DTECH<\/h2>/);
+    const tabLinks = [...defaultBudget.matchAll(/href="\/module\/budget-resources\?tab=([^"]+)"[^>]*>([^<]+)<\/a>/g)];
+    assert.deepEqual(tabLinks.map(link => [link[1], link[2]]), [
+      ['dtech', 'DTECH'], ['text', 'TEXT'], ['food', 'FOOD'], ['wood', 'WOOD'], ['sources', 'Source Files']
+    ]);
+    assert.match(budgetHtml, /href="\/module\/budget-resources\?tab=sources" class="is-active" aria-current="page"/);
     assert.match(html, /class="la-team-home is-active" href="\?view=my-work" aria-label="My Dept Work" title="My Dept Work" aria-current="page"/);
     assert.match(html, /<circle cx="5" cy="19" r="2"\/>/);
     assert.doesNotMatch(html, /M3 10\.5 12 3 9 7\.5/);

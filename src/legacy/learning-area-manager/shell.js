@@ -100,7 +100,11 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Disciplines & Strands', heading: 'Disciplines & Strands', body, subjectScript: true });
 }
 
-function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
+function renderBudgetResources({ baseUrl, coreUrl, standalone, activeTab = 'dtech' }) {
+  const tabs = [
+    ['dtech', 'DTECH'], ['text', 'TEXT'], ['food', 'FOOD'], ['wood', 'WOOD'], ['sources', 'Source Files']
+  ];
+  const selectedTab = tabs.find(([id]) => id === activeTab) || tabs[0];
   const montyYears = [
     { year: 2026, reports: [
       ['2026-10-05', '1pfZAT8HMZEjm__fqPhBdO1LydtWhIpab'],
@@ -140,8 +144,7 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
       [['Food budget spreadsheet', '1K24al2su0i6G1MKYIMn9F3ay8y1iCgpE']]
     ] }
   ];
-  const body = `
-  <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
+  const sourceFiles = `
   <section class="la-panel" aria-labelledby="budget-resources-heading">
     <h2 id="budget-resources-heading">Budget &amp; Resources</h2>
     <div class="la-budget-scroll">
@@ -165,6 +168,19 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
     </ul>`).join('')}
     <p><a href="https://drive.google.com/drive/folders/1M2A2nsd-IZtApEnu2GDbKXkXEFKU0cWj">Open budget folders in Google Drive</a></p>
   </section>`;
+  const body = `
+  <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
+  <div class="la-budget-pages">
+    <nav class="la-budget-tabs" aria-label="Budget &amp; Resources pages">
+      ${tabs.map(([id, label]) => `<a href="${escape(baseUrl + 'budget-resources?tab=' + id)}"${id === selectedTab[0] ? ' class="is-active" aria-current="page"' : ''}>${escape(label)}</a>`).join('\n      ')}
+    </nav>
+    <div class="la-budget-sheet">
+      ${selectedTab[0] === 'sources' ? sourceFiles : `
+      <section class="la-budget-workspace" aria-labelledby="budget-workspace-heading">
+        <h2 id="budget-workspace-heading">${escape(selectedTab[1])}</h2>
+      </section>`}
+    </div>
+  </div>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Budget & Resources', heading: 'Budget & Resources', body });
 }
 

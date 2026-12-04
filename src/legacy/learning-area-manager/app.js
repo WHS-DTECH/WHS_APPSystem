@@ -48,7 +48,8 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
     res.type('html').send(renderBudgetResources({
       baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
       coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
-      standalone
+      standalone,
+      activeTab: req.query.tab
     }));
   });
   async function teamData(req, res, next) {

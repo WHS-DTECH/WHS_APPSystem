@@ -1812,7 +1812,11 @@ resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
 Budget & Resources opens `/budget-resources` within the module, with a return
-link to the homepage. Its table lists TEXT, WOOD/DVC, DTECH and FOOD in separate rows
+link to the homepage. Stacked page tabs open empty DTECH, TEXT, FOOD and WOOD
+workspaces, with DTECH selected by default. A fifth Source Files tab retains the
+budget table and MONTY reports together. Tabs use `?tab=dtech|text|food|wood|sources`
+links, so selections survive refresh and can be bookmarked without JavaScript.
+The source table lists TEXT, WOOD/DVC, DTECH and FOOD in separate rows
 with Budgets 2026 and Budgets 2027 columns. The eight cells index 13 original
 Google Sheets files, with the finance-issued budget first and supporting
 plans/forms below it. Links open the original files directly; no files are
