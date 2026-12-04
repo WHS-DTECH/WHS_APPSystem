@@ -101,6 +101,35 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
 }
 
 function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
+  const rows = [
+    { discipline: 'TEXT', budgets: [
+      [['Textiles budget spreadsheet', '1J8jq9cS8w_0WoYFKinXwt4XfN-vjGP_n']],
+      [['Textiles budget spreadsheet', '1m9tUGei2VNz12YD4Zk94pHk8vJBuzyJt']]
+    ] },
+    { discipline: 'WOOD/DVC', budgets: [
+      [['Hard Materials budget spreadsheet', '1XhRnV_sX86ZKuZOIbz5guYPrAmBl4TCS']],
+      [['Hard Materials Tech budget spreadsheet', '1TUite42F848QheNX9xq4qPxsyluB7a2D']]
+    ] },
+    { discipline: 'DTECH', budgets: [
+      [
+        ['Digital Technology budget spreadsheet', '1AdYPUEQx_wbhDesZtiHXCNZ1ShtLu9Pe'],
+        ['DTECH working budget plan', '1QffU7VDs-8_eGpgSMOzPROVDPTPfYZfQDHydI3WFfxk'],
+        ['DTECH master capital items request form', '18u1RLwuWrqljtQjITOwY_r2MPis66Wiar8Il0RCMB0A']
+      ],
+      [
+        ['Digital Technology budget spreadsheet', '1MrZy1jeergwWZ70zGxay1NYiLwwbIfj4'],
+        ['DTECH working budget plan', '1vNtpwpcRVkLyLjwX-Ep5q3-AkzQWoWum6FKERkiJwDg'],
+        ['DTECH master budget application form', '1uY3w5mICy2MiC5BnzrEzKdN4-zlVj_wVP4XTG3hT0cc']
+      ]
+    ] },
+    { discipline: 'FOOD', budgets: [
+      [
+        ['Food budget spreadsheet', '1yux8VLMNw3I0iKVCRj3minaY8izaiyEl'],
+        ['Capital request \u2014 Food Room Fridge', '1ZMBcEQbsViZGFByxYwzqZ8LAQ0sDuB_otlAvix0trTg']
+      ],
+      [['Food budget spreadsheet', '1K24al2su0i6G1MKYIMn9F3ay8y1iCgpE']]
+    ] }
+  ];
   const body = `
   <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
   <section class="la-panel" aria-labelledby="budget-resources-heading">
@@ -109,8 +138,9 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone }) {
       <table class="la-budget-table" aria-labelledby="budget-resources-heading">
         <thead><tr><th scope="col">Disciplines</th><th scope="col">Budgets 2026</th><th scope="col">Budgets 2027</th></tr></thead>
         <tbody>
-          ${['TEXT', 'WOOD/DVC', 'DTECH', 'FOOD'].map(discipline =>
-            `<tr><th scope="row">${discipline}</th><td></td><td></td></tr>`).join('\n          ')}
+          ${rows.map(row => `<tr><th scope="row">${escape(row.discipline)}</th>${row.budgets.map(files =>
+            `<td>${files.map(([label, id]) => `<a href="https://docs.google.com/spreadsheets/d/${escape(id)}/edit">${escape(label)}</a>`).join('\n')}</td>`
+          ).join('')}</tr>`).join('\n          ')}
         </tbody>
       </table>
     </div>
