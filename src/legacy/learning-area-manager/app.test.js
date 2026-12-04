@@ -26,9 +26,11 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
   try {
     assert.equal((await fetch(url)).status, 401);
     assert.equal((await fetch(url + 'course-development')).status, 401);
+    assert.equal((await fetch(url + 'budget-resources')).status, 401);
     user = { roles: ['Student'] };
     assert.equal((await fetch(url)).status, 403);
     assert.equal((await fetch(url + 'course-development')).status, 403);
+    assert.equal((await fetch(url + 'budget-resources')).status, 403);
     user = { roles: ['Teacher'] };
     const response = await fetch(url + '?view=my-work');
     assert.equal(response.status, 200);
@@ -38,6 +40,13 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.doesNotMatch(html, /Find anything|la-search-panel/);
     assert.match(html, /class="la-team-hero"/);
     assert.match(html, /href="\/module\/course-development">Disciplines &amp; Strands<\/a>/);
+    assert.match(html, /href="\/module\/budget-resources">Budget &amp; Resources<\/a>/);
+    const budgetResponse = await fetch(url + 'budget-resources');
+    assert.equal(budgetResponse.status, 200);
+    const budgetHtml = await budgetResponse.text();
+    assert.match(budgetHtml, /<h1>Budget &amp; Resources<\/h1>/);
+    assert.match(budgetHtml, /No budget or resource records have been added yet\./);
+    assert.match(budgetHtml, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
     assert.match(html, /class="la-team-home is-active" href="\?view=my-work" aria-label="My Dept Work" title="My Dept Work" aria-current="page"/);
     assert.match(html, /<circle cx="5" cy="19" r="2"\/>/);
     assert.doesNotMatch(html, /M3 10\.5 12 3 9 7\.5/);
@@ -394,6 +403,7 @@ test('department cards link through Global Control for embedded and standalone h
     assert.match(dashboard, /aria-label="Department task shortcuts"/);
     assert.match(dashboard, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
     assert.match(dashboard, /href="\/module\/course-development">Disciplines &amp; Strands<\/a>/);
+    assert.match(dashboard, /href="\/module\/budget-resources">Budget &amp; Resources<\/a>/);
     assert.doesNotMatch(dashboard, /Department operations/);
     assert.match(html, /These are examples, not assigned tasks\./);
   }
