@@ -116,8 +116,49 @@ async function readMontyPdf(buffer) {
   return { period, summaries };
 }
 
-function createMontyFinance({ fetchImpl = fetch, parse = readMontyPdf } = {}) {
+function createMontyFinance({ fetchImpl = fetch, parse = readMontyPdf, query } = {}) {
   const drive = createDocumentDrive(fetchImpl);
+  const pendingTotals = new Map();
+  let ready;
+  async function storageQuery(sql, values) {
+    try { return await query(sql, values); }
+    catch (error) {
+      console.error('MONTY budget total storage failed:', error.name);
+      throw new Error('Stored MONTY budget totals could not be read or saved. Check the Learning Area Manager database and retry.');
+    }
+  }
+  async function storedTotals(user) {
+    if (!query) throw new Error('MONTY budget totals need the Learning Area Manager database. No other database is used.');
+    if (typeof user.id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(user.id)) {
+      throw new Error('A verified school account is required to store MONTY budget totals.');
+    }
+    if (!ready) ready = storageQuery(`CREATE TABLE IF NOT EXISTS la_monty_budget_totals (
+      owner_id uuid PRIMARY KEY, source_key text NOT NULL, percentages jsonb NOT NULL,
+      period text NOT NULL, source jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`)
+      .catch(error => { ready = null; throw error; });
+    await ready;
+    return (await storageQuery('SELECT source_key,percentages,period FROM la_monty_budget_totals WHERE owner_id=$1', [user.id])).rows[0];
+  }
+  function verifyPercentages(percentages) {
+    if (!percentages || typeof percentages !== 'object' || Array.isArray(percentages) ||
+        !Object.keys(percentages).length || Object.entries(percentages).some(([key, value]) =>
+          !Object.hasOwn(DEPARTMENTS, key) || typeof value !== 'string' ||
+          (value !== '' && !/^-?\d+(?:\.\d{1,2})?$/.test(value)))) {
+      throw new Error('The saved MONTY budget percentages could not be verified.');
+    }
+  }
+  async function saveTotals(user, previous, sourceKey, result) {
+    if (!query || previous?.source_key === sourceKey) return;
+    const saved = await storageQuery(`INSERT INTO la_monty_budget_totals(owner_id,source_key,percentages,period,source)
+      VALUES ($1,$2,$3::jsonb,$4,$5::jsonb) ON CONFLICT(owner_id) DO UPDATE SET
+      source_key=EXCLUDED.source_key,percentages=EXCLUDED.percentages,period=EXCLUDED.period,
+      source=EXCLUDED.source,updated_at=now()
+      WHERE la_monty_budget_totals.source_key=$6 RETURNING source_key`,
+    [user.id, sourceKey, JSON.stringify(result.percentages), result.period, JSON.stringify(result.source), previous?.source_key ?? null]);
+    if (!saved.rows.length && (await storedTotals(user))?.source_key !== sourceKey) {
+      throw new Error('Stored MONTY totals changed during syncing. Retry to read the latest report.');
+    }
+  }
   async function request(url, token) {
     const response = await fetchImpl(url, {
       headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: AbortSignal.timeout(30000)
@@ -151,7 +192,16 @@ function createMontyFinance({ fetchImpl = fetch, parse = readMontyPdf } = {}) {
     } while (pageToken);
     return files;
   }
-  async function read(token, user, discipline) {
+  async function verifySource(token, selected) {
+    const checked = await request('https://www.googleapis.com/drive/v3/files/' + selected.id +
+      '?supportsAllDrives=true&fields=' + FIELDS, token);
+    if (checked.id !== selected.id || checked.name !== selected.name || checked.mimeType !== PDF ||
+        checked.trashed || !checked.capabilities?.canDownload || checked.version !== selected.version ||
+        checked.modifiedTime !== selected.modifiedTime || !checked.parents?.includes(selected.folderId)) {
+      throw new Error('The latest MONTY report changed or access was removed while reading it. Refresh and retry.');
+    }
+  }
+  async function readReport(token, user, discipline, percentagesOnly) {
     if (!Object.hasOwn(DEPARTMENTS, discipline)) throw new Error('Choose a supported budget discipline.');
     await drive.identity(token, user);
     const folders = (await children(PARENT_FOLDER, FOLDER, token)).filter(file => /^20\d{2}$/.test(file.name));
@@ -174,20 +224,36 @@ function createMontyFinance({ fetchImpl = fetch, parse = readMontyPdf } = {}) {
     }
     if (!selected) throw new Error('No MONTY PDFs were found in the budget year folders accessible to your Google account.');
     if (!selected.capabilities?.canDownload) throw new Error('Your Google account cannot read the latest MONTY PDF.');
-    const parsed = await parse(await drive.download(token, selected));
-    const checked = await request('https://www.googleapis.com/drive/v3/files/' + selected.id +
-      '?supportsAllDrives=true&fields=' + FIELDS, token);
-    if (checked.id !== selected.id || checked.name !== selected.name || checked.mimeType !== PDF ||
-        checked.trashed || !checked.capabilities?.canDownload || checked.version !== selected.version ||
-        !checked.parents?.includes(selected.folderId)) {
-      throw new Error('The latest MONTY report changed or access was removed while reading it. Refresh and retry.');
+    const previous = query || percentagesOnly ? await storedTotals(user) : undefined;
+    const sourceKey = JSON.stringify([selected.id, selected.version, selected.modifiedTime, selected.name, selected.year, selected.folderId]);
+    const source = { id: selected.id, title: selected.name, year: selected.year, receivedDate: selected.receivedDate,
+      url: 'https://drive.google.com/file/d/' + selected.id + '/view' };
+    if (percentagesOnly && previous?.source_key === sourceKey) {
+      await verifySource(token, selected);
+      verifyPercentages(previous.percentages);
+      if (typeof previous.period !== 'string' || !previous.period || !Object.hasOwn(previous.percentages, discipline)) {
+        throw new Error('The saved MONTY budget summary could not be verified.');
+      }
+      return { percentages: previous.percentages, period: previous.period, source };
     }
+    const parsed = await parse(await drive.download(token, selected));
+    await verifySource(token, selected);
     const summary = parsed.summaries[discipline];
     if (!summary) throw new Error('The latest MONTY PDF has no verified summary for this discipline. No older figures have been substituted.');
     const percentages = Object.fromEntries(Object.entries(parsed.summaries).map(([key, value]) => [key, value.totals[5]]));
-    return { headers: HEADERS, ...summary, percentages, period: parsed.period,
-      source: { id: selected.id, title: selected.name, year: selected.year, receivedDate: selected.receivedDate,
-        url: 'https://drive.google.com/file/d/' + selected.id + '/view' } };
+    verifyPercentages(percentages);
+    const result = { percentages, period: parsed.period, source };
+    await saveTotals(user, previous, sourceKey, result);
+    return percentagesOnly ? result : { headers: HEADERS, ...summary, ...result };
+  }
+  async function read(token, user, discipline, { percentagesOnly = false } = {}) {
+    if (!percentagesOnly) return readReport(token, user, discipline, false);
+    const key = JSON.stringify([user.id, user.email, token, discipline]);
+    if (pendingTotals.has(key)) return pendingTotals.get(key);
+    const operation = readReport(token, user, discipline, true);
+    pendingTotals.set(key, operation);
+    try { return await operation; }
+    finally { pendingTotals.delete(key); }
   }
   return { read };
 }

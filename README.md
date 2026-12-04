@@ -1876,10 +1876,24 @@ completion checkbox; no checklist records or Trello content are created or
 changed. Staff and strand pop-outs are mutually exclusive.
 The department-scoped `/api/strand-overview/budgets` rechecks access before
 reading finance and returns only the percentages, report period and source,
-not account rows. Opening a strand reads the latest accessible report using its
-saved server-side Google connection. While visible, it refreshes silently every five minutes and
-when returning to the page; hidden/closed panels do not fetch PDFs and automatic
-reads cannot overlap. Google tokens, connection buttons, success messages,
+not account rows. Verified percentages, report identity and period are stored per
+school user in `la_monty_budget_totals` in the separate Learning Area Manager
+database, never Core. No PDFs, transactions, account amounts or Google tokens
+are stored in that table. It is created automatically on first use.
+Opening a strand checks the latest accessible report using its saved server-side
+Google connection. While visible, it checks silently every five minutes and
+when returning to the page. These are lightweight identity/folder/file metadata
+checks: the PDF is downloaded and totals are saved only if the selected report
+ID, version or relevant metadata changes, or no verified totals have been saved
+yet. Unchanged totals survive app restarts without another PDF download or
+database update. Overlapping totals checks for the same Google account share
+one sync, and concurrent syncs cannot overwrite a newer saved source.
+Background checks leave the displayed percentage in place; only a changed
+percentage changes its label. Current Google identity and file access are still
+verified before saved totals are returned. Failures never substitute an older
+report. The full Budget & Resources summary remains an explicit verified PDF
+read and also seeds these stored percentages when a new source is opened.
+Hidden/closed panels do not poll. Google connection buttons, success messages,
 report dates and source-PDF links are never shown in the strand checklist.
 The existing Budget & Resources page retains Google connection controls and
 report details; authorise Google there once after persistent setup. If access
