@@ -1854,6 +1854,10 @@ file access/version. No finance records, PDFs or tokens are saved in a database
 or browser storage. The short-lived token stays in page memory, shared while
 switching any of the five budget tabs. The connected button offers an optional
 Change Google account action; switching tabs never requests a new connection.
+Google account controls, Refresh and connection status sit above the tab set,
+right-aligned on desktop and left-aligned on mobile. They remain visible on
+Source Files, where Refresh reads the last selected discipline (DTECH initially)
+and updates all four tab percentages without leaving the source index.
 A full page reload or expired Google access requires reconnecting Drive.
 This live summary reader does not automatically
 change the curated Source Files link index.
