@@ -1841,6 +1841,11 @@ Verified MONTY headings map DTECH to `310 Digital Technology`, FOOD to `330 Food
 WOOD (including DVC) to `335 Graphics`, and TEXT to `400 Textiles`.
 Each tab shows only account summary rows, reported totals, the PDF period label,
 received date and original source link; transactions are never returned.
+After a successful read, all four discipline tab labels show their reported
+Totals `% Ann Bgt` from that same latest PDF (for example, `DTECH 90%`), without
+recalculating or combining account-row percentages. Connection, discipline switch
+and Refresh update all labels together. Blank/missing percentages are omitted,
+and labels are cleared while reloading, on failure or when access expires.
 Column positions and monetary totals are verified against the original PDF.
 Unsupported layouts, missing summaries or removed access show an error rather
 than substituting older figures. Both API endpoints require the existing module
