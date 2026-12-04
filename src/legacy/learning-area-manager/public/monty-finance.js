@@ -145,7 +145,7 @@
         temporaryToken = result.access_token;
         temporaryExpires = Date.now() + lifetime * 1000;
         connected = true;
-        connect.textContent = 'Change Google account';
+        connect.textContent = 'Reconnect Google Account';
         expiryTimer = setTimeout(() => {
           clearConnection();
           message('Google Drive access expired. Connect your school account again.', true);
@@ -171,7 +171,7 @@
       }
       csrf = config.csrf;
       connected = config.connected;
-      connect.textContent = connected ? 'Change Google account' : 'Connect Google Drive';
+      connect.textContent = connected ? 'Reconnect Google Account' : 'Connect Google Drive';
       if (connected) await load();
       else message('Connect the same school Google account you use for Learning Area Manager. Your connection will be remembered.');
     } catch (error) { message(error.message, true); }
