@@ -9,9 +9,14 @@
   const workspace = document.getElementById('la-budget-workspace');
   const sources = document.getElementById('la-budget-sources');
   const tabs = document.querySelectorAll('.la-budget-tabs a');
+  const strandPanel = document.getElementById('la-strand-panel');
+  const strandBudget = document.getElementById('la-strand-budget');
+  const strandHeading = document.getElementById('la-strand-heading');
+  const overviewApi = host.dataset.overviewApi;
   const disciplines = { dtech: 'DTECH', text: 'TEXT', food: 'FOOD', wood: 'WOOD' };
   let connected = false, csrf = '', sequence = 0;
   let temporaryClient, temporaryToken = '', temporaryExpires = 0, expiryTimer, setupNotice = '';
+  let selectedStrandButton;
 
   function message(text, error = false) {
     status.textContent = text + (setupNotice ? ' ' + setupNotice : '');
@@ -21,16 +26,24 @@
     if (!percentages || typeof percentages !== 'object' || Array.isArray(percentages)) {
       throw new Error('The MONTY tab percentages could not be verified.');
     }
-    for (const tab of tabs) {
-      const discipline = new URL(tab.href).searchParams.get('tab');
-      if (!Object.hasOwn(disciplines, discipline)) continue;
+    for (const discipline of Object.keys(disciplines)) {
       const percentage = percentages[discipline];
       if (percentage !== undefined && percentage !== '' &&
           (typeof percentage !== 'string' || !/^-?\d+(?:\.\d{1,2})?$/.test(percentage))) {
         throw new Error('The MONTY tab percentages could not be verified.');
       }
+    }
+    for (const tab of tabs) {
+      const discipline = new URL(tab.href).searchParams.get('tab');
+      if (!Object.hasOwn(disciplines, discipline)) continue;
+      const percentage = percentages[discipline];
       tab.textContent = disciplines[discipline] +
         (percentage !== undefined && percentage !== '' ? ` ${percentage}%` : '');
+    }
+    if (strandBudget) {
+      const percentage = percentages[host.dataset.discipline];
+      strandBudget.textContent = 'Budgets - ' +
+        (percentage !== undefined && percentage !== '' ? percentage + '%' : '% unavailable');
     }
   }
   function clearConnection() {
@@ -50,32 +63,34 @@
     return node;
   }
   function render(result) {
-    content.append(element('h4', result.heading));
+    if (!overviewApi) content.append(element('h4', result.heading));
     content.append(element('p', `${result.period}. Received ${result.source.receivedDate}; year folder ${result.source.year}.`));
-    const scroll = element('div'); scroll.className = 'la-monty-scroll';
-    const table = element('table'); table.className = 'la-monty-table';
-    table.append(element('caption', `${disciplines[host.dataset.discipline]} MONTY summary`));
-    const thead = element('thead'), headerRow = element('tr');
-    for (const label of result.headers) {
-      const th = element('th', label); th.scope = 'col'; headerRow.append(th);
-    }
-    thead.append(headerRow);
-    table.append(thead);
-    for (const [tag, rows] of [['tbody', result.rows], ['tfoot', [result.totals]]]) {
-      const group = element(tag);
-      for (const cells of rows) {
-        const row = element('tr');
-        cells.forEach((value, index) => {
-          const cell = element(index === 0 ? 'th' : 'td', value);
-          if (index === 0) cell.scope = 'row';
-          row.append(cell);
-        });
-        group.append(row);
+    if (!overviewApi) {
+      const scroll = element('div'); scroll.className = 'la-monty-scroll';
+      const table = element('table'); table.className = 'la-monty-table';
+      table.append(element('caption', `${disciplines[host.dataset.discipline]} MONTY summary`));
+      const thead = element('thead'), headerRow = element('tr');
+      for (const label of result.headers) {
+        const th = element('th', label); th.scope = 'col'; headerRow.append(th);
       }
-      table.append(group);
+      thead.append(headerRow);
+      table.append(thead);
+      for (const [tag, rows] of [['tbody', result.rows], ['tfoot', [result.totals]]]) {
+        const group = element(tag);
+        for (const cells of rows) {
+          const row = element('tr');
+          cells.forEach((value, index) => {
+            const cell = element(index === 0 ? 'th' : 'td', value);
+            if (index === 0) cell.scope = 'row';
+            row.append(cell);
+          });
+          group.append(row);
+        }
+        table.append(group);
+      }
+      scroll.append(table);
+      content.append(scroll);
     }
-    scroll.append(table);
-    content.append(scroll);
     const source = element('a', 'Open source PDF: ' + result.source.title);
     source.href = result.source.url;
     const paragraph = element('p'); paragraph.append(source); content.append(paragraph);
@@ -84,6 +99,7 @@
     const requestNumber = ++sequence;
     content.replaceChildren();
     setTabPercentages({});
+    if (strandPanel?.hidden) return;
     if (!connected || (temporaryToken && temporaryExpires <= Date.now())) {
       clearConnection();
       message('Connect your school Google account to read the latest MONTY summary.');
@@ -93,7 +109,7 @@
     message('Checking year folders and reading the newest MONTY PDF...');
     let reconnectRequired = false;
     try {
-      const response = await fetch(host.dataset.api + host.dataset.discipline, {
+      const response = await fetch(overviewApi || host.dataset.api + host.dataset.discipline, {
         credentials: 'same-origin', cache: 'no-store',
         ...(temporaryToken ? { headers: { 'x-monty-drive-token': temporaryToken } } : {})
       });
@@ -190,7 +206,8 @@
       const response = await fetch(host.dataset.api + 'connect', {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'x-monty-csrf': csrf },
-        body: JSON.stringify({ tab: new URL(location.href).searchParams.get('tab') || 'dtech' })
+        body: JSON.stringify(overviewApi ? { tab: host.dataset.discipline, returnTo: 'strands' } :
+          { tab: new URL(location.href).searchParams.get('tab') || 'dtech' })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Google sign-in could not start. Please retry.');
@@ -203,6 +220,40 @@
     finally { connect.disabled = false; }
   });
   refresh.addEventListener('click', load);
+  if (strandPanel) {
+    const buttons = document.querySelectorAll('[data-strand]');
+    const close = document.getElementById('la-strand-close');
+    const main = strandPanel.closest('main');
+    function openStrand(button) {
+      const staffPanel = document.getElementById('la-checklist-panel');
+      const staffClose = document.getElementById('la-checklist-close');
+      if (staffClose?.disabled) return;
+      if (staffPanel && !staffPanel.hidden) staffClose.click();
+      selectedStrandButton = button;
+      host.dataset.discipline = button.dataset.strand;
+      strandHeading.textContent = disciplines[host.dataset.discipline] + ' Strand Overview';
+      strandBudget.href = host.dataset.budgetUrl + '?tab=' + host.dataset.discipline;
+      for (const row of buttons) row.setAttribute('aria-expanded', String(row === button));
+      strandPanel.hidden = false;
+      main.classList.add('la-strand-open');
+      strandHeading.focus();
+      load();
+    }
+    for (const button of buttons) button.addEventListener('click', () => openStrand(button));
+    close.addEventListener('click', () => {
+      ++sequence;
+      strandPanel.hidden = true;
+      main.classList.remove('la-strand-open');
+      selectedStrandButton?.setAttribute('aria-expanded', 'false');
+      selectedStrandButton?.focus();
+    });
+    strandPanel.addEventListener('keydown', event => {
+      if (event.key === 'Escape') close.click();
+    });
+    const selected = new URL(location.href).searchParams.get('strand');
+    const initial = [...buttons].find(button => button.dataset.strand === selected);
+    if (initial) openStrand(initial);
+  }
   function select(selected) {
     workspace.hidden = selected === 'sources';
     sources.hidden = selected !== 'sources';
@@ -226,10 +277,13 @@
     select(discipline);
   });
   globalThis.addEventListener('popstate', () => {
+    if (overviewApi) return;
     const discipline = new URL(location.href).searchParams.get('tab') || 'dtech';
     if (Object.hasOwn(disciplines, discipline) || discipline === 'sources') select(discipline);
     else location.reload();
   });
-  globalThis.addEventListener('pageshow', event => { if (event.persisted && !workspace.hidden) load(); });
+  globalThis.addEventListener('pageshow', event => {
+    if (event.persisted && (strandPanel ? !strandPanel.hidden : !workspace.hidden)) load();
+  });
   prepare();
 })();

@@ -112,9 +112,13 @@ function createMontyConnection({ query, env = process.env, fetchImpl = fetch, dr
     if (!['dtech', 'text', 'food', 'wood', 'sources'].includes(tab)) {
       throw new MontyConnectionError('Choose a valid budget tab before connecting Google.', 400);
     }
+    const returnTo = req.body.returnTo === undefined ? 'budget' : req.body.returnTo;
+    if (!['budget', 'strands'].includes(returnTo) || (returnTo === 'strands' && tab === 'sources')) {
+      throw new MontyConnectionError('Choose a valid Google connection return page.', 400);
+    }
     const config = configuration(env, req.baseUrl);
     const pending = { state: crypto.randomBytes(32).toString('base64url'),
-      verifier: crypto.randomBytes(32).toString('base64url'), owner: req.user.id, started: Date.now(), tab };
+      verifier: crypto.randomBytes(32).toString('base64url'), owner: req.user.id, started: Date.now(), tab, returnTo };
     req.session.montyGoogle = pending;
     await saveSession(req);
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -158,7 +162,8 @@ function createMontyConnection({ query, env = process.env, fetchImpl = fetch, dr
       accessToken: result.access_token, refreshToken: result.refresh_token,
       expiresAt: Date.now() + result.expires_in * 1000
     }, config.key, req.user.id)]);
-    res.redirect(req.baseUrl.replace(/\/api\/budget\/monty$/, '') + '/budget-resources?tab=' + pending.tab);
+    const baseUrl = req.baseUrl.replace(/\/api\/budget\/monty$/, '');
+    res.redirect(baseUrl + (pending.returnTo === 'strands' ? '/?strand=' : '/budget-resources?tab=') + pending.tab);
   }));
   async function unchanged(req, connectionId) {
     if (!persistent() && connectionId === null) return;
