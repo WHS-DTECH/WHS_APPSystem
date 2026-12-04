@@ -222,6 +222,8 @@
 .la-budget-table td a + a { margin-top: 10px; }
 .la-budget-table thead th { background: #e8f3ec; color: #245c43; }
 .la-budget-table tbody th { background: #f4f8f5; }
+.la-monty-reports a { color: #145e46; overflow-wrap: anywhere; }
+.la-monty-reports li + li { margin-top: 10px; }
 .la-document-table td { min-width: 110px; padding: 8px; border: 1px solid var(--la-line); vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
 .la-timetable-panel { min-width: 0; margin-top: 0; }
 .la-timetable-scroll { overflow-x: auto; }

@@ -4,8 +4,28 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const express = require('express');
 const { createModuleRouter } = require('./app');
-const { renderShell, renderCourseDevelopment } = require('./shell');
+const { renderShell, renderCourseDevelopment, renderBudgetResources } = require('./shell');
 const { renderPgc } = require('./pgc');
+
+test('budget page indexes only MONTY PDFs below the table, newest first with the latest duplicate files', () => {
+  const html = renderBudgetResources({ baseUrl: '/module/', coreUrl: '', standalone: false });
+  const section = html.match(/<section class="la-panel la-monty-reports"[^>]*>(.*?)<\/section>/s)[1];
+  assert.ok(html.indexOf('id="monty-reports-heading"') > html.indexOf('</table>'));
+  assert.match(section, /<h2 id="monty-reports-heading">MONTY Finance Reports<\/h2>/);
+  assert.deepEqual([...section.matchAll(/<h3>(\d+)<\/h3>/g)].map(match => match[1]), ['2026']);
+  const reports = [...section.matchAll(/href="https:\/\/drive\.google\.com\/file\/d\/([^/]+)\/view">MONTY Budget Holder Report - received ([\d-]+)\.pdf<\/a>/g)]
+    .map(match => [match[2], match[1]]);
+  assert.deepEqual(reports, [
+    ['2026-10-05', '1pfZAT8HMZEjm__fqPhBdO1LydtWhIpab'],
+    ['2026-09-10', '1c5YJ9X_9M9rGv-OmpiBSa7gL80PYxhT2'],
+    ['2026-08-11', '1xnWIq-Al1vHsV5BNbJ7cxYvjnitL5sOB'],
+    ['2026-06-17', '1mqqlS-Voe2HiK53fJRE-KAJI5lOR7Fj2'],
+    ['2026-05-13', '1tTC3v01KsXnA76K1UaiADLYfHIy4o2_p'],
+    ['2026-04-18', '1tuG6QzQt77ajE8yaJLmH9XBiF78XqnJi']
+  ]);
+  assert.equal((section.match(/https:\/\/drive\.google\.com\/file\/d\//g) || []).length, 6);
+  assert.match(section, /href="https:\/\/drive\.google\.com\/drive\/folders\/1M2A2nsd-IZtApEnu2GDbKXkXEFKU0cWj"/);
+});
 
 test('module denies anonymous/student access and accepts a supplied teacher identity', async () => {
   let user;

@@ -1817,6 +1817,13 @@ with Budgets 2026 and Budgets 2027 columns. The eight cells index 13 original
 Google Sheets files, with the finance-issued budget first and supporting
 plans/forms below it. Links open the original files directly; no files are
 copied, imported or re-shared, and Google enforces their existing permissions.
+Below the table, MONTY Finance Reports indexes the six explicitly MONTY-named
+PDFs found in the parent budget folder's year folders, grouped by containing
+year (currently 2026) and newest received date first. The index keeps one link
+per received date, choosing the most recently modified Drive file when names
+are duplicated. Older reports without MONTY in their names are excluded.
+This is a curated link index, not an automatic Drive sync; new reports require
+an index update. The original PDFs and their sharing permissions are unchanged.
 The Department Overview's Staff Overview panel is available only to users with
 verified Technology HoLA access, including administrators whose leadership is
 independently verified; administrator access alone is insufficient. It reads active cards in Trello order from
