@@ -1,9 +1,10 @@
 const express = require('express');
 const path = require('path');
+const crypto = require('crypto');
 const { renderShell, renderCourseDevelopment } = require('./shell');
 const { renderPgc, renderProfile } = require('./pgc');
 const { createDocumentRouter } = require('./documentRoutes');
-const { readStaffOverviewCards } = require('./staffOverviewTrello');
+const { readStaffOverviewCards, readStaffOverviewChecklists, updateStaffOverviewItem } = require('./staffOverviewTrello');
 const normalise = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const STAFF_OVERVIEW_DEPARTMENT = 'Technology';
 
@@ -101,6 +102,50 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       res.status(error.status === 503 ? 503 : 502).json({ error: 'Staff Overview is unavailable.', code });
     }
   });
+  function staffChecklistAccess(req, res, next) {
+    if (!req.canViewStaffOverview) {
+      return res.status(403).json({ error: 'Staff Overview is not available for this department.' });
+    }
+    if (!req.session) return res.status(503).json({ error: 'Your session is unavailable. Reload the page.' });
+    if (!req.session.staffOverviewCsrf) req.session.staffOverviewCsrf = crypto.randomBytes(32).toString('hex');
+    if (req.method !== 'GET') {
+      const actual = Buffer.from(req.get('x-staff-overview-csrf') || '');
+      const expected = Buffer.from(req.session.staffOverviewCsrf);
+      if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
+        return res.status(403).json({ error: 'Your session changed. Reload the checklist and try again.' });
+      }
+    }
+    next();
+  }
+  function checklistError(res, error) {
+    console.error('Staff Overview checklist operation failed:', error.code || 'unavailable', error.status || '');
+    const status = [400, 409, 503].includes(error.status) ? error.status : 502;
+    const message = status === 400 ? 'Invalid checklist change.'
+      : status === 409 ? 'The card or checklist changed in Trello. Refresh the checklist before saving.'
+      : status === 503 ? 'Checklist access is not configured. Ask the administrator to check the Trello connection.'
+      : 'Trello could not confirm the checklist. Refresh it and check before retrying.';
+    res.status(status).json({ error: message });
+  }
+  const checklistAccess = [teamData, staffOverviewAccess, staffChecklistAccess];
+  router.get('/api/staff-overview/cards/:card/checklists', ...checklistAccess, async (req, res) => {
+    try {
+      const checklists = await readStaffOverviewChecklists(req.params.card, { env: trelloEnv, fetchImpl: trelloFetch });
+      res.json({ checklists, csrf: req.session.staffOverviewCsrf });
+    } catch (error) { checklistError(res, error); }
+  });
+  router.put('/api/staff-overview/cards/:card/checklists/:checklist/items/:item',
+    ...checklistAccess, express.json({ limit: '2kb' }), async (req, res) => {
+      if (!req.body || Object.keys(req.body).sort().join(',') !== 'expectedState,state') {
+        return res.status(400).json({ error: 'Invalid checklist change.' });
+      }
+      try {
+        const checklists = await updateStaffOverviewItem({
+          cardId: req.params.card, checklistId: req.params.checklist, itemId: req.params.item,
+          state: req.body.state, expectedState: req.body.expectedState
+        }, { env: trelloEnv, fetchImpl: trelloFetch });
+        res.json({ checklists });
+      } catch (error) { checklistError(res, error); }
+    });
   router.get('/staff-development', teamData, (req, res) => {
       const team = req.team;
       const canViewDepartment = team.access.all || team.access.departments.length > 0;

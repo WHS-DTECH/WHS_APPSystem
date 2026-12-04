@@ -131,11 +131,12 @@ test('Disciplines & Strands subject choices update selection without claiming co
   assert.equal(status.textContent, 'Choose a subject. Disciplines & Strands resources are not connected yet.');
 });
 
-test('Staff Overview reports loading, empty and unavailable states and retries with safe Trello links', async () => {
+test('Staff Overview reports loading, empty and unavailable states and retries with checklist buttons', async () => {
   function node(dataset = {}) {
     return {
-      dataset, children: [], listeners: {}, hidden: false, disabled: false, textContent: '',
+      dataset, children: [], listeners: {}, attributes: {}, hidden: false, disabled: false, textContent: '',
       addEventListener(event, listener) { this.listeners[event] = listener; },
+      setAttribute(name, value) { this.attributes[name] = value; },
       appendChild(child) { this.children.push(child); },
       replaceChildren(...children) { this.children = children; }
     };
@@ -149,7 +150,7 @@ test('Staff Overview reports loading, empty and unavailable states and retries w
   const outcomes = [
     new Error('offline'),
     { ok: true, json: async () => ({ cards: [] }) },
-    { ok: true, json: async () => ({ cards: [{ title: 'Staff checklist', url: 'https://trello.com/c/card123/staff-checklist' }] }) }
+    { ok: true, json: async () => ({ cards: [{ id: '1'.repeat(24), title: 'Staff checklist', url: 'https://trello.com/c/card123/staff-checklist' }] }) }
   ];
   const document = {
     getElementById: id => elements[id] || null,
@@ -177,9 +178,79 @@ test('Staff Overview reports loading, empty and unavailable states and retries w
   const link = elements['la-staff-overview-cards'].children[0];
   assert.equal(elements['la-staff-overview-status'].textContent, '');
   assert.equal(link.textContent, 'Staff checklist');
-  assert.equal(link.href, 'https://trello.com/c/card123/staff-checklist');
-  assert.equal(link.target, '_blank');
-  assert.equal(link.rel, 'noopener noreferrer');
+  assert.equal(link.type, 'button');
+  assert.equal(link.attributes['aria-controls'], 'la-checklist-panel');
+});
+
+test('staff code opens the checklist, saves confirmed ticks and requires refresh after a failed save', async () => {
+  const classes = new Set();
+  const main = { classList: { add: name => classes.add(name), remove: name => classes.delete(name) } };
+  function node(tag = '') {
+    return {
+      tag, children: [], listeners: {}, attributes: {}, dataset: {}, hidden: false, disabled: false,
+      textContent: '', checked: false,
+      addEventListener(event, listener) { this.listeners[event] = listener; },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      appendChild(child) { this.children.push(child); },
+      replaceChildren(...children) { this.children = children; },
+      closest() { return main; },
+      focus() { this.focused = true; },
+      querySelectorAll(selector) {
+        return this.children.flatMap(child => [...(child.tag === selector ? [child] : []), ...child.querySelectorAll(selector)]);
+      }
+    };
+  }
+  const ids = ['la-staff-overview', 'la-staff-overview-status', 'la-staff-overview-cards',
+    'la-staff-overview-retry', 'la-checklist-panel', 'la-checklist-heading', 'la-checklist-status',
+    'la-checklist-items', 'la-checklist-close', 'la-checklist-refresh', 'la-checklist-trello'];
+  const elements = Object.fromEntries(ids.map(id => [id, node()]));
+  elements['la-staff-overview'].dataset.api = '/api/staff-overview';
+  const card = { id: '1'.repeat(24), title: 'RS', url: 'https://trello.com/c/card123/rs' };
+  const lists = [{ id: '2'.repeat(24), name: '<Tasks>', checkItems: [
+    { id: '3'.repeat(24), name: '<Review unit>', state: 'incomplete' }
+  ] }];
+  const requests = [];
+  let rejectSave = false;
+  const document = { getElementById: id => elements[id] || null, querySelectorAll: () => [], createElement: node };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/learning-area-manager.js'), 'utf8'), {
+    document, URL, fetch: async (url, options) => {
+      requests.push({ url, options });
+      if (options.method === 'PUT') {
+        if (rejectSave) return { ok: false, json: async () => ({ error: 'Changed in Trello.' }) };
+        lists[0].checkItems[0].state = JSON.parse(options.body).state;
+      }
+      return { ok: true, json: async () => structuredClone(url === '/api/staff-overview'
+        ? { cards: [card] } : { checklists: lists, csrf: 'session-token' }) };
+    }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const button = elements['la-staff-overview-cards'].children[0];
+  await button.listeners.click();
+  assert.equal(elements['la-checklist-panel'].hidden, false);
+  assert.ok(classes.has('la-checklist-open'));
+  assert.equal(elements['la-checklist-heading'].textContent, 'RS checklist');
+  assert.equal(elements['la-checklist-trello'].href, card.url);
+  assert.equal(elements['la-checklist-status'].textContent, '0 of 1 complete');
+  let input = elements['la-checklist-items'].querySelectorAll('input')[0];
+  input.checked = true;
+  await input.listeners.change();
+  assert.equal(elements['la-checklist-status'].textContent, '1 of 1 complete');
+  const write = requests.find(request => request.options.method === 'PUT');
+  assert.equal(write.options.headers['x-staff-overview-csrf'], 'session-token');
+  assert.deepEqual(JSON.parse(write.options.body), { state: 'complete', expectedState: 'incomplete' });
+  rejectSave = true;
+  input = elements['la-checklist-items'].querySelectorAll('input')[0];
+  input.checked = false;
+  await input.listeners.change();
+  assert.equal(input.checked, true);
+  assert.equal(input.disabled, true);
+  assert.match(elements['la-checklist-status'].textContent, /Changed in Trello.*Refresh/);
+  await elements['la-checklist-refresh'].listeners.click();
+  assert.equal(elements['la-checklist-items'].querySelectorAll('input')[0].disabled, false);
+  elements['la-checklist-close'].listeners.click();
+  assert.equal(elements['la-checklist-panel'].hidden, true);
+  assert.equal(classes.has('la-checklist-open'), false);
+  assert.equal(button.focused, true);
 });
 
 test('Staff Overview is visible and retrievable only for its mapped HoLA department', async t => {
@@ -189,10 +260,14 @@ test('Staff Overview is visible and retrievable only for its mapped HoLA departm
   const calls = [];
   const env = {
     TEACHER_PLANNER_TRELLO_API_KEY: 'a'.repeat(32),
-    TEACHER_PLANNER_TRELLO_TOKEN: 't'.repeat(32)
+    TEACHER_PLANNER_TRELLO_TOKEN: 't'.repeat(32),
+    TEACHER_PLANNER_TRELLO_WRITE_TOKEN: 'w'.repeat(32)
   };
+  const session = {};
+  const checklists = [{ id: '2'.repeat(24), idCard: '1'.repeat(24), name: 'Tasks',
+    checkItems: [{ id: '3'.repeat(24), name: 'Review unit', state: 'incomplete' }] }];
   const app = express();
-  app.use((req, res, next) => { req.user = user; next(); });
+  app.use((req, res, next) => { req.user = user; req.session = session; next(); });
   app.use('/module/', createModuleRouter({
     trelloEnv: env,
     loadTeam: async () => ({
@@ -211,6 +286,8 @@ test('Staff Overview is visible and retrievable only for its mapped HoLA departm
         body = { id: '6b020b3780a1adbed48fd7a8', name: 'School Email ToDo', shortLink: 'QsFC8J3m', closed: false };
       } else if (url.pathname === '/1/tokens/' + env.TEACHER_PLANNER_TRELLO_TOKEN) {
         body = { permissions: [{ modelType: 'board', idModel: '6b020b3780a1adbed48fd7a8', read: true, write: false }] };
+      } else if (url.pathname === '/1/tokens/' + env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN) {
+        body = { permissions: [{ modelType: 'board', idModel: '6b020b3780a1adbed48fd7a8', read: true, write: true }], dateExpires: null };
       } else if (url.pathname === '/1/lists/6b1140cbf127a27aa438d58e') {
         body = { id: '6b1140cbf127a27aa438d58e', idBoard: '6b020b3780a1adbed48fd7a8', name: 'Staff Overview', closed: false };
       } else if (url.pathname === '/1/lists/6b1140cbf127a27aa438d58e/cards') {
@@ -219,6 +296,14 @@ test('Staff Overview is visible and retrievable only for its mapped HoLA departm
           idList: '6b1140cbf127a27aa438d58e', name: 'Staff checklist',
           url: 'https://trello.com/c/card123/staff-checklist', closed: false, pos: 1024
         }];
+      } else if (url.pathname === '/1/cards/' + '1'.repeat(24)) {
+        body = { id: '1'.repeat(24), idBoard: '6b020b3780a1adbed48fd7a8',
+          idList: '6b1140cbf127a27aa438d58e', closed: false };
+      } else if (url.pathname === '/1/cards/' + '1'.repeat(24) + '/checklists') {
+        body = checklists;
+      } else if (url.pathname.endsWith('/checkItem/' + '3'.repeat(24)) && options.method === 'PUT') {
+        checklists[0].checkItems[0].state = JSON.parse(options.body).state;
+        body = checklists[0].checkItems[0];
       } else {
         throw new Error('Unexpected Trello request: ' + url.pathname);
       }
@@ -241,17 +326,33 @@ test('Staff Overview is visible and retrievable only for its mapped HoLA departm
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await response.json(), {
-    cards: [{ title: 'Staff checklist', url: 'https://trello.com/c/card123/staff-checklist' }]
+    cards: [{ id: '1'.repeat(24), title: 'Staff checklist', url: 'https://trello.com/c/card123/staff-checklist' }]
   });
   assert.ok(calls.every(({ options }) => options.method === 'GET'));
   assert.equal(calls.filter(({ url: requestUrl }) => requestUrl.pathname.endsWith('/cards')).length, 1);
   assert.equal(calls.filter(({ url: requestUrl }) => requestUrl.pathname.includes('/lists/')).length, 2);
+  const detailsUrl = url + 'api/staff-overview/cards/' + '1'.repeat(24) + '/checklists';
+  const itemUrl = detailsUrl + '/' + '2'.repeat(24) + '/items/' + '3'.repeat(24);
+  const details = await (await fetch(detailsUrl)).json();
+  assert.equal(details.checklists[0].checkItems[0].state, 'incomplete');
+  const put = csrf => fetch(itemUrl, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-staff-overview-csrf': csrf },
+    body: JSON.stringify({ state: 'complete', expectedState: 'incomplete' })
+  });
+  const beforeCsrf = calls.length;
+  assert.equal((await put('wrong')).status, 403);
+  assert.equal(calls.length, beforeCsrf);
+  assert.equal((await put(details.csrf)).status, 200);
+  assert.equal(checklists[0].checkItems[0].state, 'complete');
+  assert.equal((await put(details.csrf)).status, 409);
 
   department = 'Science';
   html = await (await fetch(url)).text();
   assert.doesNotMatch(html, /id="la-staff-overview"/);
   const callsBeforeDeniedRequest = calls.length;
   assert.equal((await fetch(url + 'api/staff-overview')).status, 403);
+  assert.equal((await fetch(detailsUrl)).status, 403);
+  assert.equal((await put(details.csrf)).status, 403);
   assert.equal(calls.length, callsBeforeDeniedRequest, 'other departments never trigger a Trello read');
 
   department = '';

@@ -30,6 +30,14 @@
   const status = document.getElementById('la-staff-overview-status');
   const cards = document.getElementById('la-staff-overview-cards');
   const retry = document.getElementById('la-staff-overview-retry');
+  const checklistPanel = document.getElementById('la-checklist-panel');
+  const checklistHeading = document.getElementById('la-checklist-heading');
+  const checklistStatus = document.getElementById('la-checklist-status');
+  const checklistItems = document.getElementById('la-checklist-items');
+  const checklistClose = document.getElementById('la-checklist-close');
+  const checklistRefresh = document.getElementById('la-checklist-refresh');
+  const checklistTrello = document.getElementById('la-checklist-trello');
+  let selectedCard, selectedButton, csrf, requestVersion = 0, saving = false;
 
   function safeCardUrl(value) {
     const url = new URL(value);
@@ -38,6 +46,113 @@
       throw new Error('Invalid card URL.');
     }
     return url.href;
+  }
+
+  async function checklistRequest(url, options = {}) {
+    const response = await fetch(url, { cache: 'no-store', ...options });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The checklist could not be loaded. Please refresh it.');
+    if (!Array.isArray(data.checklists) || data.checklists.some(list =>
+      !list || typeof list.name !== 'string' || !/^[0-9a-f]{24}$/i.test(list.id) ||
+      !Array.isArray(list.checkItems) || list.checkItems.some(item =>
+        !item || typeof item.name !== 'string' || !/^[0-9a-f]{24}$/i.test(item.id) ||
+        !['complete', 'incomplete'].includes(item.state)))) {
+      throw new Error('Invalid checklist response. Please refresh it.');
+    }
+    return data;
+  }
+
+  function setSaving(value) {
+    saving = value;
+    checklistClose.disabled = value;
+    checklistRefresh.disabled = value;
+    cards.querySelectorAll('button').forEach(button => { button.disabled = value; });
+    checklistItems.querySelectorAll('input').forEach(input => { input.disabled = value; });
+  }
+
+  function renderChecklists(lists) {
+    checklistItems.replaceChildren();
+    let total = 0, complete = 0;
+    for (const list of lists) {
+      const section = document.createElement('section');
+      section.className = 'la-checklist-group';
+      const heading = document.createElement('h4');
+      heading.textContent = list.name;
+      section.appendChild(heading);
+      for (const item of list.checkItems) {
+        total++;
+        if (item.state === 'complete') complete++;
+        const label = document.createElement('label');
+        label.className = 'la-checklist-item';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = item.state === 'complete';
+        const text = document.createElement('span');
+        text.textContent = item.name;
+        input.addEventListener('change', async () => {
+          const state = input.checked ? 'complete' : 'incomplete';
+          setSaving(true);
+          checklistStatus.textContent = 'Saving to Trello...';
+          let confirmed = false;
+          try {
+            const data = await checklistRequest(panel.dataset.api + '/cards/' + selectedCard.id +
+              '/checklists/' + list.id + '/items/' + item.id, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', 'x-staff-overview-csrf': csrf },
+              body: JSON.stringify({ state, expectedState: item.state })
+            });
+            renderChecklists(data.checklists);
+            confirmed = true;
+          } catch (error) {
+            input.checked = item.state === 'complete';
+            checklistStatus.textContent = error.message + ' Refresh to check the saved state.';
+          } finally {
+            setSaving(false);
+            if (!confirmed) checklistItems.querySelectorAll('input').forEach(entry => { entry.disabled = true; });
+          }
+        });
+        label.appendChild(input);
+        label.appendChild(text);
+        section.appendChild(label);
+      }
+      checklistItems.appendChild(section);
+    }
+    checklistStatus.textContent = total ? `${complete} of ${total} complete` : 'No checklist items on this card.';
+  }
+
+  async function openChecklist(card, button) {
+    if (saving) return;
+    selectedCard = card;
+    selectedButton = button;
+    const version = ++requestVersion;
+    cards.querySelectorAll('button').forEach(entry => entry.setAttribute('aria-expanded', String(entry === button)));
+    checklistPanel.hidden = false;
+    panel.closest('main').classList.add('la-checklist-open');
+    checklistHeading.textContent = card.title + ' checklist';
+    checklistTrello.href = safeCardUrl(card.url);
+    checklistHeading.focus();
+    checklistItems.replaceChildren();
+    checklistStatus.textContent = 'Loading checklist...';
+    try {
+      const data = await checklistRequest(panel.dataset.api + '/cards/' + card.id + '/checklists');
+      if (version !== requestVersion) return;
+      if (typeof data.csrf !== 'string' || !data.csrf) throw new Error('Your session changed. Refresh the checklist.');
+      csrf = data.csrf;
+      renderChecklists(data.checklists);
+    } catch (error) {
+      if (version === requestVersion) checklistStatus.textContent = error.message;
+    }
+  }
+
+  if (checklistPanel) {
+    checklistClose.addEventListener('click', () => {
+      ++requestVersion;
+      checklistPanel.hidden = true;
+      panel.closest('main').classList.remove('la-checklist-open');
+      selectedButton?.setAttribute('aria-expanded', 'false');
+      selectedButton?.focus();
+    });
+    checklistRefresh.addEventListener('click', () => openChecklist(selectedCard, selectedButton));
   }
 
   async function loadCards() {
@@ -54,7 +169,7 @@
       if (!response.ok) throw new Error('Staff Overview request failed.');
       const data = await response.json();
       if (!Array.isArray(data?.cards) || data.cards.some(card =>
-        !card || typeof card.title !== 'string' || typeof card.url !== 'string')) {
+        !card || !/^[0-9a-f]{24}$/i.test(card.id) || typeof card.title !== 'string' || typeof card.url !== 'string')) {
         throw new Error('Invalid Staff Overview response.');
       }
       if (!data.cards.length) {
@@ -63,13 +178,15 @@
       }
 
       for (const card of data.cards) {
-        const link = document.createElement('a');
-        link.className = 'la-staff-overview-card';
-        link.href = safeCardUrl(card.url);
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = card.title;
-        cards.appendChild(link);
+        safeCardUrl(card.url);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'la-staff-overview-card';
+        button.textContent = card.title;
+        button.setAttribute('aria-controls', 'la-checklist-panel');
+        button.setAttribute('aria-expanded', 'false');
+        button.addEventListener('click', () => openChecklist(card, button));
+        cards.appendChild(button);
       }
       status.textContent = '';
     } catch {
