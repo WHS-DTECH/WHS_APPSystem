@@ -46,9 +46,34 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     const budgetHtml = await budgetResponse.text();
     assert.match(budgetHtml, /<h1>Budget &amp; Resources<\/h1>/);
     assert.match(budgetHtml, /<th scope="col">Disciplines<\/th><th scope="col">Budgets 2026<\/th><th scope="col">Budgets 2027<\/th>/);
-    for (const discipline of ['TEXT', 'WOOD/DVC', 'DTECH', 'FOOD']) {
-      assert.ok(budgetHtml.includes(`<tr><th scope="row">${discipline}</th><td></td><td></td></tr>`));
-    }
+    const budgetRows = [...budgetHtml.matchAll(/<tr><th scope="row">([^<]+)<\/th>(.*?)<\/tr>/gs)];
+    assert.deepEqual(budgetRows.map(row => row[1]), ['TEXT', 'WOOD/DVC', 'DTECH', 'FOOD']);
+    const cells = budgetRows.flatMap(row => [...row[2].matchAll(/<td>(.*?)<\/td>/gs)]
+      .map(cell => [...cell[1].matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(link => [link[2], link[1]])));
+    const sheet = id => `https://docs.google.com/spreadsheets/d/${id}/edit`;
+    assert.equal(cells.length, 8);
+    assert.equal(cells.flat().length, 13);
+    assert.deepEqual(cells, [
+      [['Textiles budget spreadsheet', sheet('1J8jq9cS8w_0WoYFKinXwt4XfN-vjGP_n')]],
+      [['Textiles budget spreadsheet', sheet('1m9tUGei2VNz12YD4Zk94pHk8vJBuzyJt')]],
+      [['Hard Materials budget spreadsheet', sheet('1XhRnV_sX86ZKuZOIbz5guYPrAmBl4TCS')]],
+      [['Hard Materials Tech budget spreadsheet', sheet('1TUite42F848QheNX9xq4qPxsyluB7a2D')]],
+      [
+        ['Digital Technology budget spreadsheet', sheet('1AdYPUEQx_wbhDesZtiHXCNZ1ShtLu9Pe')],
+        ['DTECH working budget plan', sheet('1QffU7VDs-8_eGpgSMOzPROVDPTPfYZfQDHydI3WFfxk')],
+        ['DTECH master capital items request form', sheet('18u1RLwuWrqljtQjITOwY_r2MPis66Wiar8Il0RCMB0A')]
+      ],
+      [
+        ['Digital Technology budget spreadsheet', sheet('1MrZy1jeergwWZ70zGxay1NYiLwwbIfj4')],
+        ['DTECH working budget plan', sheet('1vNtpwpcRVkLyLjwX-Ep5q3-AkzQWoWum6FKERkiJwDg')],
+        ['DTECH master budget application form', sheet('1uY3w5mICy2MiC5BnzrEzKdN4-zlVj_wVP4XTG3hT0cc')]
+      ],
+      [
+        ['Food budget spreadsheet', sheet('1yux8VLMNw3I0iKVCRj3minaY8izaiyEl')],
+        ['Capital request \u2014 Food Room Fridge', sheet('1ZMBcEQbsViZGFByxYwzqZ8LAQ0sDuB_otlAvix0trTg')]
+      ],
+      [['Food budget spreadsheet', sheet('1K24al2su0i6G1MKYIMn9F3ay8y1iCgpE')]]
+    ]);
     assert.match(budgetHtml, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
     assert.match(html, /class="la-team-home is-active" href="\?view=my-work" aria-label="My Dept Work" title="My Dept Work" aria-current="page"/);
     assert.match(html, /<circle cx="5" cy="19" r="2"\/>/);

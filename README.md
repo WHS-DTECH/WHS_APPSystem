@@ -1813,8 +1813,10 @@ navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
 Budget & Resources opens `/budget-resources` within the module, with a return
 link to the homepage. Its table lists TEXT, WOOD/DVC, DTECH and FOOD in separate rows
-with Budgets 2026 and Budgets 2027 columns. Amounts are blank; no budget
-or resource records are connected.
+with Budgets 2026 and Budgets 2027 columns. The eight cells index 13 original
+Google Sheets files, with the finance-issued budget first and supporting
+plans/forms below it. Links open the original files directly; no files are
+copied, imported or re-shared, and Google enforces their existing permissions.
 The Department Overview's Staff Overview panel is available only to users with
 verified Technology HoLA access, including administrators whose leadership is
 independently verified; administrator access alone is insufficient. It reads active cards in Trello order from
