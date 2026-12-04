@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const { renderShell, renderCourseDevelopment, renderBudgetResources } = require('./shell');
 const { renderPgc, renderProfile } = require('./pgc');
 const { createDocumentRouter } = require('./documentRoutes');
+const { configuration: driveConfiguration } = require('./documentDrive');
+const { createMontyFinance, DEPARTMENTS } = require('./montyFinance');
 const { readStaffOverviewCards, readStaffOverviewChecklists, updateStaffOverviewItem } = require('./staffOverviewTrello');
 const normalise = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const STAFF_OVERVIEW_DEPARTMENT = 'Technology';
@@ -14,7 +16,8 @@ function canViewStaffOverview(departments) {
 
 // Embedded hosting supplies req.user from Global Control; never trust identity headers.
 function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEnv, documentDrive,
-  loadLeadershipDepartments, trelloEnv = process.env, trelloFetch } = {}) {
+  loadLeadershipDepartments, trelloEnv = process.env, trelloFetch,
+  montyEnv = process.env, montyFinance = createMontyFinance() } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -51,6 +54,26 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       standalone,
       activeTab: req.query.tab
     }));
+  });
+  router.get('/api/budget/monty/config', (req, res) => {
+    try {
+      const { clientId, scope } = driveConfiguration(montyEnv);
+      res.json({ clientId, scope });
+    } catch (error) {
+      console.error('MONTY Drive configuration failed:', error.name);
+      res.status(503).json({ error: error.message });
+    }
+  });
+  router.get('/api/budget/monty/:discipline', async (req, res) => {
+    if (!Object.hasOwn(DEPARTMENTS, req.params.discipline)) {
+      return res.status(400).json({ error: 'Choose DTECH, TEXT, FOOD or WOOD.' });
+    }
+    try {
+      res.json(await montyFinance.read(req.get('x-monty-drive-token') || '', req.user, req.params.discipline));
+    } catch (error) {
+      console.error('MONTY summary request failed:', error.name);
+      res.status(502).json({ error: error.message || 'MONTY finance summary is unavailable. Reconnect Google Drive and retry.' });
+    }
   });
   async function teamData(req, res, next) {
     try {

@@ -41,7 +41,7 @@ function renderSubjects(label = 'Filter by subject') {
     </div>`;
 }
 
-function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, subjectScript = false, wide = false }) {
+function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, subjectScript = false, budgetScript = false, wide = false }) {
   const asset = file => escape(baseUrl + 'framework/' + file);
   const date = new Intl.DateTimeFormat('en-NZ', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
@@ -73,6 +73,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
 ${script ? `<script src="${asset('staff-development.js')}" defer></script>` : ''}
 ${documentScript ? `<script src="${asset('pgc-documents.js')}" defer></script>` : ''}
 ${subjectScript ? `<script src="${asset('learning-area-manager.js')}" defer></script>` : ''}
+${budgetScript ? `<script src="${asset('monty-finance.js')}" defer></script>` : ''}
 ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
@@ -178,10 +179,22 @@ function renderBudgetResources({ baseUrl, coreUrl, standalone, activeTab = 'dtec
       ${selectedTab[0] === 'sources' ? sourceFiles : `
       <section class="la-budget-workspace" aria-labelledby="budget-workspace-heading">
         <h2 id="budget-workspace-heading">${escape(selectedTab[1])}</h2>
+        <div id="la-monty-summary" data-discipline="${escape(selectedTab[0])}" data-api="${escape(baseUrl + 'api/budget/monty/')}">
+          <h3>MONTY finance summary</h3>
+          <p>Connect your school Google account to read the newest MONTY report you can access. Figures refresh when you switch disciplines or choose Refresh.</p>
+          <div class="la-document-actions">
+            <button type="button" id="la-monty-connect">Connect Google Drive</button>
+            <button type="button" id="la-monty-refresh" disabled>Refresh</button>
+          </div>
+          <p id="la-monty-status" class="la-help" role="status" aria-live="polite">Preparing Google Drive connection...</p>
+          <div id="la-monty-content"></div>
+          <noscript>Enable JavaScript to connect Google Drive and read the latest MONTY summary.</noscript>
+        </div>
       </section>`}
     </div>
   </div>`;
-  return renderPage({ baseUrl, coreUrl, standalone, title: 'Budget & Resources', heading: 'Budget & Resources', body });
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Budget & Resources', heading: 'Budget & Resources', body,
+    budgetScript: selectedTab[0] !== 'sources' });
 }
 
 function renderShell({ baseUrl, coreUrl, standalone, activeView = 'department', showStaffOverview = false, now = new Date() }) {

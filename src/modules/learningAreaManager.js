@@ -85,7 +85,7 @@ function createLearningAreaManagerRouter({ env = process.env, dbQuery = coreQuer
     loadTeam: req => loadTeam(req.user, directoryQuery, dbQuery),
     loadLeadershipDepartments: req => verifiedLeadershipDepartments(req.user, directoryQuery, dbQuery),
     loadTimetable: (req, staffId) => loadTimetable(req.user, staffId, directoryQuery, dbQuery),
-    documentQuery: query, documentEnv: env, trelloEnv: env
+    documentQuery: query, documentEnv: env, trelloEnv: env, montyEnv: env
   }));
   return router;
 }
