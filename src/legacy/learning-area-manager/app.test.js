@@ -92,8 +92,9 @@ test('Strand Overview exposes only live aggregate budgets to the verified Techno
     [['text', 'TEXT'], ['food', 'FOOD'], ['dtech', 'DTECH'], ['wood', 'WOOD']]);
   const panel = html.match(/<aside[^>]+id="la-strand-panel"[\s\S]*?<\/aside>/)[0];
   assert.match(panel, /Tasks/);
-  assert.doesNotMatch(panel, /checkbox|trello/i);
-  assert.match(html, /data-overview-api="\/module\/api\/strand-overview\/budgets"/);
+  assert.doesNotMatch(panel, /checkbox|trello|la-monty-connect|la-monty-refresh|la-monty-status|la-monty-content/i);
+  assert.doesNotMatch(html, /framework\/monty-finance\.js/);
+  assert.match(panel, /data-api="\/module\/api\/strand-overview\/budgets"/);
   const response = await fetch(endpoint);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -118,7 +119,7 @@ test('Strand Overview exposes only live aggregate budgets to the verified Techno
   assert.equal((await fetch(endpoint)).status, 503);
 });
 
-test('Strand Overview switches live budget links, preserves zero and blank values, and cancels closed-panel reads', async () => {
+test('Strand Overview silently refreshes visible budgets without Google UI or overlapping automatic reads', async () => {
   const classes = new Set(['la-checklist-open']);
   const main = { classList: { add: name => classes.add(name), remove: name => classes.delete(name) } };
   function node() {
@@ -128,31 +129,38 @@ test('Strand Overview switches live budget links, preserves zero and blank value
       append(...children) { this.children.push(...children); }, replaceChildren(...children) { this.children = children; },
       click() { if (!this.disabled) return this.listeners.click?.(); } };
   }
-  const elements = Object.fromEntries(['la-monty-summary', 'la-monty-connect', 'la-monty-refresh', 'la-monty-status',
-    'la-monty-content', 'la-strand-panel', 'la-strand-budget', 'la-strand-heading', 'la-strand-close',
+  const elements = Object.fromEntries(['la-strand-summary', 'la-strand-status',
+    'la-strand-panel', 'la-strand-budget', 'la-strand-heading', 'la-strand-close',
     'la-checklist-panel', 'la-checklist-close'].map(id => [id, node()]));
   elements['la-strand-panel'].hidden = true;
   elements['la-checklist-close'].listeners.click = () => {
     elements['la-checklist-panel'].hidden = true;
     classes.delete('la-checklist-open');
   };
-  elements['la-monty-summary'].dataset = { api: '/module/api/budget/monty/',
-    overviewApi: '/module/api/strand-overview/budgets', discipline: 'dtech', budgetUrl: '/module/budget-resources' };
+  elements['la-strand-summary'].dataset = { api: '/module/api/strand-overview/budgets', budgetUrl: '/module/budget-resources' };
   const buttons = ['text', 'food', 'dtech', 'wood'].map(strand => Object.assign(node(), { dataset: { strand } }));
   const percentages = { text: '30', food: '97', dtech: '90', wood: '52' };
-  let reads = 0, fail = false, defer = false, finish;
+  let reads = 0, fail = false, plainFailure = false, defer = false, finish, poll;
+  const listeners = {};
+  const document = { getElementById: id => elements[id],
+    querySelectorAll: selector => selector === '[data-strand]' ? buttons : [],
+    visibilityState: 'visible', addEventListener(event, listener) { listeners[event] = listener; } };
   const flush = () => new Promise(resolve => setImmediate(resolve));
-  vm.runInNewContext(fs.readFileSync(require.resolve('./public/monty-finance.js'), 'utf8'), {
-    document: { getElementById: id => elements[id], querySelectorAll: selector => selector === '[data-strand]' ? buttons : [],
-      createElement: node },
-    URL, location: { href: 'https://school.example/module/' }, addEventListener() {}, clearTimeout() {},
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/learning-area-manager.js'), 'utf8'), {
+    document, URL, location: { href: 'https://school.example/module/' },
+    addEventListener(event, listener) { listeners[event] = listener; },
+    setInterval(callback) { poll = callback; },
     fetch: async (url, options) => {
-      if (url.endsWith('config')) return { ok: true, json: async () => ({ mode: 'persistent', connected: true, csrf: 'synthetic' }) };
       assert.equal(url, '/module/api/strand-overview/budgets');
       assert.equal(options.cache, 'no-store');
+      assert.equal(options.credentials, 'same-origin');
+      assert.equal(options.headers, undefined, 'Google credentials remain on the server');
       reads++;
+      if (plainFailure) return { ok: false, headers: { get: () => 'text/plain' },
+        json: async () => assert.fail('Plain-text access errors must not be parsed as JSON') };
       if (defer) return new Promise(resolve => { finish = () => resolve({ ok: true, json: async () => ({ percentages }) }); });
-      return { ok: !fail, status: fail ? 502 : 200, json: async () => fail ? { error: 'New report unavailable.' } :
+      return { ok: !fail, status: fail ? 502 : 200, headers: { get: () => 'application/json' },
+        json: async () => fail ? { error: 'New report unavailable.' } :
         { percentages: { ...percentages }, period: 'Synthetic period',
           source: { receivedDate: '2026-10-05', year: '2026', title: 'Synthetic MONTY', url: 'https://drive.google.com/file/d/synthetic/view' } } };
     }
@@ -163,7 +171,7 @@ test('Strand Overview switches live budget links, preserves zero and blank value
     button.click();
     await flush();
     assert.equal(elements['la-strand-heading'].textContent, button.dataset.strand.toUpperCase() + ' Strand Overview');
-    assert.equal(elements['la-strand-budget'].textContent, 'Budgets - ' + percentages[button.dataset.strand] + '%');
+    assert.equal(elements['la-strand-budget'].textContent, 'Budget - ' + percentages[button.dataset.strand] + '%');
     assert.equal(elements['la-strand-budget'].href, '/module/budget-resources?tab=' + button.dataset.strand);
     assert.equal(button.attributes['aria-expanded'], 'true');
   }
@@ -171,23 +179,50 @@ test('Strand Overview switches live budget links, preserves zero and blank value
   assert.equal(classes.has('la-checklist-open'), false);
   assert.equal(classes.has('la-strand-open'), true);
   percentages.wood = '0';
-  await elements['la-monty-refresh'].click();
-  assert.equal(elements['la-strand-budget'].textContent, 'Budgets - 0%');
+  await poll();
+  assert.equal(elements['la-strand-budget'].textContent, 'Budget - 0%');
+  assert.equal(elements['la-strand-status'].hidden, true, 'successful updates add no connection/report clutter');
   percentages.wood = '';
-  await elements['la-monty-refresh'].click();
-  assert.equal(elements['la-strand-budget'].textContent, 'Budgets - % unavailable');
+  await poll();
+  assert.equal(elements['la-strand-budget'].textContent, 'Budget - % unavailable');
+  assert.equal(elements['la-strand-status'].hidden, false);
   fail = true;
-  await elements['la-monty-refresh'].click();
-  assert.equal(elements['la-monty-status'].textContent, 'New report unavailable.');
-  assert.equal(elements['la-strand-budget'].textContent, 'Budgets - % unavailable');
+  await poll();
+  assert.match(elements['la-strand-status'].textContent, /New report unavailable/);
+  assert.match(elements['la-strand-status'].textContent, /budget link/);
+  assert.equal(elements['la-strand-budget'].textContent, 'Budget - % unavailable');
+  fail = false;
+  percentages.wood = '55';
+  document.visibilityState = 'hidden';
+  const beforeHidden = reads;
+  await poll();
+  assert.equal(reads, beforeHidden, 'background tabs do not fetch PDFs');
+  document.visibilityState = 'visible';
+  await listeners.visibilitychange();
+  assert.equal(elements['la-strand-budget'].textContent, 'Budget - 55%');
+  assert.equal(elements['la-strand-status'].hidden, true);
+  plainFailure = true;
+  await poll();
+  assert.equal(elements['la-strand-budget'].textContent, 'Budget - % unavailable');
+  assert.match(elements['la-strand-status'].textContent, /Budget access could not be verified/);
+  plainFailure = false;
+  await listeners.focus();
+  assert.equal(elements['la-strand-budget'].textContent, 'Budget - 55%');
   defer = true;
   buttons[0].click();
   await flush();
+  const beforePending = reads;
+  await poll();
+  await listeners.focus();
+  assert.equal(reads, beforePending, 'automatic triggers cannot overlap a pending read');
+  const beforeClose = elements['la-strand-budget'].textContent;
   elements['la-strand-close'].click();
   finish();
   await flush();
   assert.equal(elements['la-strand-panel'].hidden, true);
-  assert.equal(elements['la-monty-content'].children.length, 0);
+  assert.equal(elements['la-strand-budget'].textContent, beforeClose, 'responses cannot update closed panels');
+  await poll();
+  assert.equal(reads, beforePending, 'closed panels do not fetch PDFs');
   assert.equal(buttons[0].attributes['aria-expanded'], 'false');
 });
 

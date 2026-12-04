@@ -271,17 +271,12 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
           <h3 id="la-strand-heading" tabindex="-1">Strand Overview</h3>
           <button type="button" id="la-strand-close" aria-label="Close Strand Overview">Close</button>
         </div>
-        <div id="la-monty-summary" data-discipline="dtech" data-api="${escape(baseUrl + 'api/budget/monty/')}" data-overview-api="${escape(baseUrl + 'api/strand-overview/budgets')}" data-budget-url="${escape(baseUrl + 'budget-resources')}">
+        <div id="la-strand-summary" data-api="${escape(baseUrl + 'api/strand-overview/budgets')}" data-budget-url="${escape(baseUrl + 'budget-resources')}">
           <section class="la-checklist-group" aria-labelledby="la-strand-tasks-heading">
             <h4 id="la-strand-tasks-heading">Tasks</h4>
-            <a class="la-checklist-item la-strand-budget" id="la-strand-budget" href="${escape(baseUrl + 'budget-resources?tab=dtech')}">Budgets - % unavailable</a>
+            <a class="la-checklist-item la-strand-budget" id="la-strand-budget" href="${escape(baseUrl + 'budget-resources?tab=dtech')}" aria-live="polite">Budget - % unavailable</a>
           </section>
-          <div class="la-document-actions">
-            <button type="button" id="la-monty-connect">Connect Google Drive</button>
-            <button type="button" id="la-monty-refresh" disabled>Refresh</button>
-          </div>
-          <p id="la-monty-status" class="la-help" role="status" aria-live="polite">Connect Google Drive to load the latest MONTY budget percentage.</p>
-          <div id="la-monty-content"></div>
+          <p id="la-strand-status" class="la-help" role="alert" hidden></p>
           <noscript>Enable JavaScript to open Strand Overview and load MONTY percentages.</noscript>
         </div>
       </aside>` : ''}
@@ -342,7 +337,6 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
 <p><a href="${escape(coreUrl)}/contact">Contact Web Master</a></p>
 </footer>
 <script src="${asset('learning-area-manager.js')}" defer></script>
-${showStaffOverview && selectedView === 'department' ? `<script src="${asset('monty-finance.js')}" defer></script>` : ''}
 ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }

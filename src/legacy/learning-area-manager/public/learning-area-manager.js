@@ -203,3 +203,84 @@
   retry.addEventListener('click', loadCards);
   loadCards();
 })();
+
+(() => {
+  const host = document.getElementById('la-strand-summary');
+  if (!host) return;
+  const panel = document.getElementById('la-strand-panel');
+  const heading = document.getElementById('la-strand-heading');
+  const budget = document.getElementById('la-strand-budget');
+  const status = document.getElementById('la-strand-status');
+  const close = document.getElementById('la-strand-close');
+  const buttons = document.querySelectorAll('[data-strand]');
+  const main = panel.closest('main');
+  const disciplines = { text: 'TEXT', food: 'FOOD', dtech: 'DTECH', wood: 'WOOD' };
+  let selectedButton, selected, version = 0, loading = false;
+
+  async function load(force = false) {
+    if (panel.hidden || document.visibilityState === 'hidden' || (loading && !force)) return;
+    const request = ++version;
+    loading = true;
+    budget.textContent = 'Budget - loading...';
+    budget.setAttribute('aria-busy', 'true');
+    status.hidden = true;
+    status.textContent = '';
+    try {
+      const response = await fetch(host.dataset.api, { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok && !response.headers.get('content-type')?.includes('application/json')) {
+        throw new Error('Budget access could not be verified. Reload the page and retry.');
+      }
+      const result = await response.json();
+      if (request !== version) return;
+      if (!response.ok) throw new Error(result.error || 'The latest budget percentage is unavailable.');
+      const percentage = result.percentages?.[selected];
+      if (typeof percentage !== 'string' || !/^-?\d+(?:\.\d{1,2})?$/.test(percentage)) {
+        throw new Error('The latest MONTY has no verified budget percentage for ' + disciplines[selected] + '.');
+      }
+      budget.textContent = 'Budget - ' + percentage + '%';
+    } catch (error) {
+      if (request !== version) return;
+      budget.textContent = 'Budget - % unavailable';
+      status.textContent = error.message + ' Open the budget link for details, to connect Google or retry.';
+      status.hidden = false;
+    } finally {
+      if (request === version) {
+        loading = false;
+        budget.setAttribute('aria-busy', 'false');
+      }
+    }
+  }
+  function open(button) {
+    const staffPanel = document.getElementById('la-checklist-panel');
+    const staffClose = document.getElementById('la-checklist-close');
+    if (staffClose?.disabled) return;
+    if (staffPanel && !staffPanel.hidden) staffClose.click();
+    selectedButton = button;
+    selected = button.dataset.strand;
+    heading.textContent = disciplines[selected] + ' Strand Overview';
+    budget.href = host.dataset.budgetUrl + '?tab=' + selected;
+    for (const row of buttons) row.setAttribute('aria-expanded', String(row === button));
+    panel.hidden = false;
+    main.classList.add('la-strand-open');
+    heading.focus();
+    load(true);
+  }
+  for (const button of buttons) button.addEventListener('click', () => open(button));
+  close.addEventListener('click', () => {
+    ++version;
+    loading = false;
+    budget.setAttribute('aria-busy', 'false');
+    panel.hidden = true;
+    main.classList.remove('la-strand-open');
+    selectedButton?.setAttribute('aria-expanded', 'false');
+    selectedButton?.focus();
+  });
+  panel.addEventListener('keydown', event => { if (event.key === 'Escape') close.click(); });
+  globalThis.addEventListener('focus', () => load());
+  globalThis.addEventListener('pageshow', event => { if (event.persisted) load(); });
+  document.addEventListener('visibilitychange', () => load());
+  setInterval(() => load(), 5 * 60 * 1000);
+  const initial = new URL(location.href).searchParams.get('strand');
+  const button = [...buttons].find(row => row.dataset.strand === initial);
+  if (button) open(button);
+})();
