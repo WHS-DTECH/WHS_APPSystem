@@ -67,6 +67,7 @@
     checklistClose.disabled = value;
     checklistRefresh.disabled = value;
     cards.querySelectorAll('button').forEach(button => { button.disabled = value; });
+    document.querySelectorAll('[data-strand]').forEach(button => { button.disabled = value; });
     checklistItems.querySelectorAll('input').forEach(input => { input.disabled = value; });
   }
 
@@ -122,6 +123,8 @@
 
   async function openChecklist(card, button) {
     if (saving) return;
+    const strandPanel = document.getElementById('la-strand-panel');
+    if (strandPanel && !strandPanel.hidden) document.getElementById('la-strand-close').click();
     selectedCard = card;
     selectedButton = button;
     const version = ++requestVersion;

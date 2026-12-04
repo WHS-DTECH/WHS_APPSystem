@@ -51,6 +51,146 @@ test('MONTY endpoints require module teacher access, use the signed-in identity 
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
 
+test('Strand Overview exposes only live aggregate budgets to the verified Technology department', async t => {
+  let user, department = 'Technology', adminDepartments = [], reads = 0, unavailable = false, directoryUnavailable = false;
+  const percentages = { text: '30', food: '97', dtech: '90', wood: '52' };
+  const source = { receivedDate: '2026-10-05', year: '2026', title: 'Synthetic MONTY',
+    url: 'https://drive.google.com/file/d/synthetic/view' };
+  const app = express();
+  app.use((req, _res, next) => { req.user = user; next(); });
+  app.use('/module', createModuleRouter({
+    loadTeam: async () => ({ access: { all: user.roles.includes('ADMIN'), departments: [department] },
+      departments: [department], myId: null, unmatched: false, people: [] }),
+    loadLeadershipDepartments: async () => {
+      if (directoryUnavailable) throw new Error('Directory unavailable');
+      return adminDepartments;
+    },
+    montyConnection: { router: express.Router(),
+      access: async req => { assert.equal(req.user, user); return { token: 'synthetic-owner-token', connectionId: 'current' }; },
+      unchanged: async (_req, id) => { assert.equal(id, 'current'); } },
+    montyFinance: { read: async (token, current, discipline) => {
+      reads++;
+      assert.equal(token, 'synthetic-owner-token');
+      assert.equal(current, user);
+      assert.equal(discipline, 'dtech');
+      if (unavailable) throw new Error('Latest MONTY unavailable.');
+      return { percentages, period: 'Synthetic period', source, rows: [['Private account row']], totals: [] };
+    } },
+    trelloFetch: async () => { assert.fail('Strand Overview must not read or write Trello'); }
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}/module/`;
+  const endpoint = base + 'api/strand-overview/budgets';
+  assert.equal((await fetch(endpoint)).status, 401);
+  user = { roles: ['Student'] };
+  assert.equal((await fetch(endpoint)).status, 403);
+  user = { id: 'teacher', email: 'teacher@example.invalid', roles: ['Teacher'] };
+  const html = await (await fetch(base)).text();
+  assert.deepEqual([...html.matchAll(/data-strand="([^"]+)"[^>]*>([^<]+)<\/button>/g)].map(match => [match[1], match[2]]),
+    [['text', 'TEXT'], ['food', 'FOOD'], ['dtech', 'DTECH'], ['wood', 'WOOD']]);
+  const panel = html.match(/<aside[^>]+id="la-strand-panel"[\s\S]*?<\/aside>/)[0];
+  assert.match(panel, /Tasks/);
+  assert.doesNotMatch(panel, /checkbox|trello/i);
+  assert.match(html, /data-overview-api="\/module\/api\/strand-overview\/budgets"/);
+  const response = await fetch(endpoint);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), { percentages, period: 'Synthetic period', source });
+  percentages.dtech = '91';
+  assert.equal((await (await fetch(endpoint)).json()).percentages.dtech, '91');
+  unavailable = true;
+  const failure = await fetch(endpoint);
+  assert.equal(failure.status, 502);
+  assert.deepEqual(await failure.json(), { error: 'Latest MONTY unavailable.' });
+  unavailable = false;
+  const previousReads = reads;
+  department = 'Science';
+  assert.doesNotMatch(await (await fetch(base)).text(), /data-strand=|id="la-strand-panel"/);
+  assert.equal((await fetch(endpoint)).status, 403);
+  user = { ...user, roles: ['ADMIN'] };
+  assert.equal((await fetch(endpoint)).status, 403);
+  assert.equal(reads, previousReads, 'denied departments never read finance');
+  adminDepartments = ['Technology'];
+  assert.equal((await fetch(endpoint)).status, 200);
+  directoryUnavailable = true;
+  assert.equal((await fetch(endpoint)).status, 503);
+});
+
+test('Strand Overview switches live budget links, preserves zero and blank values, and cancels closed-panel reads', async () => {
+  const classes = new Set(['la-checklist-open']);
+  const main = { classList: { add: name => classes.add(name), remove: name => classes.delete(name) } };
+  function node() {
+    return { dataset: {}, hidden: false, disabled: false, textContent: '', children: [], listeners: {}, attributes: {},
+      addEventListener(event, listener) { this.listeners[event] = listener; },
+      setAttribute(name, value) { this.attributes[name] = value; }, closest: () => main, focus() {},
+      append(...children) { this.children.push(...children); }, replaceChildren(...children) { this.children = children; },
+      click() { if (!this.disabled) return this.listeners.click?.(); } };
+  }
+  const elements = Object.fromEntries(['la-monty-summary', 'la-monty-connect', 'la-monty-refresh', 'la-monty-status',
+    'la-monty-content', 'la-strand-panel', 'la-strand-budget', 'la-strand-heading', 'la-strand-close',
+    'la-checklist-panel', 'la-checklist-close'].map(id => [id, node()]));
+  elements['la-strand-panel'].hidden = true;
+  elements['la-checklist-close'].listeners.click = () => {
+    elements['la-checklist-panel'].hidden = true;
+    classes.delete('la-checklist-open');
+  };
+  elements['la-monty-summary'].dataset = { api: '/module/api/budget/monty/',
+    overviewApi: '/module/api/strand-overview/budgets', discipline: 'dtech', budgetUrl: '/module/budget-resources' };
+  const buttons = ['text', 'food', 'dtech', 'wood'].map(strand => Object.assign(node(), { dataset: { strand } }));
+  const percentages = { text: '30', food: '97', dtech: '90', wood: '52' };
+  let reads = 0, fail = false, defer = false, finish;
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/monty-finance.js'), 'utf8'), {
+    document: { getElementById: id => elements[id], querySelectorAll: selector => selector === '[data-strand]' ? buttons : [],
+      createElement: node },
+    URL, location: { href: 'https://school.example/module/' }, addEventListener() {}, clearTimeout() {},
+    fetch: async (url, options) => {
+      if (url.endsWith('config')) return { ok: true, json: async () => ({ mode: 'persistent', connected: true, csrf: 'synthetic' }) };
+      assert.equal(url, '/module/api/strand-overview/budgets');
+      assert.equal(options.cache, 'no-store');
+      reads++;
+      if (defer) return new Promise(resolve => { finish = () => resolve({ ok: true, json: async () => ({ percentages }) }); });
+      return { ok: !fail, status: fail ? 502 : 200, json: async () => fail ? { error: 'New report unavailable.' } :
+        { percentages: { ...percentages }, period: 'Synthetic period',
+          source: { receivedDate: '2026-10-05', year: '2026', title: 'Synthetic MONTY', url: 'https://drive.google.com/file/d/synthetic/view' } } };
+    }
+  });
+  await flush();
+  assert.equal(reads, 0, 'closed panels do not download finance reports');
+  for (const button of buttons) {
+    button.click();
+    await flush();
+    assert.equal(elements['la-strand-heading'].textContent, button.dataset.strand.toUpperCase() + ' Strand Overview');
+    assert.equal(elements['la-strand-budget'].textContent, 'Budgets - ' + percentages[button.dataset.strand] + '%');
+    assert.equal(elements['la-strand-budget'].href, '/module/budget-resources?tab=' + button.dataset.strand);
+    assert.equal(button.attributes['aria-expanded'], 'true');
+  }
+  assert.equal(elements['la-checklist-panel'].hidden, true);
+  assert.equal(classes.has('la-checklist-open'), false);
+  assert.equal(classes.has('la-strand-open'), true);
+  percentages.wood = '0';
+  await elements['la-monty-refresh'].click();
+  assert.equal(elements['la-strand-budget'].textContent, 'Budgets - 0%');
+  percentages.wood = '';
+  await elements['la-monty-refresh'].click();
+  assert.equal(elements['la-strand-budget'].textContent, 'Budgets - % unavailable');
+  fail = true;
+  await elements['la-monty-refresh'].click();
+  assert.equal(elements['la-monty-status'].textContent, 'New report unavailable.');
+  assert.equal(elements['la-strand-budget'].textContent, 'Budgets - % unavailable');
+  defer = true;
+  buttons[0].click();
+  await flush();
+  elements['la-strand-close'].click();
+  finish();
+  await flush();
+  assert.equal(elements['la-strand-panel'].hidden, true);
+  assert.equal(elements['la-monty-content'].children.length, 0);
+  assert.equal(buttons[0].attributes['aria-expanded'], 'false');
+});
+
 test('budget page indexes only MONTY PDFs below the table, newest first with the latest duplicate files', () => {
   const html = renderBudgetResources({ baseUrl: '/module/', coreUrl: '', standalone: false, activeTab: 'sources' });
   const section = html.match(/<section class="la-panel la-monty-reports"[^>]*>(.*?)<\/section>/s)[1];
@@ -345,7 +485,7 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     user = { roles: ['Teacher'], module_roles: ['lead-teacher'] };
     const defaultOverview = await (await fetch(url)).text();
     assert.match(defaultOverview, /id="department-view" class="la-view" aria-labelledby="department-heading">/);
-    assert.match(defaultOverview, /<section class="la-panel" aria-labelledby="overview-members-heading">\s*<h3 id="overview-members-heading">Learning Area Team<\/h3>\s*<section class="la-staff-overview" id="la-staff-overview"[\s\S]*?<\/section>\s*<\/section>\s*<section class="la-panel" aria-labelledby="overview-disciplines-heading">\s*<h3 id="overview-disciplines-heading">Disciplines\/Strands<\/h3>\s*<\/section>/);
+    assert.match(defaultOverview, /<section class="la-panel" aria-labelledby="overview-members-heading">\s*<h3 id="overview-members-heading">Learning Area Team<\/h3>\s*<section class="la-staff-overview" id="la-staff-overview"[\s\S]*?<\/section>\s*<\/section>\s*<section class="la-panel" aria-labelledby="overview-disciplines-heading">\s*<h3 id="overview-disciplines-heading">Disciplines\/Strands<\/h3>\s*<section class="la-staff-overview" aria-labelledby="la-strand-list-heading">/);
     assert.doesNotMatch(defaultOverview, /Your department|View subjects/);
     const overview = await (await fetch(url + '?view=department')).text();
     assert.match(overview, /Department Overview/);

@@ -266,6 +266,25 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
           <a id="la-checklist-trello" target="_blank" rel="noopener noreferrer">Open in Trello</a>
         </div>
       </aside>` : ''}
+      ${showStaffOverview && selectedView === 'department' ? `<aside class="la-panel la-checklist-panel la-strand-panel" id="la-strand-panel" aria-labelledby="la-strand-heading" hidden>
+        <div class="la-checklist-toolbar">
+          <h3 id="la-strand-heading" tabindex="-1">Strand Overview</h3>
+          <button type="button" id="la-strand-close" aria-label="Close Strand Overview">Close</button>
+        </div>
+        <div id="la-monty-summary" data-discipline="dtech" data-api="${escape(baseUrl + 'api/budget/monty/')}" data-overview-api="${escape(baseUrl + 'api/strand-overview/budgets')}" data-budget-url="${escape(baseUrl + 'budget-resources')}">
+          <section class="la-checklist-group" aria-labelledby="la-strand-tasks-heading">
+            <h4 id="la-strand-tasks-heading">Tasks</h4>
+            <a class="la-checklist-item la-strand-budget" id="la-strand-budget" href="${escape(baseUrl + 'budget-resources?tab=dtech')}">Budgets - % unavailable</a>
+          </section>
+          <div class="la-document-actions">
+            <button type="button" id="la-monty-connect">Connect Google Drive</button>
+            <button type="button" id="la-monty-refresh" disabled>Refresh</button>
+          </div>
+          <p id="la-monty-status" class="la-help" role="status" aria-live="polite">Connect Google Drive to load the latest MONTY budget percentage.</p>
+          <div id="la-monty-content"></div>
+          <noscript>Enable JavaScript to open Strand Overview and load MONTY percentages.</noscript>
+        </div>
+      </aside>` : ''}
       <section class="la-panel" aria-labelledby="overview-members-heading">
         <h3 id="overview-members-heading">Learning Area Team</h3>
         ${showStaffOverview && selectedView === 'department' ? `<section class="la-staff-overview" id="la-staff-overview" aria-labelledby="la-staff-overview-heading" data-api="${escape(baseUrl + 'api/staff-overview')}">
@@ -277,6 +296,13 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
       </section>
       <section class="la-panel" aria-labelledby="overview-disciplines-heading">
         <h3 id="overview-disciplines-heading">Disciplines/Strands</h3>
+        ${showStaffOverview && selectedView === 'department' ? `<section class="la-staff-overview" aria-labelledby="la-strand-list-heading">
+          <h4 id="la-strand-list-heading">Strand Overview</h4>
+          <div class="la-staff-overview-cards">
+            ${[['text', 'TEXT'], ['food', 'FOOD'], ['dtech', 'DTECH'], ['wood', 'WOOD']].map(([id, label]) =>
+              `<button type="button" class="la-staff-overview-card" data-strand="${id}" aria-controls="la-strand-panel" aria-expanded="false">${label}</button>`).join('\n            ')}
+          </div>
+        </section>` : ''}
       </section>
     </div>
   </section>
@@ -316,6 +342,7 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
 <p><a href="${escape(coreUrl)}/contact">Contact Web Master</a></p>
 </footer>
 <script src="${asset('learning-area-manager.js')}" defer></script>
+${showStaffOverview && selectedView === 'department' ? `<script src="${asset('monty-finance.js')}" defer></script>` : ''}
 ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }

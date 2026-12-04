@@ -64,10 +64,10 @@ async function fixture(t) {
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/module/api/budget/monty/`;
   const request = (path, options = {}) => fetch(base + path, { redirect: 'manual', ...options });
-  async function connect(tab = 'sources') {
+  async function connect(tab = 'sources', returnTo) {
     const config = await (await request('config')).json();
     const response = await request('connect', { method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-monty-csrf': config.csrf }, body: JSON.stringify({ tab }) });
+      headers: { 'Content-Type': 'application/json', 'x-monty-csrf': config.csrf }, body: JSON.stringify({ tab, returnTo }) });
     assert.equal(response.status, 200);
     return new URL((await response.json()).url);
   }
@@ -111,6 +111,9 @@ test('offline Drive consent saves owner-bound encrypted tokens and restores afte
     assert.equal(f.state.reads.at(-1).token, 'synthetic-access-token-at-least-20');
   }
   assert.equal(f.state.exchanges.length, 1, 'reloads reuse the saved connection, not a new consent grant');
+  const strandCallback = await f.callback(await f.connect('text', 'strands'));
+  assert.equal(strandCallback.status, 302);
+  assert.equal(strandCallback.headers.get('location'), '/module/?strand=text');
   f.state.user = { id: OTHER, email: 'other@example.invalid', roles: ['Teacher'] };
   assert.equal((await (await f.request('config')).json()).connected, false);
   assert.equal((await f.request('dtech')).status, 409);
@@ -149,6 +152,11 @@ test('Drive consent rejects missing CSRF, invalid tabs, wrong state, replay, exp
   assert.equal((await f.request('connect', { method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-monty-csrf': config.csrf },
     body: JSON.stringify({ tab: 'https://untrusted.invalid' }) })).status, 400);
+  for (const body of [{ tab: 'text', returnTo: 'https://untrusted.invalid' }, { tab: 'sources', returnTo: 'strands' }]) {
+    assert.equal((await f.request('connect', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-monty-csrf': config.csrf },
+      body: JSON.stringify(body) })).status, 400);
+  }
   let url = await f.connect();
   assert.equal((await f.request('callback?code=synthetic&state=wrong')).status, 403);
   assert.equal((await f.callback(url)).status, 403);

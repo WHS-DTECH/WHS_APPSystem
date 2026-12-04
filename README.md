@@ -1866,6 +1866,20 @@ Google account controls, Refresh and connection status sit above the tab set,
 right-aligned on desktop and left-aligned on mobile. They remain visible on
 Source Files, where Refresh reads the last selected discipline (DTECH initially)
 and updates all four tab percentages without leaving the source index.
+Department Overview also shows TEXT, FOOD, DTECH and WOOD rows under
+Disciplines/Strands for the same verified Technology HoLAs authorised for
+Staff Overview. Selecting a row opens an app-only Strand Overview beside the
+rows on widescreens, or below the overview on smaller screens. Its Tasks section
+contains a read-only `Budgets - x%` link to that discipline's budget tab, using
+the same latest MONTY Totals percentage. This is financial information, not a
+completion checkbox; no checklist records or Trello content are created or
+changed. Staff and strand pop-outs are mutually exclusive.
+The department-scoped `/api/strand-overview/budgets` rechecks access before
+reading finance and returns only the percentages, report period and source,
+not account rows. Opening or refreshing a strand reads the latest accessible
+report through the shared Google connection; closed panels do not fetch PDFs.
+Unavailable/blank values never become zero or cached older percentages.
+Google consent started here returns to the selected Strand Overview.
 Persistent MONTY Google setup on the Core Render service:
 
 1. Keep the existing `GOOGLE_DRIVE_CLIENT_ID`. Set `GOOGLE_DRIVE_CLIENT_SECRET`

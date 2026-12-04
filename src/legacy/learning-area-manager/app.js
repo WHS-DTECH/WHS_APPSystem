@@ -57,15 +57,29 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
     }));
   });
   router.use('/api/budget/monty', montyConnection.router);
+  async function readMonty(req, discipline) {
+    const { token, connectionId } = await montyConnection.access(req);
+    const result = await montyFinance.read(token, req.user, discipline);
+    await montyConnection.unchanged(req, connectionId);
+    return result;
+  }
+  router.get('/api/strand-overview/budgets', teamData, staffOverviewAccess, async (req, res) => {
+    if (!req.canViewStaffOverview) return res.status(403).json({ error: 'Strand Overview is not available for this department.' });
+    try {
+      const { percentages, period, source } = await readMonty(req, 'dtech');
+      res.json({ percentages, period, source });
+    } catch (error) {
+      console.error('Strand Overview budget request failed:', error.name);
+      res.status(error instanceof MontyConnectionError ? error.status : 502)
+        .json({ error: error.message || 'Strand budgets are unavailable. Refresh or reconnect Google Drive.' });
+    }
+  });
   router.get('/api/budget/monty/:discipline', async (req, res) => {
     if (!Object.hasOwn(DEPARTMENTS, req.params.discipline)) {
       return res.status(400).json({ error: 'Choose DTECH, TEXT, FOOD or WOOD.' });
     }
     try {
-      const { token, connectionId } = await montyConnection.access(req);
-      const result = await montyFinance.read(token, req.user, req.params.discipline);
-      await montyConnection.unchanged(req, connectionId);
-      res.json(result);
+      res.json(await readMonty(req, req.params.discipline));
     } catch (error) {
       console.error('MONTY summary request failed:', error.name);
       res.status(error instanceof MontyConnectionError ? error.status : 502)
