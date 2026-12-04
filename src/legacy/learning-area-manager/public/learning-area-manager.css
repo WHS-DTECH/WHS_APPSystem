@@ -112,12 +112,8 @@
   .whs-module-main.la-home.la-strand-open { width: min(1700px, 100%); }
   .la-checklist-open .la-overview-grid,
   .la-strand-open .la-overview-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .la-checklist-open .la-checklist-panel { grid-column: 1; grid-row: 1; }
+  .la-checklist-open .la-checklist-panel { grid-column: 2; grid-row: 1; }
   .la-strand-open .la-strand-panel { grid-column: 2; grid-row: 1; }
-  .la-checklist-open > .la-brand,
-  .la-checklist-open > .la-team-hero,
-  .la-checklist-open #department-view > .la-section-heading { margin-left: calc((100% - 28px) / 3 + 14px); }
-  .la-checklist-open > .la-team-hero { width: auto; }
 }
 .la-staff-overview-retry { margin-top: 8px; padding: 8px 12px; border: 1px solid #145e46; border-radius: 8px; background: #145e46; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .la-staff-overview-retry[hidden] { display: none; }
