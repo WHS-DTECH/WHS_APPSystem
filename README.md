@@ -1913,7 +1913,8 @@ list `6b1140cbf127a27aa438d58e` on the private School Email ToDo board
 board, read-only grant, and exact list identity on each request. Board identity
 uses its fixed ID and short link, not its editable display name. Trello
 credentials remain server-side. Clicking a staff code opens its live checklist
-in a panel to the left on widescreens, or stacked below on smaller screens.
+in the middle panel between Learning Area Team and Disciplines/Strands on
+widescreens, like Strand Overview, or stacked below on smaller screens.
 Verified Technology HoLAs can tick and untick existing items directly in Trello,
 using the existing `TEACHER_PLANNER_TRELLO_WRITE_TOKEN` (the read-only token is
 unchanged). Each change checks the current department authority, session CSRF
