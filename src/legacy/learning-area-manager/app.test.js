@@ -166,7 +166,7 @@ test('saved Google connection restores on each page load and covers every tab wi
       if (selected !== 'sources') assert.equal(elements['la-monty-content'].children[0].textContent, selected);
     }
     assert.equal(authorizations, 0);
-    assert.equal(elements['la-monty-connect'].textContent, 'Change Google account');
+    assert.equal(elements['la-monty-connect'].textContent, 'Reconnect Google Account');
     Object.assign(percentages, { dtech: '88', text: '0', food: '123.45', wood: '' });
     await elements['la-monty-refresh'].listeners.click();
     assert.deepEqual(tabs.map(tab => tab.textContent), ['DTECH 88%', 'TEXT 0%', 'FOOD 123.45%', 'WOOD', 'Source Files']);

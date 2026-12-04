@@ -1861,7 +1861,7 @@ connection, and expiring access tokens renew server-side. OAuth uses session-bou
 state, PKCE, a ten-minute single-use callback and verified matching school email.
 Changing the school account or revoking Google permission requires reconnecting;
 connection changes during a read reject that result. The connected button offers
-an optional Change Google account action.
+an optional Reconnect Google Account action.
 Google account controls, Refresh and connection status sit above the tab set,
 right-aligned on desktop and left-aligned on mobile. They remain visible on
 Source Files, where Refresh reads the last selected discipline (DTECH initially)
