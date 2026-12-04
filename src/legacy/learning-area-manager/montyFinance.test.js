@@ -80,7 +80,8 @@ function driveFixture() {
       file('synthetic_duplicate_old', '2026-10-05', '2026-12-04T00:00:00Z'),
       file('synthetic_latest_report', '2026-10-05')
     ],
-    nextYearReports: [], downloads: [], queries: [], revoked: false, changed: false, wrongIdentity: false, pages: 0
+    nextYearReports: [], downloads: [], queries: [], revoked: false, changed: false, wrongIdentity: false, pages: 0,
+    items: fixture()
   };
   state.fetchImpl = async (input, options) => {
     const url = new URL(input);
@@ -111,9 +112,9 @@ function driveFixture() {
     assert.ok(selected);
     if (url.searchParams.get('alt') === 'media') {
       state.downloads.push(id);
-      return new Response(pdfBuffer(fixture()));
+      return new Response(pdfBuffer(state.items));
     }
-    return Response.json({ ...selected, version: state.changed ? '2' : '1',
+    return Response.json({ ...selected, version: state.changed ? 'changed-version' : selected.version,
       capabilities: { canDownload: !state.revoked } });
   };
   return state;
@@ -176,4 +177,106 @@ test('reader enforces account identity, current source access and valid latest r
   state.reports = [];
   await assert.rejects(finance.read(token, user, 'dtech'), /No MONTY PDFs/);
   await assert.rejects(finance.read('', user, 'dtech'), /Connect your school Google account/);
+});
+
+const owner = { ...user, id: '11111111-1111-4111-8111-111111111111' };
+const totals = (finance, current = owner) => finance.read(token, current, 'dtech', { percentagesOnly: true });
+
+function totalsDatabase() {
+  const state = { rows: new Map(), writes: 0, unavailable: false, beforeSave: null };
+  state.query = async (sql, values) => {
+    if (state.unavailable) throw new Error('Synthetic database unavailable');
+    if (/CREATE TABLE/.test(sql)) return { rows: [] };
+    if (/^SELECT/.test(sql)) return { rows: state.rows.has(values[0]) ? [structuredClone(state.rows.get(values[0]))] : [] };
+    assert.match(sql, /^INSERT INTO la_monty_budget_totals/);
+    if (state.beforeSave) state.beforeSave();
+    const previous = state.rows.get(values[0]);
+    if (previous && previous.source_key !== values[5]) return { rows: [] };
+    state.rows.set(values[0], { source_key: values[1], percentages: JSON.parse(values[2]), period: values[3],
+      source: JSON.parse(values[4]) });
+    state.writes++;
+    return { rows: [{ source_key: values[1] }] };
+  };
+  return state;
+}
+
+test('database totals survive reader restarts, coalesce concurrent syncs and never download unchanged PDFs', async () => {
+  const drive = driveFixture(), db = totalsDatabase();
+  const create = () => createMontyFinance({ fetchImpl: drive.fetchImpl, query: db.query });
+  let finance = create();
+  const results = await Promise.all(Array.from({ length: 5 }, () => totals(finance)));
+  assert.deepEqual(results[0].percentages, { dtech: '40' });
+  assert.deepEqual(Object.keys(results[0]).sort(), ['percentages', 'period', 'source']);
+  assert.equal(drive.downloads.length, 1, 'overlapping checks share one verified PDF read');
+  assert.equal(db.writes, 1);
+  finance = create();
+  for (let check = 0; check < 3; check++) assert.deepEqual(await totals(finance), results[0]);
+  assert.equal(drive.downloads.length, 1, 'saved totals are reused after restarts');
+  assert.equal(db.writes, 1, 'unchanged sources do not rewrite totals or their update timestamp');
+  assert.doesNotMatch(JSON.stringify([...db.rows.values()]), /Materials|Private transaction|40\.00|Bearer|access-token/);
+  await totals(finance, { ...owner, id: '22222222-2222-4222-8222-222222222222' });
+  assert.equal(db.rows.size, 2, 'one account cannot reuse another account snapshot');
+  assert.equal(drive.downloads.length, 2);
+  const summary = await finance.read(token, owner, 'dtech');
+  assert.deepEqual(summary.headers, headers);
+  assert.equal(summary.rows[0][0], 'Materials', 'explicit budget reports still return their complete verified summary');
+  assert.equal(db.writes, 2, 'opening the full report does not rewrite unchanged totals');
+});
+
+test('totals sync only for new reports or changed versions and retain zero, blank and over-budget totals', async () => {
+  const drive = driveFixture(), db = totalsDatabase();
+  const finance = createMontyFinance({ fetchImpl: drive.fetchImpl, query: db.query });
+  await totals(finance);
+  drive.reports.push({ ...drive.reports.at(-1), id: 'synthetic_november_report',
+    name: 'MONTY Budget Holder Report - received 2026-11-06.pdf' });
+  drive.items = fixture('310 Digital Technology', ['Materials', '0.00', '0.00', '100.00', '100.00', '0']);
+  assert.equal((await totals(finance)).percentages.dtech, '0');
+  drive.reports.at(-1).version = '2';
+  drive.items = fixture('310 Digital Technology', ['Materials', '0.00', '0.00', '0.00', '0.00', '']);
+  assert.equal((await totals(finance)).percentages.dtech, '');
+  drive.reports.at(-1).modifiedTime = '2026-12-06T00:00:00Z';
+  drive.items = fixture('310 Digital Technology', ['Materials', '5.00', '105.00', '100.00', '(5.00)', '105']);
+  assert.equal((await totals(finance)).percentages.dtech, '105');
+  assert.equal((await totals(finance)).percentages.dtech, '105');
+  assert.equal(drive.downloads.length, 4);
+  assert.equal(db.writes, 4);
+  assert.equal(db.rows.get(owner.id).source.id, 'synthetic_november_report');
+});
+
+test('stored totals never bypass current identity/access, hide invalid latest reports or mask database failures', async () => {
+  const drive = driveFixture(), db = totalsDatabase();
+  const finance = createMontyFinance({ fetchImpl: drive.fetchImpl, query: db.query });
+  await totals(finance);
+  for (const [flag, pattern] of [['wrongIdentity', /same school Google account/],
+    ['revoked', /access was removed/], ['changed', /report changed/]]) {
+    drive[flag] = true;
+    await assert.rejects(totals(finance), pattern);
+    drive[flag] = false;
+  }
+  assert.equal(drive.downloads.length, 1, 'access checks never download a cached report');
+  db.rows.get(owner.id).percentages.dtech = 40;
+  await assert.rejects(totals(finance), /saved MONTY budget percentages could not be verified/);
+  db.rows.get(owner.id).percentages.dtech = '40';
+  db.unavailable = true;
+  await assert.rejects(totals(finance), /Learning Area Manager database/);
+  db.unavailable = false;
+  drive.reports.push({ ...drive.reports.at(-1), id: 'synthetic_invalid_latest',
+    name: 'MONTY Budget Holder Report - received 2026-11-06.pdf' });
+  drive.items = fixture('400 Textiles');
+  await assert.rejects(totals(finance), /no verified summary.*No older figures/);
+  assert.equal(db.writes, 1, 'a failed new report cannot overwrite previously verified totals');
+  drive.reports = [];
+  await assert.rejects(totals(finance), /No MONTY PDFs/);
+  await assert.rejects(totals(createMontyFinance({ fetchImpl: driveFixture().fetchImpl })), /Learning Area Manager database/);
+});
+
+test('a concurrent newer sync cannot be overwritten by an older report', async () => {
+  const drive = driveFixture(), db = totalsDatabase();
+  const finance = createMontyFinance({ fetchImpl: drive.fetchImpl, query: db.query });
+  await totals(finance);
+  drive.reports.at(-1).version = '2';
+  db.beforeSave = () => { db.rows.get(owner.id).source_key = 'concurrently-synced-newer-source'; };
+  await assert.rejects(totals(finance), /totals changed during syncing/);
+  assert.equal(db.rows.get(owner.id).source_key, 'concurrently-synced-newer-source');
+  assert.equal(db.writes, 1);
 });

@@ -221,10 +221,12 @@
     if (panel.hidden || document.visibilityState === 'hidden' || (loading && !force)) return;
     const request = ++version;
     loading = true;
-    budget.textContent = 'Budget - loading...';
-    budget.setAttribute('aria-busy', 'true');
-    status.hidden = true;
-    status.textContent = '';
+    if (force) {
+      budget.textContent = 'Budget - loading...';
+      budget.setAttribute('aria-busy', 'true');
+      status.hidden = true;
+      status.textContent = '';
+    }
     try {
       const response = await fetch(host.dataset.api, { credentials: 'same-origin', cache: 'no-store' });
       if (!response.ok && !response.headers.get('content-type')?.includes('application/json')) {
@@ -237,7 +239,10 @@
       if (typeof percentage !== 'string' || !/^-?\d+(?:\.\d{1,2})?$/.test(percentage)) {
         throw new Error('The latest MONTY has no verified budget percentage for ' + disciplines[selected] + '.');
       }
-      budget.textContent = 'Budget - ' + percentage + '%';
+      const label = 'Budget - ' + percentage + '%';
+      if (budget.textContent !== label) budget.textContent = label;
+      status.hidden = true;
+      status.textContent = '';
     } catch (error) {
       if (request !== version) return;
       budget.textContent = 'Budget - % unavailable';

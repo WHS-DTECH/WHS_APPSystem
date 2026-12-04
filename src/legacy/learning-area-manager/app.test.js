@@ -68,11 +68,12 @@ test('Strand Overview exposes only live aggregate budgets to the verified Techno
     montyConnection: { router: express.Router(),
       access: async req => { assert.equal(req.user, user); return { token: 'synthetic-owner-token', connectionId: 'current' }; },
       unchanged: async (_req, id) => { assert.equal(id, 'current'); } },
-    montyFinance: { read: async (token, current, discipline) => {
+    montyFinance: { read: async (token, current, discipline, options) => {
       reads++;
       assert.equal(token, 'synthetic-owner-token');
       assert.equal(current, user);
       assert.equal(discipline, 'dtech');
+      assert.deepEqual(options, { percentagesOnly: true });
       if (unavailable) throw new Error('Latest MONTY unavailable.');
       return { percentages, period: 'Synthetic period', source, rows: [['Private account row']], totals: [] };
     } },
@@ -201,6 +202,13 @@ test('Strand Overview silently refreshes visible budgets without Google UI or ov
   await listeners.visibilitychange();
   assert.equal(elements['la-strand-budget'].textContent, 'Budget - 55%');
   assert.equal(elements['la-strand-status'].hidden, true);
+  defer = true;
+  const automatic = poll();
+  await flush();
+  assert.equal(elements['la-strand-budget'].textContent, 'Budget - 55%', 'background checks do not replace the displayed total with loading');
+  finish();
+  await automatic;
+  defer = false;
   plainFailure = true;
   await poll();
   assert.equal(elements['la-strand-budget'].textContent, 'Budget - % unavailable');

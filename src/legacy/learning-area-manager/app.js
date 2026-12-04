@@ -17,7 +17,7 @@ function canViewStaffOverview(departments) {
 // Embedded hosting supplies req.user from Global Control; never trust identity headers.
 function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEnv, documentDrive,
   loadLeadershipDepartments, trelloEnv = process.env, trelloFetch,
-  montyEnv = process.env, montyFinance = createMontyFinance(),
+  montyEnv = process.env, montyFinance = createMontyFinance({ query: documentQuery }),
   montyConnection = createMontyConnection({ query: documentQuery, env: montyEnv }) } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
@@ -57,16 +57,16 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
     }));
   });
   router.use('/api/budget/monty', montyConnection.router);
-  async function readMonty(req, discipline) {
+  async function readMonty(req, discipline, options) {
     const { token, connectionId } = await montyConnection.access(req);
-    const result = await montyFinance.read(token, req.user, discipline);
+    const result = await montyFinance.read(token, req.user, discipline, options);
     await montyConnection.unchanged(req, connectionId);
     return result;
   }
   router.get('/api/strand-overview/budgets', teamData, staffOverviewAccess, async (req, res) => {
     if (!req.canViewStaffOverview) return res.status(403).json({ error: 'Strand Overview is not available for this department.' });
     try {
-      const { percentages, period, source } = await readMonty(req, 'dtech');
+      const { percentages, period, source } = await readMonty(req, 'dtech', { percentagesOnly: true });
       res.json({ percentages, period, source });
     } catch (error) {
       console.error('Strand Overview budget request failed:', error.name);
