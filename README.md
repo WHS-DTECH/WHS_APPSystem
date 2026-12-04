@@ -1845,20 +1845,50 @@ After a successful read, all four discipline tab labels show their reported
 Totals `% Ann Bgt` from that same latest PDF (for example, `DTECH 90%`), without
 recalculating or combining account-row percentages. Connection, discipline switch
 and Refresh update all labels together. Blank/missing percentages are omitted,
-and labels are cleared while reloading, on failure or when access expires.
+and labels are cleared while reloading or on failure.
 Column positions and monetary totals are verified against the original PDF.
 Unsupported layouts, missing summaries or removed access show an error rather
-than substituting older figures. Both API endpoints require the existing module
+than substituting older figures. All MONTY endpoints require the existing module
 teacher/admin access, and each read verifies the Google identity and current
-file access/version. No finance records, PDFs or tokens are saved in a database
-or browser storage. The short-lived token stays in page memory, shared while
-switching any of the five budget tabs. The connected button offers an optional
-Change Google account action; switching tabs never requests a new connection.
+file access/version. No finance records or PDFs are saved. Once persistent
+Google access is configured, offline OAuth credentials are encrypted with
+AES-256-GCM, bound to the Core owner UUID and stored only in
+`la_monty_google_connections` in the existing separate LA Manager database.
+The table is created on first use; no other module database is changed.
+The browser receives connection status and a CSRF token, never Google access
+or refresh tokens. Page reloads and later school sessions restore the saved
+connection, and expiring access tokens renew server-side. OAuth uses session-bound
+state, PKCE, a ten-minute single-use callback and verified matching school email.
+Changing the school account or revoking Google permission requires reconnecting;
+connection changes during a read reject that result. The connected button offers
+an optional Change Google account action.
 Google account controls, Refresh and connection status sit above the tab set,
 right-aligned on desktop and left-aligned on mobile. They remain visible on
 Source Files, where Refresh reads the last selected discipline (DTECH initially)
 and updates all four tab percentages without leaving the source index.
-A full page reload or expired Google access requires reconnecting Drive.
+Persistent MONTY Google setup on the Core Render service:
+
+1. Keep the existing `GOOGLE_DRIVE_CLIENT_ID`. Set `GOOGLE_DRIVE_CLIENT_SECRET`
+   to the secret for that exact Web application client, not the Core login or
+   Calendar client. Keep these values server-side.
+2. Set `GOOGLE_DRIVE_TOKEN_KEY` to a new base64-encoded random 32-byte key
+   (generate privately with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`).
+   Preserve this key across redeployments; changing it makes saved connections
+   unreadable. Do not change `GOOGLE_CALENDAR_TOKEN_KEY`.
+3. In Google Cloud's authorised redirect URIs for that Drive client, add
+   `https://whs-appsystem.onrender.com/whs-learning-area-manager/api/budget/monty/callback`
+   (use the actual HTTPS `APP_BASE_URL` origin if different). Keep existing
+   origins and callbacks. An authorised JavaScript origin alone is insufficient.
+4. Connect Google Drive once more from Budget & Resources and allow read-only
+   Drive and offline access. Google Workspace policies must allow these scopes.
+   Google can still revoke grants; external OAuth apps in Testing may have
+   time-limited refresh tokens.
+
+Until both new secret variables are present, the existing temporary browser
+connection stays available with an explicit setup notice; it still needs
+reconnecting after reload or expiry. Partial/invalid persistent configuration
+fails explicitly instead of downgrading. This setup affects MONTY only; PGC
+document connections retain their existing behaviour.
 This live summary reader does not automatically
 change the curated Source Files link index.
 The Department Overview's Staff Overview panel is available only to users with

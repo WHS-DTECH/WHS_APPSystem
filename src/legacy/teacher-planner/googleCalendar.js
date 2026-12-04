@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const express = require('express');
+const { encryptTokens, decryptTokens } = require('../../googleTokens');
 const { DOCUMENT_ID, DOCS_SCOPE, documentRanges, parseDocumentEvents } = require('./googleDocEvents');
 const { validYearTerm, parseDutyDocument, dutyEvents, canManage } = require('./dutyRoster');
 const { TASKS_SCOPE, createGoogleTasksRouter } = require('./googleTasks');
@@ -29,20 +30,6 @@ function configuration(env) {
   }
   return { clientId: present[0], clientSecret: present[1], key,
     redirectUri: new URL((env.TEACHER_PLANNER_BASE_PATH || '') + '/api/planner/google-calendar/callback', base).href };
-}
-function encryptTokens(tokens, key, owner) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  cipher.setAAD(Buffer.from(owner));
-  const encrypted = Buffer.concat([cipher.update(JSON.stringify(tokens), 'utf8'), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64');
-}
-function decryptTokens(value, key, owner) {
-  const data = Buffer.from(value, 'base64');
-  const cipher = crypto.createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
-  cipher.setAAD(Buffer.from(owner));
-  cipher.setAuthTag(data.subarray(12, 28));
-  return JSON.parse(Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8'));
 }
 function validDay(value, bounded = true) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
