@@ -1812,7 +1812,7 @@ resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
 Budget & Resources opens `/budget-resources` within the module, with a return
-link to the homepage. Its table groups TEXT/WOOD/DVC, DTECH and FOOD in rows
+link to the homepage. Its table lists TEXT, WOOD/DVC, DTECH and FOOD in separate rows
 with Budgets 2026 and Budgets 2027 columns. Amounts are blank; no budget
 or resource records are connected.
 The Department Overview's Staff Overview panel is available only to users with
