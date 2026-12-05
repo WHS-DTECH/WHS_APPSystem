@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createStaffingHistory, syncStaffingHistory, timetableEvidence } = require('../src/legacy/kamar-uploader/staffingHistory');
 
-function fixture() {
+function fixture(teachingAssignments) {
   const rows = new Map(), state = { data: {} }, staff = [
     { id: '1', name: 'Existing WHS Teacher', code: 'AA', status: 'Current' },
     { id: '2', name: 'Baseline Technology Teacher', code: 'BB', status: 'Current' }
@@ -42,14 +42,14 @@ function fixture() {
     assert.fail(sql);
   };
   const pool = { query, connect: async () => ({ query, release() {} }) };
-  const service = createStaffingHistory({ pool });
+  const service = createStaffingHistory({ pool, teachingAssignments });
   const hola = { canViewStaffOverview: true, user: { id: 'hola' },
     team: { myId: '2', people: [{ id: '2', departments: ['Technology'] }] } };
   const staffUser = { ...hola, canViewStaffOverview: false, team: { myId: '1', people: [] } };
   return { rows, state, staff, service, hola, staffUser,
-    timetable(term, entries) {
+    timetable(term, entries, numbered = false) {
       timetables = Object.entries(entries).map(([teacher, cell]) => ({
-        teacher, data: { Mon_P1: cell }, year: 2026, term
+        teacher, data: numbered ? { D1_P1: cell, D1_I: 'Interval', D1_L: 'Lunch' } : { Mon_P1: cell }, year: 2026, term
       }));
     },
     sync: (term, staffImport = true, fullTimetable = false) => syncStaffingHistory(pool,
@@ -64,7 +64,7 @@ for (const timetableFirst of [false, true]) {
     await f.sync(1);
     assert.ok([...f.rows.values()].every(row => row.data.events.length === 0), 'baseline dates stay unknown');
     if (timetableFirst) {
-      f.timetable(2, { AA: '10DTECH-R1', BB: '10DTECH-R2', CC: '11COMP-R3' });
+      f.timetable(2, { AA: '10DTECH-R1', BB: '10DTECH-R2', CC: '11COMP-R3' }, true);
       await f.sync(2, false, true);
     }
     f.staff.push({ id: '3', name: 'New Staff Teacher', code: 'CC', status: 'Current' });
@@ -86,6 +86,70 @@ for (const timetableFirst of [false, true]) {
     assert.deepEqual(f.rows, saved, 'repeat files do not duplicate events, advance terms or rewrite unchanged profiles');
   });
 }
+
+test('saved term comparisons add reviewable profile evidence without replaying uploads or inventing staffing dates', async () => {
+  const source = { year: 2026, coveredTerms: [1, 2, 3, 4], status: 'verified', warnings: [], disciplines: {
+    dtech: [{ id: '1', terms: [3, 4] }, { id: '2', terms: [1, 2] }],
+    text: [{ id: '1', terms: [4] }, { id: '3', terms: [4] }]
+  } };
+  const f = fixture(async year => {
+    assert.equal(year, 2026);
+    return structuredClone(source);
+  });
+  f.timetable(1, { AA: '10MATH-R1', BB: '10DTECH-R2' });
+  await f.sync(1);
+  f.staff.push({ id: '3', name: 'Historical Cover Teacher', code: 'CC', status: 'Not Current' });
+  f.state.data.technologyPeriod = 2027 * 4 + 1;
+  const uploadState = structuredClone(f.state.data);
+  const result = await f.service.compare(f.hola, 2026);
+  assert.equal(result.changedProfiles, 3);
+  assert.deepEqual(f.rows.get('1').data.timetableEvidence[2026].terms, [3, 4], 'combine disciplines on the stable staff identity');
+  assert.ok(f.rows.get('1').data.alerts['timetable-first-2026']);
+  assert.equal(f.rows.get('2').data.alerts['timetable-first-2026'], undefined, 'baseline staff are not new starters');
+  assert.ok(f.rows.get('2').data.alerts['timetable-gap-2026']);
+  assert.deepEqual(f.state.data, uploadState, 'historical comparison never rewinds the latest upload state');
+  assert.ok([...f.rows.values()].every(row => row.data.events.length === 0), 'appearance alone confirms no joining, leaving or cover date');
+  assert.ok((await f.service.list(f.hola)).some(person => person.id === '3'), 'verified historical Technology teachers have Staff Profiles');
+  for (const row of f.rows.values()) {
+    row.data.timetableEvidence[2026] = Object.fromEntries(Object.entries(row.data.timetableEvidence[2026]).reverse());
+  }
+  const saved = structuredClone(f.rows);
+  assert.equal((await f.service.compare(f.hola, 2026)).changedProfiles, 0);
+  assert.deepEqual(f.rows, saved, 'repeat comparisons are stable even after JSONB reorders properties');
+
+  const person = (await f.service.list(f.hola)).find(row => row.id === '1');
+  await f.service.save(f.hola, '1', { version: person.version, dismissAlerts: ['timetable-first-2026'], events: [{
+    id: '11111111-1111-4111-8111-111111111111', type: 'technology-start', year: 2025, term: 4,
+    role: '', context: 'Earlier history confirmed by HOLA', publicationText: ''
+  }] });
+  await f.service.compare(f.hola, 2026);
+  assert.equal(f.rows.get('1').data.alerts['timetable-first-2026'], undefined, 'acknowledged unchanged flags stay dismissed');
+  source.disciplines.dtech[0].terms = [2, 3, 4];
+  await f.service.compare(f.hola, 2026);
+  assert.equal(f.rows.get('1').data.events[0].year, 2025, 'profile corrections remain authoritative');
+  assert.equal(f.rows.get('1').data.alerts['timetable-first-2026'], undefined);
+  await assert.rejects(f.service.compare(f.staffUser, 2026), { status: 403 });
+  await assert.rejects(f.service.compare(f.hola, '2026'), { status: 400 });
+});
+
+test('incomplete or failed historical comparisons remain explicit and cannot record departures', async () => {
+  let fail = false;
+  const source = { coveredTerms: [3, 4], status: 'needs-confirmation',
+    warnings: ['Missing Terms 1 and 2.'], disciplines: { text: [{ id: '2', terms: [3] }] } };
+  const f = fixture(async () => {
+    if (fail) throw new Error('Source unavailable');
+    return source;
+  });
+  const result = await f.service.compare(f.hola, 2026);
+  assert.deepEqual(result.warnings, source.warnings);
+  assert.equal(f.rows.get('2').data.timetableEvidence[2026].complete, false);
+  assert.equal(f.rows.get('2').data.alerts['timetable-gap-2026'], undefined);
+  assert.deepEqual(f.rows.get('2').data.events, []);
+  const saved = structuredClone(f.rows);
+  fail = true;
+  await assert.rejects(f.service.compare(f.hola, 2026), /Source unavailable/);
+  assert.deepEqual(f.rows, saved);
+});
 
 test('missing staff and Technology classes create review flags, never departure or leave facts', async () => {
   const f = fixture();

@@ -36,6 +36,10 @@ function createPublicationRouter({ service, connection, teamData, staffOverviewA
     if (!staffingHistory) throw Object.assign(new Error('Staff Profile history is not configured.'), { status: 503 });
     return staffingHistory.save(req, req.params.id, req.body);
   }));
+  router.post('/staffing/compare', wrap(async req => {
+    if (!staffingHistory) throw Object.assign(new Error('Staff Profile history is not configured.'), { status: 503 });
+    return staffingHistory.compare(req, req.body.year);
+  }));
   router.get('/:year/builder', wrap(async req => ({
     ...await service.builderSnapshot(req, req.params.year), csrf: req.session.publicationApiCsrf
   })));

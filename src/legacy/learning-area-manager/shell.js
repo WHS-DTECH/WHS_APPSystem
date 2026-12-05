@@ -127,6 +127,14 @@ function renderTechnologyPublications({ baseUrl, coreUrl, standalone }) {
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Technology Publications', heading: 'Technology Publications', body, publicationScript: true, wide: true });
 }
 
+function renderPublicationTabs(baseUrl, departmentWork = false) {
+  const audit = departmentWork ? baseUrl + 'technology-publications' : '';
+  return `<nav class="la-budget-tabs" aria-label="School magazine views">
+    <a id="pub-audit-tab" href="${escape(audit + '?tab=audit')}">Publication Audit</a><a id="pub-sources-tab" href="${escape(audit + '?tab=sources')}">Source Links</a>
+    <a id="pub-dept-work" href="${escape(baseUrl + 'technology-publications/my-dept-work')}"${departmentWork ? ' class="is-active" aria-current="page"' : ' hidden'}>My DEPT Work</a>
+  </nav>`;
+}
+
 function publicationContent(baseUrl, portal) {
   return `<div id="la-publications" data-base="${escape(baseUrl)}" data-portal="${portal}">
     <div class="la-document-actions">
@@ -138,10 +146,7 @@ function publicationContent(baseUrl, portal) {
     <p class="la-help">Each staff member connects their own school Google account. Google requests Drive access so this portal can save files; server-side uploads are restricted to the Technology working archive. Existing permissions are not changed.</p>
     <p id="pub-status" role="status" aria-live="polite">Loading contributions...</p>
     <p id="pub-deadline"></p>
-    ${portal ? '' : `<nav class="la-budget-tabs" aria-label="School magazine views">
-      <a id="pub-audit-tab" href="?tab=audit">Publication Audit</a><a id="pub-sources-tab" href="?tab=sources">Source Links</a>
-      <a id="pub-dept-work" href="${escape(baseUrl + 'technology-publications/my-dept-work')}" hidden>My DEPT Work</a>
-    </nav>`}
+    ${portal ? '' : renderPublicationTabs(baseUrl)}
     <section id="pub-audit"><h3>${portal ? 'Your assigned contributions and saved stories' : 'Publication Audit'}</h3>
       <p id="pub-summary"></p><div id="pub-table" class="la-budget-scroll"></div>
     </section>
@@ -411,4 +416,4 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
 
-module.exports = { renderShell, renderPage, renderCourseDevelopment, renderTechnologyPublications, renderPublicationPortal, renderBudgetResources, departmentTasks, renderTeamHero, UPDATED_AT };
+module.exports = { renderShell, renderPage, renderCourseDevelopment, renderTechnologyPublications, renderPublicationPortal, renderBudgetResources, departmentTasks, renderTeamHero, renderPublicationTabs, UPDATED_AT };

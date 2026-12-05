@@ -1,5 +1,7 @@
 const { parseTimetable } = require('../../learningAreaTimetable');
 const { subjectFamily, teacherClassCodes } = require('../../studentTracker');
+const { loadPublicationContributors } = require('../../learningAreaPublicationContributors');
+const { isDeepStrictEqual } = require('node:util');
 
 const TYPES = ['school-start', 'school-end', 'technology-start', 'technology-end', 'leave', 'cover', 'continuation'];
 const failure = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -159,7 +161,7 @@ async function transaction(pool, action) {
   } finally { client.release(); }
 }
 
-function createStaffingHistory({ pool }) {
+function createStaffingHistory({ pool, teachingAssignments = loadPublicationContributors }) {
   let ready;
   const init = () => ready ||= transaction(pool, client => initialize((...args) => client.query(...args)))
     .catch(error => { ready = null; throw error; });
@@ -198,7 +200,54 @@ function createStaffingHistory({ pool }) {
       return { ...person, data, version: result.rows[0].version };
     });
   }
-  return { list, save };
+  async function compare(req, year) {
+    if (!req.canViewStaffOverview) throw failure('Verified Technology HOLA access required.', 403);
+    if (!period({ year, term: 1 })) throw failure('Choose a valid comparison year.');
+    await init();
+    return transaction(pool, async client => {
+      const source = await teachingAssignments(year, (...args) => client.query(...args));
+      const previous = (await client.query('SELECT staff_id::text AS staff_id,data,version FROM kamar_staff_profiles')).rows;
+      const profiles = new Map(previous.map(row => [row.staff_id, row.data]));
+      const teaching = new Map();
+      for (const people of Object.values(source.disciplines)) {
+        for (const person of people) {
+          const terms = teaching.get(person.id) || new Set();
+          person.terms.forEach(term => terms.add(term));
+          teaching.set(person.id, terms);
+        }
+      }
+      for (const [id, data] of profiles) {
+        if (data.timetableEvidence?.[year] && !teaching.has(id)) teaching.set(id, new Set());
+      }
+      let changedProfiles = 0;
+      for (const [id, terms] of teaching) {
+        const observed = [...terms].sort(), firstTerm = observed[0] || null;
+        const evidence = { terms: observed, coveredTerms: source.coveredTerms,
+          firstTerm, complete: source.status === 'verified', warnings: source.warnings };
+        const old = profiles.get(id) || empty();
+        if (isDeepStrictEqual(old.timetableEvidence?.[year], evidence)) continue;
+        const data = structuredClone(old);
+        data.technologyEver = true;
+        data.timetableEvidence = { ...data.timetableEvidence, [year]: evidence };
+        const arrivalKey = 'timetable-first-' + year, gapKey = 'timetable-gap-' + year;
+        delete data.alerts[arrivalKey]; delete data.alerts[gapKey];
+        if (firstTerm > 1 && !data.events.some(event => event.confirmed &&
+            ['technology-start', 'cover'].includes(event.type) && ordinal(event) <= ordinal({ year, term: firstTerm }))) {
+          data.alerts[arrivalKey] = { year, term: firstTerm,
+            message: `First recorded Technology teaching in the saved ${year} timetables: Term ${firstTerm}. Confirm a Technology start, temporary cover or earlier history; this does not establish a WHS joining date.` };
+        }
+        const gaps = source.coveredTerms.filter(term => (firstTerm === null || term > firstTerm) && !terms.has(term));
+        if (gaps.length && evidence.complete) data.alerts[gapKey] = { year, term: gaps[0],
+          message: `No Technology teaching recorded in Term(s) ${gaps.join(', ')} in the saved ${year} timetables. Confirm the reason; no departure or leave has been recorded.` };
+        await client.query(`INSERT INTO kamar_staff_profiles(staff_id,data,version) VALUES($1,$2,1)
+          ON CONFLICT(staff_id) DO UPDATE SET data=EXCLUDED.data,version=kamar_staff_profiles.version+1
+          WHERE kamar_staff_profiles.data IS DISTINCT FROM EXCLUDED.data`, [id, data]);
+        changedProfiles++;
+      }
+      return { year, coveredTerms: source.coveredTerms, warnings: source.warnings, changedProfiles };
+    });
+  }
+  return { list, save, compare };
 }
 
 module.exports = { createStaffingHistory, syncStaffingHistory, reconcile, timetableEvidence, validateEvents };

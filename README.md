@@ -1949,6 +1949,12 @@ Refreshing profile suggestions never replaces saved prose. Rebuilds use the
 latest confirmed profile facts and refuse retracted selections. Profile
 private context is never supplied to the prose builder.
 
+The same Publication Audit / Source Links / My DEPT Work tabs sit below the
+builder banner and retain the selected publication year. Team dropdown labels
+show confirmed Technology start/cover terms for that year. Unconfirmed later
+first timetable appearances are labelled **Needs HOLA confirmation**, never
+treated as confirmed new-staff publication entries.
+
 Staff Profiles link to `/staff-development/staffing-history`. Staff may read
 their own history; the currently verified Technology HOLA may correct current
 Technology profiles and previously evidenced Technology members. This history
@@ -1978,6 +1984,19 @@ create departure/leave facts. Unreadable/ambiguous timetables are flagged,
 not treated as proof of a departure. Profile saves use version checks and
 the same upload lock; the HOLA can acknowledge a flag without recording a
 departure.
+
+In Staff Profiles, the HOLA can **Compare saved Teacher Timetables** for 2026
+or 2027. This reuses the publication contributor reader's preserved datasets,
+retained timetable versions, subject mapping and unique staff identities.
+It saves year-specific observed teaching terms and review flags in the KAMAR
+profiles without replaying old uploads or changing latest-upload presence.
+Term 1 staff remain an unknown-start baseline. Later first appearances require
+confirmation of a Technology start, temporary cover or earlier history; they
+cannot establish a WHS joining date. Missing teaching terms are review flags,
+not departures, and incomplete coverage is reported explicitly. Confirm or
+correct dates in the existing profile history form, then refresh builder
+suggestions. Repeating an unchanged comparison leaves versions and acknowledged
+flags alone; confirmed dates, publication selections and prose are preserved.
 
 The audit seeds five expected contributions in both 2026 and 2027, including
 unstarted rows. The initial 2026 inventory records all five articles already

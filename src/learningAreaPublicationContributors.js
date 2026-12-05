@@ -35,9 +35,7 @@ async function loadPublicationContributors(year, query) {
     for (const row of rows) counts.set(normal(row.teacher), (counts.get(normal(row.teacher)) || 0) + 1);
     for (const row of rows) {
       try {
-        // Numeric-day interval/lunch columns are not teaching periods.
-        const data = Object.fromEntries(Object.entries(row.data || {}).filter(([key]) => !/^d[1-5][il]$/.test(headerKey(key))));
-        const periods = parseTimetable(data).filter(period => period.label.startsWith('Period '));
+        const periods = parseTimetable(row.data).filter(period => period.label.startsWith('Period '));
         if (!periods.length) throw new Error('No teaching periods.');
         const found = new Set(periods.flatMap(period => period.cells).flatMap(cell =>
           teacherClassCodes(cell, staffCodes, []).codes)
