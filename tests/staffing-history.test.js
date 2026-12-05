@@ -219,6 +219,37 @@ test('confirmed leave and departure remain distinct from arrivals and each other
   assert.equal((await f.service.confirmChange(f.hola, '2', { ...input, version: person.version, type: 'school-end', term: 4 })).version, person.version);
 });
 
+test('reduced allocations require an acting role, preserve other history and review flags, and retain corrected periods', async () => {
+  const f = fixture();
+  let person = await f.service.confirmChange(f.hola, '2', { version: 0, year: 2027, term: 1, type: 'cover', role: 'Food / Hospitality' });
+  person = await f.service.confirmChange(f.hola, '2', { version: person.version, year: 2027, term: 3, type: 'leave', role: 'Food / Hospitality' });
+  f.rows.get('2').data.alerts['timetable-gap-2027'] = { year: 2027, term: 4, message: 'Review missing teaching' };
+  const input = { version: person.version, year: 2027, term: 2, type: 'reduced-allocation', role: 'Food / Hospitality' };
+  const before = structuredClone(f.rows);
+  await assert.rejects(f.service.confirmChange(f.hola, '2', input), { status: 400 });
+  await assert.rejects(f.service.confirmChange(f.hola, '2', { ...input, actingRole: 'Unknown role' }), { status: 400 });
+  assert.deepEqual(f.rows, before);
+  person = await f.service.confirmChange(f.hola, '2', { ...input, actingRole: 'Principal' });
+  const id = person.data.events[2].id;
+  assert.deepEqual(person.data.events.map(event => event.type), ['cover', 'leave', 'reduced-allocation']);
+  assert.ok(person.data.alerts['timetable-gap-2027'], 'reduced time does not resolve missing-class evidence');
+  assert.equal((await f.service.confirmChange(f.hola, '2', { ...input, version: person.version, actingRole: 'Principal' })).version, person.version);
+  await assert.rejects(f.service.confirmChange(f.hola, '2', { ...input, actingRole: 'Principal' }), { status: 409 });
+  person = await f.service.save(f.hola, '2', { version: person.version, dismissAlerts: [],
+    events: person.data.events.map(event => event.id === id ? { ...event, endYear: 2027, endTerm: 4,
+      context: 'Private staffing context', publicationText: 'Publication acknowledgement' } : event) });
+  person = await f.service.confirmChange(f.hola, '2', { ...input, version: person.version, actingRole: 'Assistant Principal' });
+  const entry = person.data.events[2];
+  assert.equal(entry.id, id);
+  assert.equal(entry.actingRole, 'Assistant Principal');
+  assert.equal(entry.role, 'Food / Hospitality', 'acting role does not overwrite teaching area');
+  assert.equal(entry.endTerm, 4);
+  assert.equal(entry.context, 'Private staffing context');
+  assert.equal(entry.publicationText, 'Publication acknowledgement');
+  assert.equal(entry.source, 'HOLA corrected');
+  assert.deepEqual(person.data.events.slice(0, 2), before.get('2').data.events);
+});
+
 test('leave confirmation does not resolve joining evidence or guess between multiple leave periods', async () => {
   const f = fixture(async () => ({ coveredTerms: [1, 2, 3, 4], status: 'verified', warnings: [],
     disciplines: { text: [{ id: '2', terms: [3, 4] }] } }));

@@ -37,6 +37,7 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   const people = [{ id: '1', name: 'New Teacher', role: 'Digital Technology' },
     { id: '2', name: 'Cover Teacher', role: 'Textiles' }, { id: '3', name: 'Unconfirmed Teacher', role: '' }];
   const confirmations = [];
+  const recordedChanges = new Map();
   const previews = [];
   let refreshed = false;
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/department-work.js'), 'utf8'), {
@@ -52,11 +53,10 @@ test('builder team choices label confirmed year-specific starts and cover, prese
         confirmations.push(JSON.parse(options.body));
         const entry = {
           id: '2/' + confirmations.at(-1).type, staffId: '2', type: confirmations.at(-1).type, year: 2026, term: confirmations.at(-1).term,
-          name: 'Cover Teacher', role: 'Edited teaching area', publicationText: ''
+          name: 'Cover Teacher', role: 'Edited teaching area', actingRole: confirmations.at(-1).actingRole, publicationText: ''
         };
-        return Response.json({ version: 2, suggestions: [
-          ...(entry.type === 'leave' ? [{ ...entry, id: '2/cover', type: 'cover', term: 4 }] : []), entry
-        ] });
+        recordedChanges.set(entry.id, entry);
+        return Response.json({ version: 2, suggestions: [...recordedChanges.values()] });
       }
       const year = input.includes('/2027/') ? 2027 : 2026;
       return Response.json({ row: { year, title: 'Saved article', text: 'Saved prose', review: 'Pending', version: 1 },
@@ -90,7 +90,9 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   const teamMarkup = element('work-team').innerHTML;
   let arrivalType = '', effectiveTerm = '4';
   const termControl = { get value() { return effectiveTerm; }, set value(value) { effectiveTerm = value; } };
-  const row = { dataset: { staffId: '2' }, querySelector: selector => selector === '[name=changeTerm]' ? termControl : ({
+  const actingControl = { value: '' }, actingLabel = { hidden: true };
+  const row = { dataset: { staffId: '2' }, querySelector: selector => selector === '[name=changeTerm]' ? termControl :
+    selector === '[name=actingRole]' ? actingControl : selector === '[data-acting-role]' ? actingLabel : ({
     value: selector === '[name=changeType]' ? arrivalType : 'Edited teaching area'
   }) };
   const target = { closest: selector => selector === '[data-confirm-change]' ? { closest: () => row } : null };
@@ -120,6 +122,25 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.match(element('work-arrivals').innerHTML, /Cover Teacher - Temporary cover/);
   assert.doesNotMatch(element('work-arrivals').innerHTML, /Temporary leave/);
   assert.match(element('work-person').innerHTML, /Temporary leave: Term 3, 2026/);
+  assert.equal(element('work-text').value, 'My edited prose');
+  arrivalType = 'reduced-allocation';
+  element('la-article-builder').listeners.change({ target: {
+    matches: selector => selector === '[name=changeType]', value: arrivalType, closest: () => row
+  } });
+  assert.equal(actingLabel.hidden, false);
+  effectiveTerm = '2';
+  element('la-article-builder').listeners.click({ target });
+  await settle();
+  assert.equal(confirmations.length, 3, 'an acting role must be confirmed before saving reduced time');
+  actingControl.value = 'APL';
+  element('la-article-builder').listeners.click({ target });
+  await settle();
+  assert.equal(confirmations[3].actingRole, 'APL');
+  assert.match(element('work-reductions').innerHTML, /Cover Teacher - Reduced Time Allocation/);
+  assert.match(element('work-reductions').innerHTML, /Acting APL/);
+  assert.doesNotMatch(element('work-departures').innerHTML, /Reduced Time Allocation/);
+  assert.match(element('work-arrivals').innerHTML, /Temporary cover/);
+  assert.match(element('work-departures').innerHTML, /Temporary leave/);
   assert.equal(element('work-text').value, 'My edited prose');
   element('work-headline').value = 'Edited department highlight';
   element('work-ahead').value = 'Edited next-year plans';

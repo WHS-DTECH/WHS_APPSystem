@@ -8,11 +8,11 @@ const clean = (value, limit) => {
 
 function suggestions(profiles, year) {
   return profiles.flatMap(person => person.data.events.filter(event => event.confirmed &&
-    ((event.year === year && ['technology-start', 'technology-end', 'school-end', 'leave', 'cover'].includes(event.type)) ||
+    ((event.year === year && ['technology-start', 'technology-end', 'school-end', 'leave', 'cover', 'reduced-allocation'].includes(event.type)) ||
      (event.type === 'continuation' && event.year === year + 1))).map(event => ({
     id: person.id + '/' + event.id, staffId: person.id, name: person.name,
     type: event.type, year: event.year, term: event.term, role: event.role,
-    endYear: event.endYear, endTerm: event.endTerm, plan: event.plan, publicationText: event.publicationText
+    endYear: event.endYear, endTerm: event.endTerm, actingRole: event.actingRole, plan: event.plan, publicationText: event.publicationText
   }))).sort((a, b) => a.term - b.term || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
@@ -63,13 +63,15 @@ function buildArticle(input, entries) {
     const wording = entry.type === 'technology-start' ? `${name} joined Technology in Term ${entry.term}${end}.`
       : entry.type === 'cover' ? `${name} provided temporary cover from Term ${entry.term}${end}.`
       : entry.type === 'leave' ? `${name} began a period of leave in Term ${entry.term}${end}.`
+      : entry.type === 'reduced-allocation' ? `${name} had a reduced Technology teaching allocation from Term ${entry.term}${end} while serving as Acting ${entry.actingRole}.`
       : entry.type === 'school-end' ? `${name} left WHS in Term ${entry.term}.`
       : `${name} left the Technology team in Term ${entry.term}.`;
     return wording + (entry.publicationText ? ' ' + entry.publicationText : '');
   };
   for (const [heading, types] of [
     ['New to Technology', ['technology-start', 'cover']],
-    ['Leaving staff and staff on leave', ['technology-end', 'school-end', 'leave']]
+    ['Leaving staff and staff on leave', ['technology-end', 'school-end', 'leave']],
+    ['Reduced Time Allocation', ['reduced-allocation']]
   ]) {
     const groups = [1, 2, 3, 4].flatMap(term => {
       const members = selected.filter(entry => entry.term === term && types.includes(entry.type));

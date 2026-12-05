@@ -1953,7 +1953,7 @@ The same Publication Audit / Source Links / My DEPT Work tabs sit below the
 builder banner and retain the selected publication year. Within the Overall
 Technology builder, stacked **Department Highlight**, **Technology Team** and
 **Looking Ahead** tabs switch sections without discarding edits. The team tab
-includes arrivals and leave/departures; the article prose and Save/Build controls
+includes arrivals, leave/departures and Reduced Time Allocation; the article prose and Save/Build controls
 remain shared below the tabs. Arrow keys, Home and End navigate the tabs, and
 validation opens the section containing an invalid field. Team dropdown labels
 show confirmed Technology arrivals, cover, leave and departure terms for that year. Unconfirmed later
@@ -1966,7 +1966,7 @@ Wood/Furniture evidence). The fields stay editable, and **Use timetable teaching
 area** explicitly reapplies the latest suggestion without overwriting other
 edits. Blank/unavailable year evidence is not filled from another year.
 Each linked team entry has **Save staffing change**: the HOLA explicitly chooses
-New to Technology, Temporary cover, Temporary leave, Left Technology or Left WHS,
+New to Technology, Temporary cover, Temporary leave, Left Technology, Left WHS or Reduced Time Allocation,
 and confirms the effective term and teaching area.
 Arrival/cover, temporary leave, Technology departure and WHS departure records remain separate, so recording
 leave or a departure never replaces an arrival from the same year. The action
@@ -1977,6 +1977,15 @@ Changing the status clears the term unless a single matching history record exis
 Repeated identical saves do not create duplicates. Multiple records of the same
 kind must be edited in Staff Profiles, not guessed. Confirmed leave/departures
 resolve applicable saved-timetable gap flags, not school employment review flags.
+Reduced Time Allocation additionally requires the confirmed acting role:
+Principal, Deputy Principal, Assistant Principal or APL. Teaching area remains
+separate. These entries are grouped by term below leave/departures, and only
+ticked entries appear in their own article section before Looking Ahead.
+Staff Profiles can record an optional end year/term and correct the role or period.
+Reduced allocation never records leave/departure, changes school access roles,
+or automatically resolves missing-class review flags. It is not inferred from
+timetable hours. Profile context remains private, and existing history and
+edited article prose are preserved.
 This action does not rewrite or save article prose;
 tick the resulting suggestion for publication and use Save draft for the team
 list and article. Profile version checks reject stale concurrent confirmations.
@@ -1985,7 +1994,7 @@ Staff Profiles link to `/staff-development/staffing-history`. Staff may read
 their own history; the currently verified Technology HOLA may correct current
 Technology profiles and previously evidenced Technology members. This history
 separates joining/leaving WHS from joining/leaving Technology, and records
-temporary leave, cover periods, public wording and confirmed continuation or
+temporary leave, cover periods, acting-role reductions, public wording and confirmed continuation or
 return plans. The plan's year is its future effective year. Historical access
 here does not extend access to former staff members' PGC documents.
 
