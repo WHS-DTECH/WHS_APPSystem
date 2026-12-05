@@ -20,8 +20,9 @@
   const count = check => check ? `${check.countVerified === false ? 'File count unverified' : (check.separate?.length || 0) + ' files'} - ${check.status}${check.error ? ': ' + check.error : ''}` : 'Not yet checked';
   const leadName = row => state.people.find(person => person.id === row.leadId)?.name ||
     row.contributors?.find(person => person.id === row.leadId)?.name || 'Not nominated';
-  const contributorNames = row => row.contributors?.length ? row.contributors.map(person => person.name).join(', ') :
-    row.leadId ? leadName(row) : 'Unassigned';
+  const contributorMarkup = row => row.contributors?.length
+    ? row.contributors.map(person => person.id === row.leadId ? `<strong>${e(person.name)}</strong>` : e(person.name)).join(', ')
+    : row.leadId ? `<strong>${e(leadName(row))}</strong>` : 'Unassigned';
   function localDate(value) {
     if (!value) return '';
     const parts = new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit',
@@ -66,7 +67,7 @@
     $('table').innerHTML = state.rows.length ? `<table class="la-budget-table la-publication-table"><thead><tr>
       <th>Contribution, contributors and lead</th><th>Article</th><th>Separate images</th><th>HOLA review</th><th>Sent to editor</th><th>Next action</th>
       </tr></thead><tbody>${state.rows.map(row => `<tr><th scope="row"><button type="button" class="la-publication-open" data-record="${e(row.id)}">${e(labels[row.discipline])}</button>
-        <p>${e(contributorNames(row))}</p>${row.contributors?.length ? `<small>Lead: ${e(leadName(row))}</small><br>` : ''}
+        <p class="la-publication-contributors">${contributorMarkup(row)}</p>${row.contributors?.length ? `<small>Lead: ${e(leadName(row))}</small><br>` : ''}
         ${row.leadWarning || row.contributorEvidence?.status === 'needs-confirmation' ? '<small>Needs HOLA confirmation</small><br>' : ''}
         <small>Internal due: ${e(row.internalDue || 'Not set')}</small></th>
         <td>${e(articles[row.state])}<br>${fileLink(row.articleId || row.editorEntryId, row.title)}</td>
@@ -135,9 +136,11 @@
     const panel = $('detail');
     if (!row) { panel.hidden = true; return; }
     const editable = row.year === 2027 && row.review !== 'ready';
+    const leadPeople = row.contributorEvidence ? row.leadCandidates || [] : state.people;
     panel.hidden = false;
     panel.innerHTML = `<h3 tabindex="-1">${e(labels[row.discipline])} - ${e(row.title)}</h3>
-      <p>Contributors: ${e(contributorNames(row))}<br>Lead: ${e(leadName(row))}</p>
+      <p>Contributors: ${contributorMarkup(row)}<br>Lead: ${e(leadName(row))}</p>
+      ${row.leadWarning && row.discipline !== 'overall' ? `<p role="status">${e(row.leadWarning)}</p>` : ''}
       ${row.discipline === 'overall' ? `<p>Automatically assigned to the verified Technology HOLA. The lead cannot be changed manually.</p>
         ${row.leadWarning ? `<p role="status">${e(row.leadWarning)}</p>` : ''}` : ''}
       ${row.contributorEvidence ? `<p>${row.contributorsOverride ? 'HOLA contributor override. ' : 'Year-specific KAMAR timetable assignments. '}
@@ -175,7 +178,13 @@
           </fieldset><p>Choose HOLA override to change contributors. The lead must be one of the selected contributors. New timetable suggestions never replace a HOLA override.</p>` : ''}
         ${row.discipline === 'overall' ? `<p>Assigned lead: ${e(leadName(row))} (Technology HOLA)</p>
           <input type="hidden" name="leadId" value="${e(row.leadId || '')}">` :
-          `<label>Assigned lead<select name="leadId">${option('', 'Unassigned', row.leadId)}${state.people.map(person => option(person.id, person.name, row.leadId)).join('')}</select></label>`}
+          `<label>Assigned lead<select name="leadId">${option('', 'Unassigned', row.leadId)}
+            ${row.leadId && !leadPeople.some(person => person.id === row.leadId) ? option(row.leadId, leadName(row) + ' (saved lead; needs confirmation)', row.leadId) : ''}
+            ${leadPeople.map(person => option(person.id, person.name, row.leadId)).join('')}</select></label>
+            ${row.contributorEvidence ? `<p>Choose one lead from Current Staff ticked and saved for ${e(row.year)}, with verified teaching in this discipline.
+              Other contributors remain listed for consultation. No lead is chosen automatically.
+              ${!leadPeople.length ? 'No eligible current staff are selected yet. ' : ''}
+              <a href="${e(root.dataset.base + 'technology-publications/my-dept-work?year=' + row.year)}">Update and save Current Staff in the Overall Article Builder</a>.</p>` : ''}`}
         <label>Internal due date<input name="internalDue" type="date" value="${e(row.internalDue)}"></label>
         <label>Separate photos required<select name="photosRequired">${[['', 'To confirm'], ['true', 'Yes'], ['false', 'No']].map(([value, label]) => option(value, label, row.photosRequired)).join('')}</select></label>
         <label>Review status<select name="review">${Object.entries(reviews).map(([value, label]) => option(value, label, row.review)).join('')}</select></label>

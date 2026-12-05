@@ -253,6 +253,54 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.equal(element('work-text').value, 'Saved prose', 'Google status failure leaves the loaded draft available');
 });
 
+test('publication audit bolds only the lead and restricts its picker to current saved candidates, retaining warned nominations', async () => {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, {
+      id, value: '', innerHTML: '', textContent: '', disabled: false, isConnected: true, listeners: {}, elements: {},
+      dataset: { base: '/module/', portal: 'false', record: 'shared-text' },
+      classList: { toggle() {} }, setAttribute() {}, removeAttribute() {}, focus() {}, scrollIntoView() {},
+      addEventListener(name, handler) { this.listeners[name] = handler; },
+      querySelectorAll(selector) { return id === 'la-publications' && selector === '[data-record]' ? [element('record-button')] : []; },
+      querySelector() { return element('detail-heading'); }
+    });
+    return elements.get(id);
+  }
+  const lead = { id: 'lead', name: 'Lead & Teacher' };
+  const consulting = { id: 'consulting', name: 'Consult <Teacher>' };
+  const unselected = { id: 'unselected', name: 'Unticked current teacher' };
+  const row = { id: 'shared-text', discipline: 'text', year: 2026, title: 'Shared article', leadId: lead.id,
+    leadSource: 'hola', leadCandidates: [lead], contributors: [lead, consulting], images: [], notes: '', internalDue: '',
+    review: 'pending', state: 'submitted', editorPresence: { sent: true },
+    contributorEvidence: { status: 'verified', warnings: [], suggestions: [lead, consulting] } };
+  const snapshot = { rows: [row], year: 2026, hola: true, people: [lead, consulting, unselected], settings: {}, deadline: '' };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/publications.js'), 'utf8'), {
+    document: { getElementById: element }, URL, URLSearchParams, Intl, FormData,
+    location: { search: '?year=2026', href: 'https://school.example/module/technology-publications?year=2026' },
+    window: { addEventListener() {}, confirm: () => true },
+    fetch: async input => Response.json(input.endsWith('/google/config') ? { connected: true } : snapshot)
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  const table = element('pub-table').innerHTML;
+  assert.match(table, /class="la-publication-contributors"><strong>Lead &amp; Teacher<\/strong>, Consult &lt;Teacher&gt;<\/p>/);
+  assert.doesNotMatch(table, /<strong>Consult/);
+  element('record-button').listeners.click();
+  let picker = /<select name="leadId">([\s\S]*?)<\/select>/.exec(element('pub-detail').innerHTML)[1];
+  assert.match(picker, /value="lead" selected/);
+  assert.doesNotMatch(picker, /value="consulting"|value="unselected"/);
+  assert.match(element('pub-detail').innerHTML, /Current Staff ticked and saved for 2026/);
+  row.leadId = consulting.id;
+  row.leadCandidates = [];
+  row.leadWarning = 'Saved lead retained; needs HOLA confirmation.';
+  element('pub-refresh').listeners.click();
+  await settle();
+  picker = /<select name="leadId">([\s\S]*?)<\/select>/.exec(element('pub-detail').innerHTML)[1];
+  assert.match(picker, /value="consulting" selected>Consult &lt;Teacher&gt; \(saved lead; needs confirmation\)/);
+  assert.match(element('pub-detail').innerHTML, /Saved lead retained; needs HOLA confirmation/);
+  assert.match(element('pub-detail').innerHTML, /No eligible current staff are selected yet/);
+});
+
 test('MONTY endpoints require module teacher access, use the signed-in identity and return explicit failures', async () => {
   let user, fail = false, calls = 0;
   const app = express();

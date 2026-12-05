@@ -136,9 +136,22 @@ async function fixture() {
     year, status: 'needs-confirmation', coveredTerms: [], warnings: ['No preserved timetable.'], people: [], disciplines: {}
   }) });
   async function assign() {
+    state.assignments[2027] ||= {
+      year: 2027, status: 'verified', coveredTerms: [1, 2, 3, 4], warnings: [],
+      people: [people[1]], disciplines: { dtech: [people[1]] }
+    };
+    await selectCurrent(2027, ['staff-teacher']);
     const row = (await service.snapshot(hola, 2027)).rows.find(row => row.discipline === 'dtech');
     return service.review(hola, row.id, { version: row.version, leadId: 'staff-teacher', internalDue: '2027-11-25',
       photosRequired: true, review: 'pending', notes: '' });
+  }
+  async function selectCurrent(year, ids) {
+    await service.snapshot(hola, year);
+    const row = [...db.rows.values()].find(item => item.year === year && item.discipline === 'overall');
+    row.data.builder = { ...builderValues([]), team: ids.map((id, index) => ({
+      include: true, staffId: id, name: people.find(person => person.id === id)?.name || 'Selected teacher',
+      role: '', order: index + 1
+    })) };
   }
   async function settings(year, enabled = false) {
     const current = (await service.snapshot(hola, year)).settings;
@@ -146,7 +159,7 @@ async function fixture() {
       testRecipient: 'test@example.invalid', deadline: current.deadline, editorFolderId: year === 2026 ? POUNAMU_2026 : 'editor_year_2027', enabled });
   }
   return { db, folders, files, add, connection, drive, state, profiles, staffingHistory,
-    photo, otherPhoto, writes, mails, hola, staff, service, assign, settings };
+    photo, otherPhoto, writes, mails, hola, staff, service, assign, selectCurrent, settings };
 }
 
 const builderValues = selected => ({
@@ -243,9 +256,46 @@ test('year-specific contributors join the existing 2026 TEXT article without cha
   assert.equal(f.writes.length, 0, 'Assignment updates never rewrite Drive articles');
 });
 
+test('subject leads require saved current selections and verified same-year teaching while retaining consulting contributors and overrides', async () => {
+  const f = await fixture();
+  const currentHola = { id: 'staff-hola', name: 'Synthetic HOLA', terms: [1] };
+  f.state.assignments[2026] = assignments(2026, [contributorTeacher, contributorCover, currentHola]);
+  f.state.assignments[2027] = assignments(2027, [contributorTeacher]);
+  await f.selectCurrent(2026, ['staff-teacher', 'staff-cover']);
+  let audit = await f.service.snapshot(f.hola, 2026);
+  let row = audit.rows.find(item => item.discipline === 'text');
+  const original = seeds(2026).find(item => item.discipline === 'text');
+  assert.deepEqual(row.leadCandidates.map(person => person.id), ['staff-teacher'], 'historical staff are not current lead choices');
+  assert.equal(row.leadId, null, 'one eligible current teacher is still nominated by the HOLA, never automatically');
+  const wrongDiscipline = audit.rows.find(item => item.discipline === 'dtech');
+  await assert.rejects(f.service.review(f.hola, wrongDiscipline.id, reviewInput(wrongDiscipline, 'staff-teacher')), /verified teaching in this discipline/);
+  await assert.rejects(f.service.review(f.hola, row.id, reviewInput(row, 'staff-cover')), /Current Staff ticked and saved/);
+  await assert.rejects(f.service.review(f.hola, row.id, reviewInput(row, 'staff-hola')), /Current Staff ticked and saved/);
+  row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher'));
+  assert.equal(row.leadId, 'staff-teacher');
+  assert.deepEqual(row.contributors.map(person => person.id), ['staff-teacher', 'staff-cover', 'staff-hola']);
+  assert.equal(row.editorEntryId, original.editorEntryId);
+  assert.deepEqual(row.editorPresence, original.editorPresence);
+  assert.equal((await f.service.snapshot(f.hola, 2027)).rows.find(item => item.discipline === 'text').leadCandidates.length, 0, '2026 ticks do not become 2027 selections');
+
+  await f.selectCurrent(2026, ['staff-hola']);
+  row = (await f.service.snapshot(f.hola, 2026)).rows.find(item => item.id === row.id);
+  assert.equal(row.leadId, 'staff-teacher', 'a saved HOLA nomination is retained');
+  assert.match(row.leadWarning, /needs HOLA confirmation/);
+  assert.deepEqual(row.leadCandidates.map(person => person.id), ['staff-hola']);
+  await f.selectCurrent(2026, []);
+  await assert.rejects(f.service.review(f.hola, row.id, reviewInput(row, 'staff-hola')), /Current Staff ticked and saved/, 'eligibility is rechecked after ticks change, not trusted from the earlier audit');
+  row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher', { notes: 'Keep the existing nomination pending confirmation.' }));
+  assert.equal(row.leadId, 'staff-teacher');
+  f.state.assignments[2026] = assignments(2027, [currentHola]);
+  await assert.rejects(f.service.review(f.hola, row.id, reviewInput(row, 'staff-hola')), { status: 503 });
+  assert.equal(f.writes.length, 0, 'lead choices never change article files or editor handoffs');
+});
+
 test('contributors edit one 2027 draft and only the HOLA-nominated lead submits it', async () => {
   const f = await fixture();
   f.state.assignments[2027] = assignments(2027, [contributorTeacher, contributorCover]);
+  await f.selectCurrent(2027, ['staff-teacher']);
   let row = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'text');
   row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher'));
   const first = await f.service.draft(f.staff, row.id, { version: row.version, title: 'Shared Textiles', text: 'First contribution.' });
@@ -280,6 +330,7 @@ test('unchanged contributor refreshes preserve versions after PostgreSQL jsonb r
 test('new timetable suggestions preserve HOLA contributor/lead overrides and incomplete coverage retains saved members', async () => {
   const f = await fixture();
   f.state.assignments[2027] = assignments(2027, [contributorTeacher]);
+  await f.selectCurrent(2027, ['staff-teacher']);
   let row = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'text');
   row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher', {
     contributorMode: 'manual', contributorIds: ['staff-teacher']

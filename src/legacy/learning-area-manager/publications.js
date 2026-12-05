@@ -10,6 +10,7 @@ const DISCIPLINES = {
   overall: 'Overall Technology', dtech: 'DTECH / COMP',
   hard: 'Hard Materials (WOOD/FURN and DVC)', text: 'TEXT', food: 'FOOD / HOSP'
 };
+const SUBJECT_DISCIPLINES = ['dtech', 'text', 'food', 'hard'];
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const digest = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -174,6 +175,12 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   const teamPeople = req => req.team.people.filter(person => person.departments.some(name => name.toLowerCase() === 'technology'))
     .map(({ id, name }) => ({ id, name }));
   const uniquePeople = people => [...new Map(people.map(person => [person.id, { id: person.id, name: person.name }])).values()];
+  function subjectLeadChoices(req, rows, row) {
+    const selected = new Set((rows.find(item => item.discipline === 'overall')?.builder?.team || [])
+      .filter(person => person.include && person.staffId).map(person => person.staffId));
+    const teachers = new Set((row.contributorEvidence?.suggestions || []).map(person => person.id));
+    return teamPeople(req).filter(person => selected.has(person.id) && teachers.has(person.id));
+  }
   const assignmentState = row => [
     row.contributors?.map(person => [person.id, person.name]),
     row.contributorEvidence && [row.contributorEvidence.status, row.contributorEvidence.coveredTerms,
@@ -221,14 +228,14 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         assignment = { leadSource: 'department-hola', leadWarning,
           ...(hola ? { leadId: hola.id, contributors: [hola] } : {}) };
       } else {
-        if (!['dtech', 'text', 'food', 'hard'].includes(row.discipline)) continue;
+        if (!SUBJECT_DISCIPLINES.includes(row.discipline)) continue;
         const suggestions = source.disciplines[row.discipline] || [];
         const evidence = { status: source.status, coveredTerms: source.coveredTerms, warnings: source.warnings, suggestions };
         const contributors = row.contributorsOverride
           ? (row.contributors || []).map(person => people.find(item => item.id === person.id) || person)
           : automaticContributors(row, suggestions, source.status, row.leadId, people);
         const leadSource = row.leadSource || (row.leadId ? 'hola' : 'timetable');
-        const leadId = leadSource === 'hola' ? row.leadId : contributors.length === 1 ? contributors[0].id : null;
+        const leadId = leadSource === 'hola' ? row.leadId : null;
         assignment = { contributors, contributorEvidence: evidence, leadId, leadSource };
       }
       if (digest(assignmentState(row)) === digest(assignmentState({ ...row, ...assignment }))) continue;
@@ -254,7 +261,16 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       settings: req.canViewStaffOverview ? settings : undefined,
       techEventSource: sourceInfo(year, settings.techEventSpreadsheetId),
       people: req.canViewStaffOverview ? people : uniquePeople(rows.flatMap(row => row.contributors || [])),
-      rows: rows.map(row => ({ ...row, canSubmit: req.canViewStaffOverview || row.leadId === req.team.myId, nextAction: nextAction(row) })) };
+      rows: rows.map(row => {
+        const leadCandidates = req.canViewStaffOverview && SUBJECT_DISCIPLINES.includes(row.discipline)
+          ? subjectLeadChoices(req, rows, row) : undefined;
+        return { ...row, ...(leadCandidates ? {
+          leadCandidates,
+          leadWarning: row.leadId && !leadCandidates.some(person => person.id === row.leadId)
+            ? 'Saved lead retained; needs HOLA confirmation. Check the ticked, saved Current Staff and this year\'s teaching assignments.'
+            : row.leadWarning || ''
+        } : {}), canSubmit: req.canViewStaffOverview || row.leadId === req.team.myId, nextAction: nextAction(row) };
+      }) };
   }
   async function story(req, year) {
     await initialize();
@@ -498,7 +514,26 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       }
       if (input.review === 'ready' && row.state !== 'submitted') throw failure('The article must be submitted before it can be ready for the editor.');
       let assignment = hola ? { contributors: [hola], leadSource: 'department-hola', leadWarning: '' } : {};
-      if (['dtech', 'text', 'food', 'hard'].includes(row.discipline)) {
+      if (SUBJECT_DISCIPLINES.includes(row.discipline)) {
+        if (input.leadId && (input.leadId !== row.leadId || row.leadSource !== 'hola')) {
+          let source;
+          try {
+            source = await teachingAssignments(row.year);
+            if (source.year !== row.year || !source.disciplines ||
+                (source.disciplines[row.discipline] !== undefined && !Array.isArray(source.disciplines[row.discipline]))) {
+              throw failure('The teaching assignments could not be verified.', 503);
+            }
+          } catch (error) {
+            console.error('Publication lead teaching verification failed:', error.code || error.name);
+            throw failure('Current lead eligibility could not be verified. Check the KAMAR timetable source and retry.', 503);
+          }
+          const choices = subjectLeadChoices(req, await list(row.year), {
+            ...row, contributorEvidence: { suggestions: source.disciplines[row.discipline] || [] }
+          });
+          if (!choices.some(person => person.id === input.leadId)) {
+            throw failure('Choose a lead from Current Staff ticked and saved for ' + row.year + ' with verified teaching in this discipline.');
+          }
+        }
         const mode = input.contributorMode ?? (row.contributorsOverride ? 'manual' : 'timetable');
         if (!['manual', 'timetable'].includes(mode) || (input.contributorIds !== undefined &&
             (!Array.isArray(input.contributorIds) || input.contributorIds.length > 100 ||
