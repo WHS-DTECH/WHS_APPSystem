@@ -679,6 +679,8 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   assert.ok(html.indexOf('id="work-team"') > html.indexOf('id="work-panel-team"') &&
     html.indexOf('id="work-departures"') < html.indexOf('id="work-panel-ahead"'));
   assert.ok(html.indexOf('id="work-text"') > html.indexOf('id="work-panel-ahead"'));
+  assert.match(html, /<pre id="work-preview"[^>]+aria-labelledby="work-preview-label"[^>]+tabindex="0"><\/pre>/);
+  assert.doesNotMatch(html, /<textarea id="work-preview"/);
   const current = await (await fetch(base + 'api/publications/2027/builder')).json();
   const comparisonUrl = base + 'api/publications/staffing/compare';
   const comparisonBody = JSON.stringify({ year: 2026 });

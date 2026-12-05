@@ -228,7 +228,8 @@
 .la-work-editor .la-document-actions { align-items: center; }
 .la-work-editor fieldset { min-width: 0; border: 0; padding: 0; margin: 16px 0; }
 .la-work-editor label { display: block; min-width: 0; margin: 12px 0; font-weight: 700; }
-.la-work-editor input:not([type="checkbox"]), .la-work-editor select, .la-work-editor textarea {
+.la-work-editor input:not([type="checkbox"]), .la-work-editor select, .la-work-editor textarea,
+.la-work-editor .la-publication-preview {
   display: block; box-sizing: border-box; max-width: 100%; width: 100%; padding: 9px;
   border: 1px solid #8eaa9d; border-radius: 6px; font: inherit;
 }

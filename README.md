@@ -1945,6 +1945,7 @@ or manual entries), term-grouped arrivals, departures/leave, and optional
 confirmed next-year plans. Publication-specific wording can be added to each
 staffing selection without changing its profile history. Build article produces a preview; applying that
 preview is explicit, and Save draft persists the edited prose and selections.
+The read-only preview expands to show the full article without an internal scrollbar.
 Refreshing profile suggestions never replaces saved prose. Rebuilds use the
 latest confirmed profile facts and refuse retracted selections. Profile
 private context is never supplied to the prose builder.
