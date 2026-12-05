@@ -481,7 +481,7 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   }
   const elements = Object.fromEntries(['la-strand-summary', 'la-strand-status',
     'la-strand-panel', 'la-strand-budget', 'la-strand-heading', 'la-strand-close',
-    'la-strand-magazine', 'la-strand-magazine-status',
+    'la-strand-magazine', 'la-strand-magazine-details', 'la-strand-magazine-year', 'la-strand-magazine-status',
     'la-checklist-panel', 'la-checklist-close'].map(id => [id, node()]));
   elements['la-strand-panel'].hidden = true;
   elements['la-checklist-close'].listeners.click = () => {
@@ -496,9 +496,13 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   let magazineReads = 0, magazineFail = false, magazineInvalidYear = false, magazineYear = 2026, magazineDefer = false, finishMagazine;
   const listeners = {};
   const document = { getElementById: id => elements[id],
+    createElement: tag => Object.assign(node(), { tagName: tag }),
     querySelectorAll: selector => selector === '[data-strand]' ? buttons : [],
     visibilityState: 'visible', addEventListener(event, listener) { listeners[event] = listener; } };
   const flush = () => new Promise(resolve => setImmediate(resolve));
+  const contents = element => [element.textContent, ...element.children.map(contents)].filter(Boolean).join(' ');
+  const cardText = () => contents(elements['la-strand-magazine-details']);
+  const cardRows = () => elements['la-strand-magazine-details'].children[1].children;
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/learning-area-manager.js'), 'utf8'), {
     document, URL, location: { href: 'https://school.example/module/' },
     addEventListener(event, listener) { listeners[event] = listener; },
@@ -509,11 +513,18 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
         assert.equal(options.cache, 'no-store');
         assert.equal(options.credentials, 'same-origin');
         const year = magazineYear;
-        const result = { year: magazineInvalidYear ? 2028 : year, subjects: Object.fromEntries(buttons.map(button =>
-          [button.dataset.strand, { lead: year === 2026 ? 'Current <Teacher>' : 'Future Teacher',
+        const result = { year: magazineInvalidYear ? 2028 : year, subjects: Object.fromEntries(buttons.map(button => {
+          const embedded = ['text', 'food'].includes(button.dataset.strand) ? 15 : 0;
+          const separate = button.dataset.strand === 'wood' ? 6 : 0;
+          const counts = { embedded: year === 2026 ? embedded : null, separate: year === 2026 ? separate : null };
+          return [button.dataset.strand, { lead: year === 2026 ? 'Current <Teacher>' : 'Future Teacher',
             articleStatus: year === 2026 ? 'Submitted' : 'Not Submitted',
-            imageStatus: year === 2026 ? 'Not Submitted' : 'Not verified',
-            ...(button.dataset.strand === 'dtech' ? { holaStatus: year === 2026 ? 'Submitted' : 'Not Submitted' } : {}) }])) };
+            imageStatus: year === 2026 ? separate ? 'Submitted (needs confirmation)' : 'Not Submitted' : 'Not verified',
+            textStatus: year === 2026 ? embedded ? 'Embedded images' : 'Image-free' : 'Not verified',
+            working: counts, pounamu: counts,
+            nextAction: embedded ? 'Add separate images and prepare image-free text' : 'Review image correspondence and captions',
+            ...(button.dataset.strand === 'dtech' ? { holaStatus: year === 2026 ? 'Submitted' : 'Not Submitted' } : {}) }];
+        })) };
         const response = { ok: !magazineFail, headers: { get: () => 'application/json' },
           json: async () => magazineFail ? { error: 'Saved publication evidence unavailable.' } : result };
         if (magazineDefer) return new Promise(resolve => { finishMagazine = () => resolve(response); });
@@ -541,9 +552,19 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
     assert.equal(elements['la-strand-heading'].textContent, button.dataset.strand.toUpperCase() + ' Strand Overview');
     assert.equal(elements['la-strand-budget'].textContent, 'Budget - ' + percentages[button.dataset.strand] + '%');
     assert.equal(elements['la-strand-budget'].href, '/module/budget-resources?tab=' + button.dataset.strand);
-    assert.equal(elements['la-strand-magazine'].textContent,
-      `School Magazine - ${button.dataset.strand.toUpperCase()}-LEAD: Current <Teacher> - ${button.dataset.strand.toUpperCase()} Article Submitted, Images Not Submitted` +
-      (button.dataset.strand === 'dtech' ? ', HOLA Submitted' : ''));
+    assert.match(cardText(), new RegExp(button.dataset.strand.toUpperCase() + '-LEAD: Current <Teacher>'));
+    assert.match(cardText(), /Pounamu article Filed in Pounamu/);
+    assert.equal(elements['la-strand-magazine-year'].textContent, '2026');
+    assert.equal(elements['la-strand-magazine-details'].children[0].tagName, 'strong');
+    assert.equal(cardText().includes('Overall HOLA article'), button.dataset.strand === 'dtech');
+    if (['text', 'food'].includes(button.dataset.strand)) {
+      assert.match(cardText(), /Text version Contains images - image-free copy needed Working: 15 embedded images; Pounamu: 15 embedded images/);
+      assert.match(cardRows()[1].className, /magazine-danger/);
+      assert.match(cardRows()[2].className, /magazine-danger/);
+    } else {
+      assert.match(cardRows()[1].className, /magazine-clear/);
+      if (button.dataset.strand === 'wood') assert.match(cardRows()[2].className, /magazine-review/);
+    }
     assert.equal(elements['la-strand-magazine'].href, '/module/technology-publications?year=2026');
     assert.equal(button.attributes['aria-expanded'], 'true');
   }
@@ -557,7 +578,7 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   percentages.wood = '';
   await poll();
   assert.equal(elements['la-strand-budget'].textContent, 'Budget - % unavailable');
-  assert.match(elements['la-strand-magazine'].textContent, /WOOD Article Submitted, Images Not Submitted$/);
+  assert.match(cardText(), /WOOD-LEAD: Current <Teacher>/);
   assert.equal(elements['la-strand-status'].hidden, false);
   fail = true;
   await poll();
@@ -616,16 +637,18 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   magazineYear = 2027;
   buttons[1].click();
   await flush();
-  assert.match(elements['la-strand-magazine'].textContent, /FOOD-LEAD: Future Teacher - FOOD Article Not Submitted, Images Not verified$/);
+  assert.match(cardText(), /FOOD-LEAD: Future Teacher/);
+  assert.match(cardText(), /Pounamu article Not filed Text version Not verified/);
+  assert.doesNotMatch(cardText(), /Overall HOLA/);
   assert.equal(elements['la-strand-magazine'].href, '/module/technology-publications?year=2027');
   const budgetBeforeYear = elements['la-strand-budget'].textContent;
   assert.equal(budgetBeforeYear, 'Budget - 97%', 'Budget continues using its independent report');
   finishOldYear();
   await flush();
-  assert.doesNotMatch(elements['la-strand-magazine'].textContent, /Current <Teacher>/, 'late 2026 responses cannot replace 2027 statuses');
+  assert.doesNotMatch(cardText(), /Current <Teacher>/, 'late 2026 responses cannot replace 2027 statuses');
   magazineFail = true;
   await poll();
-  assert.equal(elements['la-strand-magazine'].textContent, 'School Magazine - status unavailable');
+  assert.equal(cardText(), 'School Magazine status unavailable');
   assert.match(elements['la-strand-magazine-status'].textContent, /Saved publication evidence unavailable/);
   assert.equal(elements['la-strand-budget'].textContent, budgetBeforeYear, 'publication errors do not hide a valid budget');
   magazineFail = false;
@@ -637,11 +660,11 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   magazineDefer = true;
   buttons[1].click();
   await flush();
-  const beforeMagazineClose = elements['la-strand-magazine'].textContent;
+  const beforeMagazineClose = cardText();
   elements['la-strand-close'].click();
   finishMagazine();
   await flush();
-  assert.equal(elements['la-strand-magazine'].textContent, beforeMagazineClose, 'late responses do not update closed panels');
+  assert.equal(cardText(), beforeMagazineClose, 'late responses do not update closed panels');
 });
 
 test('budget page indexes only MONTY PDFs below the table, newest first with the latest duplicate files', () => {

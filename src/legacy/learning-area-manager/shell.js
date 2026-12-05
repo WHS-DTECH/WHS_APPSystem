@@ -358,7 +358,11 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
           <section class="la-checklist-group" aria-labelledby="la-strand-tasks-heading">
             <h4 id="la-strand-tasks-heading">Tasks</h4>
             <a class="la-checklist-item la-strand-budget" id="la-strand-budget" href="${escape(baseUrl + 'budget-resources?tab=dtech')}" aria-live="polite">Budget - % unavailable</a>
-            <a class="la-checklist-item la-strand-budget" id="la-strand-magazine" href="${escape(baseUrl + 'technology-publications')}" aria-live="polite">School Magazine - status not yet loaded</a>
+            <section class="la-strand-magazine-card" aria-labelledby="la-strand-magazine-heading">
+              <h5 id="la-strand-magazine-heading">School Magazine <span id="la-strand-magazine-year"></span></h5>
+              <div id="la-strand-magazine-details" aria-live="polite"><p class="la-help">Status not yet loaded.</p></div>
+              <a id="la-strand-magazine" href="${escape(baseUrl + 'technology-publications')}">Open Publication Audit</a>
+            </section>
           </section>
           <p id="la-strand-status" class="la-help" role="alert" hidden></p>
           <p id="la-strand-magazine-status" class="la-help" role="alert" hidden></p>

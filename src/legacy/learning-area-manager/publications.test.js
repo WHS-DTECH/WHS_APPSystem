@@ -299,22 +299,31 @@ test('strand summaries separate annual articles, images and Overall HOLA handoff
   let row = (await f.service.snapshot(f.hola, 2026)).rows.find(item => item.discipline === 'dtech');
   row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher'));
   f.db.rows.get(row.id).data.state = 'draft';
-  f.db.rows.get(row.id).data.editorCheck = { status: 'Missing image files', separate: [] };
+  f.db.rows.get(row.id).data.workingCheck = { articleId: 'current-dtech', status: 'Missing image files', checks: [], separate: [] };
+  f.db.rows.get(row.id).data.editorCheck = { articleId: 'annual-dtech', status: 'Missing image files', checks: [], separate: [] };
   const records = [...f.db.rows.values()].filter(item => item.year === 2026);
   const hard = records.find(item => item.discipline === 'hard');
   hard.data.editorCheck = { status: 'Match needs review', separate: [{ id: 'photo', name: 'Photo' }] };
   const text = records.find(item => item.discipline === 'text');
   text.data.editorPresence = { sent: null };
   text.data.editorCheck = { status: 'Matched', countVerified: false, separate: [{ id: 'unverified-photo' }] };
+  text.data.workingCheck = { articleId: 'current-text', status: 'Missing image files', checks: [{ sha: 'embedded-text' }], separate: [] };
   records.find(item => item.discipline === 'food').data.photosRequired = false;
   const stored = structuredClone([...f.db.rows.values()]);
   f.drive.list = async () => assert.fail('A strand summary must not access Drive');
   const summary = await f.service.strandSummary(f.hola, 2026);
   assert.deepEqual(summary.subjects.dtech, { lead: 'Synthetic Teacher', articleStatus: 'Submitted',
-    imageStatus: 'Not Submitted', holaStatus: 'Submitted' });
+    imageStatus: 'Not Submitted', textStatus: 'Image-free',
+    working: { embedded: 0, separate: 0 }, pounamu: { embedded: 0, separate: 0 },
+    nextAction: 'Add photos', holaStatus: 'Submitted' });
   assert.equal(summary.subjects.wood.imageStatus, 'Submitted (needs confirmation)');
   assert.equal(summary.subjects.text.articleStatus, 'Not verified');
   assert.equal(summary.subjects.text.imageStatus, 'Not verified');
+  assert.equal(summary.subjects.text.textStatus, 'Embedded images');
+  assert.deepEqual(summary.subjects.text.working, { embedded: 1, separate: 0 });
+  assert.deepEqual(summary.subjects.text.pounamu, { embedded: null, separate: null });
+  assert.equal(summary.subjects.text.nextAction, 'Prepare image-free text version');
+  assert.equal(summary.subjects.wood.pounamu.separate, 1);
   assert.equal(summary.subjects.food.imageStatus, 'Not required');
   for (const strand of ['text', 'food', 'wood']) {
     assert.equal(Object.hasOwn(summary.subjects[strand], 'holaStatus'), false, 'only DTECH displays the Overall HOLA handoff');
@@ -326,7 +335,9 @@ test('strand summaries separate annual articles, images and Overall HOLA handoff
   future.find(item => item.discipline === 'overall').data.editorPresence = { sent: false };
   future.find(item => item.discipline === 'dtech').data.editorPresence = { sent: false };
   assert.deepEqual((await f.service.strandSummary(f.hola, 2027)).subjects.dtech, {
-    lead: 'Not nominated', articleStatus: 'Not Submitted', imageStatus: 'Not verified', holaStatus: 'Not Submitted'
+    lead: 'Not nominated', articleStatus: 'Not Submitted', imageStatus: 'Not verified', textStatus: 'Not verified',
+    working: { embedded: null, separate: null }, pounamu: { embedded: null, separate: null },
+    nextAction: 'Assign a lead and add a contribution', holaStatus: 'Not Submitted'
   });
   await assert.rejects(f.service.strandSummary(f.staff, 2026), { status: 403 });
   await assert.rejects(f.service.strandSummary(f.hola, 2028), { status: 400 });

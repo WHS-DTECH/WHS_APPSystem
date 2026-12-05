@@ -212,6 +212,8 @@
   const budget = document.getElementById('la-strand-budget');
   const status = document.getElementById('la-strand-status');
   const magazine = document.getElementById('la-strand-magazine');
+  const magazineDetails = document.getElementById('la-strand-magazine-details');
+  const magazineYear = document.getElementById('la-strand-magazine-year');
   const magazineStatus = document.getElementById('la-strand-magazine-status');
   const close = document.getElementById('la-strand-close');
   const buttons = document.querySelectorAll('[data-strand]');
@@ -219,6 +221,22 @@
   const disciplines = { text: 'TEXT', food: 'FOOD', dtech: 'DTECH', wood: 'WOOD' };
   let selectedButton, selected, version = 0, loading = false;
   let magazineVersion = 0, magazineLoading = false;
+  function textNode(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+  function magazineRow(list, label, text, tone, detail) {
+    const group = document.createElement('div');
+    group.className = 'la-strand-magazine-row' + (tone ? ' la-strand-magazine-' + tone : '');
+    const value = textNode('dd', text);
+    if (detail) value.append(textNode('small', detail));
+    group.append(textNode('dt', label), value);
+    list.append(group);
+  }
+  const deliveryTone = status => ['Submitted', 'Not required'].includes(status) ? 'clear'
+    : status === 'Not Submitted' ? 'danger' : 'review';
+  const deliveryText = status => status === 'Submitted' ? 'Filed in Pounamu' : status === 'Not Submitted' ? 'Not filed' : status;
 
   async function load(force = false) {
     if (panel.hidden || document.visibilityState === 'hidden' || (loading && !force)) return;
@@ -264,7 +282,8 @@
     magazineLoading = true;
     if (force) {
       magazine.href = host.dataset.publicationsUrl;
-      magazine.textContent = 'School Magazine - loading...';
+      magazineYear.textContent = '';
+      magazineDetails.replaceChildren(textNode('p', 'Loading magazine status...'));
       magazine.setAttribute('aria-busy', 'true');
       magazineStatus.hidden = true;
       magazineStatus.textContent = '';
@@ -280,20 +299,37 @@
       if (!response.ok) throw new Error(result.error || 'School Magazine statuses are unavailable.');
       const subject = result.subjects?.[selected];
       const submitted = ['Submitted', 'Not Submitted', 'Not verified'];
+      const validCount = value => value === null || (Number.isSafeInteger(value) && value >= 0);
       if (![2026, 2027].includes(result.year) || typeof subject?.lead !== 'string' || !subject.lead.trim() ||
           !submitted.includes(subject.articleStatus) || (selected === 'dtech' && !submitted.includes(subject.holaStatus)) ||
-          ![...submitted, 'Not required', 'Submitted (needs confirmation)'].includes(subject.imageStatus)) {
+          ![...submitted, 'Not required', 'Submitted (needs confirmation)'].includes(subject.imageStatus) ||
+          !['Embedded images', 'Image-free', 'Not verified'].includes(subject.textStatus) ||
+          typeof subject.nextAction !== 'string' || !subject.nextAction.trim() ||
+          ![subject.working, subject.pounamu].every(copy => copy && validCount(copy.embedded) && validCount(copy.separate))) {
         throw new Error('The current contribution year has no verified School Magazine summary for ' + disciplines[selected] + '.');
       }
       magazine.href = host.dataset.publicationsUrl + '?year=' + result.year;
-      magazine.textContent = `School Magazine - ${disciplines[selected]}-LEAD: ${subject.lead} - ${disciplines[selected]} Article ${subject.articleStatus}, Images ${subject.imageStatus}` +
-        (selected === 'dtech' ? ', HOLA ' + subject.holaStatus : '');
+      magazineYear.textContent = String(result.year);
+      const lead = textNode('strong', disciplines[selected] + '-LEAD: ' + subject.lead);
+      const list = document.createElement('dl');
+      const copyCounts = (field, unit) => ['working', 'pounamu'].map(location =>
+        (location === 'working' ? 'Working: ' : 'Pounamu: ') +
+        (subject[location][field] === null ? 'Not verified' : subject[location][field] + ' ' + unit)).join('; ');
+      magazineRow(list, 'Pounamu article', deliveryText(subject.articleStatus), deliveryTone(subject.articleStatus));
+      magazineRow(list, 'Text version', subject.textStatus === 'Embedded images' ? 'Contains images - image-free copy needed' : subject.textStatus,
+        subject.textStatus === 'Embedded images' ? 'danger' : subject.textStatus === 'Image-free' ? 'clear' : 'review',
+        copyCounts('embedded', 'embedded images'));
+      magazineRow(list, 'Separate images', subject.imageStatus, deliveryTone(subject.imageStatus), copyCounts('separate', 'files'));
+      if (selected === 'dtech') magazineRow(list, 'Overall HOLA article', deliveryText(subject.holaStatus), deliveryTone(subject.holaStatus));
+      magazineRow(list, 'Next action', subject.nextAction);
+      magazineDetails.replaceChildren(lead, list);
       magazineStatus.hidden = true;
       magazineStatus.textContent = '';
     } catch (error) {
       if (request !== magazineVersion) return;
       magazine.href = host.dataset.publicationsUrl;
-      magazine.textContent = 'School Magazine - status unavailable';
+      magazineYear.textContent = '';
+      magazineDetails.replaceChildren(textNode('p', 'School Magazine status unavailable'));
       magazineStatus.textContent = error.message + ' Open Publication Audit for the current contribution year to check or refresh its files.';
       magazineStatus.hidden = false;
     } finally {

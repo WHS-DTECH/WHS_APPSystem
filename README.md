@@ -2270,9 +2270,14 @@ Disciplines/Strands for the same verified Technology HoLAs authorised for
 Staff Overview. Selecting a row opens an app-only Strand Overview beside the
 rows on widescreens, or below the overview on smaller screens. Its Tasks section
 contains a read-only `Budget - x%` link to that discipline's budget tab, using
-the same latest MONTY Totals percentage, followed by a **School Magazine** link
-to Publication Audit. The magazine item names the saved subject lead and shows
-the annual article and separate-image submission statuses. Only DTECH also shows
+the same latest MONTY Totals percentage, followed by a compact **School Magazine**
+card. It names the saved subject lead, separates the annual Pounamu handoff from
+text-version readiness, shows embedded-image and separate-file counts for the
+working and Pounamu copies, and gives the next action and an **Open Publication
+Audit** link. Red rows flag embedded images needing an image-free text version
+or missing delivery; amber rows flag unverified checks or image correspondence
+needing confirmation; green rows show verified checks or delivery, not review
+approval. Unknown counts stay **Not verified**, never zero. Only DTECH also shows
 the Overall HOLA article submission status. The summary automatically uses the
 current New Zealand calendar year as the contribution year, independently of
 Budget; it has no separate year selector. Its link opens that year's Audit.
