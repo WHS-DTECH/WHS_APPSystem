@@ -1946,6 +1946,32 @@ confirmed next-year plans. Publication-specific wording can be added to each
 staffing selection without changing its profile history. Build article produces a preview; applying that
 preview is explicit, and Save draft persists the edited prose and selections.
 The read-only preview expands to show the full article without an internal scrollbar.
+**Department Highlight** also offers **Top 10 Events - choose up to 2** above
+the manual highlight. **Source Links** configures a Tech Event Summary spreadsheet
+ID separately for each publication year. The 2026 default is
+[`Tech Event Summary 2026`, `Top10`](https://docs.google.com/spreadsheets/d/1UBkFj1plGpyo6pzVdWzOoEf027rQ0CJunbK0gAo8Cig/edit#gid=397967496);
+2027 has no default and reports **No Tech Event Summary configured for 2027**
+until configured. Missing or unreadable sources leave manual entry available.
+The existing school Publication Google connection exports the workbook read-only
+through Drive and reads only `Top10`; no new OAuth scope or Sheets API setup is
+needed, and the workbook is never updated. Exports are limited to 8 MB and
+`Top10` to 1,000 rows. Rows need unique stable `ID` / `Event ID` and
+`Candidate highlight` / `Event title` / `Title` columns. The verified 2026
+tab has a preamble and IDs `H01` to `H10`. `What happened` prefills supporting
+details; `Department response`, activity/event date and term columns are used
+only when supplied, with unknown values left blank.
+
+New drafts select no events. Each selected event has independent editable
+headline, details and response fields and its own **Include for publication**
+checkbox, initially unticked. The count and server validation enforce at most
+two selections. Save draft stores selections and wording on the existing annual
+Overall contribution, keyed by spreadsheet ID plus stable event ID, never row
+number. Reordering or refreshing source rows preserves edits and article prose.
+Previously saved selections remain editable if their source disappears or is
+reconfigured, with an explicit warning. Build article includes only ticked
+highlights and uses edited wording; replacing prose still requires applying the
+preview and saving. Source configuration is HOLA-only, version checked and
+independent of HOLA email settings.
 Refreshing profile suggestions never replaces saved prose. Rebuilds use the
 latest confirmed profile facts and refuse retracted selections. Profile
 private context is never supplied to the prose builder.

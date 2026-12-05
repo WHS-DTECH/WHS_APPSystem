@@ -11,7 +11,7 @@
   const option = (value, label, chosen) => `<option value="${e(value)}"${String(chosen ?? '') === String(value) ? ' selected' : ''}>${e(label)}</option>`;
   const api = root.dataset.base + 'api/publications/';
   const params = new URLSearchParams(location.search);
-  let state, dirty = false, busy = false, profileId, google;
+  let state, dirty = false, busy = false, profileId, google, topHighlights = [];
   const types = {
     'school-start': 'Joined WHS', 'school-end': 'Left WHS',
     'technology-start': 'New to Technology', 'technology-end': 'Left Technology (not necessarily WHS)',
@@ -82,6 +82,7 @@
   }
   function metadata() {
     return {
+      topHighlights: readTopHighlights(),
       highlight: { include: $('highlight-include').checked, headline: $('headline').value,
         details: $('details').value, response: $('response').value },
       team: [...$('team').querySelectorAll('[data-team-row]')].map(row => ({
@@ -95,6 +96,36 @@
       ).map(input => [input.dataset.publicationWording, input.value])),
       includeAhead: $('ahead-include').checked, ahead: $('ahead').value
     };
+  }
+  function readTopHighlights() {
+    return [...$('top-highlights').querySelectorAll('[data-top-highlight]')].map(row => ({
+      ...topHighlights.find(entry => entry.id === row.dataset.topHighlight),
+      include: row.querySelector('[name=include]').checked,
+      headline: row.querySelector('[name=headline]').value,
+      details: row.querySelector('[name=details]').value,
+      response: row.querySelector('[name=response]').value
+    }));
+  }
+  function renderTopEvents(selected = []) {
+    topHighlights = selected.map(entry => ({ ...entry }));
+    const source = state.techEvents || { events: [], warning: 'No Tech Event Summary configured for ' + $('year').value };
+    $('top-source').innerHTML = source.url ? `<a href="${e(source.url)}" target="_blank" rel="noopener noreferrer">Tech Event Summary ${e($('year').value)} - Top10</a>` : '';
+    $('top-status').textContent = source.warning || (source.events.length ? '' : 'No event rows in Top10. Manual highlights remain available.');
+    $('top-count').textContent = topHighlights.length + ' of 2 selected';
+    const events = [...source.events, ...topHighlights.filter(entry => !source.events.some(event => event.id === entry.id))
+      .map(entry => ({ ...entry, retained: true }))];
+    $('top-events').innerHTML = events.map(entry => `<label class="la-work-selection">
+      <input type="checkbox" data-top-event value="${e(entry.id)}"${topHighlights.some(selected => selected.id === entry.id) ? ' checked' : ''}>
+      ${e(entry.title)}${entry.date ? ' - ' + e(entry.date) : ''}${entry.term ? ' - ' + e(entry.term) : ''}
+      ${entry.retained ? ' (previously selected; not currently available from Top10, saved wording retained)' : ''}
+      </label>`).join('');
+    $('top-highlights').innerHTML = topHighlights.map(entry => `<fieldset class="la-work-row" data-top-highlight="${e(entry.id)}">
+      <legend>${e(entry.title)}</legend>
+      <label><input name="include" type="checkbox"${entry.include ? ' checked' : ''}> Include for publication</label>
+      <label>Headline example<textarea name="headline" maxlength="2000">${e(entry.headline)}</textarea></label>
+      <label>Supporting figures or details<textarea name="details" maxlength="4000">${e(entry.details)}</textarea></label>
+      <label>Department response<textarea name="response" maxlength="4000">${e(entry.response)}</textarea></label>
+      </fieldset>`).join('');
   }
   function renderSuggestions(selected, wording = {}) {
     for (const [target, wanted] of [
@@ -132,6 +163,7 @@
     $('ahead-include').checked = data.includeAhead;
     $('ahead').value = data.ahead;
     $('team').innerHTML = data.team.map(teamRow).join('');
+    renderTopEvents(data.topHighlights || []);
     renderTeamChoices('');
     renderSuggestions(data.selected, data.wording);
     $('links').innerHTML = `<p><a href="${e(root.dataset.base + 'technology-publications?year=' + $('year').value)}">Open Publication Audit</a>
@@ -257,6 +289,26 @@
       changed();
     });
     root.addEventListener('change', event => {
+      if (event.target.matches('[data-top-event]')) {
+        const selected = readTopHighlights();
+        if (event.target.checked && selected.length === 2) {
+          event.target.checked = false;
+          $('status').textContent = 'Choose up to 2 Top10 events. Clear one selection before choosing another; your first two selections and edits are unchanged.';
+          return;
+        }
+        if (event.target.checked) {
+          const entry = state.techEvents.events.find(entry => entry.id === event.target.value);
+          if (!entry) { event.target.checked = false; $('status').textContent = 'This event is unavailable. Refresh Top10 and review your selections.'; return; }
+          selected.push({ id: entry.id, title: entry.title, date: entry.date, term: entry.term,
+            include: false, headline: entry.title, details: entry.details, response: entry.response });
+        } else {
+          const index = selected.findIndex(entry => entry.id === event.target.value);
+          if (index >= 0) selected.splice(index, 1);
+        }
+        renderTopEvents(selected);
+        changed();
+        return;
+      }
       if (!event.target.matches('[name=changeType]')) return;
       const row = event.target.closest('[data-team-row]'), group = changeTypes.includes(event.target.value) ? changeGroup(event.target.value) : [];
       const entries = state.suggestions.filter(entry => entry.staffId === row.dataset.staffId &&
@@ -310,12 +362,14 @@
       state.people = updated.people;
       state.staffingEvidence = updated.staffingEvidence;
       state.profileVersions = updated.profileVersions;
+      state.techEvents = updated.techEvents;
       const selectedPerson = $('person').value;
       renderTeamChoices(selectedPerson);
       renderSuggestions(current.selected, current.wording);
+      renderTopEvents(current.topHighlights);
       $('preview-panel').hidden = true;
       $('status').textContent = updated.row.version === state.row.version
-        ? 'Profile suggestions refreshed; your selections and prose are unchanged.'
+        ? 'Profile and Top10 suggestions refreshed; your selections, wording and prose are unchanged.'
         : 'Profile suggestions refreshed. The saved article changed elsewhere; keep your text and reload before saving.';
     }));
     $('build').addEventListener('click', () => {

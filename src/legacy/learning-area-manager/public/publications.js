@@ -96,6 +96,8 @@
       $('settings').hidden = !state.hola;
       const archive = '1fqQj8I4KK97eVbby6TgEHag6rMu43frl';
       $('source-links').innerHTML = `<ul><li>${folderLink(archive, 'Technology School Magazine working archive - staff drafts and uploads')}</li>
+        <li>${state.techEventSource?.url ? `<a href="${e(state.techEventSource.url)}" target="_blank" rel="noopener noreferrer">Tech Event Summary ${e(state.year)} - Top10</a>` :
+          'No Tech Event Summary configured for ' + e(state.year)}</li>
         <li>${folderLink('1go1tbanZrkjGnCVuGpuDoRT16LwvPGo7', '2024 working year')}</li>
         <li>${folderLink('1Bpvpj3vaxMEQav3UuxQkY4KtW-fqVoBk', '2025 working year')}</li>
         <li>${folderLink('1p3r34FyglWqbfAXMZlY27Emoe7kBzmVH', '2026 working year')}</li>
@@ -110,7 +112,9 @@
         $('recipient').value = state.schoolEmail;
         $('test-recipient').value = settings.testRecipient;
         $('alerts').checked = settings.enabled;
+        $('tech-source-id').value = settings.techEventSpreadsheetId || '';
       }
+      $('tech-source-form').hidden = !state.hola;
     }
     if (selected) detail(false);
   }
@@ -260,6 +264,13 @@
       deadline: nzTimestamp($('school-deadline').value), editorFolderId: $('editor-folder').value.trim(),
       recipient: $('recipient').value.trim(), testRecipient: $('test-recipient').value.trim(), enabled: $('alerts').checked } });
     await load(); $('status').textContent = 'Publication settings saved.';
+  }); });
+  $('tech-source-form')?.addEventListener('submit', event => { event.preventDefault(); run(async () => {
+    if (dirty) throw new Error('Save your current contribution edits before changing the event source.');
+    await request(state.year + '/tech-event-source', { method: 'PUT', body: {
+      version: state.settings.version, spreadsheetId: $('tech-source-id').value.trim()
+    } });
+    await load(); $('status').textContent = 'Tech Event Summary source saved for ' + state.year + '. Existing article selections and prose are unchanged.';
   }); });
   $('preview-email')?.addEventListener('click', () => run(async () => {
     const preview = await request(state.year + '/email-preview');

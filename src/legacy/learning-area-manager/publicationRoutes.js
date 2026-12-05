@@ -57,6 +57,7 @@ function createPublicationRouter({ service, connection, teamData, staffOverviewA
   router.post('/:year/stories', wrap(req => service.story(req, req.params.year)));
   router.post('/:year/refresh', wrap(req => service.refresh(req, req.params.year)));
   router.put('/:year/settings', wrap(req => service.configure(req, req.params.year, req.body)));
+  router.put('/:year/tech-event-source', wrap(req => service.configureTechEvents(req, req.params.year, req.body)));
   router.get('/:year/email-preview', wrap(req => service.preview(req, req.params.year)));
   router.post('/:year/test-email', wrap(req => service.testEmail(req, req.params.year)));
   router.get('/contributions/:id', wrap(req => service.get(req, req.params.id)));

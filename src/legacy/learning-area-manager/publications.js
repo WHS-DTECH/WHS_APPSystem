@@ -3,6 +3,8 @@ const JSZip = require('jszip');
 const { createPublicationDrive, ARCHIVE, WORKING_2026, POUNAMU_2026, FOLDER, SHORTCUT, GOOGLE_DOC, DOCX, fileUrl, folderUrl } = require('./publicationDrive');
 const { fingerprint } = require('./publicationImages');
 const { builderInput, suggestions, buildArticle } = require('./articleBuilder');
+const { SUMMARY_2026, sourceInfo } = require('./techEventSummary');
+const { FILE_ID } = require('./documentDrive');
 
 const DISCIPLINES = {
   overall: 'Overall Technology', dtech: 'DTECH / COMP',
@@ -125,7 +127,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     await initialize();
     const row = (await query('SELECT * FROM la_publication_years WHERE year=$1', [yearValue(year)])).rows[0];
     if (!row) throw failure('Publication year not configured.', 404);
-    return { ...row.data, version: row.version };
+    return { techEventSpreadsheetId: Number(year) === 2026 ? SUMMARY_2026 : '', ...row.data, version: row.version };
   }
   async function list(year) {
     await initialize();
@@ -250,6 +252,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     return { year: yearValue(year), deadline: settings.deadline, hola: req.canViewStaffOverview, schoolEmail: req.user.email,
       workingYearId: Number(year) === 2026 ? WORKING_2026 : rows.find(row => row.workingYearId)?.workingYearId,
       settings: req.canViewStaffOverview ? settings : undefined,
+      techEventSource: sourceInfo(year, settings.techEventSpreadsheetId),
       people: req.canViewStaffOverview ? people : uniquePeople(rows.flatMap(row => row.contributors || [])),
       rows: rows.map(row => ({ ...row, canSubmit: req.canViewStaffOverview || row.leadId === req.team.myId, nextAction: nextAction(row) })) };
   }
@@ -316,6 +319,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     const profiles = await staffingHistory.list(req);
     const snapshotData = await snapshot(req, year);
     return { row: snapshotData.rows.find(row => row.discipline === 'overall'),
+      techEvents: await loadTechEvents(req, year, snapshotData.settings),
       staffingEvidence: profiles.filter(person => person.data.timetableEvidence?.[year]?.firstTerm > 1 &&
         !person.data.events.some(event => event.confirmed && ['technology-start', 'cover'].includes(event.type) &&
           event.year * 4 + event.term <= Number(year) * 4 + person.data.timetableEvidence[year].firstTerm)).map(person => ({
@@ -331,15 +335,65 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   async function builderPreview(req, year, input) {
     const current = await builderSnapshot(req, year);
     if (input.version !== current.row.version) throw failure('This article changed. Reload before rebuilding.', 409);
-    const text = buildArticle(builderInput(input.builder), current.suggestions);
+    const builder = builderInput(input.builder?.topHighlights === undefined && current.row.builder?.topHighlights
+      ? { ...input.builder, topHighlights: current.row.builder.topHighlights } : input.builder);
+    validateTopHighlights(builder, current.row, current.techEvents);
+    const text = buildArticle(builder, current.suggestions);
     if (!text) throw failure('Select at least one section or staffing entry for publication.');
     return { text };
   }
   async function saveBuilder(req, year, input) {
     requireHola(req);
-    const builder = builderInput(input.builder);
     const row = (await list(year)).find(row => row.discipline === 'overall');
+    const builder = builderInput(input.builder?.topHighlights === undefined && row.builder?.topHighlights
+      ? { ...input.builder, topHighlights: row.builder.topHighlights } : input.builder);
+    const hasNewEvents = builder.topHighlights.some(entry => !row.builder?.topHighlights?.some(saved => saved.id === entry.id));
+    validateTopHighlights(builder, row, hasNewEvents ? await loadTechEvents(req, year) : { events: [] });
     return draft(req, row.id, input, builder);
+  }
+  async function loadTechEvents(req, year, settings) {
+    requireHola(req);
+    settings ||= await yearData(year);
+    const source = sourceInfo(year, settings.techEventSpreadsheetId);
+    if (!source.spreadsheetId) return { ...source, status: 'not-configured', events: [],
+      warning: 'No Tech Event Summary configured for ' + yearValue(year) };
+    try {
+      const { token, connectionId } = await access(req);
+      const events = await drive.top10(token, source.spreadsheetId);
+      await connection.unchanged(req, connectionId);
+      return { ...source, status: 'available', events, warning: '' };
+    } catch (error) {
+      console.error('Tech Event Summary read failed:', error.name, error.status || 503);
+      return { ...source, status: 'unavailable', events: [], warning: error.status ? error.message :
+        'Tech Event Summary could not be read. Check the school Google connection and retry; manual highlights remain available.' };
+    }
+  }
+  function validateTopHighlights(builder, row, source) {
+    builder.topHighlights = builder.topHighlights.map(entry => {
+      const known = row.builder?.topHighlights?.find(saved => saved.id === entry.id) ||
+        source.events.find(event => event.id === entry.id);
+      if (!known) throw failure('A selected Top10 event is not available for this publication year. Refresh the source and review your selections; saved prose is unchanged.', 409);
+      return { ...entry, title: known.title, date: known.date, term: known.term };
+    });
+  }
+  async function configureTechEvents(req, year, input) {
+    requireHola(req);
+    const previous = await yearData(year);
+    if (!Number.isInteger(input.version) || typeof input.spreadsheetId !== 'string' ||
+        (input.spreadsheetId && !FILE_ID.test(input.spreadsheetId))) {
+      throw failure("Enter a Tech Event Summary spreadsheet ID, or leave it blank to remove this year's source.");
+    }
+    if (input.spreadsheetId) {
+      const { token, connectionId } = await access(req);
+      await drive.top10(token, input.spreadsheetId);
+      await connection.unchanged(req, connectionId);
+    }
+    const settings = { ...previous, techEventSpreadsheetId: input.spreadsheetId };
+    delete settings.version;
+    const saved = await query('UPDATE la_publication_years SET data=$2,version=version+1 WHERE year=$1 AND version=$3 RETURNING year',
+      [yearValue(year), settings, input.version]);
+    if (!saved.rows.length) throw failure('Publication source settings changed. Refresh before saving.', 409);
+    return sourceInfo(year, input.spreadsheetId);
   }
   async function image(req, id, input, file) {
     if (!file || !['image/jpeg', 'image/png'].includes(file.mimetype)) throw failure('Upload a separate JPG or PNG file.');
@@ -592,7 +646,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       }
     } finally { running = false; }
   }
-  return { snapshot, get, story, draft, builderSnapshot, builderPreview, saveBuilder,
+  return { snapshot, get, story, draft, builderSnapshot, builderPreview, saveBuilder, configureTechEvents,
     image, imageDetails, submit, review, decide, refresh, configure, preview, testEmail, notify, scheduled };
 }
 

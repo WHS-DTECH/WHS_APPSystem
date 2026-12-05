@@ -27,7 +27,18 @@ function builderInput(value) {
   const wording = value.wording === undefined ? {} : value.wording;
   if (!wording || typeof wording !== 'object' || Array.isArray(wording) || Object.keys(wording).length > 200 ||
       Object.keys(wording).some(id => id.length > 150)) throw failure('Enter valid publication wording.');
+  const topHighlights = value.topHighlights === undefined ? [] : value.topHighlights;
+  if (!Array.isArray(topHighlights) || topHighlights.length > 2 ||
+      topHighlights.some(entry => !entry || typeof entry.include !== 'boolean' || typeof entry.id !== 'string') ||
+      new Set(topHighlights.map(entry => entry.id.trim())).size !== topHighlights.length) {
+    throw failure('Choose zero, one or two distinct Top10 events.');
+  }
   return {
+    topHighlights: topHighlights.map(entry => ({
+      id: clean(entry.id, 301), title: clean(entry.title, 2000), date: clean(entry.date === undefined ? '' : entry.date, 200),
+      term: clean(entry.term === undefined ? '' : entry.term, 100), include: entry.include,
+      headline: clean(entry.headline, 2000), details: clean(entry.details, 4000), response: clean(entry.response, 4000)
+    })),
     highlight: { include: value.highlight.include, headline: clean(value.highlight.headline, 2000),
       details: clean(value.highlight.details, 4000), response: clean(value.highlight.response, 4000) },
     team: value.team.map(person => {
@@ -54,6 +65,9 @@ function buildArticle(input, entries) {
     return { ...entry, publicationText: Object.hasOwn(input.wording, id) ? input.wording[id] : entry.publicationText };
   });
   const sections = [];
+  for (const highlight of input.topHighlights || []) {
+    if (highlight.include) sections.push([highlight.headline, highlight.details, highlight.response].filter(Boolean).join('\n\n'));
+  }
   if (input.highlight.include) sections.push([input.highlight.headline, input.highlight.details, input.highlight.response].filter(Boolean).join('\n\n'));
   const team = input.team.filter(person => person.include).sort((a, b) => a.order - b.order);
   if (team.length) sections.push('Technology team\n\n' + team.map(person => person.name + (person.role ? ' (' + person.role + ')' : '')).join(', ') + '.');

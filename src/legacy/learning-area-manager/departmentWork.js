@@ -31,6 +31,13 @@ function renderDepartmentWork(options) {
           </div>
           <section id="work-panel-highlight" class="la-budget-sheet la-work-tab-panel" role="tabpanel" aria-labelledby="work-tab-highlight" tabindex="0">
           <h3>Department highlight</h3>
+          <h4>Top 10 Events - choose up to 2</h4>
+          <p id="work-top-source"></p>
+          <p id="work-top-status" role="status"></p>
+          <p id="work-top-count" aria-live="polite">0 of 2 selected</p>
+          <div id="work-top-events"></div>
+          <div id="work-top-highlights"></div>
+          <h4>Manual department highlight</h4>
           <label><input id="work-highlight-include" type="checkbox"> Include this highlight for publication</label>
           <label>Headline example<textarea id="work-headline" maxlength="2000"></textarea></label>
           <label>Supporting figures or details<textarea id="work-details" maxlength="4000"></textarea></label>
