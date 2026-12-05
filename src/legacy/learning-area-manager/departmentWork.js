@@ -24,11 +24,19 @@ function renderDepartmentWork(options) {
       <form id="work-form">
         <fieldset id="work-fields" disabled>
           <label>Article title<input id="work-title" maxlength="200" required></label>
+          <div class="la-budget-tabs" role="tablist" aria-label="Overall Technology article sections">
+            <button type="button" id="work-tab-highlight" role="tab" data-work-tab aria-controls="work-panel-highlight" aria-selected="true">Department Highlight</button>
+            <button type="button" id="work-tab-team" role="tab" data-work-tab aria-controls="work-panel-team" aria-selected="false" tabindex="-1">Technology Team</button>
+            <button type="button" id="work-tab-ahead" role="tab" data-work-tab aria-controls="work-panel-ahead" aria-selected="false" tabindex="-1">Looking Ahead</button>
+          </div>
+          <section id="work-panel-highlight" class="la-budget-sheet la-work-tab-panel" role="tabpanel" aria-labelledby="work-tab-highlight" tabindex="0">
           <h3>Department highlight</h3>
           <label><input id="work-highlight-include" type="checkbox"> Include this highlight for publication</label>
           <label>Headline example<textarea id="work-headline" maxlength="2000"></textarea></label>
           <label>Supporting figures or details<textarea id="work-details" maxlength="4000"></textarea></label>
           <label>Department response<textarea id="work-response" maxlength="4000"></textarea></label>
+          </section>
+          <section id="work-panel-team" class="la-budget-sheet la-work-tab-panel" role="tabpanel" aria-labelledby="work-tab-team" tabindex="0" hidden>
           <h3>Technology team</h3>
           <p>Choose public display names, teaching areas or roles, and article order. Teaching areas are suggested from this year's KAMAR timetables and remain editable. Only ticked entries are built.</p>
           <div class="la-document-actions"><label>Learning Area Team<select id="work-person"></select></label>
@@ -44,9 +52,12 @@ function renderDepartmentWork(options) {
           <div id="work-arrivals"></div>
           <h3>Leaving staff and staff going on leave</h3>
           <p>Leave is described as leave, not as a departure.</p><div id="work-departures"></div>
+          </section>
+          <section id="work-panel-ahead" class="la-budget-sheet la-work-tab-panel" role="tabpanel" aria-labelledby="work-tab-ahead" tabindex="0" hidden>
           <h3>Looking ahead (optional)</h3><div id="work-plans"></div>
           <label><input id="work-ahead-include" type="checkbox"> Include these confirmed next-year plans</label>
           <label>Confirmed plans<textarea id="work-ahead" maxlength="4000"></textarea></label>
+          </section>
           <div id="work-unavailable"></div>
           <h3>Editable article draft</h3>
           <p>Build article opens a preview. Nothing replaces this prose until you apply the preview.
