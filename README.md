@@ -900,6 +900,75 @@ The read-only ChatGPT teaching-resource catalogue is documented in
 catalogues and a separate school-authorised OAuth grant, and excludes student
 records, completion data and write operations.
 
+### Technology HUB evidence for publications
+
+The separate school-consented MCP endpoint is
+`https://whs-appsystem.onrender.com/integrations/technology-hubs/mcp`
+(`technology-hubs:read`, client `technology-hubs-chatgpt`). Its
+`get_technology_hub_evidence` tool accepts `hub` (`DTECH`, `FOOD`, `SEWING`,
+`WORKSHOP`), `year`, optional `term`, `discipline`, exact `class`, `view`
+(`activities`, `resources`, `reviews`, `tracker`), `offset` and `limit` (1-100).
+The existing catalogue connection remains unchanged: catalogue-only consent
+explicitly excludes completion data and must not silently authorise evidence.
+HUB evidence therefore needs its own approval in a school-authorised ChatGPT
+workspace. Current active school identity, module access and staff permissions
+are checked on every read; operational DTECH also checks its own source roles.
+
+Current source capabilities are deliberately conservative:
+
+- **DTECH:** the external operational `dtech-hub2` service, never Core's legacy
+  copy. Teacher document reviews use current document/policy/reset/submission
+  validation and return aggregate confirmed/unconfirmed checks, not grades or
+  inferred whole-project completion. Tracker counts use the same extracted
+  Task List model as its teacher UI: acknowledgement and submission are
+  independent. These are `tracker-summary` records, not assertions that
+  everyone submitted. Student identities, raw evidence, private feedback and document
+  links stay in the source service.
+- **FOOD:** `food_room.bookings` supplies scheduled practicals and planner
+  entries; `food_room.recipe_display` supplies recipe resources. The inspected
+  live Browse Practicals and schema do not establish an actual-cooked date or
+  completed-practical state. Booking dates remain `plannedDate`, including past
+  bookings; these must not pass the completed-practical acceptance check.
+- **Sewing:** `activities` filtered to `SEWING-HUB` supplies teaching resources.
+  **Workshop:** uploaded activities, assessment tasks, worksheets and lesson
+  notes supply teaching resources; recorded `subject_stream` is preserved,
+  never guessed as WOOD/FURN or DVC. No practical/project completion source
+  was found in either app. Workshop activity/assessment uploads currently
+  link to the hub for manual lookup; no record-specific staff view exists.
+
+Each response includes explicit availability, capabilities, filter/date-basis
+warnings, stable source IDs, deterministic pagination and staff-view links.
+Unsupported class/term filters return unavailable, not an empty successful
+term. Undated resources are not assigned to a publication year. DTECH year
+queries use retained review/submission dates, not activity dates; undated
+tracker work remains explicitly year-unverified. Current rosters never
+substitute for historical class membership. These sources cannot provide a
+complete historical term/class audit without additional recorded evidence.
+
+`activityDate`, `plannedDate`, `submittedAt` and `reviewedAt` remain separate.
+Returned `placement` suggests a month only from an actual activity date, a term
+only from a recorded activity term, otherwise **Undated**, with details to
+check. The HOLA's Tech Event Summary, Top10, Department Highlights, spreadsheet
+updates and article selection remain their existing manual/reviewed workflows.
+
+Deployment setup (no database sharing or merging):
+
+1. Apply migration `072_technology_hubs_mcp.sql`. Set
+   `TECHNOLOGY_HUBS_MCP_REDIRECT_URI` to the new connector's exact ChatGPT
+   callback; this is not the existing catalogue callback.
+2. Set `DTECH_EVIDENCE_APP_URL=https://dtech-hub2.onrender.com` in Core.
+   Generate one dedicated 32-byte cryptographic secret encoded as base64url
+   (43 characters) and set `TECHNOLOGY_EVIDENCE_BRIDGE_KEY` to that same secret
+   in Core and operational DTECH Render environments. Never paste the value
+   into chat, browser code or Git.
+3. Deploy both services. The private DTECH POST reader signs the exact
+   requester/query bytes with timestamped SHA-256/HMAC, accepts only the fixed
+   path, enforces 8 KB request and rate/concurrency limits, and uses SELECTs
+   only. Missing configuration and source failures remain explicit.
+4. Approve the new MCP connection, test real known 2026 records and an
+   out-of-scope account, traverse multiple pages, and open the returned staff
+   links. Synthetic tests do not establish production delivery or source data.
+
 The legacy URL adapter prefixes API paths without rewriting template expressions
 or encoded query values (including comma-separated Trello connection lookups).
 If Trello progress cannot load, the student table retains its Trello link and

@@ -54,12 +54,13 @@ function chatGptMcpCallback(value) {
 }
 
 function settings(env, integration = 'teacher-planner') {
-  if (!['teacher-planner', 'student-tracker', 'dtech-catalogue', 'assessment-manager', 'learning-area-manager'].includes(integration)) throw new Error('Unknown MCP integration.');
+  if (!['teacher-planner', 'student-tracker', 'dtech-catalogue', 'assessment-manager', 'learning-area-manager', 'technology-hubs'].includes(integration)) throw new Error('Unknown MCP integration.');
   const base = new URL(env.APP_BASE_URL || env.RENDER_EXTERNAL_URL || config.appBaseUrl);
   const redirect = { 'teacher-planner': env.TEACHER_PLANNER_MCP_REDIRECT_URI,
     'student-tracker': env.STUDENT_TRACKER_MCP_REDIRECT_URI, 'dtech-catalogue': env.DTECH_CATALOGUE_MCP_REDIRECT_URI,
     'assessment-manager': env.ASSESSMENT_MANAGER_MCP_REDIRECT_URI,
-    'learning-area-manager': env.LEARNING_AREA_MANAGER_MCP_REDIRECT_URI }[integration];
+    'learning-area-manager': env.LEARNING_AREA_MANAGER_MCP_REDIRECT_URI,
+    'technology-hubs': env.TECHNOLOGY_HUBS_MCP_REDIRECT_URI }[integration];
   const callback = redirect ? chatGptMcpCallback(redirect) : undefined;
   if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash) {
     throw new Error('Configure the HTTPS site origin and exact ChatGPT MCP OAuth redirect URI.');
@@ -83,7 +84,10 @@ function createReadOnlyMcpProvider({ query, authorizeUser, origin, resource, cal
       denied: 'An active school account with Assessment Manager access is required.' },
     'learning-area-manager': { clientId: 'learning-area-manager-chatgpt', scope: 'learning-area:read', table: 'learning_area_manager_mcp',
       label: 'Learning Area Manager', consentKey: 'learningAreaManagerMcpConsent', clientName: 'WHS Learning Area Manager',
-      denied: 'An active school account with Learning Area Manager leader or administrator access is required.' }
+      denied: 'An active school account with Learning Area Manager leader or administrator access is required.' },
+    'technology-hubs': { clientId: 'technology-hubs-chatgpt', scope: 'technology-hubs:read', table: 'technology_hubs_mcp',
+      label: 'Technology HUB evidence', consentKey: 'technologyHubsMcpConsent', clientName: 'WHS Technology HUB Evidence',
+      denied: 'An active school account with authorised staff access to a Technology HUB is required.' }
   };
   const selected = integrations[integration];
   if (!selected) throw new Error('Unknown MCP integration.');
