@@ -44,7 +44,7 @@ function renderDepartmentWork(options) {
             <button type="button" id="work-add-manual">Add someone manually</button></div>
           <p>Start and cover labels use confirmed Staff Profiles. A first timetable appearance is evidence to check, not a confirmed joining date.
           Compare saved term timetables in Staff Profiles to identify earlier changes.
-          Save staffing change confirms arrivals, cover, leave or departures in Staff Profiles and lists them in the appropriate section below; Save draft keeps your team list and edited article.</p>
+          Save staffing change confirms arrivals, cover, leave, departures or reduced allocations in Staff Profiles and lists them in the appropriate section below; Save draft keeps your team list and edited article.</p>
           <div id="work-team"></div>
           <h3>New staff</h3>
           <p>Confirmed arrivals and cover periods, grouped by term. Correct history once in Staff Profiles.
@@ -52,6 +52,10 @@ function renderDepartmentWork(options) {
           <div id="work-arrivals"></div>
           <h3>Leaving staff and staff going on leave</h3>
           <p>Leave is described as leave, not as a departure.</p><div id="work-departures"></div>
+          <h3>Reduced Time Allocation</h3>
+          <p>Confirmed reductions in Technology teaching time while serving in an acting leadership role.
+          Reduced allocation is not leave or departure. Choose which entries to publish.</p>
+          <div id="work-reductions"></div>
           </section>
           <section id="work-panel-ahead" class="la-budget-sheet la-work-tab-panel" role="tabpanel" aria-labelledby="work-tab-ahead" tabindex="0" hidden>
           <h3>Looking ahead (optional)</h3><div id="work-plans"></div>

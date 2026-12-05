@@ -4,7 +4,8 @@ const { loadPublicationContributors } = require('../../learningAreaPublicationCo
 const { isDeepStrictEqual } = require('node:util');
 const { randomUUID } = require('node:crypto');
 
-const TYPES = ['school-start', 'school-end', 'technology-start', 'technology-end', 'leave', 'cover', 'continuation'];
+const TYPES = ['school-start', 'school-end', 'technology-start', 'technology-end', 'leave', 'cover', 'reduced-allocation', 'continuation'];
+const ACTING_ROLES = ['Principal', 'Deputy Principal', 'Assistant Principal', 'APL'];
 const failure = (message, status = 400) => Object.assign(new Error(message), { status });
 const empty = () => ({ events: [], alerts: {}, technologyEver: false });
 const ordinal = ({ year, term }) => year * 4 + term;
@@ -132,11 +133,16 @@ function validateEvents(input, existing) {
       }
       event[field] = value[field].trim();
     }
+    if (value.type === 'reduced-allocation') {
+      if (!ACTING_ROLES.includes(value.actingRole)) throw failure('Choose the confirmed acting role for a reduced time allocation.');
+      event.actingRole = value.actingRole;
+      if (old && old.actingRole !== event.actingRole) event.source = 'HOLA corrected';
+    }
     if (value.endYear != null || value.endTerm != null) {
-      if (!['leave', 'cover', 'technology-start'].includes(value.type) ||
+      if (!['leave', 'cover', 'technology-start', 'reduced-allocation'].includes(value.type) ||
           !period({ year: value.endYear, term: value.endTerm }) ||
           ordinal({ year: value.endYear, term: value.endTerm }) < ordinal(value)) {
-        throw failure('A leave or temporary cover end period must be on or after its start.');
+        throw failure('A temporary staffing end period must be on or after its start.');
       }
       event.endYear = value.endYear; event.endTerm = value.endTerm;
     }
@@ -191,7 +197,7 @@ function createStaffingHistory({ pool, teachingAssignments = loadPublicationCont
     return transaction(pool, async client => {
       const data = { ...person.data, events,
         technologyProfile: true,
-        technologyEver: person.data.technologyEver || events.some(event => ['technology-start', 'technology-end', 'leave', 'cover'].includes(event.type)),
+        technologyEver: person.data.technologyEver || events.some(event => ['technology-start', 'technology-end', 'leave', 'cover', 'reduced-allocation'].includes(event.type)),
         confirmedBy: req.user.id, confirmedAt: new Date().toISOString() };
       for (const name of input.dismissAlerts) delete data.alerts[name];
       const result = await client.query(`INSERT INTO kamar_staff_profiles(staff_id,data,version) VALUES($1,$2,1)
@@ -250,9 +256,12 @@ function createStaffingHistory({ pool, teachingAssignments = loadPublicationCont
   }
   async function confirmChange(req, id, input) {
     if (!req.canViewStaffOverview) throw failure('Verified Technology HOLA access required.', 403);
-    if (!period(input) || !['technology-start', 'cover', 'leave', 'technology-end', 'school-end'].includes(input.type) ||
+    if (!period(input) || !['technology-start', 'cover', 'leave', 'technology-end', 'school-end', 'reduced-allocation'].includes(input.type) ||
         typeof input.role !== 'string' || !input.role.trim() || input.role.length > 200) {
       throw failure('Choose a staffing change, year and effective term, and enter a teaching area or role (up to 200 characters).');
+    }
+    if (input.type === 'reduced-allocation' && !ACTING_ROLES.includes(input.actingRole)) {
+      throw failure('Choose the confirmed acting role for a reduced time allocation.');
     }
     const arrival = ['technology-start', 'cover'].includes(input.type);
     const person = (await list(req)).find(row => row.id === id);
@@ -263,10 +272,11 @@ function createStaffingHistory({ pool, teachingAssignments = loadPublicationCont
     if (changes.length > 1) throw failure('This person has multiple staffing changes of this kind this year. Update the correct entry in Staff Profiles.', 409);
     const previous = changes[0];
     const event = { ...(previous || { id: randomUUID(), context: '', publicationText: '' }),
-      year: input.year, term: input.term, type: input.type, role: input.role.trim() };
-    const flag = (arrival ? 'timetable-first-' : 'timetable-gap-') + input.year;
-    const dismissAlerts = person.data.alerts[flag] && input.term <= person.data.alerts[flag].term ? [flag] : [];
-    if (previous?.confirmed && !dismissAlerts.length && ['year', 'term', 'type', 'role'].every(field => previous[field] === event[field])) return person;
+      year: input.year, term: input.term, type: input.type, role: input.role.trim(),
+      ...(input.type === 'reduced-allocation' ? { actingRole: input.actingRole } : {}) };
+    const flag = input.type === 'reduced-allocation' ? null : (arrival ? 'timetable-first-' : 'timetable-gap-') + input.year;
+    const dismissAlerts = flag && person.data.alerts[flag] && input.term <= person.data.alerts[flag].term ? [flag] : [];
+    if (previous?.confirmed && !dismissAlerts.length && ['year', 'term', 'type', 'role', 'actingRole'].every(field => previous[field] === event[field])) return person;
     const events = previous ? person.data.events.map(item => item.id === previous.id ? event : item) : [...person.data.events, event];
     return save(req, id, { version: input.version, events,
       dismissAlerts });

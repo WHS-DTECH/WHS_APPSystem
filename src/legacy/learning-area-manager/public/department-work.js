@@ -15,9 +15,13 @@
   const types = {
     'school-start': 'Joined WHS', 'school-end': 'Left WHS',
     'technology-start': 'New to Technology', 'technology-end': 'Left Technology (not necessarily WHS)',
-    leave: 'Temporary leave', cover: 'Temporary cover', continuation: 'Confirmed continuation / return'
+    leave: 'Temporary leave', cover: 'Temporary cover', 'reduced-allocation': 'Reduced Time Allocation',
+    continuation: 'Confirmed continuation / return'
   };
-  const changeTypes = ['technology-start', 'cover', 'leave', 'technology-end', 'school-end'];
+  const changeTypes = ['technology-start', 'cover', 'leave', 'technology-end', 'school-end', 'reduced-allocation'];
+  const actingRoles = ['Principal', 'Deputy Principal', 'Assistant Principal', 'APL'];
+  const actingOptions = selected => option('', 'Choose an acting role', selected) +
+    actingRoles.map(role => option(role, 'Acting ' + role, selected)).join('');
   const changeGroup = type => ['technology-start', 'cover'].includes(type) ? ['technology-start', 'cover'] : [type];
   const terms = selected => option('', 'Choose a term', selected) + [1, 2, 3, 4].map(term => option(term, 'Term ' + term, selected)).join('');
   async function request(path, method = 'GET', body, csrf = state?.csrf) {
@@ -65,10 +69,13 @@
         ${linked.role ? '<div class="la-document-actions"><button type="button" data-use-timetable>Use timetable teaching area</button></div>' : ''}
         <h4>Confirm staffing change for ${e($('year').value)}</h4>
         <p>Choose the confirmed status and term. This saves staffing history, not the team list or article prose.
-        Arrival, leave and departure records stay separate. Timetable changes alone never confirm a departure.</p>
+        Arrival, leave, departure and reduced allocation records stay separate. Timetable changes alone never confirm a departure.</p>
         <div class="la-document-actions">
           <label>Staffing change<select name="changeType">${option('', 'Choose a status', existing?.type)}${changeTypes.map(type => option(type, types[type], existing?.type)).join('')}</select></label>
-          <label>Effective term (joined, left or started leave/cover)<select name="changeTerm">${terms(existing?.term)}</select></label>
+          <label>Effective term<select name="changeTerm">${terms(existing?.term)}</select></label>
+          <div data-acting-role${existing?.type === 'reduced-allocation' ? '' : ' hidden'}>
+            <label>Acting role<select name="actingRole">${actingOptions(existing?.actingRole)}</select></label>
+          </div>
           <button type="button" data-confirm-change>Save staffing change</button>
         </div>` : '<p>To confirm staffing history, add a linked Staff Profile from Learning Area Team. Manual names remain publication wording only.</p>'}
       <button type="button" data-remove>Remove team entry</button></fieldset>`;
@@ -92,7 +99,7 @@
   function renderSuggestions(selected, wording = {}) {
     for (const [target, wanted] of [
       ['arrivals', ['technology-start', 'cover']], ['departures', ['technology-end', 'school-end', 'leave']],
-      ['plans', ['continuation']]
+      ['reductions', ['reduced-allocation']], ['plans', ['continuation']]
     ]) {
       const entries = state.suggestions.filter(entry => wanted.includes(entry.type));
       $(target).innerHTML = [1, 2, 3, 4].map(term => {
@@ -101,6 +108,7 @@
           <input type="checkbox" data-suggestion value="${e(entry.id)}"${selected.includes(entry.id) ? ' checked' : ''}>
           ${e(entry.name)} - ${e(types[entry.type])}, ${e(entry.year)}${entry.role ? ', ' + e(entry.role) : ''}
           ${entry.endYear ? ' through Term ' + e(entry.endTerm) + ', ' + e(entry.endYear) : ''}
+          ${entry.actingRole ? ', Acting ' + e(entry.actingRole) : ''}
           ${entry.plan ? ' (' + e(entry.plan) + ')' : ''}
           </label><label>Publication wording for ${e(entry.name)}
             <textarea maxlength="2000" data-publication-wording="${e(entry.id)}">${e(Object.hasOwn(wording, entry.id) ? wording[entry.id] : entry.publicationText)}</textarea>
@@ -142,7 +150,8 @@
       const entries = state.suggestions.filter(entry => entry.staffId === person.id &&
         entry.year === Number($('year').value) && changeTypes.includes(entry.type));
       const labels = [...new Set(entries.map(entry =>
-        types[entry.type] + ': Term ' + entry.term + ', ' + entry.year))];
+        types[entry.type] + ': Term ' + entry.term + ', ' + entry.year +
+        (entry.actingRole ? ' (Acting ' + entry.actingRole + ')' : '')))];
       const evidence = state.staffingEvidence?.find(entry => entry.staffId === person.id);
       if (!labels.length && evidence?.firstTerm > 1) labels.push('First timetable appearance: Term ' +
         evidence.firstTerm + ', ' + $('year').value + ' - needs HOLA confirmation');
@@ -165,8 +174,9 @@
       <label>Effective year<input name="year" type="number" min="2000" max="2100" value="${e(event.year)}" required></label>
       <label>Effective term<select name="term" required>${terms(event.term)}</select></label>
       <label>Teaching area or role<input name="role" maxlength="2000" value="${e(event.role)}"></label>
-      <label>Leave / cover end year (optional)<input name="endYear" type="number" min="2000" max="2100" value="${e(event.endYear)}"></label>
-      <label>Leave / cover end term (optional)<select name="endTerm">${terms(event.endTerm)}</select></label>
+      <label>Acting role (reduced allocation only)<select name="actingRole">${actingOptions(event.actingRole)}</select></label>
+      <label>Leave / cover / reduced allocation end year (optional)<input name="endYear" type="number" min="2000" max="2100" value="${e(event.endYear)}"></label>
+      <label>Leave / cover / reduced allocation end term (optional)<select name="endTerm">${terms(event.endTerm)}</select></label>
       <label>Continuation / return plan<select name="plan">${option('', 'For future plans only', event.plan)}${option('continuing', 'Continuing', event.plan)}${option('returning', 'Returning', event.plan)}</select></label>
       <label>Private context<textarea name="context" maxlength="2000">${e(event.context)}</textarea></label>
       <label>Public wording: welcome, acknowledgement or confirmed plan<textarea name="publicationText" maxlength="2000">${e(event.publicationText)}</textarea></label>
@@ -252,6 +262,8 @@
       const entries = state.suggestions.filter(entry => entry.staffId === row.dataset.staffId &&
         entry.year === Number($('year').value) && group.includes(entry.type));
       row.querySelector('[name=changeTerm]').value = entries.length === 1 ? String(entries[0].term) : '';
+      row.querySelector('[data-acting-role]').hidden = event.target.value !== 'reduced-allocation';
+      row.querySelector('[name=actingRole]').value = entries.length === 1 ? entries[0].actingRole || '' : '';
     });
     root.addEventListener('click', event => {
       const timetable = event.target.closest('[data-use-timetable]');
@@ -270,10 +282,15 @@
         if (!changeTypes.includes(type) || ![1, 2, 3, 4].includes(term) || !role) {
           throw new Error('Choose a confirmed staffing change and effective term, and enter the teaching area or role.');
         }
+        const actingRole = type === 'reduced-allocation' ? row.querySelector('[name=actingRole]').value : undefined;
+        if (type === 'reduced-allocation' && !actingRoles.includes(actingRole)) {
+          throw new Error('Choose the confirmed acting role for the reduced time allocation.');
+        }
         if (!Number.isInteger(state.profileVersions?.[id])) throw new Error('Refresh profile suggestions or compare saved timetables in Staff Profiles before confirming this person.');
         const current = metadata();
         const result = await request('staffing/profiles/' + encodeURIComponent(id) + '/change', 'POST', {
-          version: state.profileVersions[id], year: Number($('year').value), type, term, role
+          version: state.profileVersions[id], year: Number($('year').value), type, term, role,
+          ...(actingRole ? { actingRole } : {})
         });
         state.profileVersions[id] = result.version;
         state.suggestions = [...state.suggestions.filter(entry => entry.staffId !== id), ...result.suggestions]
@@ -281,7 +298,8 @@
         renderTeamChoices($('person').value);
         renderSuggestions(current.selected, current.wording);
         $('preview-panel').hidden = true;
-        const section = ['technology-start', 'cover'].includes(type) ? 'New staff' : 'Leaving staff and staff going on leave';
+        const section = type === 'reduced-allocation' ? 'Reduced Time Allocation' :
+          ['technology-start', 'cover'].includes(type) ? 'New staff' : 'Leaving staff and staff going on leave';
         $('status').textContent = 'Confirmed history saved to Staff Profiles and listed under ' + section + '. Tick the entry to include it in the article. Your prose and team edits are unchanged; Save draft keeps the team list.';
       });
     });
@@ -370,7 +388,7 @@
         const events = [...$('events').querySelectorAll('[data-event-row]')].map(row => {
           const value = name => row.querySelector('[name=' + name + ']').value;
           return { id: row.dataset.id, type: value('type'), year: Number(value('year')), term: Number(value('term')),
-            role: value('role'), context: value('context'), publicationText: value('publicationText'), plan: value('plan'),
+            role: value('role'), actingRole: value('actingRole'), context: value('context'), publicationText: value('publicationText'), plan: value('plan'),
             ...(value('endYear') || value('endTerm') ? {
               endYear: value('endYear') ? Number(value('endYear')) : null,
               endTerm: value('endTerm') ? Number(value('endTerm')) : null

@@ -312,6 +312,27 @@ test('builder groups 2026 arrivals by term, describes leave accurately and inclu
   assert.ok(text.indexOf('Leaving staff') < text.indexOf('Looking ahead'));
 });
 
+test('selected reduced allocations are grouped separately and describe acting roles without implying departure', () => {
+  const entries = suggestions([
+    profile('leave', 'Synthetic Leave Teacher', 'leave', 2026, 4),
+    profile('reduction-a', 'Synthetic Acting Teacher A', 'reduced-allocation', 2026, 2,
+      { actingRole: 'Deputy Principal', role: 'Food / Hospitality', endYear: 2026, endTerm: 4 }),
+    profile('reduction-b', 'Synthetic Acting Teacher B', 'reduced-allocation', 2026, 3, { actingRole: 'APL' }),
+    profile('not-selected', 'NOT SELECTED', 'reduced-allocation', 2026, 1, { actingRole: 'Principal' }),
+    profile('unconfirmed', 'NOT CONFIRMED', 'reduced-allocation', 2026, 1, { actingRole: 'Principal', confirmed: false }),
+    profile('next', 'Synthetic Continuing Teacher', 'continuation', 2027, 1, { plan: 'continuing' })
+  ], 2026);
+  const selected = entries.filter(entry => entry.staffId !== 'not-selected').map(entry => entry.id);
+  const text = buildArticle(builderInput(builderValues(selected)), entries);
+  const reduced = text.slice(text.indexOf('Reduced Time Allocation'), text.indexOf('Looking ahead'));
+  assert.match(reduced, /Term 2\n\nSynthetic Acting Teacher A \(Food \/ Hospitality\).*through Term 4, 2026 while serving as Acting Deputy Principal/);
+  assert.match(reduced, /Term 3\n\nSynthetic Acting Teacher B.*Acting APL/);
+  assert.doesNotMatch(reduced, /left|period of leave/);
+  assert.doesNotMatch(text, /NOT SELECTED|NOT CONFIRMED|PRIVATE/);
+  assert.doesNotMatch(JSON.stringify(entries), /PRIVATE/);
+  assert.ok(text.indexOf('Leaving staff') < text.indexOf('Reduced Time Allocation'));
+});
+
 test('2026 builder creates a new working article on the existing Overall row and never counts the old editor copy as its handoff', async () => {
   const f = await fixture();
   const original = seeds(2026).find(row => row.discipline === 'overall');
@@ -624,7 +645,7 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
     assert.equal(id, 'staff-teacher');
     assert.equal(input.role, 'Textiles');
     arrivalSaves++;
-    return profile(id, 'Synthetic Teacher', input.type, input.year, input.term, { role: input.role });
+    return profile(id, 'Synthetic Teacher', input.type, input.year, input.term, { role: input.role, actingRole: input.actingRole });
   };
   let identity = f.staff;
   const app = express();
@@ -686,6 +707,11 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
     body: JSON.stringify({ version: 0, year: 2027, term: 3, type: 'leave', role: 'Textiles' }) });
   assert.equal(leave.status, 200);
   assert.equal((await leave.json()).suggestions[0].type, 'leave');
+  const reduction = await fetch(base + 'api/publications/staffing/profiles/staff-teacher/change', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-publication-csrf': current.csrf },
+    body: JSON.stringify({ version: 0, year: 2027, term: 2, type: 'reduced-allocation', role: 'Textiles', actingRole: 'Deputy Principal' }) });
+  assert.equal(reduction.status, 200);
+  assert.equal((await reduction.json()).suggestions[0].actingRole, 'Deputy Principal');
   const body = JSON.stringify({ version: current.row.version, builder: builderValues([]) });
   const url = base + 'api/publications/2027/builder/preview';
   assert.equal((await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, 403);
