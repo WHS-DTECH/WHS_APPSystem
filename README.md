@@ -1812,8 +1812,10 @@ resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
 Tech Publications opens `/technology-publications`, titled Technology
-Publications, with separate Newsletters and School Magazine preparation sections
-and a return link to Learning Area Manager. Both sections currently show empty
+Publications, with the shared department menu banner above separate Newsletters
+and School Magazine preparation sections and a return link to Learning Area
+Manager. The banner includes Department Overview and all department shortcuts.
+Both sections currently show empty
 states ready for source-file links to be added later; no editing, file import or
 publication workflow is connected. Existing module teacher/admin access applies.
 Budget & Resources opens `/budget-resources` within the module, with a return
