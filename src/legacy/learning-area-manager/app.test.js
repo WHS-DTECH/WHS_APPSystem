@@ -816,7 +816,7 @@ test('Staff Overview is visible and retrievable only for its mapped HoLA departm
   assert.equal((await fetch(url + 'course-development')).status, 200, 'Disciplines & Strands remains available');
 });
 
-test('Technology Publications provides two source-link sections behind module teacher access', async t => {
+test('Technology Publications provides the audit and separate staff portal behind module teacher access', async t => {
   let user;
   const app = express();
   app.use((req, _res, next) => { req.user = user; next(); });
@@ -842,7 +842,11 @@ test('Technology Publications provides two source-link sections behind module te
     const banner = html.indexOf('<section class="la-team-hero">');
     assert.ok(banner > html.indexOf('class="la-back-link"'));
     assert.ok(banner < html.indexOf('aria-labelledby="publications-newsletters-heading"'));
-    assert.doesNotMatch(html, /<form|href="#"/, 'no non-functional editing controls or placeholder file links');
+    assert.doesNotMatch(html, /href="#"/, 'no placeholder file links');
+    assert.match(html, /Open Staff Submission Portal/);
+    assert.match(html, /Publication Audit/);
+    assert.match(html, /Source Links/);
+    assert.match(html, /framework\/publications.js/);
   }
 });
 

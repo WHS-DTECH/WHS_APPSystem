@@ -219,6 +219,19 @@
 .la-budget-controls .la-document-actions { justify-content: flex-end; }
 .la-budget-controls .la-help { margin: 6px 0 0; }
 .la-budget-pages { width: 100%; min-width: 0; margin-top: 22px; }
+.la-publications-panel, #pub-detail { box-sizing: border-box; width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.la-publication-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 18px 0; max-width: 900px; }
+.la-publication-form label { display: grid; min-width: 0; gap: 5px; font-weight: 700; }
+.la-publication-form input:not([type="checkbox"]), .la-publication-form textarea, .la-publication-form select,
+#la-publications > .la-document-actions select { box-sizing: border-box; width: 100%; padding: 9px; border: 1px solid #8eaa9d; border-radius: 6px; font: inherit; }
+.la-publication-form textarea { resize: vertical; }
+.la-publication-form :focus-visible, .la-publication-open:focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
+.la-publication-open { border: 0; padding: 0; background: none; color: #145e46; text-align: left; text-decoration: underline; font: inherit; font-weight: 700; cursor: pointer; }
+#pub-table .la-publication-table { min-width: 900px; }
+.la-publication-table th, .la-publication-table td { vertical-align: top; }
+.la-publication-preview, .la-publication-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+#pub-detail { scroll-margin-top: 20px; }
+#pub-audit, #pub-sources { padding: 16px 0; }
 .la-budget-tabs { display: flex; flex-wrap: wrap; align-items: end; padding: 8px 8px 0; gap: 4px; }
 .la-budget-tabs a { position: relative; padding: 12px 20px; border: 1px solid #a8c0b3; border-radius: 12px 12px 0 0; background: #e8f3ec; color: #245c43; font-weight: 700; text-decoration: none; box-shadow: 0 -3px 0 #f4f8f5; }
 .la-budget-tabs a.is-active { z-index: 1; margin-bottom: -1px; padding-top: 16px; padding-bottom: 13px; border-bottom-color: #fff; background: #fff; color: #145e46; }

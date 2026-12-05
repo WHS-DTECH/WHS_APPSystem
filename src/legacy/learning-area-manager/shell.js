@@ -42,7 +42,7 @@ function renderSubjects(label = 'Filter by subject') {
     </div>`;
 }
 
-function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, subjectScript = false, budgetScript = false, wide = false }) {
+function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, subjectScript = false, budgetScript = false, publicationScript = false, wide = false }) {
   const asset = file => escape(baseUrl + 'framework/' + file);
   const date = new Intl.DateTimeFormat('en-NZ', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
@@ -75,6 +75,7 @@ ${script ? `<script src="${asset('staff-development.js')}" defer></script>` : ''
 ${documentScript ? `<script src="${asset('pgc-documents.js')}" defer></script>` : ''}
 ${subjectScript ? `<script src="${asset('learning-area-manager.js')}" defer></script>` : ''}
 ${budgetScript ? `<script src="${asset('monty-finance.js')}" defer></script>` : ''}
+${publicationScript ? `<script src="${asset('publications.js')}" defer></script>` : ''}
 ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
@@ -116,12 +117,56 @@ function renderTechnologyPublications({ baseUrl, coreUrl, standalone }) {
     <p>Prepare Technology contributions for school newsletters.</p>
     <p class="la-empty">No newsletter source-file links have been added yet.</p>
   </section>
-  <section class="la-panel" aria-labelledby="publications-magazine-heading">
+  <section class="la-panel la-publications-panel" aria-labelledby="publications-magazine-heading">
     <h2 id="publications-magazine-heading">School Magazine</h2>
-    <p>Prepare Technology articles, photographs and highlights for the school magazine.</p>
-    <p class="la-empty">No school magazine source-file links have been added yet.</p>
+    <p>Pounamu School Magazine. Staff work stays in Technology working folders; the HOLA manually files approved work in Pounamu.</p>
+    <p><a href="${escape(baseUrl + 'publication-submissions?year=2027')}">Open Staff Submission Portal</a></p>
+    ${publicationContent(baseUrl, false)}
   </section>`;
-  return renderPage({ baseUrl, coreUrl, standalone, title: 'Technology Publications', heading: 'Technology Publications', body });
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Technology Publications', heading: 'Technology Publications', body, publicationScript: true, wide: true });
+}
+
+function publicationContent(baseUrl, portal) {
+  return `<div id="la-publications" data-base="${escape(baseUrl)}" data-portal="${portal}">
+    <div class="la-document-actions">
+      <label>Contribution year <select id="pub-year"><option>2026</option><option>2027</option></select></label>
+      <button type="button" id="pub-connect">Connect school Google account</button>
+      <button type="button" id="pub-refresh">${portal ? 'Reload contributions' : 'Refresh audit'}</button>
+      ${portal ? '<button type="button" id="pub-story">Save a story for later</button>' : ''}
+    </div>
+    <p class="la-help">Each staff member connects their own school Google account. Google requests Drive access so this portal can save files; server-side uploads are restricted to the Technology working archive. Existing permissions are not changed.</p>
+    <p id="pub-status" role="status" aria-live="polite">Loading contributions...</p>
+    <p id="pub-deadline"></p>
+    ${portal ? '' : `<nav class="la-budget-tabs" aria-label="School magazine views">
+      <a id="pub-audit-tab" href="?tab=audit">Publication Audit</a><a id="pub-sources-tab" href="?tab=sources">Source Links</a>
+    </nav>`}
+    <section id="pub-audit"><h3>${portal ? 'Your assigned contributions and saved stories' : 'Publication Audit'}</h3>
+      <p id="pub-summary"></p><div id="pub-table" class="la-budget-scroll"></div>
+    </section>
+    <section id="pub-sources" hidden><h3>Source Links</h3><div id="pub-source-links"></div></section>
+    <section id="pub-detail" class="la-panel" aria-label="Contribution details" hidden></section>
+    ${portal ? '' : `<details id="pub-settings" hidden><summary>School deadline and HOLA email settings</summary>
+      <p>Scheduled alerts are disabled until settings are saved, a test email is successfully delivered, and you explicitly enable them. Only new or changed missing-image findings are emailed; uncertain matches remain in the audit.</p>
+      <form id="pub-settings-form" class="la-publication-form">
+        <label>School deadline (New Zealand time)<input id="pub-school-deadline" type="datetime-local"></label>
+        <label>Pounamu Technology submission folder ID (read-only audit source)<input id="pub-editor-folder" maxlength="200"></label>
+        <label>Verified HOLA recipient<input id="pub-recipient" type="email" required readonly></label>
+        <label>Test recipient<input id="pub-test-recipient" type="email" required></label>
+        <label><input id="pub-alerts" type="checkbox"> Enable hourly checks and consolidated HOLA alerts</label>
+        <div class="la-document-actions"><button type="submit">Save settings</button>
+          <button type="button" id="pub-preview-email">Preview email</button><button type="button" id="pub-test-email">Send test email</button></div>
+      </form><pre id="pub-email-preview" class="la-publication-preview" hidden></pre>
+    </details>`}
+    <noscript>Enable JavaScript to view contributions and save publication work.</noscript>
+  </div>`;
+}
+
+function renderPublicationPortal({ baseUrl, coreUrl, standalone }) {
+  const body = `<a class="la-back-link" href="${escape(baseUrl + 'technology-publications')}">&larr; Technology Publications</a>
+    <section class="la-panel la-publications-panel"><h2>Pounamu Staff Submission Portal</h2>
+    <p>Save your text today and add separate photos later to the same contribution. Submitting puts it in the HOLA's review queue, not in Pounamu.</p>
+    ${publicationContent(baseUrl, true)}</section>`;
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Staff Submission Portal', heading: 'Staff Submission Portal', body, publicationScript: true, wide: true });
 }
 
 function renderBudgetResources({ baseUrl, coreUrl, standalone, activeTab = 'dtech' }) {
@@ -364,4 +409,4 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
 
-module.exports = { renderShell, renderPage, renderCourseDevelopment, renderTechnologyPublications, renderBudgetResources, departmentTasks, renderTeamHero, UPDATED_AT };
+module.exports = { renderShell, renderPage, renderCourseDevelopment, renderTechnologyPublications, renderPublicationPortal, renderBudgetResources, departmentTasks, renderTeamHero, UPDATED_AT };

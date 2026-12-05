@@ -1,0 +1,451 @@
+const crypto = require('node:crypto');
+const JSZip = require('jszip');
+const { createPublicationDrive, ARCHIVE, WORKING_2026, POUNAMU_2026, FOLDER, SHORTCUT, GOOGLE_DOC, DOCX, fileUrl, folderUrl } = require('./publicationDrive');
+const { fingerprint } = require('./publicationImages');
+
+const DISCIPLINES = {
+  overall: 'Overall Technology', dtech: 'DTECH / COMP',
+  hard: 'Hard Materials (WOOD/FURN and DVC)', text: 'TEXT', food: 'FOOD / HOSP'
+};
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const digest = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const failure = (message, status = 400) => Object.assign(new Error(message), { status });
+const unpack = row => ({ ...row.data, id: row.id, year: row.year, discipline: row.discipline, leadId: row.lead_id, version: row.version });
+const seedId = (year, discipline) => digest([year, discipline]).slice(0, 32).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+
+function seeds(year) {
+  const working = { overall: '14PCl0SiKc9j12LM9wXaQUbq9PnWYYX48', dtech: '1XTbLMk5Y4hd5O-iQbKQDaAHHTZYK-2LM',
+    hard: '1oFmlgvPQ4A4g7ldnDyFiTObgwaTINivg', text: '1mAHODqhIOfTnXGx3mkjliqH-QOteDKqu', food: '13QOYIGt6ShQHMxCL1FrmOVOLyGFu0Hlc' };
+  const editor = { overall: '13lGk_E3Wg4ASQb7oIBrh7zRAEASprELT-Z4W68VBA7Y', dtech: '1yNXw_m1cZcZLkySsnouY8yhnvBDKy5ryxz_ZowdYS-A',
+    hard: '1xlVBflbYmyPU6yr8F-9n8_U1QfwMXqYw', text: '1ErdzQDXSzJTI5qq6XNHjnqAxO6iCwOZjqIPzTT36gpc', food: '1Z9diZZT_p-gzVhEI8yGRjZoT-rsg_gik' };
+  const editorFolder = { dtech: '1ir4kwvKI44SWQTzuDOLXrM-Zl8Ssn6t_', hard: '1MCbbst3XTyAa5UIfXkBmkEyq3hm5Z0Qt' };
+  const hardPhotos = [
+    ['1fQ9hHPj5wNu4aqmMRkyPIeEcEZaIgAWG', '20241209_151140.jpg'], ['1CuujEx62pwyfWN8iOmj2TerNXhgROPdW', '20241210_095052.jpg'],
+    ['1u52bYWlWBBfaYtyI7SbOphf7F-v46UDj', '20250509_130205.jpg'], ['1EnF3GSt3iJpNQEN2F8BUZr3Rma0L9HIc', '20250509_130223.jpg'],
+    ['1KWXUlibotkX111eJ1isL39aAl7-VEzfL', '20251029_095215.jpg'], ['185KDbeepQ5GFTiWJF0N1HrWocuu0LSnf', '20251029_095232.jpg']
+  ];
+  return Object.entries(DISCIPLINES).map(([discipline, label]) => ({
+    id: seedId(year, discipline), year, discipline, leadId: null, version: 0,
+    title: label, text: '', state: year === 2026 ? 'submitted' : 'awaiting', review: 'pending', notes: '',
+    internalDue: '', photosRequired: ['dtech', 'hard'].includes(discipline) ? true : null, images: [], decisions: {},
+    ...(year === 2026 ? {
+      workingFolderId: working[discipline], editorEntryId: editor[discipline],
+      articleId: discipline === 'dtech' ? '1-h58E_3qpDD_YMmE7K1OvlPJjoLPmsk3kBV1VtiSAfs' :
+        discipline === 'hard' ? '1xYI9OOx9c6LGtbTcVL9_JdcCQ3fbcrW8' : undefined,
+      editorPresence: { sent: true, folderId: editorFolder[discipline] || POUNAMU_2026,
+        articleId: editor[discipline], initialInventory: true },
+      editorCheck: { status: discipline === 'dtech' ? 'Missing image files' : 'Match needs review', missing: null, checks: [],
+        countVerified: ['dtech', 'hard'].includes(discipline),
+        separate: discipline === 'hard' ? hardPhotos.map(([id, name]) => ({ id, name: 'Copy of ' + name })) : [] },
+      initialNote: discipline === 'dtech' ? 'Photos expected Tuesday 8 December 2026.' :
+        discipline === 'hard' ? 'Six JPGs present. Check correspondence and captions.' :
+          discipline === 'overall' ? 'Photo requirement to confirm.' : 'Separate photos unverified.'
+    } : {})
+  }));
+}
+
+async function articleDocument(title, text) {
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  zip.file('_rels/.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file('word/document.xml', '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    [title, ...text.split(/\r?\n/)].map(line => '<w:p><w:r><w:t xml:space="preserve">' + escape(line) + '</w:t></w:r></w:p>').join('') + '<w:sectPr/></w:body></w:document>');
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+}
+
+function nextAction(row) {
+  if (row.state === 'awaiting') return 'Assign a lead and add a contribution';
+  if (row.state === 'draft') return 'Submit for review';
+  if (row.review === 'changes') return 'Address HOLA review notes';
+  if (row.workingCheck?.status === 'Missing image files' || row.editorCheck?.status === 'Missing image files') return 'Add photos';
+  if (row.workingCheck?.status === 'Unable to check' || row.editorCheck?.status === 'Unable to check') return 'Check files manually';
+  if (row.workingCheck?.status === 'Match needs review' || row.editorCheck?.status === 'Match needs review') return 'Review image correspondence and captions';
+  if (row.images.some(image => image.cleared !== 'yes')) return 'Confirm publication clearance';
+  if (row.images.some(image => !image.caption.trim())) return 'Review captions';
+  if (row.review !== 'ready') return 'Awaiting HOLA review';
+  return row.editorPresence?.sent ? 'Handoff recorded; check photo completeness' : 'File in Pounamu';
+}
+
+function missingFindings(rows) {
+  return rows.flatMap(row => ['working', 'editor'].flatMap(location => {
+    if (location === 'working' && row.state !== 'submitted') return [];
+    const check = row[location + 'Check'];
+    if (!check || !(check.status === 'Missing image files' || check.missing > 0)) return [];
+    const folderId = location === 'working' ? row.workingFolderId : row.editorPresence?.folderId;
+    return [{ key: row.id + ':' + location, contribution: DISCIPLINES[row.discipline] || 'Story for later', title: check.articleTitle || row.title,
+      missing: check.missing, article: fileUrl(check.articleId || row.articleId || row.editorEntryId),
+      folder: folderUrl(folderId), location,
+      fingerprint: digest([check.articleTitle || row.title, check.articleId || row.articleId || row.editorEntryId, folderId, check.missing,
+        (check.checks || []).filter(item => ['Missing image files', 'Match needs review'].includes(item.status)).map(item => item.sha).sort()]) }];
+  }));
+}
+
+function emailPreview(year, findings, test = false) {
+  const text = findings.length ? findings.map(item => `${item.contribution} - ${item.title}\n${item.location === 'working' ? 'Technology working folder' : 'Pounamu handoff'}: ${item.missing === null ? 'Separate photos required; missing count not known' : item.missing + ' missing image file match(es); corresponding separate files are absent or unconfirmed'}\nArticle: ${item.article}\nFolder: ${item.folder}`).join('\n\n') :
+    'There are no verified missing-image findings. Uncertain matches and unreadable files remain visible in the Publication Audit.';
+  return { subject: `[Technology Publications] ${test ? 'TEST - ' : ''}${year} missing image files`, text, html: '<pre>' + escape(text) + '</pre>' };
+}
+
+function createPublications({ query, drive = createPublicationDrive(), connection, sendEmail,
+  scheduledIdentity, baseUrl = '/whs-learning-area-manager/api/publications/google' } = {}) {
+  let ready;
+  async function initialize() {
+    if (!query) throw failure('Publication storage is not configured in the LA Manager database.', 503);
+    if (!ready) ready = (async () => {
+      await query(`CREATE TABLE IF NOT EXISTS la_publication_years (
+        year integer PRIMARY KEY, data jsonb NOT NULL, version integer NOT NULL DEFAULT 0,
+        mail_lease uuid, mail_until timestamptz, folder_lease uuid, folder_until timestamptz);
+        CREATE TABLE IF NOT EXISTS la_publication_contributions (
+        id uuid PRIMARY KEY, year integer NOT NULL, discipline text NOT NULL, lead_id text,
+        data jsonb NOT NULL, version integer NOT NULL DEFAULT 0, lease uuid, lease_until timestamptz,
+        updated_at timestamptz NOT NULL DEFAULT now());
+        CREATE UNIQUE INDEX IF NOT EXISTS la_publication_expected ON la_publication_contributions(year,discipline) WHERE discipline <> 'story'`);
+      for (const year of [2026, 2027]) {
+        await query('INSERT INTO la_publication_years(year,data) VALUES($1,$2) ON CONFLICT DO NOTHING', [year, {
+          deadline: year === 2026 ? '2026-12-03T03:00:00.000Z' : '', editorFolderId: year === 2026 ? POUNAMU_2026 : '',
+          recipient: '', testRecipient: '', enabled: false, tested: '', notified: {}
+        }]);
+        for (const row of seeds(year)) {
+          const { id, year: recordYear, discipline, leadId, version, ...data } = row;
+          await query('INSERT INTO la_publication_contributions(id,year,discipline,lead_id,data) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
+            [id, recordYear, discipline, leadId, data]);
+        }
+      }
+    })().catch(error => { ready = null; throw error; });
+    await ready;
+  }
+  function yearValue(value) {
+    const year = Number(value);
+    if (![2026, 2027].includes(year)) throw failure('Choose 2026 or 2027.');
+    return year;
+  }
+  async function yearData(year) {
+    await initialize();
+    const row = (await query('SELECT * FROM la_publication_years WHERE year=$1', [yearValue(year)])).rows[0];
+    if (!row) throw failure('Publication year not configured.', 404);
+    return { ...row.data, version: row.version };
+  }
+  async function list(year) {
+    await initialize();
+    return (await query('SELECT * FROM la_publication_contributions WHERE year=$1 ORDER BY discipline,id', [yearValue(year)])).rows.map(unpack);
+  }
+  function authorize(req, row) {
+    if (!req.canViewStaffOverview && (!req.team?.myId || req.team.myId !== row.leadId)) throw failure('Contribution not found or not assigned to you.', 404);
+  }
+  async function get(req, id) {
+    await initialize();
+    if (!UUID.test(id)) throw failure('Invalid contribution.', 404);
+    const row = (await query('SELECT * FROM la_publication_contributions WHERE id=$1', [id])).rows[0];
+    if (!row) throw failure('Contribution not found.', 404);
+    const result = unpack(row);
+    authorize(req, result);
+    return result;
+  }
+  const requireHola = req => { if (!req.canViewStaffOverview) throw failure('Verified Technology HOLA access required.', 403); };
+  async function access(req) {
+    const access = await connection.access(req);
+    await drive.identity(access.token, req.user);
+    return access;
+  }
+  async function persist(row, lease) {
+    const { id, year, discipline, leadId, version, ...data } = row;
+    const result = await query(`UPDATE la_publication_contributions SET lead_id=$3,data=$4,version=version+1,updated_at=now()
+      WHERE id=$1 AND lease=$2 AND version=$5 RETURNING *`, [id, lease, leadId, data, version]);
+    if (!result.rows.length) throw failure('This contribution changed while saving. Refresh before retrying.', 409);
+    return unpack(result.rows[0]);
+  }
+  async function mutate(req, id, version, action) {
+    let row = await get(req, id);
+    if (!Number.isInteger(version) || row.version !== version) throw failure('This contribution changed. Reload it before saving.', 409);
+    const lease = crypto.randomUUID();
+    const locked = await query(`UPDATE la_publication_contributions SET lease=$2,lease_until=now()+interval '20 minutes'
+      WHERE id=$1 AND version=$3 AND (lease IS NULL OR lease_until<now()) RETURNING id`, [id, lease, version]);
+    if (!locked.rows.length) throw failure('This contribution is being updated. Retry shortly.', 409);
+    try { return await action(row, async changed => { row = await persist(changed, lease); return row; }); }
+    finally { await query('UPDATE la_publication_contributions SET lease=NULL,lease_until=NULL WHERE id=$1 AND lease=$2', [id, lease]); }
+  }
+  async function snapshot(req, year) {
+    const settings = await yearData(year);
+    const rows = (await list(year)).filter(row => req.canViewStaffOverview || (req.team.myId && row.leadId === req.team.myId));
+    return { year: yearValue(year), deadline: settings.deadline, hola: req.canViewStaffOverview, schoolEmail: req.user.email,
+      workingYearId: Number(year) === 2026 ? WORKING_2026 : rows.find(row => row.workingYearId)?.workingYearId,
+      settings: req.canViewStaffOverview ? settings : undefined,
+      people: req.canViewStaffOverview ? req.team.people.filter(person => person.departments.some(name => name.toLowerCase() === 'technology')).map(({ id, name }) => ({ id, name })) : [],
+      rows: rows.map(row => ({ ...row, nextAction: nextAction(row) })) };
+  }
+  async function story(req, year) {
+    await initialize();
+    if (!req.team.myId) throw failure('Your current staff identity could not be verified.', 403);
+    if (yearValue(year) !== 2027) throw failure('New staff stories are open for 2027. The 2026 archive is read-only.');
+    const row = { ...seeds(yearValue(year))[0], id: crypto.randomUUID(), discipline: 'story', leadId: req.team.myId, title: 'Story for later', state: 'draft' };
+    for (const key of ['articleId', 'workingFolderId', 'editorEntryId', 'editorPresence', 'editorCheck', 'initialNote']) delete row[key];
+    const { id, year: recordYear, discipline, leadId, version, ...data } = row;
+    await query('INSERT INTO la_publication_contributions(id,year,discipline,lead_id,data) VALUES($1,$2,$3,$4,$5)', [id, recordYear, discipline, leadId, data]);
+    return row;
+  }
+  async function draft(req, id, input) {
+    if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > 200 ||
+        typeof input.text !== 'string' || input.text.length > 100000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(input.title + input.text)) {
+      throw failure('Enter a title (up to 200 characters) and article text (up to 100,000 characters), without control characters.');
+    }
+    return mutate(req, id, input.version, async (row, save) => {
+      if (row.year === 2026) throw failure('Original 2026 articles are read-only in the portal. Use the original Drive links for historical review.', 403);
+      if (row.review === 'ready') throw failure('Ask the HOLA to request changes before revising an approved article.', 409);
+      const { token, connectionId } = await access(req);
+      if (!row.workingFolderId) {
+        const lease = crypto.randomUUID();
+        const locked = await query(`UPDATE la_publication_years SET folder_lease=$2,folder_until=now()+interval '20 minutes'
+          WHERE year=$1 AND (folder_lease IS NULL OR folder_until<now()) RETURNING year`, [row.year, lease]);
+        if (!locked.rows.length) throw failure('Another working folder is being prepared. Retry saving your draft shortly.', 409);
+        try {
+          const folder = await drive.workingFolder(token, row.year, row.discipline, row.id);
+          row.workingFolderId = folder.id;
+          row.workingYearId = folder.yearId;
+          row.workingDisciplineId = folder.disciplineId;
+        } finally { await query('UPDATE la_publication_years SET folder_lease=NULL,folder_until=NULL WHERE year=$1 AND folder_lease=$2', [row.year, lease]); }
+      }
+      const file = await drive.upload(token, row.workingFolderId, input.title.trim() + '.docx', DOCX,
+        await articleDocument(input.title.trim(), input.text), row.articleId, row.articleVersion);
+      try {
+        await connection.unchanged(req, connectionId);
+        return await save({ ...row, articleId: file.id, articleVersion: file.version, title: input.title.trim(), text: input.text,
+          state: 'draft', review: row.review === 'changes' ? 'changes' : 'pending', workingCheck: null });
+      } catch (error) {
+        console.error('Publication article is in Drive but record save failed:', file.id, error.name);
+        throw failure('Article saved to Drive, but its record could not be updated. Keep this recovery link and refresh before retrying: ' + fileUrl(file.id), 503);
+      }
+    });
+  }
+  async function image(req, id, input, file) {
+    if (!file || !['image/jpeg', 'image/png'].includes(file.mimetype)) throw failure('Upload a separate JPG or PNG file.');
+    const signature = await fingerprint(file.buffer);
+    const caption = String(input.caption || ''), names = String(input.names || '');
+    if (caption.length > 2000 || names.length > 2000 || !['unknown', 'yes', 'no'].includes(input.cleared)) throw failure('Enter a valid caption, names and publication-clearance status.');
+    return mutate(req, id, Number(input.version), async (row, save) => {
+      if (row.year === 2026 || row.review === 'ready') throw failure('This contribution is read-only. Ask the HOLA for changes if needed.', 409);
+      if (row.images.length >= 100) throw failure('A contribution can contain up to 100 uploaded photos.');
+      if (!row.articleId || !row.workingFolderId) throw failure('Save the article text first. Photos will be added to that same contribution.');
+      const { token, connectionId } = await access(req);
+      const name = file.originalname.replace(/[^\w .()-]/g, '_').slice(0, 150);
+      const uploaded = await drive.upload(token, row.workingFolderId, name, file.mimetype, file.buffer);
+      const images = [...row.images, { id: uploaded.id, name, sha: signature.sha, caption, names, cleared: input.cleared }];
+      try { await connection.unchanged(req, connectionId); return await save({ ...row, images, workingCheck: null, state: 'draft' }); }
+      catch (error) {
+        console.error('Publication image is in Drive but record save failed:', uploaded.id, error.name);
+        throw failure('Image saved to Drive, but its record could not be updated. Keep this recovery link: ' + fileUrl(uploaded.id), 503);
+      }
+    });
+  }
+  async function scanWorking(token, row) {
+    if (!row.workingFolderId) return null;
+    let files = [], listed = false;
+    try {
+      files = await drive.list(token, row.workingFolderId);
+      listed = true;
+      let article = files.find(file => file.id === row.articleId);
+      if (!row.articleId) {
+        const articles = files.filter(file => [DOCX, GOOGLE_DOC].includes(file.mimeType) ||
+          (file.mimeType === SHORTCUT && [DOCX, GOOGLE_DOC].includes(file.shortcutDetails?.targetMimeType)));
+        if (articles.length === 1) article = articles[0];
+      }
+      if (!article) throw new Error('The saved article is missing or the working folder has ambiguous articles.');
+      return await drive.check(token, article, files, row.decisions, row.photosRequired);
+    } catch (error) {
+      console.warn('Publication working image check failed:', row.id, error.name);
+      return { status: 'Unable to check', error: error.message, missing: null, checks: [],
+        countVerified: listed,
+        separate: files.filter(file => ['image/jpeg', 'image/png'].includes(file.mimeType)).map(({ id, name }) => ({ id, name })) };
+    }
+  }
+  async function submit(req, id, version) {
+    const result = await mutate(req, id, version, async (row, save) => {
+      if (row.year !== 2027 || !row.articleId || !row.text.trim()) throw failure('Save the 2027 article text before submitting.');
+      if (row.review === 'ready') throw failure('This article is already approved.', 409);
+      const { token, connectionId } = await access(req);
+      const workingCheck = await scanWorking(token, row);
+      await connection.unchanged(req, connectionId);
+      return save({ ...row, workingCheck, state: 'submitted', review: 'pending', submittedAt: new Date().toISOString() });
+    });
+    const settings = await yearData(result.year);
+    if (settings.enabled && scheduledIdentity) {
+      try {
+        const identity = await scheduledIdentity(settings.ownerId);
+        if (!identity?.canViewStaffOverview) throw failure('Current HOLA identity could not be verified.', 403);
+        await notify(identity, result.year);
+      } catch (error) {
+        console.error('Publication was submitted but HOLA email failed:', error.name);
+        throw failure('Your article is submitted for HOLA review, but its email alert could not be delivered. The finding remains in the audit for retry.', 502);
+      }
+    }
+    return result;
+  }
+  async function imageDetails(req, id, imageId, input) {
+    if (typeof input.caption !== 'string' || input.caption.length > 2000 || typeof input.names !== 'string' ||
+        input.names.length > 2000 || !['unknown', 'yes', 'no'].includes(input.cleared)) throw failure('Check the photo caption, names and publication clearance.');
+    return mutate(req, id, input.version, async (row, save) => {
+      if (row.year !== 2027 || row.review === 'ready') throw failure('This contribution is read-only. Ask the HOLA to request changes.', 409);
+      if (!row.images.some(image => image.id === imageId)) throw failure('Photo not found on this contribution.', 404);
+      return save({ ...row, images: row.images.map(image => image.id === imageId
+        ? { ...image, caption: input.caption, names: input.names, cleared: input.cleared } : image) });
+    });
+  }
+  async function review(req, id, input) {
+    requireHola(req);
+    return mutate(req, id, input.version, async (row, save) => {
+      const validLead = input.leadId === null || req.team.people.some(person => person.id === input.leadId &&
+        person.departments.some(name => name.toLowerCase() === 'technology'));
+      if (!validLead || !['pending', 'changes', 'ready'].includes(input.review) || ![true, false, null].includes(input.photosRequired) ||
+          typeof input.notes !== 'string' || input.notes.length > 10000 ||
+          typeof input.internalDue !== 'string' || (input.internalDue && (!/^\d{4}-\d{2}-\d{2}$/.test(input.internalDue) ||
+            !Number.isFinite(Date.parse(input.internalDue)) || new Date(input.internalDue).toISOString().slice(0, 10) !== input.internalDue))) {
+        throw failure('Check the assigned lead, due date, photo requirement and review notes.');
+      }
+      if (input.review === 'ready' && row.state !== 'submitted') throw failure('The article must be submitted before it can be ready for the editor.');
+      return save({ ...row, leadId: input.leadId, review: input.review, notes: input.notes,
+        internalDue: input.internalDue, photosRequired: input.photosRequired });
+    });
+  }
+  async function decide(req, id, input) {
+    requireHola(req);
+    return mutate(req, id, input.version, async (row, save) => {
+      const check = row[input.location + 'Check'];
+      if (input.confirmSeparate === true && ['working', 'editor'].includes(input.location) &&
+          check?.setKey && check.separate?.length && check.separate.every(file => file.sha)) {
+        return save({ ...row, decisions: { ...row.decisions, sets: { ...row.decisions.sets, [check.setKey]: true } } });
+      }
+      if (!['working', 'editor'].includes(input.location) || !check?.checks?.some(item => item.sha === input.sha)) throw failure('Refresh the image check before confirming a match.');
+      let decision;
+      if (input.exempt === true) decision = { exempt: true };
+      else {
+        const file = check.separate.find(item => item.id === input.fileId && item.sha);
+        if (!file) throw failure('Choose a currently checked separate image.');
+        decision = { fileId: file.id, sha: file.sha };
+      }
+      return save({ ...row, decisions: { ...row.decisions, [input.sha]: decision } });
+    });
+  }
+  async function tree(token, root, depth = 0, visited = new Set()) {
+    if (depth > 4 || visited.size >= 50 || visited.has(root)) throw new Error('The Pounamu folder tree is incomplete or too large to verify.');
+    visited.add(root);
+    const files = await drive.list(token, root);
+    const entries = files.map(file => ({ file, folderId: root, siblings: files }));
+    for (const file of files.filter(file => file.mimeType === FOLDER)) entries.push(...await tree(token, file.id, depth + 1, visited));
+    return entries;
+  }
+  async function refresh(req, year) {
+    requireHola(req);
+    const settings = await yearData(year);
+    const { token, connectionId } = await access(req);
+    let entries, editorError;
+    if (settings.editorFolderId) {
+      try { await drive.editorFolder(token, settings.editorFolderId); entries = await tree(token, settings.editorFolderId); }
+      catch (error) { editorError = error.message; console.warn('Publication editor folder check failed:', error.name); }
+    }
+    for (const row of await list(year)) {
+      const workingCheck = await scanWorking(token, row);
+      let editorPresence = { sent: null, error: editorError || 'Pounamu submission folder not configured.' }, editorCheck = null;
+      if (entries) {
+        const targets = new Set([row.articleId, row.editorEntryId, workingCheck?.articleId].filter(Boolean));
+        const match = entries.find(({ file }) => targets.has(file.id) || targets.has(file.shortcutDetails?.targetId));
+        editorPresence = { sent: Boolean(match), checkedAt: new Date().toISOString(),
+          ...(match ? { folderId: match.folderId, articleId: match.file.id } : {}) };
+        if (match) {
+          try { editorCheck = await drive.check(token, match.file, match.siblings, row.decisions, row.photosRequired); }
+          catch (error) {
+            console.warn('Publication editor image check failed:', row.id, error.name);
+            editorCheck = { status: 'Unable to check', error: error.message, missing: null, checks: [],
+              separate: match.siblings.filter(file => ['image/jpeg', 'image/png'].includes(file.mimeType)).map(({ id, name }) => ({ id, name })) };
+          }
+        }
+      }
+      await connection.unchanged(req, connectionId);
+      await mutate(req, row.id, row.version, async (current, save) => save({ ...current, workingCheck, editorPresence, editorCheck }));
+    }
+    if (settings.enabled) await notify(req, year);
+    return snapshot(req, year);
+  }
+  const configHash = settings => digest([settings.recipient, settings.testRecipient, settings.editorFolderId, settings.deadline]);
+  async function configure(req, year, input) {
+    requireHola(req);
+    const previous = await yearData(year);
+    const email = /^[^\s<>@,;\r\n]+@[^\s<>@,;\r\n]+\.[^\s<>@,;\r\n]+$/;
+    if (!Number.isInteger(input.version) || typeof input.recipient !== 'string' || input.recipient.toLowerCase() !== req.user.email.toLowerCase() ||
+        !email.test(input.recipient) || !email.test(input.testRecipient || '') ||
+        typeof input.deadline !== 'string' || (input.deadline && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(input.deadline) || !Number.isFinite(Date.parse(input.deadline)))) ||
+        typeof input.editorFolderId !== 'string' || (input.editorFolderId && !/^[A-Za-z0-9_-]{10,200}$/.test(input.editorFolderId)) ||
+        typeof input.enabled !== 'boolean') throw failure('Use your verified HOLA email, a valid test recipient, deadline and Pounamu folder ID.');
+    if (input.editorFolderId) {
+      const { token } = await access(req);
+      await drive.editorFolder(token, input.editorFolderId);
+    }
+    const settings = { ...previous, recipient: input.recipient, testRecipient: input.testRecipient,
+      deadline: input.deadline || '', editorFolderId: input.editorFolderId, ownerId: req.user.id, enabled: input.enabled };
+    if (input.enabled && (!scheduledIdentity || previous.tested !== configHash(settings))) throw failure('Turn off scheduled alerts, save settings and successfully send a test email for these settings before enabling alerts again.');
+    if (configHash(settings) !== configHash(previous)) settings.tested = '';
+    delete settings.version;
+    const saved = await query('UPDATE la_publication_years SET data=$2,version=version+1 WHERE year=$1 AND version=$3 RETURNING year',
+      [yearValue(year), settings, input.version]);
+    if (!saved.rows.length) throw failure('Publication settings changed. Refresh before saving.', 409);
+    return yearData(year);
+  }
+  async function preview(req, year) {
+    requireHola(req);
+    return emailPreview(yearValue(year), missingFindings(await list(year)));
+  }
+  async function testEmail(req, year) {
+    requireHola(req);
+    const settings = await yearData(year);
+    if (!settings.testRecipient || settings.ownerId !== req.user.id || settings.recipient.toLowerCase() !== req.user.email.toLowerCase()) throw failure('Save your HOLA and test-recipient settings first.');
+    const message = emailPreview(yearValue(year), missingFindings(await list(year)), true);
+    const result = await sendEmail({ ...message, to: settings.testRecipient,
+      logText: 'Publication image-check test. Content retained only in LA Manager.', logHtml: '' });
+    if (!result?.ok || !result.messageId) throw failure('Test email was not delivered. Check the school email service and retry.', 502);
+    const saved = await query(`UPDATE la_publication_years SET data=jsonb_set(data,'{tested}',$2::jsonb),version=version+1 WHERE year=$1 AND version=$3 RETURNING year`,
+      [yearValue(year), JSON.stringify(configHash(settings)), settings.version]);
+    if (!saved.rows.length) throw failure('The test email was sent, but settings changed. Save and test the current settings before enabling alerts.', 409);
+    return { message: 'Test email sent to ' + settings.testRecipient + '. Confirm it arrived before enabling alerts.', messageId: result.messageId };
+  }
+  async function notify(req, year) {
+    requireHola(req);
+    const settings = await yearData(year);
+    if (!settings.enabled || settings.ownerId !== req.user.id || settings.recipient.toLowerCase() !== req.user.email.toLowerCase() ||
+        settings.tested !== configHash(settings)) throw failure('Scheduled publication alerts require current verified HOLA settings and a successful test.', 403);
+    const lease = crypto.randomUUID();
+    const locked = await query(`UPDATE la_publication_years SET mail_lease=$2,mail_until=now()+interval '10 minutes'
+      WHERE year=$1 AND (mail_lease IS NULL OR mail_until<now()) RETURNING year`, [yearValue(year), lease]);
+    if (!locked.rows.length) return { busy: true };
+    try {
+      const current = await yearData(year);
+      if (current.version !== settings.version) throw failure('Email settings changed. Retry with current settings.', 409);
+      const findings = missingFindings(await list(year));
+      const changed = findings.filter(item => current.notified[item.key] !== item.fingerprint);
+      if (changed.length) {
+        const result = await sendEmail({ ...emailPreview(year, changed), to: settings.recipient,
+          logText: 'Publication missing-image notification. Content retained only in LA Manager.', logHtml: '' });
+        if (!result?.ok || !result.messageId) throw failure('The consolidated HOLA email was not delivered. Findings remain in the audit for retry.', 502);
+      }
+      const notified = Object.fromEntries(findings.map(item => [item.key, item.fingerprint]));
+      await query(`UPDATE la_publication_years SET data=jsonb_set(data,'{notified}',$2::jsonb),version=version+1 WHERE year=$1 AND mail_lease=$3`,
+        [yearValue(year), JSON.stringify(notified), lease]);
+      return { sent: changed.length > 0 };
+    } finally { await query('UPDATE la_publication_years SET mail_lease=NULL,mail_until=NULL WHERE year=$1 AND mail_lease=$2', [yearValue(year), lease]); }
+  }
+  let running = false;
+  async function scheduled() {
+    if (running || !scheduledIdentity) return;
+    running = true;
+    try {
+      for (const year of [2026, 2027]) {
+        const settings = await yearData(year);
+        if (!settings.enabled) continue;
+        const identity = await scheduledIdentity(settings.ownerId);
+        if (!identity?.canViewStaffOverview) throw failure('Scheduled HOLA access is no longer verified.', 403);
+        await refresh({ ...identity, baseUrl }, year);
+      }
+    } finally { running = false; }
+  }
+  return { snapshot, get, story, draft, image, imageDetails, submit, review, decide, refresh, configure, preview, testEmail, notify, scheduled };
+}
+
+module.exports = { createPublications, DISCIPLINES, seeds, articleDocument, nextAction, missingFindings, emailPreview, ARCHIVE, WORKING_2026 };
