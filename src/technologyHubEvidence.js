@@ -164,7 +164,7 @@ function createTechnologyHubEvidence({
       } else {
         params = [args.year + '-01-01', (args.year + 1) + '-01-01'];
         sql = `SELECT id::text AS source_id,recipe AS title,class_name,booking_date,period
-          FROM bookings WHERE booking_date >= $1::date AND booking_date < $2::date`;
+          FROM bookings WHERE booking_date >= $1 AND booking_date < $2`;
         if (args.class) { params.push(args.class); sql += ` AND class_name = $${params.length}`; }
         if (args.discipline && ['FOOD', 'HOSP'].includes(args.discipline.toUpperCase())) {
           params.push(args.discipline.toUpperCase());

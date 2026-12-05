@@ -38,6 +38,7 @@ test('FOOD booking dates remain planned, with no fabricated completion or event 
   assert.deepEqual(result.dateFilterBasis, ['plannedDate']);
   assert.doesNotMatch(JSON.stringify(result), /Never return|private|raw_submission|partner_student/);
   assert.deepEqual(state.queries[0].params, ['2026-01-01', '2027-01-01']);
+  assert.match(state.queries[0].sql, /booking_date >= \$1 AND booking_date < \$2\b/);
 });
 test('recipe and Sewing/Workshop resources never imply work occurred in the requested year', async () => {
   for (const hub of ['FOOD', 'SEWING', 'WORKSHOP']) {

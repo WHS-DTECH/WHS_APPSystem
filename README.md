@@ -969,6 +969,13 @@ Deployment setup (no database sharing or merging):
    out-of-scope account, traverse multiple pages, and open the returned staff
    links. Synthetic tests do not establish production delivery or source data.
 
+If DTECH reports an unconfigured bridge, check the active Core Render service
+for both settings and operational DTECH-HUB2 for the same bridge key, then deploy
+both services. For a FOOD source-read error, filter Core runtime logs by
+`technology-hub-evidence`. FOOD booking dates are stored as ISO date text, so
+year-range queries compare text parameters, not PostgreSQL `DATE` parameters.
+Neither the connector nor this repair changes booking records or their status.
+
 The legacy URL adapter prefixes API paths without rewriting template expressions
 or encoded query values (including comma-separated Trello connection lookups).
 If Trello progress cannot load, the student table retains its Trello link and
