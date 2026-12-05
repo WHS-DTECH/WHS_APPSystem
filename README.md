@@ -2261,14 +2261,17 @@ rows on widescreens, or below the overview on smaller screens. Its Tasks section
 contains a read-only `Budget - x%` link to that discipline's budget tab, using
 the same latest MONTY Totals percentage, followed by a **School Magazine** link
 to Publication Audit. The magazine item names the saved subject lead and shows
-the annual article, separate-image and Overall HOLA article submission statuses.
-Its year selector defaults to 2026 and also offers 2027, independently of Budget.
+the annual article and separate-image submission statuses. Only DTECH also shows
+the Overall HOLA article submission status. The summary automatically uses the
+current New Zealand calendar year as the contribution year, independently of
+Budget; it has no separate year selector. Its link opens that year's Audit.
 Article and HOLA **Submitted** mean the respective annual article is recorded
 in Pounamu, not that its newest working draft or review is complete. Images use
 the Pounamu check: zero verified files means **Not Submitted**; present files
 with unresolved matching show **Submitted (needs confirmation)**. Unchecked or
 unavailable evidence stays **Not verified**; an explicit no-photo requirement
-shows **Not required**. The HOLA-only `/api/strand-overview/publications/:year`
+shows **Not required**. Pictures embedded inside an article do not count as
+separately submitted image files. The HOLA-only `/api/strand-overview/publications`
 reads saved audit metadata without refreshing assignments, accessing Drive,
 sending email or changing records. Open Publication Audit to refresh file checks.
 Budget is financial information, not a

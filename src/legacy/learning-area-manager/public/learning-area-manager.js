@@ -212,7 +212,6 @@
   const budget = document.getElementById('la-strand-budget');
   const status = document.getElementById('la-strand-status');
   const magazine = document.getElementById('la-strand-magazine');
-  const publicationYear = document.getElementById('la-strand-publication-year');
   const magazineStatus = document.getElementById('la-strand-magazine-status');
   const close = document.getElementById('la-strand-close');
   const buttons = document.querySelectorAll('[data-strand]');
@@ -264,14 +263,14 @@
     const request = ++magazineVersion;
     magazineLoading = true;
     if (force) {
-      magazine.href = host.dataset.publicationsUrl + '?year=' + encodeURIComponent(publicationYear.value);
+      magazine.href = host.dataset.publicationsUrl;
       magazine.textContent = 'School Magazine - loading...';
       magazine.setAttribute('aria-busy', 'true');
       magazineStatus.hidden = true;
       magazineStatus.textContent = '';
     }
     try {
-      const response = await fetch(host.dataset.publicationsApi + encodeURIComponent(publicationYear.value),
+      const response = await fetch(host.dataset.publicationsApi,
         { credentials: 'same-origin', cache: 'no-store' });
       if (!response.ok && !response.headers.get('content-type')?.includes('application/json')) {
         throw new Error('School Magazine access could not be verified. Reload the page and retry.');
@@ -281,18 +280,21 @@
       if (!response.ok) throw new Error(result.error || 'School Magazine statuses are unavailable.');
       const subject = result.subjects?.[selected];
       const submitted = ['Submitted', 'Not Submitted', 'Not verified'];
-      if (result.year !== Number(publicationYear.value) || typeof subject?.lead !== 'string' || !subject.lead.trim() ||
-          !submitted.includes(subject.articleStatus) || !submitted.includes(subject.holaStatus) ||
+      if (![2026, 2027].includes(result.year) || typeof subject?.lead !== 'string' || !subject.lead.trim() ||
+          !submitted.includes(subject.articleStatus) || (selected === 'dtech' && !submitted.includes(subject.holaStatus)) ||
           ![...submitted, 'Not required', 'Submitted (needs confirmation)'].includes(subject.imageStatus)) {
-        throw new Error('The selected year has no verified School Magazine summary for ' + disciplines[selected] + '.');
+        throw new Error('The current contribution year has no verified School Magazine summary for ' + disciplines[selected] + '.');
       }
-      magazine.textContent = `School Magazine - ${disciplines[selected]}-LEAD: ${subject.lead} - ${disciplines[selected]} Article ${subject.articleStatus}, Images ${subject.imageStatus}, HOLA ${subject.holaStatus}`;
+      magazine.href = host.dataset.publicationsUrl + '?year=' + result.year;
+      magazine.textContent = `School Magazine - ${disciplines[selected]}-LEAD: ${subject.lead} - ${disciplines[selected]} Article ${subject.articleStatus}, Images ${subject.imageStatus}` +
+        (selected === 'dtech' ? ', HOLA ' + subject.holaStatus : '');
       magazineStatus.hidden = true;
       magazineStatus.textContent = '';
     } catch (error) {
       if (request !== magazineVersion) return;
+      magazine.href = host.dataset.publicationsUrl;
       magazine.textContent = 'School Magazine - status unavailable';
-      magazineStatus.textContent = error.message + ' Open Publication Audit for the selected year to check or refresh its files.';
+      magazineStatus.textContent = error.message + ' Open Publication Audit for the current contribution year to check or refresh its files.';
       magazineStatus.hidden = false;
     } finally {
       if (request === magazineVersion) {
@@ -332,7 +334,6 @@
     selectedButton?.focus();
   });
   panel.addEventListener('keydown', event => { if (event.key === 'Escape') close.click(); });
-  publicationYear?.addEventListener('change', () => loadMagazine(true));
   globalThis.addEventListener('focus', refresh);
   globalThis.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   document.addEventListener('visibilitychange', refresh);

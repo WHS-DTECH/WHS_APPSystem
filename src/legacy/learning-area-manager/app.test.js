@@ -361,6 +361,8 @@ test('MONTY endpoints require module teacher access, use the signed-in identity 
 });
 
 test('Strand Overview exposes only live aggregate budgets to the verified Technology department', async t => {
+  let now = Date.parse('2026-12-31T10:59:59Z');
+  t.mock.method(Date, 'now', () => now);
   let user, department = 'Technology', adminDepartments = [], reads = 0, unavailable = false, directoryUnavailable = false, publicationReads = 0, publicationUnavailable = false;
   const percentages = { text: '30', food: '97', dtech: '90', wood: '52' };
   const source = { receivedDate: '2026-10-05', year: '2026', title: 'Synthetic MONTY',
@@ -399,7 +401,7 @@ test('Strand Overview exposes only live aggregate budgets to the verified Techno
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/module/`;
   const endpoint = base + 'api/strand-overview/budgets';
-  const magazineEndpoint = base + 'api/strand-overview/publications/2026';
+  const magazineEndpoint = base + 'api/strand-overview/publications';
   assert.equal((await fetch(endpoint)).status, 401);
   assert.equal((await fetch(magazineEndpoint)).status, 401);
   user = { roles: ['Student'] };
@@ -415,10 +417,13 @@ test('Strand Overview exposes only live aggregate budgets to the verified Techno
   assert.doesNotMatch(html, /framework\/monty-finance\.js/);
   assert.match(panel, /data-api="\/module\/api\/strand-overview\/budgets"/);
   assert.match(panel, /id="la-strand-budget"[\s\S]*id="la-strand-magazine"/);
-  assert.match(panel, /<option value="2026" selected>2026<\/option><option value="2027">2027<\/option>/);
+  assert.doesNotMatch(panel, /la-strand-publication-year|School Magazine year|<select/);
   const magazineResponse = await fetch(magazineEndpoint);
   assert.equal(magazineResponse.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await magazineResponse.json(), { year: 2026, subjects: {} });
+  now = Date.parse('2026-12-31T11:00:00Z');
+  assert.deepEqual(await (await fetch(magazineEndpoint + '?year=2026')).json(), { year: 2027, subjects: {} },
+    'the contribution year changes at New Zealand midnight, not UTC midnight or a query override');
   publicationUnavailable = true;
   assert.equal((await fetch(magazineEndpoint)).status, 503);
   publicationUnavailable = false;
@@ -464,7 +469,7 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   }
   const elements = Object.fromEntries(['la-strand-summary', 'la-strand-status',
     'la-strand-panel', 'la-strand-budget', 'la-strand-heading', 'la-strand-close',
-    'la-strand-magazine', 'la-strand-magazine-status', 'la-strand-publication-year',
+    'la-strand-magazine', 'la-strand-magazine-status',
     'la-checklist-panel', 'la-checklist-close'].map(id => [id, node()]));
   elements['la-strand-panel'].hidden = true;
   elements['la-checklist-close'].listeners.click = () => {
@@ -472,12 +477,11 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
     classes.delete('la-checklist-open');
   };
   elements['la-strand-summary'].dataset = { api: '/module/api/strand-overview/budgets', budgetUrl: '/module/budget-resources',
-    publicationsApi: '/module/api/strand-overview/publications/', publicationsUrl: '/module/technology-publications' };
-  elements['la-strand-publication-year'].value = '2026';
+    publicationsApi: '/module/api/strand-overview/publications', publicationsUrl: '/module/technology-publications' };
   const buttons = ['text', 'food', 'dtech', 'wood'].map(strand => Object.assign(node(), { dataset: { strand } }));
   const percentages = { text: '30', food: '97', dtech: '90', wood: '52' };
   let reads = 0, fail = false, plainFailure = false, defer = false, finish, poll;
-  let magazineReads = 0, magazineFail = false, magazineWrongYear = false, magazineDefer = false, finishMagazine;
+  let magazineReads = 0, magazineFail = false, magazineInvalidYear = false, magazineYear = 2026, magazineDefer = false, finishMagazine;
   const listeners = {};
   const document = { getElementById: id => elements[id],
     querySelectorAll: selector => selector === '[data-strand]' ? buttons : [],
@@ -488,16 +492,16 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
     addEventListener(event, listener) { listeners[event] = listener; },
     setInterval(callback) { poll = callback; },
     fetch: async (url, options) => {
-      if (url.startsWith('/module/api/strand-overview/publications/')) {
+      if (url === '/module/api/strand-overview/publications') {
         magazineReads++;
         assert.equal(options.cache, 'no-store');
         assert.equal(options.credentials, 'same-origin');
-        const year = Number(url.split('/').pop());
-        const result = { year: magazineWrongYear ? 2026 : year, subjects: Object.fromEntries(buttons.map(button =>
+        const year = magazineYear;
+        const result = { year: magazineInvalidYear ? 2028 : year, subjects: Object.fromEntries(buttons.map(button =>
           [button.dataset.strand, { lead: year === 2026 ? 'Current <Teacher>' : 'Future Teacher',
             articleStatus: year === 2026 ? 'Submitted' : 'Not Submitted',
             imageStatus: year === 2026 ? 'Not Submitted' : 'Not verified',
-            holaStatus: year === 2026 ? 'Submitted' : 'Not Submitted' }])) };
+            ...(button.dataset.strand === 'dtech' ? { holaStatus: year === 2026 ? 'Submitted' : 'Not Submitted' } : {}) }])) };
         const response = { ok: !magazineFail, headers: { get: () => 'application/json' },
           json: async () => magazineFail ? { error: 'Saved publication evidence unavailable.' } : result };
         if (magazineDefer) return new Promise(resolve => { finishMagazine = () => resolve(response); });
@@ -526,7 +530,8 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
     assert.equal(elements['la-strand-budget'].textContent, 'Budget - ' + percentages[button.dataset.strand] + '%');
     assert.equal(elements['la-strand-budget'].href, '/module/budget-resources?tab=' + button.dataset.strand);
     assert.equal(elements['la-strand-magazine'].textContent,
-      `School Magazine - ${button.dataset.strand.toUpperCase()}-LEAD: Current <Teacher> - ${button.dataset.strand.toUpperCase()} Article Submitted, Images Not Submitted, HOLA Submitted`);
+      `School Magazine - ${button.dataset.strand.toUpperCase()}-LEAD: Current <Teacher> - ${button.dataset.strand.toUpperCase()} Article Submitted, Images Not Submitted` +
+      (button.dataset.strand === 'dtech' ? ', HOLA Submitted' : ''));
     assert.equal(elements['la-strand-magazine'].href, '/module/technology-publications?year=2026');
     assert.equal(button.attributes['aria-expanded'], 'true');
   }
@@ -540,7 +545,7 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   percentages.wood = '';
   await poll();
   assert.equal(elements['la-strand-budget'].textContent, 'Budget - % unavailable');
-  assert.match(elements['la-strand-magazine'].textContent, /WOOD Article Submitted, Images Not Submitted, HOLA Submitted/);
+  assert.match(elements['la-strand-magazine'].textContent, /WOOD Article Submitted, Images Not Submitted$/);
   assert.equal(elements['la-strand-status'].hidden, false);
   fail = true;
   await poll();
@@ -596,12 +601,13 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   await poll();
   assert.equal(magazineReads, pendingReads, 'automatic magazine refreshes do not overlap pending reads');
   magazineDefer = false;
-  const budgetBeforeYear = elements['la-strand-budget'].textContent;
-  elements['la-strand-publication-year'].value = '2027';
-  await elements['la-strand-publication-year'].listeners.change();
-  assert.match(elements['la-strand-magazine'].textContent, /TEXT-LEAD: Future Teacher - TEXT Article Not Submitted, Images Not verified, HOLA Not Submitted/);
+  magazineYear = 2027;
+  buttons[1].click();
+  await flush();
+  assert.match(elements['la-strand-magazine'].textContent, /FOOD-LEAD: Future Teacher - FOOD Article Not Submitted, Images Not verified$/);
   assert.equal(elements['la-strand-magazine'].href, '/module/technology-publications?year=2027');
-  assert.equal(elements['la-strand-budget'].textContent, budgetBeforeYear, 'magazine year changes do not reload or change Budget');
+  const budgetBeforeYear = elements['la-strand-budget'].textContent;
+  assert.equal(budgetBeforeYear, 'Budget - 97%', 'Budget continues using its independent report');
   finishOldYear();
   await flush();
   assert.doesNotMatch(elements['la-strand-magazine'].textContent, /Current <Teacher>/, 'late 2026 responses cannot replace 2027 statuses');
@@ -611,10 +617,11 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   assert.match(elements['la-strand-magazine-status'].textContent, /Saved publication evidence unavailable/);
   assert.equal(elements['la-strand-budget'].textContent, budgetBeforeYear, 'publication errors do not hide a valid budget');
   magazineFail = false;
-  magazineWrongYear = true;
+  magazineInvalidYear = true;
   await poll();
-  assert.match(elements['la-strand-magazine-status'].textContent, /selected year has no verified School Magazine summary/);
-  magazineWrongYear = false;
+  assert.match(elements['la-strand-magazine-status'].textContent, /current contribution year has no verified School Magazine summary/);
+  assert.equal(elements['la-strand-magazine'].href, '/module/technology-publications');
+  magazineInvalidYear = false;
   magazineDefer = true;
   buttons[1].click();
   await flush();

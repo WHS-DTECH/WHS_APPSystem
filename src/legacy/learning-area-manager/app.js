@@ -121,10 +121,11 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
         .json({ error: error.message || 'Strand budgets are unavailable. Refresh or reconnect Google Drive.' });
     }
   });
-  router.get('/api/strand-overview/publications/:year', teamData, staffOverviewAccess, async (req, res) => {
+  router.get('/api/strand-overview/publications', teamData, staffOverviewAccess, async (req, res) => {
     if (!req.canViewStaffOverview) return res.status(403).json({ error: 'Strand Overview is not available for this department.' });
     try {
-      res.json(await publications.strandSummary(req, req.params.year));
+      const year = Number(new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', year: 'numeric' }).format(Date.now()));
+      res.json(await publications.strandSummary(req, year));
     } catch (error) {
       console.error('Strand Overview publication request failed:', error.name, error.status || 503);
       res.status([400, 403, 404, 409, 502, 503].includes(error.status) ? error.status : 503)

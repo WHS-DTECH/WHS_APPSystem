@@ -316,6 +316,9 @@ test('strand summaries separate annual articles, images and Overall HOLA handoff
   assert.equal(summary.subjects.text.articleStatus, 'Not verified');
   assert.equal(summary.subjects.text.imageStatus, 'Not verified');
   assert.equal(summary.subjects.food.imageStatus, 'Not required');
+  for (const strand of ['text', 'food', 'wood']) {
+    assert.equal(Object.hasOwn(summary.subjects[strand], 'holaStatus'), false, 'only DTECH displays the Overall HOLA handoff');
+  }
   assert.deepEqual([...f.db.rows.values()], stored, 'summary reads never modify audit versions or contents');
   hard.data.editorCheck.status = 'Matched';
   assert.equal((await f.service.strandSummary(f.hola, 2026)).subjects.wood.imageStatus, 'Submitted');
