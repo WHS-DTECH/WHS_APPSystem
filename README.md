@@ -2173,7 +2173,8 @@ Drive permissions must allow each staff member to add/edit their contribution.
 article shortcuts and scans Google Docs exports or Word files for embedded
 images. The audit shows embedded-image counts and separate-file counts for each
 current working draft and annual Pounamu copy, and warns that an image-free
-text version is needed whenever an audited copy contains images. It does not
+text version is needed whenever an audited copy contains images. Article cells
+with that warning are highlighted red; other cells remain unchanged. It does not
 remove images, extract files or change original documents. Separate JPG, PNG
 and single-page TIFF (`.tif`/`.tiff`) files are checked beside the article/shortcut,
 independently in the working and Pounamu folders. Exact bytes or identical normalized pixels

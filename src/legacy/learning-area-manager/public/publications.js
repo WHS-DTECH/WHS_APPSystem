@@ -19,6 +19,7 @@
   const date = value => value ? new Intl.DateTimeFormat('en-NZ', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)) + ' NZ time' : 'Not set';
   const option = (value, label, chosen) => `<option value="${e(value)}"${String(chosen ?? '') === String(value) ? ' selected' : ''}>${e(label)}</option>`;
   const embeddedCount = check => check?.articleId && check.status !== 'Unable to check' && Array.isArray(check.checks) ? check.checks.length : null;
+  const hasEmbeddedImages = row => [row.workingCheck, row.editorCheck].some(check => embeddedCount(check) > 0);
   const count = check => check ? `Embedded: ${embeddedCount(check) === null ? 'Not verified' : embeddedCount(check) + ' images'}; Separate: ${check.countVerified === false ? 'File count unverified' : (check.separate?.length || 0) + ' files'} - ${check.status}${check.error ? ': ' + check.error : ''}` : 'Not yet checked';
   const leadName = row => state.people.find(person => person.id === row.leadId)?.name ||
     row.contributors?.find(person => person.id === row.leadId)?.name || 'Not nominated';
@@ -74,8 +75,8 @@
         <p class="la-publication-contributors">${leadMarkup(row)}${consultingNames(row) ? `<br>Consult: ${e(consultingNames(row))}` : ''}</p>
         ${row.leadWarning || row.contributorEvidence?.status === 'needs-confirmation' ? '<small>Needs HOLA confirmation</small><br>' : ''}
         <small>Internal due: ${e(row.internalDue || 'Not set')}</small></th>
-        <td>${e(articles[row.state])}<br>${fileLink(row.articleId || row.editorEntryId, row.title)}
-          ${[row.workingCheck, row.editorCheck].some(check => embeddedCount(check) > 0) ? '<p class="la-help">An audited copy contains embedded images. Prepare an image-free text version for the editor.</p>' : ''}</td>
+        <td${hasEmbeddedImages(row) ? ' class="la-publication-image-warning"' : ''}>${e(articles[row.state])}<br>${fileLink(row.articleId || row.editorEntryId, row.title)}
+          ${hasEmbeddedImages(row) ? '<p class="la-help">An audited copy contains embedded images. Prepare an image-free text version for the editor.</p>' : ''}</td>
         <td>Working: ${e(count(row.workingCheck))}<br>Pounamu: ${e(count(row.editorCheck))}</td>
         ${portal ? `<td>${e(row.state === 'submitted' && row.review === 'pending' ? 'Awaiting HOLA review (Pending)' : reviews[row.review])}</td>` : ''}
         <td>${row.editorPresence?.sent === true ? fileLink(row.editorPresence.articleId, 'Yes') || 'Yes' : row.editorPresence?.sent === false ? 'No' : 'Not verified'}${row.editorPresence?.initialInventory ? '<br><small>Initial 2026 folder inventory</small>' : ''}
