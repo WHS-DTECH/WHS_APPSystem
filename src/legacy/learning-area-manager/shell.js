@@ -105,6 +105,12 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
 function renderTechnologyPublications({ baseUrl, coreUrl, standalone }) {
   const body = `
   <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
+  ${renderTeamHero({
+    baseUrl, coreUrl, heading: 'Your team, in one place.',
+    description: 'Find your department work and access the tools that support your team.',
+    viewLabel: 'Work view',
+    viewLinks: `<a class="la-view-link" href="${escape(baseUrl + '?view=department')}">Department Overview</a>`
+  })}
   <section class="la-panel" aria-labelledby="publications-newsletters-heading">
     <h2 id="publications-newsletters-heading">Newsletters</h2>
     <p>Prepare Technology contributions for school newsletters.</p>

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const express = require('express');
 const { createModuleRouter } = require('./app');
-const { renderShell, renderCourseDevelopment, renderBudgetResources } = require('./shell');
+const { renderShell, renderCourseDevelopment, renderTechnologyPublications, renderBudgetResources } = require('./shell');
 const { renderPgc } = require('./pgc');
 
 test('MONTY endpoints require module teacher access, use the signed-in identity and return explicit failures', async () => {
@@ -835,9 +835,13 @@ test('Technology Publications provides two source-link sections behind module te
     assert.match(response.headers.get('content-type'), /text\/html/);
     const html = await response.text();
     assert.match(html, /<h1>Technology Publications<\/h1>/);
-    assert.deepEqual([...html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(match => match[1]),
+    assert.deepEqual([...html.matchAll(/<h2 id="publications-[^"]+">([^<]+)<\/h2>/g)].map(match => match[1]),
       ['Newsletters', 'School Magazine']);
     assert.match(html, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
+    assert.match(html, /href="\/module\/\?view=department">Department Overview<\/a>/);
+    const banner = html.indexOf('<section class="la-team-hero">');
+    assert.ok(banner > html.indexOf('class="la-back-link"'));
+    assert.ok(banner < html.indexOf('aria-labelledby="publications-newsletters-heading"'));
     assert.doesNotMatch(html, /<form|href="#"/, 'no non-functional editing controls or placeholder file links');
   }
 });
@@ -853,6 +857,7 @@ test('department cards link through Global Control for embedded and standalone h
     const team = { people: [], myId: null, access: { all: false, departments: [] }, departments: [], unmatched: false };
     const dashboard = renderPgc({ baseUrl: '/module/', coreUrl, standalone, team, canViewDepartment: false, activeView: 'my-work' });
     const course = renderCourseDevelopment({ baseUrl: '/module/', coreUrl, standalone });
+    const publications = renderTechnologyPublications({ baseUrl: '/module/', coreUrl, standalone });
     assert.match(course, /href="\/module\/framework\/learning-area-manager.css"/);
     if (standalone) assert.match(course, /href="https:\/\/core.example.test\/contact"/);
     for (const [key, heading, label] of paths) {
@@ -860,6 +865,7 @@ test('department cards link through Global Control for embedded and standalone h
       assert.ok(html.includes(`<span>${label}</span>`));
       assert.ok(html.includes(`href="${coreUrl}/launchpad/apps/${key}">${heading}</a>`));
       assert.ok(dashboard.includes(`href="${coreUrl}/launchpad/apps/${key}">${heading}</a>`));
+      assert.ok(publications.includes(`href="${coreUrl}/launchpad/apps/${key}">${heading}</a>`));
     }
     assert.match(html, /aria-label="Department task shortcuts"/);
     assert.match(html, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
@@ -867,7 +873,7 @@ test('department cards link through Global Control for embedded and standalone h
     assert.match(dashboard, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
     assert.match(dashboard, /href="\/module\/course-development">Disciplines &amp; Strands<\/a>/);
     assert.match(dashboard, /href="\/module\/budget-resources">Budget &amp; Resources<\/a>/);
-    for (const banner of [html, dashboard]) {
+    for (const banner of [html, dashboard, publications]) {
       assert.match(banner, /href="\/module\/technology-publications">Tech Publications<\/a>/);
     }
     assert.doesNotMatch(dashboard, /Department operations/);
