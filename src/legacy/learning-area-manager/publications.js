@@ -316,6 +316,11 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     const profiles = await staffingHistory.list(req);
     const snapshotData = await snapshot(req, year);
     return { row: snapshotData.rows.find(row => row.discipline === 'overall'),
+      staffingEvidence: profiles.filter(person => person.data.timetableEvidence?.[year]?.firstTerm > 1 &&
+        !person.data.events.some(event => event.confirmed && ['technology-start', 'cover'].includes(event.type) &&
+          event.year * 4 + event.term <= Number(year) * 4 + person.data.timetableEvidence[year].firstTerm)).map(person => ({
+        staffId: person.id, ...person.data.timetableEvidence[year]
+      })),
       suggestions: suggestions(profiles, yearValue(year)), people: snapshotData.people, deadline: snapshotData.deadline };
   }
   async function builderPreview(req, year, input) {

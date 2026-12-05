@@ -7,6 +7,64 @@ const { createModuleRouter } = require('./app');
 const { renderShell, renderCourseDevelopment, renderTechnologyPublications, renderBudgetResources } = require('./shell');
 const { renderPgc } = require('./pgc');
 
+test('builder team choices label confirmed year-specific starts and cover, preserve edits on refresh and carry the year across tabs', async () => {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, {
+      id, value: '', innerHTML: '', textContent: '', checked: false, disabled: false, isConnected: true,
+      dataset: { base: '/module/' }, listeners: {}, children: [],
+      addEventListener(name, handler) { this.listeners[name] = handler; },
+      querySelectorAll() { return []; }, matches() { return false; },
+      insertAdjacentHTML(_where, html) { this.innerHTML += html; }
+    });
+    return elements.get(id);
+  }
+  for (const [id, path] of [['pub-audit-tab', '?tab=audit'], ['pub-sources-tab', '?tab=sources'],
+    ['pub-dept-work', '/my-dept-work']]) {
+    element(id).href = 'https://school.example/module/technology-publications' + path;
+  }
+  const people = [{ id: '1', name: 'New Teacher' }, { id: '2', name: 'Cover Teacher' }, { id: '3', name: 'Unconfirmed Teacher' }];
+  let refreshed = false;
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/department-work.js'), 'utf8'), {
+    document: { getElementById: element }, URL, URLSearchParams,
+    location: { search: '?year=2026', href: 'https://school.example/module/technology-publications/my-dept-work?year=2026' },
+    history: { replaceState() {} }, window: { addEventListener() {}, confirm: () => true },
+    fetch: async input => {
+      const year = input.includes('/2027/') ? 2027 : 2026;
+      return Response.json({ row: { year, title: 'Saved article', text: 'Saved prose', review: 'Pending', version: 1 },
+        people, csrf: 'test', suggestions: year === 2026 ? [
+          { id: 'start', staffId: '1', type: 'technology-start', year, term: refreshed ? 2 : 3, name: people[0].name, publicationText: '' },
+          { id: 'cover', staffId: '2', type: 'cover', year, term: 4, name: people[1].name, publicationText: '' }
+        ] : [],
+        staffingEvidence: year === 2026 ? [{ staffId: '3', firstTerm: 4 }] : [] });
+    }
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  assert.match(element('work-person').innerHTML, /New Teacher - New to Technology: Term 3, 2026/);
+  assert.match(element('work-person').innerHTML, /Cover Teacher - Temporary cover: Term 4, 2026/);
+  assert.match(element('work-person').innerHTML, /Unconfirmed Teacher - First timetable appearance: Term 4, 2026 - needs HOLA confirmation/);
+  assert.equal(new URL(element('pub-sources-tab').href).searchParams.get('year'), '2026');
+  element('work-text').value = 'My edited prose';
+  element('work-person').value = '2';
+  element('work-form').listeners.input();
+  refreshed = true;
+  element('work-refresh').listeners.click();
+  await settle();
+  assert.equal(element('work-text').value, 'My edited prose');
+  assert.match(element('work-person').innerHTML, /New to Technology: Term 2, 2026/);
+  assert.match(element('work-person').innerHTML, /value="2" selected/);
+  element('work-add-person').listeners.click();
+  assert.match(element('work-team').innerHTML, /name="name" maxlength="200" value="Cover Teacher"/, 'annotation never becomes publication wording');
+  element('work-year').value = '2027';
+  element('work-year').listeners.change();
+  await settle();
+  assert.doesNotMatch(element('work-person').innerHTML, /2026|New to Technology|Temporary cover|First timetable appearance/);
+  assert.equal(new URL(element('pub-audit-tab').href).searchParams.get('year'), '2027');
+  assert.equal(new URL(element('pub-sources-tab').href).searchParams.get('tab'), 'sources');
+  assert.equal(new URL(element('pub-dept-work').href).searchParams.get('year'), '2027');
+});
+
 test('MONTY endpoints require module teacher access, use the signed-in identity and return explicit failures', async () => {
   let user, fail = false, calls = 0;
   const app = express();

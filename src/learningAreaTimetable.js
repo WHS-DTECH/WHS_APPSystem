@@ -18,14 +18,16 @@ function parseTimetable(data) {
   headers.forEach((header, index) => {
     const key = header.toLowerCase().replace(/[^a-z0-9]/g, '');
     const numbered = /^d([1-5])p([1-5])([12])?$/.exec(key);
-    if (/^d\d+(?:p\d|i$|l$)/.test(key) && !numbered) {
+    const numberedBreak = /^d([1-5])([il])$/.exec(key);
+    if (/^d\d+(?:p\d|i$|l$)/.test(key) && !numbered && !numberedBreak) {
       throw failure(502, 'invalid_timetable', 'The KAMAR timetable has unsupported period columns. Ask an administrator to review the upload.');
     }
     if (numbered && numbered[2] !== '1' && numbered[3]) {
       throw failure(502, 'invalid_timetable', 'The KAMAR timetable has unsupported period columns. Ask an administrator to review the upload.');
     }
     const slot = numbered ? days[Number(numbered[1]) - 1] + '_p' + numbered[2] +
-      (numbered[2] === '1' ? '_' + (numbered[3] || '1') : '') : mapping.get(index);
+      (numbered[2] === '1' ? '_' + (numbered[3] || '1') : '') :
+      numberedBreak ? days[Number(numberedBreak[1]) - 1] + '_' + numberedBreak[2] : mapping.get(index);
     if (!slot && /^(?:mon|tue|wed|thu|fri)(?:p\d|interval$|lunch$)/.test(key)) {
       throw failure(502, 'invalid_timetable', 'The KAMAR timetable has unsupported period columns. Ask an administrator to review the upload.');
     }

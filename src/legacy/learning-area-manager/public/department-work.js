@@ -104,7 +104,7 @@
     $('ahead-include').checked = data.includeAhead;
     $('ahead').value = data.ahead;
     $('team').innerHTML = data.team.map(teamRow).join('');
-    $('person').innerHTML = option('', 'Choose a team member', '') + state.people.map(person => option(person.id, person.name, '')).join('');
+    renderTeamChoices('');
     renderSuggestions(data.selected, data.wording);
     $('links').innerHTML = `<p><a href="${e(root.dataset.base + 'technology-publications?year=' + $('year').value)}">Open Publication Audit</a>
       ${row.articleId ? ` &middot; <a href="https://drive.google.com/file/d/${e(row.articleId)}/view" target="_blank" rel="noopener noreferrer">Open saved working article</a>` : ''}
@@ -117,7 +117,24 @@
     $('preview-panel').hidden = true;
     dirty = false;
   }
+  function renderTeamChoices(chosen) {
+    $('person').innerHTML = option('', 'Choose a team member', chosen) + state.people.map(person => {
+      const entries = state.suggestions.filter(entry => entry.staffId === person.id &&
+        entry.year === Number($('year').value) && ['technology-start', 'cover'].includes(entry.type));
+      const labels = [...new Set(entries.map(entry =>
+        types[entry.type] + ': Term ' + entry.term + ', ' + entry.year))];
+      const evidence = state.staffingEvidence?.find(entry => entry.staffId === person.id);
+      if (!labels.length && evidence?.firstTerm > 1) labels.push('First timetable appearance: Term ' +
+        evidence.firstTerm + ', ' + $('year').value + ' - needs HOLA confirmation');
+      return option(person.id, person.name + (labels.length ? ' - ' + labels.join('; ') : ''), chosen);
+    }).join('');
+  }
   async function loadBuilder() {
+    $('profiles').href = root.dataset.base + 'staff-development/staffing-history?year=' + $('year').value;
+    for (const id of ['pub-audit-tab', 'pub-sources-tab', 'pub-dept-work']) {
+      const link = document.getElementById(id), url = new URL(link.href, location.href);
+      url.searchParams.set('year', $('year').value); link.href = url.href;
+    }
     state = await request($('year').value + '/builder');
     renderBuilder();
     $('status').textContent = 'Saved article loaded. Build previews never overwrite this prose automatically.';
@@ -149,6 +166,13 @@
     $('alerts').innerHTML = Object.entries(person.data.alerts).map(([id, alert]) =>
       `<p>${e(alert.year)} Term ${e(alert.term)}: ${e(alert.message)}</p>
       ${person.editable ? `<label><input type="checkbox" name="dismiss" value="${e(id)}"> Acknowledge this review flag (does not record a departure)</label>` : ''}`).join('');
+    $('evidence').innerHTML = Object.entries(person.data.timetableEvidence || {}).sort().map(([year, evidence]) =>
+      `<h4>${e(year)} saved Teacher Timetables</h4>
+       <p>Technology teaching recorded in Term(s): ${e(evidence.terms.join(', ') || 'none verified')}.
+       ${evidence.firstTerm === 1 ? 'Present in the Term 1 baseline; joining date remains unknown.' :
+        evidence.firstTerm ? 'First recorded teaching: Term ' + e(evidence.firstTerm) + '. Confirm Technology start, cover or earlier history before recording a date.' : 'Review the source coverage before drawing conclusions.'}
+       This does not establish school employment dates or a departure.</p>
+       ${evidence.warnings.map(warning => '<p>' + e(warning) + '</p>').join('')}`).join('');
     $('fields').disabled = !person.editable;
     dirty = false;
     $('status').textContent = person.editable ? 'History loaded. Save only confirmed changes; leave is not a departure.' : 'Your confirmed staffing history (read-only). Contact the HOLA for corrections.';
@@ -180,8 +204,9 @@
       const current = metadata(), updated = await request($('year').value + '/builder');
       state.suggestions = updated.suggestions;
       state.people = updated.people;
+      state.staffingEvidence = updated.staffingEvidence;
       const selectedPerson = $('person').value;
-      $('person').innerHTML = option('', 'Choose a team member', '') + state.people.map(person => option(person.id, person.name, selectedPerson)).join('');
+      renderTeamChoices(selectedPerson);
       renderSuggestions(current.selected, current.wording);
       $('preview-panel').hidden = true;
       $('status').textContent = updated.row.version === state.row.version
@@ -224,15 +249,27 @@
     }));
     run(loadBuilder);
   } else {
+    $('comparison-year').value = ['2026', '2027'].includes(params.get('year')) ? params.get('year') : '2026';
+    $('compare').addEventListener('click', () => {
+      if (!discard()) return;
+      run(async () => {
+        const result = await request('staffing/compare', 'POST', { year: Number($('comparison-year').value) });
+        state = await request('staffing/profiles');
+        if (!state.profiles.some(person => person.id === profileId)) profileId = state.profiles[0]?.id;
+        renderProfileChoices(); renderProfile();
+        $('status').textContent = 'Compared ' + result.year + ' saved timetables. ' + result.changedProfiles +
+          ' profile(s) updated with evidence only; no joining, leaving or leave dates were inferred. ' + result.warnings.join(' ');
+      });
+    });
     $('person').addEventListener('change', () => {
       if (!discard()) { $('person').value = profileId; return; }
       profileId = $('person').value; renderProfile();
-      history.replaceState(null, '', '?staff=' + encodeURIComponent(profileId));
+      history.replaceState(null, '', '?staff=' + encodeURIComponent(profileId) + '&year=' + $('comparison-year').value);
     });
     $('add').addEventListener('click', () => {
       $('events').querySelector('[data-empty-history]')?.remove();
       $('events').insertAdjacentHTML('beforeend', historyRow({
-        id: crypto.randomUUID(), type: 'technology-start', year: new Date().getFullYear(), term: '',
+        id: crypto.randomUUID(), type: 'technology-start', year: Number($('comparison-year').value), term: '',
         role: '', context: '', publicationText: ''
       }));
       changed();
@@ -254,15 +291,20 @@
           version: person.version, events, dismissAlerts: [...$('alerts').querySelectorAll('input:checked')].map(input => input.value)
         });
         state.profiles = state.profiles.map(item => item.id === profileId ? updated : item);
+        renderProfileChoices();
         renderProfile(); $('status').textContent = 'Confirmed staffing history saved. Existing article prose is unchanged.';
       });
     });
     run(async () => {
       state = await request('staffing/profiles');
       profileId = params.get('staff') || state.profiles[0]?.id;
-      $('person').innerHTML = state.profiles.map(person => option(person.id, person.name +
-        (Object.keys(person.data.alerts).length ? ' - review needed' : ''), profileId)).join('');
+      renderProfileChoices();
       renderProfile();
     });
+  }
+  function renderProfileChoices() {
+    $('person').innerHTML = state.profiles.map(person => option(person.id, person.name +
+      (Object.keys(person.data.alerts).length ? ' - review needed' : ''), profileId)).join('');
+    $('comparison-controls').hidden = !state.profiles.some(person => person.editable);
   }
 })();

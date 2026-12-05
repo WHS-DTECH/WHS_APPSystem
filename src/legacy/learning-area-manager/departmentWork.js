@@ -1,4 +1,4 @@
-const { renderPage, renderTeamHero } = require('./shell');
+const { renderPage, renderTeamHero, renderPublicationTabs } = require('./shell');
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
@@ -8,6 +8,7 @@ function renderDepartmentWork(options) {
   const body = `<a class="la-back-link" href="${escape(baseUrl + 'technology-publications')}">&larr; Technology Publications</a>
     ${renderTeamHero({ baseUrl, coreUrl, heading: 'My DEPT Work',
       description: 'Prepare department publications from confirmed Staff Profile history.' })}
+    ${renderPublicationTabs(baseUrl, true)}
     <section class="la-panel la-publications-panel la-work-editor" id="la-article-builder" data-base="${escape(baseUrl)}">
       <h2>Overall Technology Article Builder</h2>
       <p>One editable draft per publication year. Profile changes refresh suggestions, never your saved prose.
@@ -16,7 +17,7 @@ function renderDepartmentWork(options) {
         <label>Publication year <select id="work-year"><option>2026</option><option>2027</option></select></label>
         <button type="button" id="work-connect">Connect school Google account</button>
         <button type="button" id="work-refresh">Refresh profile suggestions</button>
-        <a href="${escape(baseUrl + 'staff-development/staffing-history')}">Staff Profiles: staffing history</a>
+        <a id="work-profiles" href="${escape(baseUrl + 'staff-development/staffing-history')}">Staff Profiles: staffing history</a>
       </div>
       <p id="work-status" role="status" aria-live="polite">Loading saved article...</p>
       <div id="work-links"></div>
@@ -33,6 +34,8 @@ function renderDepartmentWork(options) {
           <div class="la-document-actions"><label>Learning Area Team<select id="work-person"></select></label>
             <button type="button" id="work-add-person">Add selected team member</button>
             <button type="button" id="work-add-manual">Add someone manually</button></div>
+          <p>Start and cover labels use confirmed Staff Profiles. A first timetable appearance is evidence to check, not a confirmed joining date.
+          Compare saved term timetables in Staff Profiles to identify earlier changes.</p>
           <div id="work-team"></div>
           <h3>New staff</h3>
           <p>Confirmed arrivals and cover periods, grouped by term. Correct history once in Staff Profiles.
@@ -68,10 +71,14 @@ function renderStaffingHistory(options) {
       <h2>Staff Profiles: staffing history</h2>
       <p>School employment and Technology membership are separate. Initial uploads establish a baseline with unknown start terms.
       Missing staff or classes require review; they never confirm a departure.</p>
+      <div class="la-document-actions" id="history-comparison-controls" hidden>
+        <label>Timetable comparison year<select id="history-comparison-year"><option>2026</option><option>2027</option></select></label>
+        <button type="button" id="history-compare">Compare saved Teacher Timetables</button>
+      </div>
       <label>Staff Profile<select id="history-person"></select></label>
       <p id="history-status" role="status" aria-live="polite">Loading staffing history...</p>
       <form id="history-form"><fieldset id="history-fields" disabled>
-        <h3 id="history-name"></h3><div id="history-alerts"></div>
+        <h3 id="history-name"></h3><div id="history-alerts"></div><div id="history-evidence"></div>
         <p>Record confirmed dates and correct missing earlier history here. A continuation/return plan uses its future effective year.
         Private context stays in the profile. Public wording can contain a welcome, acknowledgement or confirmed plan;
         the HOLA still chooses whether to include each entry in the article builder.</p>

@@ -166,12 +166,15 @@ test('only an authorised profile can read a uniquely matched current staff timet
 });
 
 test('timetable parsing keeps distinct period slots and rejects ambiguous or unsupported columns', () => {
-  assert.deepEqual(parseTimetable({ D1_P1: 'A', D1_P1_2: 'B', D5_P3: 'C' }), [
+  assert.deepEqual(parseTimetable({ D1_P1: 'A', D1_P1_2: 'B', D5_P3: 'C', D1_I: 'Interval duty', D5_L: 'Lunch duty' }), [
     { label: 'Period 1', cells: ['A', '', '', '', ''] },
     { label: 'Period 1 (second slot)', cells: ['B', '', '', '', ''] },
-    { label: 'Period 3', cells: ['', '', '', '', 'C'] }
+    { label: 'Interval', cells: ['Interval duty', '', '', '', ''] },
+    { label: 'Period 3', cells: ['', '', '', '', 'C'] },
+    { label: 'Lunch', cells: ['', '', '', '', 'Lunch duty'] }
   ]);
   assert.throws(() => parseTimetable({ Mon_P1: 'A', D1_P1: 'B' }), /ambiguous period/);
+  assert.throws(() => parseTimetable({ Mon_I: 'A', D1_I: 'B' }), /ambiguous period/);
   assert.throws(() => parseTimetable({ D6_P1: 'A' }), /unsupported period/);
   assert.throws(() => parseTimetable({ Mon_P1: 'A', Tue_P6: 'B' }), /unsupported period/);
   assert.throws(() => parseTimetable({ Teacher: 'TST' }), /no recognised period/);

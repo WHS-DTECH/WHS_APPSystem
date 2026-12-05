@@ -370,6 +370,21 @@ test('2027 builder returns the same saved draft, refreshes profile suggestions w
   await assert.rejects(f.service.builderSnapshot(f.staff, 2027), { status: 403 });
 });
 
+test('builder exposes selected-year timetable evidence separately from confirmed publishable history', async () => {
+  const f = await fixture(), person = profile('unconfirmed', 'Synthetic Teacher', 'technology-start', 2027, 2, { confirmed: false });
+  person.data.timetableEvidence = { 2026: { firstTerm: 3, terms: [3, 4], coveredTerms: [1, 2, 3, 4], complete: true, warnings: [] } };
+  f.profiles.push(person);
+  const prior = await f.service.builderSnapshot(f.hola, 2026);
+  assert.equal(prior.staffingEvidence[0].firstTerm, 3);
+  assert.deepEqual(prior.suggestions, [], 'observations alone cannot enter an article');
+  const next = await f.service.builderSnapshot(f.hola, 2027);
+  assert.deepEqual(next.staffingEvidence, [], 'do not reuse previous-year appearances');
+  assert.deepEqual(next.suggestions, []);
+  person.data.events[0] = { ...person.data.events[0], confirmed: true, year: 2025, term: 4 };
+  assert.deepEqual((await f.service.builderSnapshot(f.hola, 2026)).staffingEvidence, [],
+    'a known earlier Technology start is not a new unconfirmed arrival');
+});
+
 test('2026 audit seeds all five verified handoffs, independent pending reviews, DTECH missing photos and six Hard Materials JPGs', async () => {
   const f = await fixture();
   let audit = await f.service.snapshot(f.hola, 2026);
@@ -575,12 +590,19 @@ test('publication API rechecks HOLA/assigned identities, requires CSRF and rejec
 
 test('article builder pages and APIs recheck Technology leadership, reject missing CSRF and preserve preview-only semantics', async t => {
   const f = await fixture(), session = {};
+  let comparisons = 0;
+  f.staffingHistory.compare = async (req, year) => {
+    assert.equal(req.canViewStaffOverview, true);
+    assert.equal(year, 2026);
+    comparisons++;
+    return { year, coveredTerms: [1, 2, 3, 4], warnings: [], changedProfiles: 2 };
+  };
   let identity = f.staff;
   const app = express();
   app.use((req, _res, next) => { req.user = identity.user; req.session = session; next(); });
   app.use('/module', createModuleRouter({
     loadTeam: async () => structuredClone(identity.team), publications: f.service,
-    loadLeadershipDepartments: async () => [], publicationConnection: f.connection
+    loadLeadershipDepartments: async () => [], publicationConnection: f.connection, staffingHistory: f.staffingHistory
   }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -591,8 +613,26 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   identity = { ...f.hola, team: { ...f.hola.team, access: { all: true, departments: ['Technology'] } } };
   assert.equal((await fetch(base + 'api/publications/2027/builder')).status, 403, 'broad administrator grants do not establish leadership');
   identity = f.hola;
-  assert.equal((await fetch(base + 'technology-publications/my-dept-work')).status, 200);
+  const builderPage = await fetch(base + 'technology-publications/my-dept-work');
+  assert.equal(builderPage.status, 200);
+  const html = await builderPage.text();
+  const hero = html.indexOf('<section class="la-team-hero">');
+  const heroEnd = html.indexOf('</section>', hero);
+  const tabs = html.indexOf('<nav class="la-budget-tabs" aria-label="School magazine views">');
+  assert.ok(hero >= 0 && heroEnd > hero && tabs > heroEnd && tabs < html.indexOf('id="la-article-builder"'));
+  assert.match(html, /id="pub-audit-tab" href="\/module\/technology-publications\?tab=audit"/);
+  assert.match(html, /id="pub-sources-tab" href="\/module\/technology-publications\?tab=sources"/);
+  assert.match(html, /id="pub-dept-work"[^>]+class="is-active" aria-current="page"/);
   const current = await (await fetch(base + 'api/publications/2027/builder')).json();
+  const comparisonUrl = base + 'api/publications/staffing/compare';
+  const comparisonBody = JSON.stringify({ year: 2026 });
+  assert.equal((await fetch(comparisonUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: comparisonBody })).status, 403);
+  assert.equal(comparisons, 0);
+  const comparison = await fetch(comparisonUrl, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-publication-csrf': current.csrf }, body: comparisonBody });
+  assert.equal(comparison.status, 200);
+  assert.equal((await comparison.json()).changedProfiles, 2);
+  assert.equal(comparisons, 1);
   const body = JSON.stringify({ version: current.row.version, builder: builderValues([]) });
   const url = base + 'api/publications/2027/builder/preview';
   assert.equal((await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, 403);
