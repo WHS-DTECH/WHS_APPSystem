@@ -56,7 +56,7 @@ async function articleDocument(title, text) {
 }
 
 function nextAction(row) {
-  if (row.state === 'awaiting') return 'Assign a lead and add a contribution';
+  if (row.state === 'awaiting') return row.leadId ? 'Add a contribution' : 'Assign a lead and add a contribution';
   if (row.state === 'draft') return 'Submit for review';
   if (row.review === 'changes') return 'Address HOLA review notes';
   if (row.workingCheck?.status === 'Missing image files' || row.editorCheck?.status === 'Missing image files') return 'Add photos';
