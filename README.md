@@ -2172,9 +2172,10 @@ Drive permissions must allow each staff member to add/edit their contribution.
 **Check documents / refresh audit** directly lists configured folder IDs with pagination, resolves
 article shortcuts and scans Google Docs exports or Word files for embedded
 images. The audit shows embedded-image counts and separate-file counts for each
-current working draft and annual Pounamu copy, and warns that an image-free
-text version is needed whenever an audited copy contains images. Article cells
-with that warning are highlighted red; other cells remain unchanged. It does not
+current working draft and annual Pounamu copy. Images may remain in the article,
+but must also be supplied as matching separate image files. Article cells
+are highlighted red only when checked embedded images have missing corresponding
+files, not simply because the article contains images; other cells remain unchanged. It does not
 remove images, extract files or change original documents. Separate JPG, PNG
 and single-page TIFF (`.tif`/`.tiff`) files are checked beside the article/shortcut,
 independently in the working and Pounamu folders. Exact bytes or identical normalized pixels
@@ -2272,10 +2273,10 @@ rows on widescreens, or below the overview on smaller screens. Its Tasks section
 contains a read-only `Budget - x%` link to that discipline's budget tab, using
 the same latest MONTY Totals percentage, followed by a compact **School Magazine**
 card. It names the saved subject lead, separates the annual Pounamu handoff from
-text-version readiness, shows embedded-image and separate-file counts for the
+article image content, shows embedded-image and separate-file counts for the
 working and Pounamu copies, and gives the next action and an **Open Publication
-Audit** link. Red rows flag embedded images needing an image-free text version
-or missing delivery; amber rows flag unverified checks or image correspondence
+Audit** link. Embedded images are informational, not a requirement to remove them.
+Red rows flag missing delivery; amber rows flag unverified checks or image correspondence
 needing confirmation; green rows show verified checks or delivery, not review
 approval. Unknown counts stay **Not verified**, never zero. Only DTECH also shows
 the Overall HOLA article submission status. The summary automatically uses the

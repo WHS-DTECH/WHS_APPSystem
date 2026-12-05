@@ -291,8 +291,9 @@ test('publication audit bolds only the lead and restricts its picker to current 
   assert.equal((table.match(/<th>/g) || []).length, 5);
   assert.match(table, /href="https:\/\/drive.google.com\/file\/d\/annual-text\/view"[^>]*>Yes<\/a>/);
   assert.match(table, /Embedded: 1 images; Separate: 0 files/);
-  assert.match(table, /Prepare an image-free text version for the editor/);
-  assert.match(table, /<td class="la-publication-image-warning">[\s\S]*?Prepare an image-free text version for the editor/);
+  assert.match(table, /Images in the article must also be supplied as matching separate JPG\/PNG\/TIF files/);
+  assert.doesNotMatch(table, /image-free/);
+  assert.match(table, /<td class="la-publication-image-warning">[\s\S]*?Images in the article must also be supplied/);
   assert.equal((table.match(/class="la-publication-image-warning"/g) || []).length, 1, 'only the Article cell is highlighted');
   assert.match(table, /class="la-publication-contributors"><strong>TEXT-LEAD: Lead &amp; Teacher<\/strong><br>Consult: Consult &lt;Teacher&gt;<\/p>/);
   assert.doesNotMatch(table, /<strong>Consult/);
@@ -311,7 +312,12 @@ test('publication audit bolds only the lead and restricts its picker to current 
   row.editorCheck = { articleId: 'annual-text', status: 'Matched', checks: [{ sha: 'annual-picture' }], separate: [{ id: 'photo-file' }] };
   element('pub-refresh').listeners.click();
   await settle();
-  assert.match(element('pub-table').innerHTML, /class="la-publication-image-warning"/, 'embedded images in Pounamu still need an image-free text version, even with separate files');
+  assert.doesNotMatch(element('pub-table').innerHTML, /class="la-publication-image-warning"/, 'matched separate files allow images to remain in Pounamu articles');
+  assert.match(element('pub-table').innerHTML, /Images may remain in the article/);
+  row.editorCheck.status = 'Missing image files';
+  element('pub-refresh').listeners.click();
+  await settle();
+  assert.match(element('pub-table').innerHTML, /class="la-publication-image-warning"/, 'present files that do not match embedded images still need attention');
   picker = /<select name="leadId">([\s\S]*?)<\/select>/.exec(element('pub-detail').innerHTML)[1];
   assert.match(picker, /value="consulting" selected>Consult &lt;Teacher&gt; \(saved lead; needs confirmation\)/);
   assert.match(element('pub-detail').innerHTML, /Saved lead retained; needs HOLA confirmation/);
@@ -319,7 +325,7 @@ test('publication audit bolds only the lead and restricts its picker to current 
   row.editorCheck.checks = [];
   element('pub-refresh').listeners.click();
   await settle();
-  assert.doesNotMatch(element('pub-table').innerHTML, /la-publication-image-warning|An audited copy contains embedded images/, 'image-free copies have no red warning cell');
+  assert.doesNotMatch(element('pub-table').innerHTML, /la-publication-image-warning|Images in the article must also be supplied/, 'copies without embedded images have no embedded-image warning');
   element('la-publications').dataset.portal = 'true';
   vm.runInNewContext(client, context);
   await settle();
@@ -520,9 +526,9 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
           return [button.dataset.strand, { lead: year === 2026 ? 'Current <Teacher>' : 'Future Teacher',
             articleStatus: year === 2026 ? 'Submitted' : 'Not Submitted',
             imageStatus: year === 2026 ? separate ? 'Submitted (needs confirmation)' : 'Not Submitted' : 'Not verified',
-            textStatus: year === 2026 ? embedded ? 'Embedded images' : 'Image-free' : 'Not verified',
+            textStatus: year === 2026 ? embedded ? 'Embedded images' : 'No embedded images' : 'Not verified',
             working: counts, pounamu: counts,
-            nextAction: embedded ? 'Add separate images and prepare image-free text' : 'Review image correspondence and captions',
+            nextAction: embedded ? 'Add photos' : 'Review image correspondence and captions',
             ...(button.dataset.strand === 'dtech' ? { holaStatus: year === 2026 ? 'Submitted' : 'Not Submitted' } : {}) }];
         })) };
         const response = { ok: !magazineFail, headers: { get: () => 'application/json' },
@@ -558,11 +564,12 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
     assert.equal(elements['la-strand-magazine-details'].children[0].tagName, 'strong');
     assert.equal(cardText().includes('Overall HOLA article'), button.dataset.strand === 'dtech');
     if (['text', 'food'].includes(button.dataset.strand)) {
-      assert.match(cardText(), /Text version Contains images - image-free copy needed Working: 15 embedded images; Pounamu: 15 embedded images/);
-      assert.match(cardRows()[1].className, /magazine-danger/);
+      assert.match(cardText(), /Article images Contains images - matching separate files required Working: 15 embedded images; Pounamu: 15 embedded images/);
+      assert.doesNotMatch(cardRows()[1].className, /magazine-danger|magazine-clear/);
+      assert.doesNotMatch(cardText(), /image-free/);
       assert.match(cardRows()[2].className, /magazine-danger/);
     } else {
-      assert.match(cardRows()[1].className, /magazine-clear/);
+      assert.doesNotMatch(cardRows()[1].className, /magazine-danger|magazine-clear/);
       if (button.dataset.strand === 'wood') assert.match(cardRows()[2].className, /magazine-review/);
     }
     assert.equal(elements['la-strand-magazine'].href, '/module/technology-publications?year=2026');
@@ -638,7 +645,7 @@ test('Strand Overview refreshes independent budgets and year-specific magazine s
   buttons[1].click();
   await flush();
   assert.match(cardText(), /FOOD-LEAD: Future Teacher/);
-  assert.match(cardText(), /Pounamu article Not filed Text version Not verified/);
+  assert.match(cardText(), /Pounamu article Not filed Article images Not verified/);
   assert.doesNotMatch(cardText(), /Overall HOLA/);
   assert.equal(elements['la-strand-magazine'].href, '/module/technology-publications?year=2027');
   const budgetBeforeYear = elements['la-strand-budget'].textContent;

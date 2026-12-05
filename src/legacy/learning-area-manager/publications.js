@@ -91,7 +91,7 @@ function missingFindings(rows) {
 }
 
 function emailPreview(year, findings, test = false) {
-  const text = findings.length ? findings.map(item => `${item.contribution} - ${item.title}\n${item.location === 'working' ? 'Technology working folder' : 'Pounamu handoff'}: ${item.missing} embedded image(s), but no separate JPG/PNG/TIF files in this folder.\nPlease follow up for separate image files and an image-free text version for the editor.\nArticle: ${item.article}\nFolder: ${item.folder}`).join('\n\n') :
+  const text = findings.length ? findings.map(item => `${item.contribution} - ${item.title}\n${item.location === 'working' ? 'Technology working folder' : 'Pounamu handoff'}: ${item.missing} embedded image(s), but no separate JPG/PNG/TIF files in this folder.\nPlease follow up for matching separate JPG/PNG/TIF files for the images in the article. Images may remain in the article.\nArticle: ${item.article}\nFolder: ${item.folder}`).join('\n\n') :
     'There are no verified articles with embedded images and no separate image files. Uncertain matches and unreadable files remain visible in the Publication Audit.';
   return { subject: `[Technology Publications] ${test ? 'TEST - ' : ''}${year} missing image files`, text, html: '<pre>' + escape(text) + '</pre>' };
 }
@@ -300,20 +300,19 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       const row = rows.find(item => item.discipline === discipline);
       if (!row) throw failure('The subject article is not configured for this publication year.', 503);
       const check = row.editorCheck;
-      const imageStatus = row.photosRequired === false ? 'Not required'
+      const working = counts(row.workingCheck), pounamu = counts(check);
+      const containsImages = [working, pounamu].some(copy => copy.embedded > 0);
+      const imageStatus = row.photosRequired === false && !containsImages ? 'Not required'
         : !check || check.countVerified === false || check.status === 'Unable to check' || !Array.isArray(check.separate) ? 'Not verified'
           : !check.separate.length ? 'Not Submitted'
             : check.status === 'Matched' ? 'Submitted' : 'Submitted (needs confirmation)';
-      const working = counts(row.workingCheck), pounamu = counts(check);
       const expected = [row.workingFolderId ? working : null, row.editorPresence?.sent === true ? pounamu : null].filter(Boolean);
-      const textStatus = [working, pounamu].some(copy => copy.embedded > 0) ? 'Embedded images'
-        : expected.length && expected.every(copy => copy.embedded !== null) ? 'Image-free' : 'Not verified';
+      const textStatus = containsImages ? 'Embedded images'
+        : expected.length && expected.every(copy => copy.embedded !== null) ? 'No embedded images' : 'Not verified';
       subjects[strand] = {
         lead: row.leadId ? people.find(person => person.id === row.leadId)?.name || 'Lead not verified' : 'Not nominated',
         articleStatus: submitted(row), imageStatus, textStatus, working, pounamu,
-        nextAction: textStatus === 'Embedded images'
-          ? imageStatus === 'Not Submitted' ? 'Add separate images and prepare image-free text' : 'Prepare image-free text version'
-          : nextAction(row),
+        nextAction: nextAction(row),
         ...(strand === 'dtech' ? { holaStatus: submitted(overall) } : {})
       };
     }
