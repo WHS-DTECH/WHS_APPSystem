@@ -619,12 +619,12 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
     return { year, coveredTerms: [1, 2, 3, 4], warnings: [], changedProfiles: 2 };
   };
   let arrivalSaves = 0;
-  f.staffingHistory.confirmArrival = async (req, id, input) => {
+  f.staffingHistory.confirmChange = async (req, id, input) => {
     assert.equal(req.canViewStaffOverview, true);
     assert.equal(id, 'staff-teacher');
     assert.equal(input.role, 'Textiles');
     arrivalSaves++;
-    return profile(id, 'Synthetic Teacher', 'technology-start', input.year, input.term, { role: input.role });
+    return profile(id, 'Synthetic Teacher', input.type, input.year, input.term, { role: input.role });
   };
   let identity = f.staff;
   const app = express();
@@ -675,6 +675,11 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   assert.equal(saved.version, 1);
   assert.equal(arrivalSaves, 1);
   assert.doesNotMatch(JSON.stringify(saved), /PRIVATE CONTEXT/);
+  const leave = await fetch(base + 'api/publications/staffing/profiles/staff-teacher/change', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-publication-csrf': current.csrf },
+    body: JSON.stringify({ version: 0, year: 2027, term: 3, type: 'leave', role: 'Textiles' }) });
+  assert.equal(leave.status, 200);
+  assert.equal((await leave.json()).suggestions[0].type, 'leave');
   const body = JSON.stringify({ version: current.row.version, builder: builderValues([]) });
   const url = base + 'api/publications/2027/builder/preview';
   assert.equal((await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, 403);

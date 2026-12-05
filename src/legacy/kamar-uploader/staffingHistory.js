@@ -248,28 +248,30 @@ function createStaffingHistory({ pool, teachingAssignments = loadPublicationCont
       return { year, coveredTerms: source.coveredTerms, warnings: source.warnings, changedProfiles };
     });
   }
-  async function confirmArrival(req, id, input) {
+  async function confirmChange(req, id, input) {
     if (!req.canViewStaffOverview) throw failure('Verified Technology HOLA access required.', 403);
-    if (!period(input) || !['technology-start', 'cover'].includes(input.type) ||
+    if (!period(input) || !['technology-start', 'cover', 'leave', 'technology-end', 'school-end'].includes(input.type) ||
         typeof input.role !== 'string' || !input.role.trim() || input.role.length > 200) {
-      throw failure('Choose a new-staff or cover status, year and term, and enter a teaching area or role (up to 200 characters).');
+      throw failure('Choose a staffing change, year and effective term, and enter a teaching area or role (up to 200 characters).');
     }
+    const arrival = ['technology-start', 'cover'].includes(input.type);
     const person = (await list(req)).find(row => row.id === id);
     if (!person) throw failure('Staff Profile not found or not authorised.', 404);
     if (!Number.isInteger(input.version) || input.version !== person.version) throw failure('Staff Profile changed. Refresh profile suggestions before confirming.', 409);
-    const arrivals = person.data.events.filter(event => event.year === input.year && ['technology-start', 'cover'].includes(event.type));
-    if (arrivals.length > 1) throw failure('This person has multiple arrival or cover entries this year. Update the correct entry in Staff Profiles.', 409);
-    const previous = arrivals[0];
+    const group = arrival ? ['technology-start', 'cover'] : [input.type];
+    const changes = person.data.events.filter(event => event.year === input.year && group.includes(event.type));
+    if (changes.length > 1) throw failure('This person has multiple staffing changes of this kind this year. Update the correct entry in Staff Profiles.', 409);
+    const previous = changes[0];
     const event = { ...(previous || { id: randomUUID(), context: '', publicationText: '' }),
       year: input.year, term: input.term, type: input.type, role: input.role.trim() };
-    const flag = 'timetable-first-' + input.year;
+    const flag = (arrival ? 'timetable-first-' : 'timetable-gap-') + input.year;
     const dismissAlerts = person.data.alerts[flag] && input.term <= person.data.alerts[flag].term ? [flag] : [];
     if (previous?.confirmed && !dismissAlerts.length && ['year', 'term', 'type', 'role'].every(field => previous[field] === event[field])) return person;
     const events = previous ? person.data.events.map(item => item.id === previous.id ? event : item) : [...person.data.events, event];
     return save(req, id, { version: input.version, events,
       dismissAlerts });
   }
-  return { list, save, compare, confirmArrival };
+  return { list, save, compare, confirmChange };
 }
 
 module.exports = { createStaffingHistory, syncStaffingHistory, reconcile, timetableEvidence, validateEvents };

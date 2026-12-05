@@ -32,12 +32,15 @@ test('builder team choices label confirmed year-specific starts and cover, prese
     location: { search: '?year=2026', href: 'https://school.example/module/technology-publications/my-dept-work?year=2026' },
     history: { replaceState() {} }, window: { addEventListener() {}, confirm: () => true },
     fetch: async (input, options) => {
-      if (input.endsWith('/staffing/profiles/2/arrival')) {
+      if (input.endsWith('/staffing/profiles/2/change')) {
         confirmations.push(JSON.parse(options.body));
-        return Response.json({ version: 2, suggestions: [{
-          id: '2/cover', staffId: '2', type: 'cover', year: 2026, term: 4,
+        const entry = {
+          id: '2/' + confirmations.at(-1).type, staffId: '2', type: confirmations.at(-1).type, year: 2026, term: confirmations.at(-1).term,
           name: 'Cover Teacher', role: 'Edited teaching area', publicationText: ''
-        }] });
+        };
+        return Response.json({ version: 2, suggestions: [
+          ...(entry.type === 'leave' ? [{ ...entry, id: '2/cover', type: 'cover', term: 4 }] : []), entry
+        ] });
       }
       const year = input.includes('/2027/') ? 2027 : 2026;
       return Response.json({ row: { year, title: 'Saved article', text: 'Saved prose', review: 'Pending', version: 1 },
@@ -69,11 +72,12 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.match(element('work-team').innerHTML, /data-staff-id="2"/);
   assert.match(element('work-team').innerHTML, /name="role" maxlength="200" value="Textiles"/);
   const teamMarkup = element('work-team').innerHTML;
-  let arrivalType = '';
-  const row = { dataset: { staffId: '2' }, querySelector: selector => ({
-    value: selector === '[name=arrivalType]' ? arrivalType : selector === '[name=arrivalTerm]' ? '4' : 'Edited teaching area'
+  let arrivalType = '', effectiveTerm = '4';
+  const termControl = { get value() { return effectiveTerm; }, set value(value) { effectiveTerm = value; } };
+  const row = { dataset: { staffId: '2' }, querySelector: selector => selector === '[name=changeTerm]' ? termControl : ({
+    value: selector === '[name=changeType]' ? arrivalType : 'Edited teaching area'
   }) };
-  const target = { closest: selector => selector === '[data-confirm-arrival]' ? { closest: () => row } : null };
+  const target = { closest: selector => selector === '[data-confirm-change]' ? { closest: () => row } : null };
   element('la-article-builder').listeners.click({ target });
   await settle();
   assert.equal(confirmations.length, 0, 'saving requires an explicit status confirmation');
@@ -88,6 +92,19 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   element('la-article-builder').listeners.click({ target });
   await settle();
   assert.equal(confirmations[1].version, 2, 'the returned profile version is used for subsequent saves');
+  arrivalType = 'leave';
+  element('la-article-builder').listeners.change({ target: {
+    matches: selector => selector === '[name=changeType]', value: arrivalType, closest: () => row
+  } });
+  assert.equal(effectiveTerm, '', 'a new leave period must not inherit the arrival or cover term');
+  effectiveTerm = '3';
+  element('la-article-builder').listeners.click({ target });
+  await settle();
+  assert.match(element('work-departures').innerHTML, /Cover Teacher - Temporary leave, 2026, Edited teaching area/);
+  assert.match(element('work-arrivals').innerHTML, /Cover Teacher - Temporary cover/);
+  assert.doesNotMatch(element('work-arrivals').innerHTML, /Temporary leave/);
+  assert.match(element('work-person').innerHTML, /Temporary leave: Term 3, 2026/);
+  assert.equal(element('work-text').value, 'My edited prose');
   element('work-year').value = '2027';
   element('work-year').listeners.change();
   await settle();

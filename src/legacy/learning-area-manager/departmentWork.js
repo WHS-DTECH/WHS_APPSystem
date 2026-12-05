@@ -36,7 +36,7 @@ function renderDepartmentWork(options) {
             <button type="button" id="work-add-manual">Add someone manually</button></div>
           <p>Start and cover labels use confirmed Staff Profiles. A first timetable appearance is evidence to check, not a confirmed joining date.
           Compare saved term timetables in Staff Profiles to identify earlier changes.
-          Save new staff entry confirms history in Staff Profiles and lists it below; Save draft keeps your team list and edited article.</p>
+          Save staffing change confirms arrivals, cover, leave or departures in Staff Profiles and lists them in the appropriate section below; Save draft keeps your team list and edited article.</p>
           <div id="work-team"></div>
           <h3>New staff</h3>
           <p>Confirmed arrivals and cover periods, grouped by term. Correct history once in Staff Profiles.
