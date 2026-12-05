@@ -150,7 +150,14 @@ function publicationContent(baseUrl, portal) {
     <section id="pub-audit"><h3>${portal ? 'Your assigned contributions and saved stories' : 'Publication Audit'}</h3>
       <p id="pub-summary"></p><div id="pub-table" class="la-budget-scroll"></div>
     </section>
-    <section id="pub-sources" hidden><h3>Source Links</h3><div id="pub-source-links"></div></section>
+    <section id="pub-sources" hidden><h3>Source Links</h3><div id="pub-source-links"></div>
+      ${portal ? '' : `<form id="pub-tech-source-form" class="la-publication-form" hidden>
+        <h4>Tech Event Summary for the selected publication year</h4>
+        <p>The builder reads Top10 only. Each event needs a unique ID; the spreadsheet is never changed by the builder.</p>
+        <label>Tech Event Summary spreadsheet ID (blank for no source)<input id="pub-tech-source-id" maxlength="200"></label>
+        <div class="la-document-actions"><button type="submit">Save Tech Event Summary source</button></div>
+      </form>`}
+    </section>
     <section id="pub-detail" class="la-panel" aria-label="Contribution details" hidden></section>
     ${portal ? '' : `<details id="pub-settings" hidden><summary>School deadline and HOLA email settings</summary>
       <p>Scheduled alerts are disabled until settings are saved, a test email is successfully delivered, and you explicitly enable them. Only new or changed missing-image findings are emailed; uncertain matches remain in the audit.</p>

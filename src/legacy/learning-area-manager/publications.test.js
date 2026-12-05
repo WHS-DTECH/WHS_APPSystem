@@ -3,11 +3,13 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const sharp = require('sharp');
 const JSZip = require('jszip');
+const XLSX = require('xlsx');
 const { createPublications, seeds, articleDocument, missingFindings } = require('./publications');
 const { embeddedImages, fingerprint, compareImages } = require('./publicationImages');
 const { createPublicationDrive, ARCHIVE, POUNAMU_2026, FOLDER, SHORTCUT, DOCX } = require('./publicationDrive');
 const { createModuleRouter } = require('./app');
 const { builderInput, buildArticle, suggestions } = require('./articleBuilder');
+const { SUMMARY_2026, top10Events } = require('./techEventSummary');
 
 function database() {
   const years = new Map(), rows = new Map();
@@ -100,6 +102,10 @@ async function fixture() {
   const connection = { access: async req => ({ token: 'token-for-' + req.user.id, connectionId: req.user.id }),
     unchanged: async () => {}, router: express.Router() };
   const drive = {
+    top10: async (_token, id) => {
+      if (state.failTop10) throw Object.assign(new Error('Synthetic Top10 source unavailable.'), { status: 502 });
+      return structuredClone(state.top10[id] || []);
+    },
     identity: async (token, user) => assert.equal(token, 'token-for-' + user.id),
     editorFolder: async (_token, id) => { if (id === ARCHIVE) throw new Error('Working tree is not an editor source.'); },
     workingFolder: async (_token, year, discipline, id) => ({ id: 'working_' + id, yearId: 'working_year_' + year, disciplineId: 'working_' + discipline }),
@@ -115,7 +121,7 @@ async function fixture() {
       return { ...compareImages(await embeddedImages(target.buffer), separate, decisions, photosRequired), articleId: target.id, articleTitle: target.name };
     }
   };
-  const state = { failMail: false, currentHola: true, assignments: {}, publicationHola: people[0] }, profiles = [];
+  const state = { failMail: false, currentHola: true, assignments: {}, publicationHola: people[0], top10: {}, failTop10: false }, profiles = [];
   const staffingHistory = { list: async () => structuredClone(profiles) };
   const service = createPublications({ query: db.query, connection, drive, sendEmail: async message => {
     mails.push(message); return state.failMail ? { ok: false, skipped: true } : { ok: true, messageId: 'test-message-' + mails.length };
@@ -331,6 +337,129 @@ test('selected reduced allocations are grouped separately and describe acting ro
   assert.doesNotMatch(text, /NOT SELECTED|NOT CONFIRMED|PRIVATE/);
   assert.doesNotMatch(JSON.stringify(entries), /PRIVATE/);
   assert.ok(text.indexOf('Leaving staff') < text.indexOf('Reduced Time Allocation'));
+});
+
+test('Top10 reads the verified preamble and ID schema, retains source order and dates, and refuses ambiguous identities', async () => {
+  const values = [
+    ['', '2026 Technology highlights'], ['', 'Choose candidates'],
+    ['', 'HOLA decision', 'ID', 'Discipline', 'Candidate highlight', 'What happened', 'Missing information', 'Source'],
+    ['', 'For review', 'H01', 'FOOD', 'Food demand', '40 applications for 24 places.', 'Date still needs checking', 'https://example.invalid/evidence'],
+    ['', 'For review', 'H02', 'TEXT', 'Repurposed materials', 'Items were made.'],
+    ['', 'Capture gaps to resolve for 2027']
+  ];
+  const events = top10Events(values, SUMMARY_2026);
+  assert.deepEqual(events.map(event => event.id), [SUMMARY_2026 + '/H01', SUMMARY_2026 + '/H02']);
+  assert.equal(events[0].date, '', 'missing-information text is never treated as an activity date');
+  assert.equal(events[0].term, '');
+  assert.equal(events[0].response, '', 'a department response is not invented from what happened');
+  assert.equal(events[0].details, '40 applications for 24 places.');
+  const reordered = top10Events([values[2], values[4], values[3]], SUMMARY_2026);
+  assert.deepEqual(reordered.map(event => event.id), [events[1].id, events[0].id]);
+  const dated = top10Events([['Event ID', 'Event title', 'Activity date', 'Term', 'Department response'],
+    ['H03', 'Dated practical', '2026-08-12', 'Term 3', 'Confirmed response']], SUMMARY_2026);
+  assert.equal(dated[0].date, '2026-08-12');
+  assert.equal(dated[0].term, 'Term 3');
+  assert.equal(dated[0].response, 'Confirmed response');
+  assert.throws(() => top10Events([values[2], values[3], values[3]], SUMMARY_2026), /unique, stable ID/);
+  assert.throws(() => top10Events([['Title'], ['No stable ID']], SUMMARY_2026), /needs an ID/);
+  const requests = [];
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(values), 'Top10');
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Not exposed']]), 'January');
+  const exported = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  const reader = createPublicationDrive({ fetchImpl: async (url, options) => {
+    requests.push({ url, options }); return new Response(exported);
+  } });
+  assert.deepEqual(await reader.top10('synthetic-token', SUMMARY_2026), events);
+  assert.match(requests[0].url, /googleapis\.com\/drive\/v3\/files\/.*\/export\?mimeType=/);
+  assert.equal(requests[0].options.headers.Authorization, 'Bearer synthetic-token');
+  assert.equal(requests[0].options.method, undefined, 'the source is read-only');
+  const unavailable = createPublicationDrive({ fetchImpl: async () => new Response('', { status: 403 }) });
+  await assert.rejects(unavailable.top10('synthetic-token', SUMMARY_2026), /HTTP 403/);
+  const noTab = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(noTab, XLSX.utils.aoa_to_sheet(values), 'Wrong tab');
+  const missing = createPublicationDrive({ fetchImpl: async () => new Response(XLSX.write(noTab, { type: 'buffer', bookType: 'xlsx' })) });
+  await assert.rejects(missing.top10('synthetic-token', SUMMARY_2026), /tab named exactly Top10/);
+});
+
+test('Top10 selections and independent edited wording survive save, reload, reordering and source failures; only included highlights build', async () => {
+  const f = await fixture();
+  const events = top10Events([['ID', 'Candidate highlight', 'What happened'],
+    ['H01', 'Original first title', 'Source first details'], ['H02', 'Original second title', 'Source second details'],
+    ['H03', 'Third candidate', 'Third source details']], SUMMARY_2026);
+  f.state.top10[SUMMARY_2026] = events;
+  let current = await f.service.builderSnapshot(f.hola, 2026);
+  assert.equal(current.row.builder, undefined);
+  const builder = { ...builderValues([]), highlight: { include: false, headline: '', details: '', response: '' }, team: [],
+    topHighlights: events.slice(0, 2).map((event, index) => ({ ...event, include: index === 0,
+      headline: 'Edited headline ' + index, details: 'Edited details ' + index, response: 'Edited response ' + index })) };
+  const saved = await f.service.saveBuilder(f.hola, 2026, { version: current.row.version,
+    builder, title: current.row.title, text: 'Unchanged independently edited prose' });
+  f.state.top10[SUMMARY_2026] = [...events].reverse().map(event => ({ ...event, title: 'Source title changed ' + event.id }));
+  current = await f.service.builderSnapshot(f.hola, 2026);
+  assert.deepEqual(current.row.builder.topHighlights.map(event => [event.id, event.headline, event.details, event.response]),
+    builder.topHighlights.map(event => [event.id, event.headline, event.details, event.response]));
+  assert.equal(current.techEvents.events[0].id, events[2].id);
+  const preview = await f.service.builderPreview(f.hola, 2026, { version: saved.version, builder: current.row.builder });
+  assert.equal(preview.text, 'Edited headline 0\n\nEdited details 0\n\nEdited response 0');
+  assert.equal((await f.service.get(f.hola, saved.id)).text, 'Unchanged independently edited prose');
+  const settings2027 = (await f.service.snapshot(f.hola, 2027)).settings;
+  const source2027 = 'synthetic_sheet_2027';
+  f.state.top10[source2027] = top10Events([['ID', 'Event title'], ['H01', 'Different 2027 event']], source2027);
+  await f.service.configureTechEvents(f.hola, 2027, { version: settings2027.version, spreadsheetId: source2027 });
+  const current2027 = await f.service.builderSnapshot(f.hola, 2027);
+  const event2027 = current2027.techEvents.events[0];
+  const builder2027 = { ...builderValues([]), topHighlights: [{ ...event2027, include: true,
+    headline: 'Edited 2027 headline', details: 'Edited 2027 details', response: '' }] };
+  await f.service.saveBuilder(f.hola, 2027, { version: current2027.row.version, builder: builder2027,
+    title: current2027.row.title, text: 'Separate 2027 prose' });
+  assert.equal((await f.service.builderSnapshot(f.hola, 2027)).row.builder.topHighlights[0].id, source2027 + '/H01');
+  assert.deepEqual((await f.service.builderSnapshot(f.hola, 2026)).row.builder.topHighlights, saved.builder.topHighlights);
+  assert.throws(() => builderInput({ ...builder, topHighlights: [...builder.topHighlights, { ...builder.topHighlights[0], id: events[2].id }] }), /zero, one or two/);
+  assert.throws(() => builderInput({ ...builder, topHighlights: [builder.topHighlights[0], { ...builder.topHighlights[0], id: builder.topHighlights[0].id + ' ' }] }), /distinct/);
+  f.state.failTop10 = true;
+  current = await f.service.builderSnapshot(f.hola, 2026);
+  assert.equal(current.techEvents.status, 'unavailable');
+  assert.match(current.techEvents.warning, /unavailable/);
+  assert.deepEqual(current.row.builder.topHighlights, saved.builder.topHighlights);
+  const resaved = await f.service.saveBuilder(f.hola, 2026, { version: saved.version, builder: current.row.builder,
+    title: saved.title, text: saved.text });
+  assert.deepEqual(resaved.builder.topHighlights, saved.builder.topHighlights, 'source outages do not erase saved selections');
+  assert.equal((await f.service.builderPreview(f.hola, 2026, { version: resaved.version, builder: resaved.builder })).text, preview.text);
+  const olderClient = { ...resaved.builder };
+  delete olderClient.topHighlights;
+  const legacySave = await f.service.saveBuilder(f.hola, 2026, { version: resaved.version, builder: olderClient,
+    title: resaved.title, text: resaved.text });
+  assert.deepEqual(legacySave.builder.topHighlights, saved.builder.topHighlights, 'already-open older clients cannot accidentally erase saved Top10 choices');
+});
+
+test('Tech Event Summary configuration and selections are year-specific, HOLA-only and version checked, with manual fallback', async () => {
+  const f = await fixture();
+  let current = await f.service.builderSnapshot(f.hola, 2027);
+  assert.equal(current.techEvents.warning, 'No Tech Event Summary configured for 2027');
+  assert.equal(current.techEvents.url, '');
+  assert.equal((await f.service.builderPreview(f.hola, 2027, { version: current.row.version,
+    builder: { ...builderValues([]), team: [] } })).text, 'A department highlight\n\nConfirmed supporting figures.\n\nOur response.');
+  const before = (await f.service.snapshot(f.hola, 2027)).settings;
+  const id = 'synthetic_sheet_2027';
+  f.state.top10[id] = top10Events([['ID', 'Event title'], ['H01', '2027-specific event']], id);
+  await assert.rejects(f.service.configureTechEvents(f.staff, 2027, { version: before.version, spreadsheetId: id }), { status: 403 });
+  await f.service.configureTechEvents(f.hola, 2027, { version: before.version, spreadsheetId: id });
+  await assert.rejects(f.service.configureTechEvents(f.hola, 2027, { version: before.version, spreadsheetId: '' }), { status: 409 });
+  current = await f.service.builderSnapshot(f.hola, 2027);
+  assert.equal(current.techEvents.events[0].title, '2027-specific event');
+  assert.match(current.techEvents.url, /synthetic_sheet_2027/);
+  assert.match((await f.service.snapshot(f.hola, 2026)).techEventSource.url, new RegExp(SUMMARY_2026));
+  const otherYear = { ...builderValues([]), topHighlights: [{
+    id: SUMMARY_2026 + '/H01', title: 'Other year', include: true, headline: 'Not permitted', details: '', response: ''
+  }] };
+  await assert.rejects(f.service.builderPreview(f.hola, 2027, { version: current.row.version, builder: otherYear }), { status: 409 });
+  const after = (await f.service.snapshot(f.hola, 2027)).settings;
+  assert.equal(after.deadline, before.deadline);
+  assert.equal(after.tested, before.tested);
+  await f.service.configureTechEvents(f.hola, 2027, { version: after.version, spreadsheetId: '' });
+  assert.equal((await f.service.builderSnapshot(f.hola, 2027)).techEvents.warning, 'No Tech Event Summary configured for 2027');
+  assert.equal(f.writes.length, 0, 'source configuration and previews never write article files');
 });
 
 test('2026 builder creates a new working article on the existing Overall row and never counts the old editor copy as its handoff', async () => {
@@ -681,6 +810,7 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   assert.ok(html.indexOf('id="work-text"') > html.indexOf('id="work-panel-ahead"'));
   assert.match(html, /<pre id="work-preview"[^>]+aria-labelledby="work-preview-label"[^>]+tabindex="0"><\/pre>/);
   assert.doesNotMatch(html, /<textarea id="work-preview"/);
+  assert.ok(html.indexOf('id="work-top-events"') < html.indexOf('id="work-highlight-include"'));
   const current = await (await fetch(base + 'api/publications/2027/builder')).json();
   const comparisonUrl = base + 'api/publications/staffing/compare';
   const comparisonBody = JSON.stringify({ year: 2026 });
@@ -722,6 +852,15 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   assert.equal(preview.status, 200);
   assert.match((await preview.json()).text, /A department highlight/);
   assert.equal((await (await fetch(base + 'api/publications/2027/builder')).json()).row.text, '');
+  const sourceUrl = base + 'api/publications/2027/tech-event-source';
+  const yearSettings = (await (await fetch(base + 'api/publications/2027')).json()).settings;
+  const sourceBody = JSON.stringify({ version: yearSettings.version, spreadsheetId: '' });
+  assert.equal((await fetch(sourceUrl, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: sourceBody })).status, 403);
+  assert.equal((await fetch(sourceUrl, { method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-publication-csrf': current.csrf }, body: sourceBody })).status, 200);
+  identity = f.staff;
+  assert.equal((await fetch(sourceUrl, { method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-publication-csrf': current.csrf }, body: sourceBody })).status, 403);
 });
 
 test('staff reuse existing year and discipline folders without needing to create folders at the archive root', async () => {

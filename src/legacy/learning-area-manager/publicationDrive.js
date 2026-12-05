@@ -1,6 +1,7 @@
 const { FILE_ID, createDocumentDrive } = require('./documentDrive');
 const { GOOGLE_DOC, DOCX } = require('./documents');
 const { fingerprint, embeddedImages, compareImages, MAX_FILE } = require('./publicationImages');
+const { readTop10 } = require('./techEventSummary');
 
 const ARCHIVE = '1fqQj8I4KK97eVbby6TgEHag6rMu43frl';
 const WORKING_2026 = '1p3r34FyglWqbfAXMZlY27Emoe7kBzmVH';
@@ -143,7 +144,8 @@ function createPublicationDrive({ fetchImpl = fetch } = {}) {
     if ((await metadata(token, resolved.id)).version !== resolved.version) throw new Error('The article changed while checking. Refresh the audit.');
     return { ...compareImages(embedded, separate, decisions, photosRequired), articleId: resolved.id, articleTitle: resolved.name };
   }
-  return { identity: documents.identity, list, metadata, resolve, editorFolder, workingFolder, upload, check };
+  return { identity: documents.identity, list, metadata, resolve, editorFolder, workingFolder, upload, check,
+    top10: (token, spreadsheetId) => readTop10(token, spreadsheetId, fetchImpl) };
 }
 
 module.exports = { createPublicationDrive, ARCHIVE, WORKING_2026, POUNAMU_2026, FOLDER, SHORTCUT, GOOGLE_DOC, DOCX, folderUrl, fileUrl };
