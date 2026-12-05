@@ -279,8 +279,10 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       if (row.year === 2026 && !builder) throw failure('Original 2026 articles are read-only in the portal. Use the original Drive links for historical review.', 403);
       if (row.review === 'ready') throw failure('Ask the HOLA to request changes before revising an approved article.', 409);
       const { token, connectionId } = await access(req);
-      if (builder && row.year === 2026 && !row.builder) {
-        row.archiveOriginal = { articleId: row.articleId, editorEntryId: row.editorEntryId, title: row.title };
+      if (builder) {
+        if (row.year === 2026 && !row.builder) {
+          row.archiveOriginal = { articleId: row.articleId, editorEntryId: row.editorEntryId, title: row.title };
+        }
         delete row.articleId;
         delete row.articleVersion;
         delete row.editorEntryId;
@@ -303,7 +305,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
           row.workingDisciplineId = folder.disciplineId;
         } finally { await query('UPDATE la_publication_years SET folder_lease=NULL,folder_until=NULL WHERE year=$1 AND folder_lease=$2', [row.year, lease]); }
       }
-      const file = await drive.upload(token, row.workingFolderId, input.title.trim() + '.docx', DOCX,
+      const fileName = input.title.trim() + (builder ? ' - Draft ' + (row.version + 1) : '') + '.docx';
+      const file = await drive.upload(token, row.workingFolderId, fileName, DOCX,
         await articleDocument(input.title.trim(), input.text), row.articleId, row.articleVersion);
       try {
         await connection.unchanged(req, connectionId);
