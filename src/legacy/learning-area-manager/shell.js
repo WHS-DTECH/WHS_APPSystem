@@ -26,6 +26,7 @@ function renderTeamHero({ baseUrl, coreUrl, heading, description, viewLabel, vie
         ${departmentTasks(baseUrl, coreUrl).map(task => `<a href="${escape(task.url)}">${escape(task.title)}</a>`).join('\n        ')}
         <a href="${escape(baseUrl + 'course-development')}">Disciplines &amp; Strands</a>
         <a href="${escape(baseUrl + 'budget-resources')}">Budget &amp; Resources</a>
+        <a href="${escape(baseUrl + 'technology-publications')}">Tech Publications</a>
       </nav>
     </div>
     ${homeLink}
@@ -99,6 +100,22 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
     </ul>
   </section>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Disciplines & Strands', heading: 'Disciplines & Strands', body, subjectScript: true });
+}
+
+function renderTechnologyPublications({ baseUrl, coreUrl, standalone }) {
+  const body = `
+  <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
+  <section class="la-panel" aria-labelledby="publications-newsletters-heading">
+    <h2 id="publications-newsletters-heading">Newsletters</h2>
+    <p>Prepare Technology contributions for school newsletters.</p>
+    <p class="la-empty">No newsletter source-file links have been added yet.</p>
+  </section>
+  <section class="la-panel" aria-labelledby="publications-magazine-heading">
+    <h2 id="publications-magazine-heading">School Magazine</h2>
+    <p>Prepare Technology articles, photographs and highlights for the school magazine.</p>
+    <p class="la-empty">No school magazine source-file links have been added yet.</p>
+  </section>`;
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Technology Publications', heading: 'Technology Publications', body });
 }
 
 function renderBudgetResources({ baseUrl, coreUrl, standalone, activeTab = 'dtech' }) {
@@ -341,4 +358,4 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
 
-module.exports = { renderShell, renderPage, renderCourseDevelopment, renderBudgetResources, departmentTasks, renderTeamHero, UPDATED_AT };
+module.exports = { renderShell, renderPage, renderCourseDevelopment, renderTechnologyPublications, renderBudgetResources, departmentTasks, renderTeamHero, UPDATED_AT };
