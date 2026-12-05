@@ -41,9 +41,9 @@ function createPublicationRouter({ service, connection, teamData, staffOverviewA
     if (!staffingHistory) throw Object.assign(new Error('Staff Profile history is not configured.'), { status: 503 });
     return staffingHistory.compare(req, req.body.year);
   }));
-  router.post('/staffing/profiles/:id/arrival', wrap(async req => {
+  router.post(['/staffing/profiles/:id/change', '/staffing/profiles/:id/arrival'], wrap(async req => {
     if (!staffingHistory) throw Object.assign(new Error('Staff Profile history is not configured.'), { status: 503 });
-    const person = await staffingHistory.confirmArrival(req, req.params.id, req.body);
+    const person = await staffingHistory.confirmChange(req, req.params.id, req.body);
     return { version: person.version, suggestions: suggestions([person], req.body.year) };
   }));
   router.get('/:year/builder', wrap(async req => ({

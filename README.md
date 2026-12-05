@@ -1951,7 +1951,7 @@ private context is never supplied to the prose builder.
 
 The same Publication Audit / Source Links / My DEPT Work tabs sit below the
 builder banner and retain the selected publication year. Team dropdown labels
-show confirmed Technology start/cover terms for that year. Unconfirmed later
+show confirmed Technology arrivals, cover, leave and departure terms for that year. Unconfirmed later
 first timetable appearances are labelled **Needs HOLA confirmation**, never
 treated as confirmed new-staff publication entries.
 
@@ -1960,13 +1960,19 @@ year's verified KAMAR subject families (including separate DVC versus
 Wood/Furniture evidence). The fields stay editable, and **Use timetable teaching
 area** explicitly reapplies the latest suggestion without overwriting other
 edits. Blank/unavailable year evidence is not filled from another year.
-Each linked team entry has **Save new staff entry**: the HOLA explicitly chooses
-New to Technology or Temporary cover and confirms the term and teaching area.
-It creates or updates that year's single arrival record in Staff Profiles,
-preserving private context and public wording, and immediately lists the
-teacher and area under New staff. Repeated identical saves do not create duplicates.
-Multiple arrival/cover records must be edited in Staff Profiles, not guessed.
-This action neither changes school employment nor rewrites/saves article prose;
+Each linked team entry has **Save staffing change**: the HOLA explicitly chooses
+New to Technology, Temporary cover, Temporary leave, Left Technology or Left WHS,
+and confirms the effective term and teaching area.
+Arrival/cover, temporary leave, Technology departure and WHS departure records remain separate, so recording
+leave or a departure never replaces an arrival from the same year. The action
+preserves private context and public wording and immediately lists arrivals/cover
+under New staff, and leave/departures under Leaving staff and staff going on leave.
+Leave is described as leave; leaving Technology does not record leaving WHS.
+Changing the status clears the term unless a single matching history record exists.
+Repeated identical saves do not create duplicates. Multiple records of the same
+kind must be edited in Staff Profiles, not guessed. Confirmed leave/departures
+resolve applicable saved-timetable gap flags, not school employment review flags.
+This action does not rewrite or save article prose;
 tick the resulting suggestion for publication and use Save draft for the team
 list and article. Profile version checks reject stale concurrent confirmations.
 

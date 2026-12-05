@@ -17,6 +17,8 @@
     'technology-start': 'New to Technology', 'technology-end': 'Left Technology (not necessarily WHS)',
     leave: 'Temporary leave', cover: 'Temporary cover', continuation: 'Confirmed continuation / return'
   };
+  const changeTypes = ['technology-start', 'cover', 'leave', 'technology-end', 'school-end'];
+  const changeGroup = type => ['technology-start', 'cover'].includes(type) ? ['technology-start', 'cover'] : [type];
   const terms = selected => option('', 'Choose a term', selected) + [1, 2, 3, 4].map(term => option(term, 'Term ' + term, selected)).join('');
   async function request(path, method = 'GET', body, csrf = state?.csrf) {
     const response = await fetch(api + path, { method, credentials: 'same-origin',
@@ -49,9 +51,9 @@
   function teamRow(person = {}) {
     const matches = state.people.filter(item => person.staffId ? item.id === person.staffId : item.name === person.name);
     const linked = matches.length === 1 ? matches[0] : null;
-    const arrivals = linked ? state.suggestions.filter(entry => entry.staffId === linked.id &&
-      entry.year === Number($('year').value) && ['technology-start', 'cover'].includes(entry.type)) : [];
-    const existing = arrivals.length === 1 ? arrivals[0] : null;
+    const changes = linked ? state.suggestions.filter(entry => entry.staffId === linked.id &&
+      entry.year === Number($('year').value) && changeTypes.includes(entry.type)) : [];
+    const existing = changes.length === 1 ? changes[0] : null;
     return `<fieldset data-team-row data-staff-id="${e(linked?.id || person.staffId || '')}" class="la-work-row"><legend>Team entry</legend>
       <label><input name="include" type="checkbox"${person.include ? ' checked' : ''}> Include for publication</label>
       <label>Article order<input name="order" type="number" min="1" max="1000" value="${e(person.order || 1)}" required></label>
@@ -61,14 +63,14 @@
         ${linked.role ? 'Timetable suggestion for ' + e($('year').value) + ': ' + e(linked.role) + '.' :
         'No verified teaching area is available for this year; enter it above.'}</p>
         ${linked.role ? '<div class="la-document-actions"><button type="button" data-use-timetable>Use timetable teaching area</button></div>' : ''}
-        <h4>Confirm New staff entry for ${e($('year').value)}</h4>
+        <h4>Confirm staffing change for ${e($('year').value)}</h4>
         <p>Choose the confirmed status and term. This saves staffing history, not the team list or article prose.
-        ${existing ? "Saving updates this year's existing arrival or cover entry." : 'Timetable appearances alone do not establish a joining date.'}</p>
+        Arrival, leave and departure records stay separate. Timetable changes alone never confirm a departure.</p>
         <div class="la-document-actions">
-          <label>New staff status<select name="arrivalType">${option('', 'Choose a status', existing?.type)}${option('technology-start', 'New to Technology', existing?.type)}${option('cover', 'Temporary cover', existing?.type)}</select></label>
-          <label>Term joined / cover started<select name="arrivalTerm">${terms(existing?.term)}</select></label>
-          <button type="button" data-confirm-arrival>Save new staff entry</button>
-        </div>` : '<p>To confirm a New staff entry, add a linked Staff Profile from Learning Area Team. Manual names remain publication wording only.</p>'}
+          <label>Staffing change<select name="changeType">${option('', 'Choose a status', existing?.type)}${changeTypes.map(type => option(type, types[type], existing?.type)).join('')}</select></label>
+          <label>Effective term (joined, left or started leave/cover)<select name="changeTerm">${terms(existing?.term)}</select></label>
+          <button type="button" data-confirm-change>Save staffing change</button>
+        </div>` : '<p>To confirm staffing history, add a linked Staff Profile from Learning Area Team. Manual names remain publication wording only.</p>'}
       <button type="button" data-remove>Remove team entry</button></fieldset>`;
   }
   function metadata() {
@@ -138,7 +140,7 @@
   function renderTeamChoices(chosen) {
     $('person').innerHTML = option('', 'Choose a team member', chosen) + state.people.map(person => {
       const entries = state.suggestions.filter(entry => entry.staffId === person.id &&
-        entry.year === Number($('year').value) && ['technology-start', 'cover'].includes(entry.type));
+        entry.year === Number($('year').value) && changeTypes.includes(entry.type));
       const labels = [...new Set(entries.map(entry =>
         types[entry.type] + ': Term ' + entry.term + ', ' + entry.year))];
       const evidence = state.staffingEvidence?.find(entry => entry.staffId === person.id);
@@ -219,6 +221,13 @@
       $('team').insertAdjacentHTML('beforeend', teamRow({ order: $('team').children.length + 1 }));
       changed();
     });
+    root.addEventListener('change', event => {
+      if (!event.target.matches('[name=changeType]')) return;
+      const row = event.target.closest('[data-team-row]'), group = changeTypes.includes(event.target.value) ? changeGroup(event.target.value) : [];
+      const entries = state.suggestions.filter(entry => entry.staffId === row.dataset.staffId &&
+        entry.year === Number($('year').value) && group.includes(entry.type));
+      row.querySelector('[name=changeTerm]').value = entries.length === 1 ? String(entries[0].term) : '';
+    });
     root.addEventListener('click', event => {
       const timetable = event.target.closest('[data-use-timetable]');
       if (timetable) {
@@ -227,18 +236,18 @@
         row.querySelector('[name=role]').value = person.role;
         changed();
       }
-      const confirm = event.target.closest('[data-confirm-arrival]');
+      const confirm = event.target.closest('[data-confirm-change]');
       if (!confirm) return;
       run(async () => {
         const row = confirm.closest('[data-team-row]'), id = row.dataset.staffId;
-        const type = row.querySelector('[name=arrivalType]').value;
-        const term = Number(row.querySelector('[name=arrivalTerm]').value), role = row.querySelector('[name=role]').value.trim();
-        if (!['technology-start', 'cover'].includes(type) || ![1, 2, 3, 4].includes(term) || !role) {
-          throw new Error('Choose a confirmed new-staff or cover status and term, and enter the teaching area or role.');
+        const type = row.querySelector('[name=changeType]').value;
+        const term = Number(row.querySelector('[name=changeTerm]').value), role = row.querySelector('[name=role]').value.trim();
+        if (!changeTypes.includes(type) || ![1, 2, 3, 4].includes(term) || !role) {
+          throw new Error('Choose a confirmed staffing change and effective term, and enter the teaching area or role.');
         }
         if (!Number.isInteger(state.profileVersions?.[id])) throw new Error('Refresh profile suggestions or compare saved timetables in Staff Profiles before confirming this person.');
         const current = metadata();
-        const result = await request('staffing/profiles/' + encodeURIComponent(id) + '/arrival', 'POST', {
+        const result = await request('staffing/profiles/' + encodeURIComponent(id) + '/change', 'POST', {
           version: state.profileVersions[id], year: Number($('year').value), type, term, role
         });
         state.profileVersions[id] = result.version;
@@ -247,7 +256,8 @@
         renderTeamChoices($('person').value);
         renderSuggestions(current.selected, current.wording);
         $('preview-panel').hidden = true;
-        $('status').textContent = 'Confirmed history saved to Staff Profiles and listed under New staff. Tick the entry to include it in the article. Your prose and team edits are unchanged; Save draft keeps the team list.';
+        const section = ['technology-start', 'cover'].includes(type) ? 'New staff' : 'Leaving staff and staff going on leave';
+        $('status').textContent = 'Confirmed history saved to Staff Profiles and listed under ' + section + '. Tick the entry to include it in the article. Your prose and team edits are unchanged; Save draft keeps the team list.';
       });
     });
     $('refresh').addEventListener('click', () => run(async () => {
