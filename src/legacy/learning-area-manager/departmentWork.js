@@ -89,8 +89,8 @@ function renderDepartmentWork(options) {
           Save draft writes your edited text and selections to this year's Overall Technology audit row and working file.</p>
           <label>Article prose<textarea id="work-text" rows="18" maxlength="100000"></textarea></label>
           <div class="la-document-actions"><button type="submit">Save draft</button>
-            <button type="button" id="work-build">Build article</button>
-            <button type="button" id="work-submit">Submit saved draft for HOLA review</button></div>
+            <button type="button" id="work-build">Build article</button></div>
+          <p id="work-save-status" role="status" aria-live="polite"></p>
         </fieldset>
       </form>
       <section id="work-preview-panel" hidden><h3>Revised wording preview</h3>

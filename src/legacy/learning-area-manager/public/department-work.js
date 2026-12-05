@@ -46,7 +46,10 @@
   }
   function changed() {
     dirty = true;
-    if (builder) $('preview-panel').hidden = true;
+    if (builder) {
+      $('preview-panel').hidden = true;
+      $('save-status').textContent = '';
+    }
   }
   $('form').addEventListener('input', event => {
     if (builder && (event?.target?.id === 'work-person' || event?.target?.closest('[data-change-row]'))) return;
@@ -204,6 +207,7 @@
       <p>HOLA review: ${e(row.review)}. Sent to editor: ${row.editorPresence?.sent === true ? 'Yes' : row.editorPresence?.sent === false ? 'No' : 'Not verified'}.</p>`;
     $('fields').disabled = false;
     $('preview-panel').hidden = true;
+    $('save-status').textContent = '';
     dirty = false;
   }
   function renderTeamChoices(chosen) {
@@ -445,18 +449,22 @@
     $('form').addEventListener('submit', event => {
       event.preventDefault();
       run(async () => {
-        const row = await request($('year').value + '/builder', 'PUT', {
-          version: state.row.version, builder: metadata(), title: $('title').value, text: $('text').value
-        });
+        $('save-status').textContent = 'Saving draft...';
+        let row;
+        try {
+          row = await request($('year').value + '/builder', 'PUT', {
+            version: state.row.version, builder: metadata(), title: $('title').value, text: $('text').value
+          });
+        } catch (error) {
+          $('save-status').textContent = 'Save failed: ' + error.message;
+          throw error;
+        }
         state.row = row; renderBuilder();
-        $('status').textContent = 'Draft and selections saved to the same Overall Technology record and Technology working folder.';
+        const message = `Draft version ${row.version} saved for ${row.year} in the working folder.`;
+        $('save-status').textContent = message;
+        $('status').textContent = message;
       });
     });
-    $('submit').addEventListener('click', () => run(async () => {
-      if (dirty) throw new Error('Save your draft before submitting it for HOLA review.');
-      state.row = await request('contributions/' + state.row.id + '/submit', 'POST', { version: state.row.version });
-      renderBuilder(); $('status').textContent = 'Awaiting HOLA review. This does not mark the article as sent to editor.';
-    }));
     $('connect').addEventListener('click', () => run(async () => {
       if (!discard()) { $('status').textContent = 'Google connection cancelled; keep your unsaved text.'; return; }
       google = await request('google/config');
