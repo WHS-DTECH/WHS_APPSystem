@@ -236,6 +236,7 @@
 .la-work-editor textarea { resize: vertical; }
 .la-work-editor :focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
 .la-work-editor .la-work-row { padding: 12px; border: 1px solid #a8c0b3; border-radius: 6px; }
+.la-work-editor section.la-work-row { margin: 16px 0; }
 .la-work-editor .la-work-selection { padding: 8px; background: #edf2ef; font-weight: 400; }
 .la-work-selection span { display: block; margin-top: 6px; }
 #work-preview-panel { border-top: 2px solid #8eaa9d; margin-top: 24px; padding-top: 12px; }
