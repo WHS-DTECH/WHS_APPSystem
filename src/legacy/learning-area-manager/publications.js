@@ -88,7 +88,7 @@ function emailPreview(year, findings, test = false) {
   return { subject: `[Technology Publications] ${test ? 'TEST - ' : ''}${year} missing image files`, text, html: '<pre>' + escape(text) + '</pre>' };
 }
 
-function createPublications({ query, drive = createPublicationDrive(), connection, sendEmail, staffingHistory,
+function createPublications({ query, drive = createPublicationDrive(), connection, sendEmail, staffingHistory, teachingAssignments,
   scheduledIdentity, baseUrl = '/whs-learning-area-manager/api/publications/google' } = {}) {
   let ready;
   async function initialize() {
@@ -132,7 +132,10 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     return (await query('SELECT * FROM la_publication_contributions WHERE year=$1 ORDER BY discipline,id', [yearValue(year)])).rows.map(unpack);
   }
   function authorize(req, row) {
-    if (!req.canViewStaffOverview && (!req.team?.myId || req.team.myId !== row.leadId)) throw failure('Contribution not found or not assigned to you.', 404);
+    if (!req.canViewStaffOverview && (!req.team?.myId ||
+        (req.team.myId !== row.leadId && !row.contributors?.some(person => person.id === req.team.myId)))) {
+      throw failure('Contribution not found or not assigned to you.', 404);
+    }
   }
   async function get(req, id) {
     await initialize();
@@ -166,14 +169,62 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     try { return await action(row, async changed => { row = await persist(changed, lease); return row; }); }
     finally { await query('UPDATE la_publication_contributions SET lease=NULL,lease_until=NULL WHERE id=$1 AND lease=$2', [id, lease]); }
   }
+  const teamPeople = req => req.team.people.filter(person => person.departments.some(name => name.toLowerCase() === 'technology'))
+    .map(({ id, name }) => ({ id, name }));
+  const uniquePeople = people => [...new Map(people.map(person => [person.id, { id: person.id, name: person.name }])).values()];
+  function automaticContributors(row, suggestions, status, leadId = row.leadId, people = []) {
+    const saved = row.contributors || [];
+    const available = uniquePeople([...saved, ...people, ...suggestions]);
+    const ids = new Set([...(status === 'verified' ? [] : saved.map(person => person.id)), ...suggestions.map(person => person.id)]);
+    if (leadId && row.leadSource !== 'timetable') ids.add(leadId);
+    return [...ids].map(id => available.find(person => person.id === id) || { id, name: 'Staff Profile unavailable' });
+  }
+  async function syncContributors(req, year) {
+    const rows = await list(year);
+    let source;
+    try {
+      if (!teachingAssignments) throw failure('Year-specific KAMAR teaching assignments are not configured.', 503);
+      source = await teachingAssignments(yearValue(year));
+      if (source.year !== yearValue(year)) throw failure('The teaching assignment year could not be verified.', 503);
+    } catch (error) {
+      console.error('Publication contributor evidence unavailable:', error.code || error.name);
+      source = { year: yearValue(year), status: 'needs-confirmation', coveredTerms: [], people: [], disciplines: {},
+        warnings: ['KAMAR teaching assignments could not be verified. Existing saved assignments are retained.'] };
+    }
+    const people = uniquePeople([...teamPeople(req), ...source.people]);
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index];
+      if (!['dtech', 'text', 'food', 'hard'].includes(row.discipline)) continue;
+      const suggestions = source.disciplines[row.discipline] || [];
+      const evidence = { status: source.status, coveredTerms: source.coveredTerms, warnings: source.warnings, suggestions };
+      const contributors = row.contributorsOverride
+        ? (row.contributors || []).map(person => people.find(item => item.id === person.id) || person)
+        : automaticContributors(row, suggestions, source.status, row.leadId, people);
+      const leadSource = row.leadSource || (row.leadId ? 'hola' : 'timetable');
+      const leadId = leadSource === 'hola' ? row.leadId : contributors.length === 1 ? contributors[0].id : null;
+      if (digest([row.contributors, row.contributorEvidence, row.leadId, row.leadSource]) ===
+          digest([contributors, evidence, leadId, leadSource])) continue;
+      const { id, year: recordYear, discipline, version, leadId: oldLead, ...data } = {
+        ...row, contributors, contributorEvidence: evidence, leadSource
+      };
+      const saved = await query(`UPDATE la_publication_contributions SET data=$2,lead_id=$3,version=version+1,updated_at=now()
+        WHERE id=$1 AND version=$4 AND (lease IS NULL OR lease_until<now()) RETURNING *`, [id, data, leadId, version]);
+      if (!saved.rows.length) throw failure('A contribution changed while refreshing its contributors. Reload before continuing.', 409);
+      rows[index] = unpack(saved.rows[0]);
+    }
+    return rows;
+  }
   async function snapshot(req, year) {
     const settings = await yearData(year);
-    const rows = (await list(year)).filter(row => req.canViewStaffOverview || (req.team.myId && row.leadId === req.team.myId));
+    const rows = (await syncContributors(req, year)).filter(row => req.canViewStaffOverview ||
+      (req.team.myId && (row.leadId === req.team.myId || row.contributors?.some(person => person.id === req.team.myId))));
+    const people = uniquePeople([...teamPeople(req), ...rows.flatMap(row =>
+      [...(row.contributors || []), ...(row.contributorEvidence?.suggestions || [])])]);
     return { year: yearValue(year), deadline: settings.deadline, hola: req.canViewStaffOverview, schoolEmail: req.user.email,
       workingYearId: Number(year) === 2026 ? WORKING_2026 : rows.find(row => row.workingYearId)?.workingYearId,
       settings: req.canViewStaffOverview ? settings : undefined,
-      people: req.canViewStaffOverview ? req.team.people.filter(person => person.departments.some(name => name.toLowerCase() === 'technology')).map(({ id, name }) => ({ id, name })) : [],
-      rows: rows.map(row => ({ ...row, nextAction: nextAction(row) })) };
+      people: req.canViewStaffOverview ? people : uniquePeople(rows.flatMap(row => row.contributors || [])),
+      rows: rows.map(row => ({ ...row, canSubmit: req.canViewStaffOverview || row.leadId === req.team.myId, nextAction: nextAction(row) })) };
   }
   async function story(req, year) {
     await initialize();
@@ -296,6 +347,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   }
   async function submit(req, id, version) {
     const result = await mutate(req, id, version, async (row, save) => {
+      if (!row.leadId && row.contributors?.length > 1) throw failure('Ask the HOLA to nominate a lead before submitting this shared article.', 409);
+      if (!req.canViewStaffOverview && row.leadId !== req.team.myId) throw failure('Only the nominated lead may submit the shared article for review.', 403);
       if ((row.year !== 2027 && !(req.canViewStaffOverview && row.discipline === 'overall' && row.builder)) ||
           !row.articleId || !row.text.trim()) throw failure('Save the article text before submitting. Original 2026 articles remain read-only.');
       if (row.review === 'ready') throw failure('This article is already approved.', 409);
@@ -330,8 +383,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   async function review(req, id, input) {
     requireHola(req);
     return mutate(req, id, input.version, async (row, save) => {
-      const validLead = input.leadId === null || req.team.people.some(person => person.id === input.leadId &&
-        person.departments.some(name => name.toLowerCase() === 'technology'));
+      const people = uniquePeople([...teamPeople(req), ...(row.contributors || []), ...(row.contributorEvidence?.suggestions || [])]);
+      const validLead = input.leadId === null || people.some(person => person.id === input.leadId);
       if (!validLead || !['pending', 'changes', 'ready'].includes(input.review) || ![true, false, null].includes(input.photosRequired) ||
           typeof input.notes !== 'string' || input.notes.length > 10000 ||
           typeof input.internalDue !== 'string' || (input.internalDue && (!/^\d{4}-\d{2}-\d{2}$/.test(input.internalDue) ||
@@ -339,8 +392,24 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         throw failure('Check the assigned lead, due date, photo requirement and review notes.');
       }
       if (input.review === 'ready' && row.state !== 'submitted') throw failure('The article must be submitted before it can be ready for the editor.');
+      let assignment = {};
+      if (['dtech', 'text', 'food', 'hard'].includes(row.discipline)) {
+        const mode = input.contributorMode ?? (row.contributorsOverride ? 'manual' : 'timetable');
+        if (!['manual', 'timetable'].includes(mode) || (input.contributorIds !== undefined &&
+            (!Array.isArray(input.contributorIds) || input.contributorIds.length > 100 ||
+             new Set(input.contributorIds).size !== input.contributorIds.length ||
+             input.contributorIds.some(id => typeof id !== 'string' || !people.some(person => person.id === id))))) {
+          throw failure('Choose verified Staff Profiles for the shared article contributors.');
+        }
+        const contributors = mode === 'manual'
+          ? (input.contributorIds || (row.contributors || []).map(person => person.id)).map(id => people.find(person => person.id === id))
+          : automaticContributors({ ...row, leadSource: 'hola' }, row.contributorEvidence?.suggestions || [],
+            row.contributorEvidence?.status, input.leadId, people);
+        if (input.leadId && !contributors.some(person => person.id === input.leadId)) throw failure('Choose the lead from this article\'s contributors.');
+        assignment = { contributors, contributorsOverride: mode === 'manual', leadSource: 'hola' };
+      }
       return save({ ...row, leadId: input.leadId, review: input.review, notes: input.notes,
-        internalDue: input.internalDue, photosRequired: input.photosRequired });
+        internalDue: input.internalDue, photosRequired: input.photosRequired, ...assignment });
     });
   }
   async function decide(req, id, input) {

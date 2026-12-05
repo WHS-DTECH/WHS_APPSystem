@@ -18,6 +18,10 @@
   const date = value => value ? new Intl.DateTimeFormat('en-NZ', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)) + ' NZ time' : 'Not set';
   const option = (value, label, chosen) => `<option value="${e(value)}"${String(chosen ?? '') === String(value) ? ' selected' : ''}>${e(label)}</option>`;
   const count = check => check ? `${check.countVerified === false ? 'File count unverified' : (check.separate?.length || 0) + ' files'} - ${check.status}${check.error ? ': ' + check.error : ''}` : 'Not yet checked';
+  const leadName = row => state.people.find(person => person.id === row.leadId)?.name ||
+    row.contributors?.find(person => person.id === row.leadId)?.name || 'Not nominated';
+  const contributorNames = row => row.contributors?.length ? row.contributors.map(person => person.name).join(', ') :
+    row.leadId ? leadName(row) : 'Unassigned';
   function localDate(value) {
     if (!value) return '';
     const parts = new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit',
@@ -60,9 +64,10 @@
       ? `${expected.filter(row => row.editorPresence?.sent === true).length} of ${expected.length} articles sent to editor. Review and photo completeness are independent.`
       : 'Only contributions assigned to your verified school staff identity are shown.';
     $('table').innerHTML = state.rows.length ? `<table class="la-budget-table la-publication-table"><thead><tr>
-      <th>Contribution and lead</th><th>Article</th><th>Separate images</th><th>HOLA review</th><th>Sent to editor</th><th>Next action</th>
+      <th>Contribution, contributors and lead</th><th>Article</th><th>Separate images</th><th>HOLA review</th><th>Sent to editor</th><th>Next action</th>
       </tr></thead><tbody>${state.rows.map(row => `<tr><th scope="row"><button type="button" class="la-publication-open" data-record="${e(row.id)}">${e(labels[row.discipline])}</button>
-        <p>${e(state.people.find(person => person.id === row.leadId)?.name || (row.leadId ? state.hola ? 'Lead unavailable in current directory' : 'Assigned to you' : 'Unassigned'))}</p>
+        <p>${e(contributorNames(row))}</p>${row.contributors?.length ? `<small>Lead: ${e(leadName(row))}</small><br>` : ''}
+        ${row.contributorEvidence?.status === 'needs-confirmation' ? '<small>Needs HOLA confirmation</small><br>' : ''}
         <small>Internal due: ${e(row.internalDue || 'Not set')}</small></th>
         <td>${e(articles[row.state])}<br>${fileLink(row.articleId || row.editorEntryId, row.title)}</td>
         <td>Working: ${e(count(row.workingCheck))}<br>Pounamu: ${e(count(row.editorCheck))}</td>
@@ -128,14 +133,18 @@
     const editable = row.year === 2027 && row.review !== 'ready';
     panel.hidden = false;
     panel.innerHTML = `<h3 tabindex="-1">${e(labels[row.discipline])} - ${e(row.title)}</h3>
+      <p>Contributors: ${e(contributorNames(row))}<br>Lead: ${e(leadName(row))}</p>
+      ${row.contributorEvidence ? `<p>${row.contributorsOverride ? 'HOLA contributor override. ' : 'Year-specific KAMAR timetable assignments. '}
+        ${row.contributorEvidence.status === 'needs-confirmation' ? 'Needs HOLA confirmation.' : 'Verified timetable coverage across all four terms.'}</p>
+        <ul>${row.contributorEvidence.warnings.map(message => `<li>${e(message)}</li>`).join('')}</ul>` : ''}
       <p>School deadline: ${e(date(state.deadline))}<br>Internal due: ${e(row.internalDue || 'Not set')}</p>
       <p>${fileLink(row.articleId || row.editorEntryId, 'Open article')} ${fileLink(row.editorPresence?.articleId, 'Article filed in Pounamu')}
         ${folderLink(row.workingFolderId, 'Working folder')} ${folderLink(row.editorPresence?.folderId || state.settings?.editorFolderId, 'Pounamu submission folder')}</p>
       <p>${e(row.initialNote || '')}</p><h4>HOLA review notes</h4><p class="la-publication-text">${e(row.notes || 'No review notes yet.')}</p>
       ${editable ? `<form id="pub-draft-form" class="la-publication-form"><label>Title<input id="pub-title" maxlength="200" value="${e(row.title)}" required></label>
         <label>Article text<textarea id="pub-text" maxlength="100000" rows="12" required>${e(row.text)}</textarea></label>
-        <div class="la-document-actions"><button type="submit">Save draft</button><button type="button" id="pub-submit"${row.articleId ? '' : ' disabled'}>Submit saved draft for review</button></div>
-        <p>Save your changes before submitting. Text and photos stay on this same record. Editing a submitted draft returns it to Draft.</p></form>
+        <div class="la-document-actions"><button type="submit">Save draft</button><button type="button" id="pub-submit"${row.articleId && row.canSubmit && !(row.contributors?.length > 1 && !row.leadId) ? '' : ' disabled'}>Submit saved draft for review</button></div>
+        <p>All contributors edit this same draft. Only the nominated lead or HOLA submits it for review. Save changes first. Editing a submitted draft returns it to Draft.</p></form>
         <form id="pub-image-form" class="la-publication-form"><h4>Add a separate photo</h4>
         <label>JPG or PNG (under 8 MB)<input name="image" type="file" accept="image/jpeg,image/png" required></label>
         <label>Caption<textarea name="caption" maxlength="2000" rows="2"></textarea></label>
@@ -152,6 +161,12 @@
         '<p>No portal photo details recorded. Existing Drive images are listed below; captions and publication clearance remain unverified.</p>'}
       ${checkPanel(row, 'working')}${checkPanel(row, 'editor')}
       ${state.hola && !portal ? `<form id="pub-review-form" class="la-publication-form"><h4>HOLA review and assignment</h4>
+        ${row.contributorEvidence ? `<label>Contributor assignment<select name="contributorMode">
+          ${option('timetable', 'Use year-specific timetable suggestions', row.contributorsOverride ? 'manual' : 'timetable')}
+          ${option('manual', 'Preserve HOLA contributor override', row.contributorsOverride ? 'manual' : 'timetable')}</select></label>
+          <fieldset id="pub-contributors"><legend>Contributors to this one shared article</legend>
+          ${state.people.map(person => `<label><input type="checkbox" name="contributorIds" value="${e(person.id)}"${row.contributors?.some(item => item.id === person.id) ? ' checked' : ''}${row.contributorsOverride ? '' : ' disabled'}> ${e(person.name)}</label>`).join('')}
+          </fieldset><p>Choose HOLA override to change contributors. The lead must be one of the selected contributors. New timetable suggestions never replace a HOLA override.</p>` : ''}
         <label>Assigned lead<select name="leadId">${option('', 'Unassigned', row.leadId)}${state.people.map(person => option(person.id, person.name, row.leadId)).join('')}</select></label>
         <label>Internal due date<input name="internalDue" type="date" value="${e(row.internalDue)}"></label>
         <label>Separate photos required<select name="photosRequired">${[['', 'To confirm'], ['true', 'Yes'], ['false', 'No']].map(([value, label]) => option(value, label, row.photosRequired)).join('')}</select></label>
@@ -184,10 +199,14 @@
         await load(); $('status').textContent = 'Photo details saved.';
       });
     });
+    $('review-form')?.elements.contributorMode?.addEventListener('change', event => {
+      for (const input of $('contributors').querySelectorAll('input')) input.disabled = event.target.value !== 'manual';
+    });
     $('review-form')?.addEventListener('submit', event => { event.preventDefault(); run(async () => {
       if (dirty) throw new Error('Save article text changes before updating the review.');
-      const data = Object.fromEntries(new FormData(event.target));
+      const form = new FormData(event.target), data = Object.fromEntries(form);
       await request(path + '/review', { method: 'PUT', body: { ...data, leadId: data.leadId || null,
+        ...(row.contributorEvidence ? { contributorIds: form.getAll('contributorIds') } : {}),
         photosRequired: data.photosRequired === '' ? null : data.photosRequired === 'true', version: row.version } });
       await load(); $('status').textContent = 'Review and assignment saved. Refresh the audit to rerun image checks.';
     }); });

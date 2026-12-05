@@ -1892,6 +1892,34 @@ current verified Technology HOLA leadership (administrator status alone is not
 sufficient). Staff see only contributions assigned to their uniquely verified
 current staff identity, and may save an additional story for later.
 
+Discipline contributions (DTECH/COMP, TEXT, FOOD/HOSP and Hard Materials) use
+the selected year's **KAMAR Teacher Timetable** evidence to suggest contributors.
+The existing timetable parser and subject-family mapping include verified
+teaching from any term, including cover and mixed senior subject lines.
+Preserved datasets, dated timetable versions and year-matched uploaded rows
+are read from KAMAR; one year's current timetable is never substituted for
+another year. Names and stable staff IDs use the same directory records as
+Staff Profiles, including former staff. Ambiguous identities are not guessed.
+
+One shared article remains on each existing year/discipline audit row.
+Contributors can edit the same draft and add photos; the HOLA nominates one
+lead to coordinate and submit it for review. A sole suggested contributor is
+the initial lead. Multiple contributors require a HOLA lead nomination.
+Existing 2026 articles stay read-only in the portal, and assigning contributors
+does not change their article IDs, review, photos or **Sent to editor** status.
+
+Opening/reloading either audit or portal refreshes timetable suggestions
+without requiring a Google Drive connection. The HOLA can choose **Preserve
+HOLA contributor override**, select contributors and nominate their lead.
+Later uploads refresh suggestions without replacing that override or a saved
+lead choice. Missing full-year coverage, unreadable evidence or unavailable
+history shows **Needs HOLA confirmation** and retains saved assignments while
+adding newly verified suggestions in automatic mode. A year without evidence
+does not borrow the previous year's contributors. Assignment updates use
+version checks and respect existing contribution leases; they never rewrite
+article prose or Drive files. Publication assignments remain in LA Manager;
+KAMAR is read-only for this feature.
+
 **My DEPT Work** is a HOLA-only tab in Tech Publications. Its first feature,
 the **Overall Technology Article Builder**, keeps one editable draft per year
 on the existing Overall Technology audit contribution. Select publication
