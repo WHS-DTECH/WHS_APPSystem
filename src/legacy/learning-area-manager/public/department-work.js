@@ -203,8 +203,9 @@
       ${!yearFolderId ? `<p>The ${$('year').value} working folder is created on the first saved draft.</p>` : ''}
       ${row.archiveOriginal ? `<p>Historical 2026 original (unchanged):
         <a href="https://drive.google.com/file/d/${e(row.archiveOriginal.articleId || row.archiveOriginal.editorEntryId)}/view" target="_blank" rel="noopener noreferrer">Original article</a>.
-        The new builder draft needs its own manual Pounamu handoff.</p>` : ''}
-      <p>HOLA review: ${e(row.review)}. Sent to editor: ${row.editorPresence?.sent === true ? 'Yes' : row.editorPresence?.sent === false ? 'No' : 'Not verified'}.</p>`;
+        The year's Pounamu article is tracked independently of newer working drafts.</p>` : ''}
+      <p>Sent to editor (${e(row.year)} article): ${row.editorPresence?.sent === true ? 'Yes' : row.editorPresence?.sent === false ? 'No' : 'Not verified'}.
+      Refresh Publication Audit to recheck the Pounamu folder.</p>`;
     $('fields').disabled = false;
     $('preview-panel').hidden = true;
     $('save-status').textContent = '';

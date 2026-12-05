@@ -271,18 +271,23 @@ test('publication audit bolds only the lead and restricts its picker to current 
   const unselected = { id: 'unselected', name: 'Unticked current teacher' };
   const row = { id: 'shared-text', discipline: 'text', year: 2026, title: 'Shared article', leadId: lead.id,
     leadSource: 'hola', leadCandidates: [lead], contributors: [lead, consulting], images: [], notes: '', internalDue: '',
-    review: 'pending', state: 'submitted', editorPresence: { sent: true },
+    review: 'pending', state: 'submitted', articleId: 'working-text', editorPresence: { sent: true, articleId: 'annual-text' },
     contributorEvidence: { status: 'verified', warnings: [], suggestions: [lead, consulting] } };
   const snapshot = { rows: [row], year: 2026, hola: true, people: [lead, consulting, unselected], settings: {}, deadline: '' };
-  vm.runInNewContext(fs.readFileSync(require.resolve('./public/publications.js'), 'utf8'), {
+  const client = fs.readFileSync(require.resolve('./public/publications.js'), 'utf8');
+  const context = {
     document: { getElementById: element }, URL, URLSearchParams, Intl, FormData,
     location: { search: '?year=2026', href: 'https://school.example/module/technology-publications?year=2026' },
     window: { addEventListener() {}, confirm: () => true },
     fetch: async input => Response.json(input.endsWith('/google/config') ? { connected: true } : snapshot)
-  });
+  };
+  vm.runInNewContext(client, context);
   const settle = () => new Promise(resolve => setImmediate(resolve));
   await settle();
   const table = element('pub-table').innerHTML;
+  assert.doesNotMatch(table, /<th>HOLA review<\/th>|Awaiting HOLA review \(Pending\)/);
+  assert.equal((table.match(/<th>/g) || []).length, 5);
+  assert.match(table, /href="https:\/\/drive.google.com\/file\/d\/annual-text\/view"[^>]*>Yes<\/a>/);
   assert.match(table, /class="la-publication-contributors"><strong>Lead &amp; Teacher<\/strong>, Consult &lt;Teacher&gt;<\/p>/);
   assert.doesNotMatch(table, /<strong>Consult/);
   element('record-button').listeners.click();
@@ -290,6 +295,7 @@ test('publication audit bolds only the lead and restricts its picker to current 
   assert.match(picker, /value="lead" selected/);
   assert.doesNotMatch(picker, /value="consulting"|value="unselected"/);
   assert.match(element('pub-detail').innerHTML, /Current Staff ticked and saved for 2026/);
+  assert.match(element('pub-detail').innerHTML, /HOLA review and assignment/);
   row.leadId = consulting.id;
   row.leadCandidates = [];
   row.leadWarning = 'Saved lead retained; needs HOLA confirmation.';
@@ -299,6 +305,12 @@ test('publication audit bolds only the lead and restricts its picker to current 
   assert.match(picker, /value="consulting" selected>Consult &lt;Teacher&gt; \(saved lead; needs confirmation\)/);
   assert.match(element('pub-detail').innerHTML, /Saved lead retained; needs HOLA confirmation/);
   assert.match(element('pub-detail').innerHTML, /No eligible current staff are selected yet/);
+  element('la-publications').dataset.portal = 'true';
+  vm.runInNewContext(client, context);
+  await settle();
+  assert.match(element('pub-table').innerHTML, /<th>HOLA review<\/th>/);
+  assert.match(element('pub-table').innerHTML, /Awaiting HOLA review \(Pending\)/);
+  assert.equal((element('pub-table').innerHTML.match(/<th>/g) || []).length, 6);
 });
 
 test('MONTY endpoints require module teacher access, use the signed-in identity and return explicit failures', async () => {

@@ -1956,8 +1956,9 @@ Each Overall builder save creates a new Word file named
 `[Article title] - Draft [saved record version].docx` from the visible prose.
 Earlier files, including files edited directly in Drive, are never overwritten.
 The same annual audit record and builder reopen the latest saved file and
-selections. Each new file needs its own Pounamu handoff; an earlier draft's
-handoff never marks the latest draft Sent to editor. Other staff-portal
+selections. **Sent to editor** tracks the year's article in Pounamu, not
+whether the latest working draft has been filed. Saving a newer draft preserves
+the recorded annual handoff and its image checks. Other staff-portal
 contributions still update their existing file with Drive conflict protection.
 The builder has no separate HOLA-review submission button. A successful Save
 draft shows the saved record version and publication year beneath the save
@@ -2117,9 +2118,9 @@ contribution subfolders are reused or created as needed. Folder shortcuts cannot
 be upload destinations or escape the working archive; original sharing is never
 changed. Existing 2026 originals are read-only in the portal.
 The 2026 Overall builder instead creates a **new** working article, preserving
-the historical original link. It clears the old editor-copy handoff identity
-for that contribution; only filing the new article or its shortcut in Pounamu
-marks the revised builder draft Sent to editor.
+the historical original link and the year's Pounamu handoff identity.
+The annual article can remain **Sent to editor** while newer working drafts
+are still being prepared.
 
 Staff save title/text as a Word draft, then add separate JPG/PNG photos,
 captions, names where needed and publication-clearance status to that same
@@ -2138,9 +2139,15 @@ folder. Pounamu is a **read-only audit source, never a staff storage or upload
 destination**. Its 2026 Technology folder is
 `1sROVM6A9B62wor8xv6amEPYV-mJcD6bh`; configure the 2027 folder when available.
 Refresh detects exact article IDs or shortcuts to them in that folder or its
-discipline subfolders. The verified historical 2026 editor copies are separately
-identified; similar names alone never establish a handoff. **Sent to editor**
-is independent of both **Ready for editor** and photo completeness.
+discipline subfolders, including earlier saved builder files, recorded annual
+editor files and historical 2026 originals retained by the builder.
+Previously confirmed annual editor IDs
+remain tracked across newer draft saves, but a refresh marks No if none of those
+article files are still present. Similar names alone never establish a handoff.
+**Sent to editor** is independent of the latest working draft, **Ready for editor**
+and photo completeness. A confirmed **Yes** links to the actual annual file
+found in Pounamu. The Publication Audit omits the HOLA review column;
+staff-portal review status and the detail-panel review/assignment controls remain.
 
 Each user explicitly connects their own school Google account. Publication
 consent requests `openid email https://www.googleapis.com/auth/drive`, needed
