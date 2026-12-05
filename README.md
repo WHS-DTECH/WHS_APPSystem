@@ -1950,7 +1950,12 @@ latest confirmed profile facts and refuse retracted selections. Profile
 private context is never supplied to the prose builder.
 
 The same Publication Audit / Source Links / My DEPT Work tabs sit below the
-builder banner and retain the selected publication year. Team dropdown labels
+builder banner and retain the selected publication year. Within the Overall
+Technology builder, stacked **Department Highlight**, **Technology Team** and
+**Looking Ahead** tabs switch sections without discarding edits. The team tab
+includes arrivals and leave/departures; the article prose and Save/Build controls
+remain shared below the tabs. Arrow keys, Home and End navigate the tabs, and
+validation opens the section containing an invalid field. Team dropdown labels
 show confirmed Technology arrivals, cover, leave and departure terms for that year. Unconfirmed later
 first timetable appearances are labelled **Needs HOLA confirmation**, never
 treated as confirmed new-staff publication entries.

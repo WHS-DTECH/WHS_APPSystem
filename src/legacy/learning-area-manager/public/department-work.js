@@ -204,6 +204,31 @@
     }
   });
   if (builder) {
+    const tabs = [...root.querySelectorAll('[data-work-tab]')];
+    function activateTab(selected, focus = false) {
+      tabs.forEach(tab => {
+        const active = tab === selected;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+      });
+      if (focus) selected.focus();
+    }
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => activateTab(tab));
+      tab.addEventListener('keydown', event => {
+        const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length,
+          Home: 0, End: tabs.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        activateTab(tabs[next], true);
+      });
+    });
+    $('form').addEventListener('invalid', event => {
+      const panel = event.target.closest('[role=tabpanel]');
+      const tab = panel && tabs.find(item => item.getAttribute('aria-controls') === panel.id);
+      if (tab) activateTab(tab);
+    }, true);
     $('year').value = ['2026', '2027'].includes(params.get('year')) ? params.get('year') : '2026';
     $('year').addEventListener('change', () => {
       if (!discard()) { $('year').value = String(state.row.year); return; }
@@ -275,14 +300,16 @@
         ? 'Profile suggestions refreshed; your selections and prose are unchanged.'
         : 'Profile suggestions refreshed. The saved article changed elsewhere; keep your text and reload before saving.';
     }));
-    $('build').addEventListener('click', () => run(async () => {
+    $('build').addEventListener('click', () => {
       if (!$('form').reportValidity()) { $('status').textContent = 'Check the highlighted article fields.'; return; }
-      const preview = await request($('year').value + '/builder/preview', 'POST', { version: state.row.version, builder: metadata() });
-      $('preview').value = preview.text;
-      $('preview-panel').hidden = false;
-      $('preview-panel').scrollIntoView({ block: 'start', behavior: 'smooth' });
-      $('status').textContent = 'Preview ready. Your edited prose has not been replaced.';
-    }));
+      run(async () => {
+        const preview = await request($('year').value + '/builder/preview', 'POST', { version: state.row.version, builder: metadata() });
+        $('preview').value = preview.text;
+        $('preview-panel').hidden = false;
+        $('preview-panel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+        $('status').textContent = 'Preview ready. Your edited prose has not been replaced.';
+      });
+    });
     $('apply').addEventListener('click', () => {
       $('text').value = $('preview').value; changed();
       $('status').textContent = 'Preview applied to editable prose. Save draft to keep it.';

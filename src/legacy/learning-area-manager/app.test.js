@@ -9,16 +9,27 @@ const { renderPgc } = require('./pgc');
 
 test('builder team choices label confirmed year-specific starts and cover, preserve edits on refresh and carry the year across tabs', async () => {
   const elements = new Map();
+  const tabIds = ['work-tab-highlight', 'work-tab-team', 'work-tab-ahead'];
+  let focused;
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
       id, value: '', innerHTML: '', textContent: '', checked: false, disabled: false, isConnected: true,
-      dataset: { base: '/module/' }, listeners: {}, children: [],
+      dataset: { base: '/module/' }, listeners: {}, children: [], attributes: {},
       addEventListener(name, handler) { this.listeners[name] = handler; },
-      querySelectorAll() { return []; }, matches() { return false; },
+      querySelectorAll(selector) { return id === 'la-article-builder' && selector === '[data-work-tab]' ? tabIds.map(element) : []; },
+      getAttribute(name) { return this.attributes[name]; },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      focus() { focused = id; },
+      scrollIntoView() {},
+      matches() { return false; },
       insertAdjacentHTML(_where, html) { this.innerHTML += html; }
     });
     return elements.get(id);
   }
+  tabIds.forEach((id, index) => {
+    element(id).attributes['aria-controls'] = id.replace('-tab-', '-panel-');
+    element(id.replace('-tab-', '-panel-')).hidden = index !== 0;
+  });
   for (const [id, path] of [['pub-audit-tab', '?tab=audit'], ['pub-sources-tab', '?tab=sources'],
     ['pub-dept-work', '/my-dept-work']]) {
     element(id).href = 'https://school.example/module/technology-publications' + path;
@@ -26,12 +37,17 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   const people = [{ id: '1', name: 'New Teacher', role: 'Digital Technology' },
     { id: '2', name: 'Cover Teacher', role: 'Textiles' }, { id: '3', name: 'Unconfirmed Teacher', role: '' }];
   const confirmations = [];
+  const previews = [];
   let refreshed = false;
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/department-work.js'), 'utf8'), {
     document: { getElementById: element }, URL, URLSearchParams,
     location: { search: '?year=2026', href: 'https://school.example/module/technology-publications/my-dept-work?year=2026' },
     history: { replaceState() {} }, window: { addEventListener() {}, confirm: () => true },
     fetch: async (input, options) => {
+      if (input.endsWith('/builder/preview')) {
+        previews.push(JSON.parse(options.body));
+        return Response.json({ text: 'Preview only' });
+      }
       if (input.endsWith('/staffing/profiles/2/change')) {
         confirmations.push(JSON.parse(options.body));
         const entry = {
@@ -104,6 +120,30 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.match(element('work-arrivals').innerHTML, /Cover Teacher - Temporary cover/);
   assert.doesNotMatch(element('work-arrivals').innerHTML, /Temporary leave/);
   assert.match(element('work-person').innerHTML, /Temporary leave: Term 3, 2026/);
+  assert.equal(element('work-text').value, 'My edited prose');
+  element('work-headline').value = 'Edited department highlight';
+  element('work-ahead').value = 'Edited next-year plans';
+  element('work-tab-team').listeners.click();
+  assert.equal(element('work-panel-highlight').hidden, true);
+  assert.equal(element('work-panel-team').hidden, false);
+  assert.equal(element('work-tab-team').getAttribute('aria-selected'), 'true');
+  element('work-tab-team').listeners.keydown({ key: 'End', preventDefault() {} });
+  assert.equal(focused, 'work-tab-ahead');
+  assert.equal(element('work-panel-ahead').hidden, false);
+  element('work-tab-ahead').listeners.keydown({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(focused, 'work-tab-highlight', 'keyboard navigation wraps');
+  element('work-form').reportValidity = () => {
+    element('work-form').listeners.invalid({ target: { closest: () => element('work-panel-team') } });
+    return false;
+  };
+  element('work-build').listeners.click();
+  assert.equal(element('work-panel-team').hidden, false, 'validation reveals a hidden invalid field');
+  assert.equal(previews.length, 0, 'invalid fields are checked before sending a build request');
+  element('work-form').reportValidity = () => true;
+  element('work-build').listeners.click();
+  await settle();
+  assert.equal(previews[0].builder.highlight.headline, 'Edited department highlight');
+  assert.equal(previews[0].builder.ahead, 'Edited next-year plans', 'building includes fields from hidden tabs');
   assert.equal(element('work-text').value, 'My edited prose');
   element('work-year').value = '2027';
   element('work-year').listeners.change();

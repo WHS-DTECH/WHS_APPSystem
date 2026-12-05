@@ -652,6 +652,12 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   assert.match(html, /id="pub-audit-tab" href="\/module\/technology-publications\?tab=audit"/);
   assert.match(html, /id="pub-sources-tab" href="\/module\/technology-publications\?tab=sources"/);
   assert.match(html, /id="pub-dept-work"[^>]+class="is-active" aria-current="page"/);
+  assert.match(html, /role="tablist" aria-label="Overall Technology article sections"/);
+  assert.match(html, /id="work-tab-team"[^>]+aria-controls="work-panel-team"/);
+  assert.match(html, /id="work-panel-team"[^>]+role="tabpanel"[^>]+hidden/);
+  assert.ok(html.indexOf('id="work-team"') > html.indexOf('id="work-panel-team"') &&
+    html.indexOf('id="work-departures"') < html.indexOf('id="work-panel-ahead"'));
+  assert.ok(html.indexOf('id="work-text"') > html.indexOf('id="work-panel-ahead"'));
   const current = await (await fetch(base + 'api/publications/2027/builder')).json();
   const comparisonUrl = base + 'api/publications/staffing/compare';
   const comparisonBody = JSON.stringify({ year: 2026 });
