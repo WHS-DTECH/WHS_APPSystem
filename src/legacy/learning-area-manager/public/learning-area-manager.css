@@ -97,6 +97,17 @@
 .la-checklist-panel[hidden] { display: none; }
 .la-checklist-panel { grid-column: 1 / -1; grid-row: 2; align-self: start; }
 .la-strand-budget { color: #145e46; font-weight: 650; }
+.la-strand-magazine-card { margin-top: 10px; padding: 12px; border: 1px solid var(--la-line); border-radius: 8px; }
+.la-strand-magazine-card h5 { margin: 0 0 10px; font-size: 15px; }
+.la-strand-magazine-card dl { margin: 10px 0; }
+.la-strand-magazine-row { padding: 8px; margin-top: 6px; border-radius: 5px; overflow-wrap: anywhere; }
+.la-strand-magazine-row dt { font-size: 12px; font-weight: 700; }
+.la-strand-magazine-row dd { margin: 3px 0 0; font-size: 13px; }
+.la-strand-magazine-row small { display: block; margin-top: 4px; }
+.la-strand-magazine-danger { background: #f8d7da; color: #842029; }
+.la-strand-magazine-review { background: #fff8e8; color: #624918; }
+.la-strand-magazine-clear { background: #e8f3ec; color: #145e46; }
+.la-strand-magazine-card > a { color: #145e46; font-weight: 650; font-size: 13px; }
 .la-checklist-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .la-checklist-toolbar button { padding: 7px 10px; border: 1px solid #8eaa9d; border-radius: 8px; background: #fff; color: var(--la-ink); font: inherit; cursor: pointer; }
 .la-checklist-toolbar a { color: #145e46; font-size: 13px; }

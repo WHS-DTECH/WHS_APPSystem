@@ -291,6 +291,10 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     const submitted = row => row.editorPresence?.sent === true ? 'Submitted'
       : row.editorPresence?.sent === false ? 'Not Submitted' : 'Not verified';
     const people = uniquePeople([...rows.flatMap(row => row.contributors || []), ...teamPeople(req)]);
+    const counts = check => ({
+      embedded: check?.articleId && check.status !== 'Unable to check' && Array.isArray(check.checks) ? check.checks.length : null,
+      separate: check && check.countVerified !== false && Array.isArray(check.separate) ? check.separate.length : null
+    });
     const subjects = {};
     for (const [strand, discipline] of Object.entries({ text: 'text', food: 'food', dtech: 'dtech', wood: 'hard' })) {
       const row = rows.find(item => item.discipline === discipline);
@@ -300,9 +304,16 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         : !check || check.countVerified === false || check.status === 'Unable to check' || !Array.isArray(check.separate) ? 'Not verified'
           : !check.separate.length ? 'Not Submitted'
             : check.status === 'Matched' ? 'Submitted' : 'Submitted (needs confirmation)';
+      const working = counts(row.workingCheck), pounamu = counts(check);
+      const expected = [row.workingFolderId ? working : null, row.editorPresence?.sent === true ? pounamu : null].filter(Boolean);
+      const textStatus = [working, pounamu].some(copy => copy.embedded > 0) ? 'Embedded images'
+        : expected.length && expected.every(copy => copy.embedded !== null) ? 'Image-free' : 'Not verified';
       subjects[strand] = {
         lead: row.leadId ? people.find(person => person.id === row.leadId)?.name || 'Lead not verified' : 'Not nominated',
-        articleStatus: submitted(row), imageStatus,
+        articleStatus: submitted(row), imageStatus, textStatus, working, pounamu,
+        nextAction: textStatus === 'Embedded images'
+          ? imageStatus === 'Not Submitted' ? 'Add separate images and prepare image-free text' : 'Prepare image-free text version'
+          : nextAction(row),
         ...(strand === 'dtech' ? { holaStatus: submitted(overall) } : {})
       };
     }
