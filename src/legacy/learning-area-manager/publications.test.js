@@ -115,11 +115,12 @@ async function fixture() {
       return { ...compareImages(await embeddedImages(target.buffer), separate, decisions, photosRequired), articleId: target.id, articleTitle: target.name };
     }
   };
-  const state = { failMail: false, currentHola: true, assignments: {} }, profiles = [];
+  const state = { failMail: false, currentHola: true, assignments: {}, publicationHola: people[0] }, profiles = [];
   const staffingHistory = { list: async () => structuredClone(profiles) };
   const service = createPublications({ query: db.query, connection, drive, sendEmail: async message => {
     mails.push(message); return state.failMail ? { ok: false, skipped: true } : { ok: true, messageId: 'test-message-' + mails.length };
   }, scheduledIdentity: async () => state.currentHola ? hola : null, staffingHistory,
+  holaIdentity: async () => state.publicationHola,
   teachingAssignments: async year => structuredClone(state.assignments[year] || {
     year, status: 'needs-confirmation', coveredTerms: [], warnings: ['No preserved timetable.'], people: [], disciplines: {}
   }) });
@@ -157,6 +158,54 @@ const assignments = (year, people, status = 'verified') => ({
 const reviewInput = (row, leadId, extra = {}) => ({ version: row.version, leadId, internalDue: '',
   photosRequired: null, review: 'pending', notes: '', ...extra });
 const contributorRequest = (f, id) => ({ ...f.staff, team: { ...f.staff.team, myId: id } });
+
+test('Overall articles always use the verified HOLA, independently of year, timetable coverage or viewer', async () => {
+  const f = await fixture();
+  for (const year of [2026, 2027]) {
+    await f.service.snapshot(f.staff, year);
+    const original = seeds(year).find(row => row.discipline === 'overall');
+    let row = (await f.service.snapshot(f.hola, year)).rows.find(row => row.discipline === 'overall');
+    assert.equal(row.id, original.id);
+    assert.equal(row.articleId, original.articleId);
+    assert.equal(row.editorEntryId, original.editorEntryId);
+    assert.deepEqual(row.editorPresence, original.editorPresence);
+    assert.equal(row.leadId, 'staff-hola');
+    assert.deepEqual(row.contributors, [{ id: 'staff-hola', name: 'Synthetic HOLA' }]);
+    assert.equal(row.leadSource, 'department-hola');
+    assert.equal((await f.service.snapshot(f.hola, year)).rows.find(item => item.id === row.id).version, row.version);
+    for (const lead of [null, 'staff-teacher']) {
+      await assert.rejects(f.service.review(f.hola, row.id, reviewInput(row, lead)), /cannot be changed manually/);
+    }
+    row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-hola', { notes: 'Review preserved.' }));
+    assert.equal(row.leadId, 'staff-hola');
+    assert.equal(row.notes, 'Review preserved.');
+    await assert.rejects(f.service.get(f.staff, row.id), error => error.status === 404);
+  }
+  f.state.publicationHola = { id: 'staff-teacher', name: 'New verified HOLA' };
+  const changed = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'overall');
+  assert.equal(changed.leadId, 'staff-teacher');
+  assert.deepEqual(changed.contributors, [f.state.publicationHola]);
+  assert.equal(changed.notes, 'Review preserved.');
+  assert.equal((await f.service.snapshot(f.staff, 2027)).rows.some(row => row.id === changed.id), false,
+    'A saved staff ID alone never grants HOLA access');
+  assert.equal(f.writes.length, 0);
+});
+
+test('unverified HOLA leadership retains the saved Overall assignment with an explicit warning, never guessing the viewer', async () => {
+  const f = await fixture();
+  const saved = (await f.service.snapshot(f.hola, 2026)).rows.find(row => row.discipline === 'overall');
+  f.state.publicationHola = null;
+  const warned = (await f.service.snapshot(f.hola, 2026)).rows.find(row => row.id === saved.id);
+  assert.equal(warned.leadId, saved.leadId);
+  assert.deepEqual(warned.editorPresence, saved.editorPresence);
+  assert.match(warned.leadWarning, /could not be verified.*retained/);
+  assert.equal((await f.service.snapshot(f.hola, 2026)).rows.find(row => row.id === saved.id).version, warned.version);
+  await assert.rejects(f.service.review(f.hola, warned.id, reviewInput(warned, 'staff-hola')),
+    error => error.status === 503);
+  const unassigned = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'overall');
+  assert.equal(unassigned.leadId, null);
+  assert.match(unassigned.leadWarning, /needs HOLA confirmation/);
+});
 
 test('year-specific contributors join the existing 2026 TEXT article without changing editor handoff', async () => {
   const f = await fixture();

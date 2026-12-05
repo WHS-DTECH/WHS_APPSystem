@@ -1,6 +1,7 @@
 const { parseTimetable } = require('./learningAreaTimetable');
 const { teacherClassCodes, subjectFamily } = require('./studentTracker');
 const { mapTimetableRow } = require('./legacy/kamar-uploader/studentTimetable');
+const { loadDepartments, normaliseDirectoryName } = require('./legacy/kamar-uploader/departments');
 
 const normal = value => String(value || '').trim().toUpperCase();
 const headerKey = value => String(value).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -85,4 +86,19 @@ async function loadPublicationContributors(year, query) {
       [...entries.values()].map(entry => ({ ...entry, terms: entry.terms.sort() })).sort((a, b) => a.name.localeCompare(b.name, 'en-NZ'))])) };
 }
 
-module.exports = { loadPublicationContributors };
+async function loadPublicationHola(directoryQuery, dbQuery) {
+  const { rows: staff } = await directoryQuery(`SELECT id::text AS id,code,first_name,last_name
+    FROM staff_upload WHERE status='Current'`);
+  const departments = (await loadDepartments(dbQuery, staff))
+    .filter(department => normaliseDirectoryName(department.name) === 'technology');
+  if (departments.length !== 1) return null;
+  const leaders = departments[0].leaders.filter(leader => leader.name === departments[0].teacher &&
+    ['HOL', 'HOLA'].includes(leader.role) && !leader.onLeave && leader.source && leader.reviewedOn && leader.staffCode);
+  if (leaders.length !== 1) return null;
+  const matches = staff.filter(person => normal(person.code) === leaders[0].staffCode);
+  if (matches.length !== 1 || !matches[0].id || staff.filter(person => person.id === matches[0].id).length !== 1) return null;
+  return { id: matches[0].id, name: [matches[0].first_name, matches[0].last_name]
+    .map(value => String(value || '').trim()).filter(Boolean).join(' ') };
+}
+
+module.exports = { loadPublicationContributors, loadPublicationHola };

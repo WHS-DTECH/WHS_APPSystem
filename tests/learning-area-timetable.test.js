@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const { loadLearningAreaTimetable, parseTimetable } = require('../src/learningAreaTimetable');
-const { loadPublicationContributors } = require('../src/learningAreaPublicationContributors');
+const { loadPublicationContributors, loadPublicationHola } = require('../src/learningAreaPublicationContributors');
 const { createModuleIdentityRouter } = require('../src/moduleIdentity');
 
 function publicationTimetables() {
@@ -33,6 +33,42 @@ function publicationTimetables() {
   };
   return { people, datasets, query };
 }
+
+test('Overall publication leadership uses reviewed available HOLA identities, preferring a unique acting leader and never guessing', async () => {
+  const staff = [
+    { id: '1', code: 'HOL', first_name: 'Leader', last_name: 'Example' },
+    { id: '2', code: 'ACT', first_name: 'Acting', last_name: 'Example' }
+  ];
+  const role = { role: 'HOLA', department: 'Technology', source: 'reviewed', reviewedOn: '2026-01-01' };
+  const departments = [
+    { ...staff[0], department: 'Technology', leadership_roles: [{ ...role }] },
+    { ...staff[1], department: 'Technology', leadership_roles: [] }
+  ];
+  const directoryQuery = async sql => {
+    assert.match(sql, /WHERE status='Current'/);
+    return { rows: staff };
+  };
+  const dbQuery = async sql => {
+    assert.match(sql, /FROM public.department/);
+    return { rows: departments };
+  };
+  const read = () => loadPublicationHola(directoryQuery, dbQuery);
+  assert.deepEqual(await read(), { id: '1', name: 'Leader Example' });
+  departments[0].leadership_roles[0].onLeave = true;
+  assert.equal(await read(), null);
+  departments[1].leadership_roles = [{ ...role, acting: true }];
+  assert.deepEqual(await read(), { id: '2', name: 'Acting Example' });
+  departments[0].leadership_roles[0].onLeave = false;
+  assert.deepEqual(await read(), { id: '2', name: 'Acting Example' });
+  departments[1].leadership_roles[0].acting = false;
+  assert.equal(await read(), null);
+  departments[0].leadership_roles = [];
+  departments[1].leadership_roles[0].reviewedOn = '';
+  assert.equal(await read(), null);
+  departments[1].leadership_roles[0].reviewedOn = '2026-01-01';
+  staff.push({ id: '3', code: 'ACT', first_name: 'Duplicate', last_name: 'Code' });
+  assert.equal(await read(), null);
+});
 
 test('publication contributors use all selected-year terms, including cover and mixed senior Textiles teaching', async () => {
   const f = publicationTimetables();

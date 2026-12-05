@@ -1927,6 +1927,16 @@ version checks and respect existing contribution leases; they never rewrite
 article prose or Drive files. Publication assignments remain in LA Manager;
 KAMAR is read-only for this feature.
 
+The **Overall Technology** article is always assigned to the currently verified
+Technology HOLA for both publication years, independently of timetable coverage
+or who opens the audit. It follows the reviewed department leadership register
+and uniquely matched current Staff Profile, including a verified acting HOLA.
+Its lead cannot be changed manually. If leadership cannot be verified, the
+saved assignment is retained with **Needs HOLA confirmation**, never guessed
+from the signed-in user. Leadership changes do not replace the article, its
+prose, review, photos or **Sent to editor** status; Overall article access remains
+HOLA-only.
+
 **My DEPT Work** is a HOLA-only tab in Tech Publications. Its first feature,
 the **Overall Technology Article Builder**, keeps one editable draft per year
 on the existing Overall Technology audit contribution. Select publication

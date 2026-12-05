@@ -88,7 +88,7 @@ function emailPreview(year, findings, test = false) {
   return { subject: `[Technology Publications] ${test ? 'TEST - ' : ''}${year} missing image files`, text, html: '<pre>' + escape(text) + '</pre>' };
 }
 
-function createPublications({ query, drive = createPublicationDrive(), connection, sendEmail, staffingHistory, teachingAssignments,
+function createPublications({ query, drive = createPublicationDrive(), connection, sendEmail, staffingHistory, teachingAssignments, holaIdentity,
   scheduledIdentity, baseUrl = '/whs-learning-area-manager/api/publications/google' } = {}) {
   let ready;
   async function initialize() {
@@ -132,7 +132,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     return (await query('SELECT * FROM la_publication_contributions WHERE year=$1 ORDER BY discipline,id', [yearValue(year)])).rows.map(unpack);
   }
   function authorize(req, row) {
-    if (!req.canViewStaffOverview && (!req.team?.myId ||
+    if (!req.canViewStaffOverview && (row.discipline === 'overall' || !req.team?.myId ||
         (req.team.myId !== row.leadId && !row.contributors?.some(person => person.id === req.team.myId)))) {
       throw failure('Contribution not found or not assigned to you.', 404);
     }
@@ -176,8 +176,16 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     row.contributors?.map(person => [person.id, person.name]),
     row.contributorEvidence && [row.contributorEvidence.status, row.contributorEvidence.coveredTerms,
       row.contributorEvidence.warnings, row.contributorEvidence.suggestions.map(person => [person.id, person.name, person.terms])],
-    row.leadId, row.leadSource
+    row.leadId, row.leadSource, row.leadWarning || ''
   ];
+  async function verifiedHola() {
+    const person = await holaIdentity?.();
+    if (!person || typeof person.id !== 'string' || !person.id.trim() ||
+        typeof person.name !== 'string' || !person.name.trim()) {
+      throw failure('The Technology HOLA could not be verified. Refresh after checking department leadership.', 503);
+    }
+    return { id: person.id, name: person.name };
+  }
   function automaticContributors(row, suggestions, status, leadId = row.leadId, people = []) {
     const saved = row.contributors || [];
     const available = uniquePeople([...saved, ...people, ...suggestions]);
@@ -198,20 +206,32 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         warnings: ['KAMAR teaching assignments could not be verified. Existing saved assignments are retained.'] };
     }
     const people = uniquePeople([...teamPeople(req), ...source.people]);
+    let hola, leadWarning = '';
+    try { hola = await verifiedHola(); }
+    catch (error) {
+      console.error('Publication HOLA assignment unavailable:', error.code || error.name);
+      leadWarning = 'The Technology HOLA could not be verified. Existing assignment retained; needs HOLA confirmation.';
+    }
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index];
-      if (!['dtech', 'text', 'food', 'hard'].includes(row.discipline)) continue;
-      const suggestions = source.disciplines[row.discipline] || [];
-      const evidence = { status: source.status, coveredTerms: source.coveredTerms, warnings: source.warnings, suggestions };
-      const contributors = row.contributorsOverride
-        ? (row.contributors || []).map(person => people.find(item => item.id === person.id) || person)
-        : automaticContributors(row, suggestions, source.status, row.leadId, people);
-      const leadSource = row.leadSource || (row.leadId ? 'hola' : 'timetable');
-      const leadId = leadSource === 'hola' ? row.leadId : contributors.length === 1 ? contributors[0].id : null;
-      if (digest(assignmentState(row)) ===
-          digest(assignmentState({ ...row, contributors, contributorEvidence: evidence, leadId, leadSource }))) continue;
-      const { id, year: recordYear, discipline, version, leadId: oldLead, ...data } = {
-        ...row, contributors, contributorEvidence: evidence, leadSource
+      let assignment;
+      if (row.discipline === 'overall') {
+        assignment = { leadSource: 'department-hola', leadWarning,
+          ...(hola ? { leadId: hola.id, contributors: [hola] } : {}) };
+      } else {
+        if (!['dtech', 'text', 'food', 'hard'].includes(row.discipline)) continue;
+        const suggestions = source.disciplines[row.discipline] || [];
+        const evidence = { status: source.status, coveredTerms: source.coveredTerms, warnings: source.warnings, suggestions };
+        const contributors = row.contributorsOverride
+          ? (row.contributors || []).map(person => people.find(item => item.id === person.id) || person)
+          : automaticContributors(row, suggestions, source.status, row.leadId, people);
+        const leadSource = row.leadSource || (row.leadId ? 'hola' : 'timetable');
+        const leadId = leadSource === 'hola' ? row.leadId : contributors.length === 1 ? contributors[0].id : null;
+        assignment = { contributors, contributorEvidence: evidence, leadId, leadSource };
+      }
+      if (digest(assignmentState(row)) === digest(assignmentState({ ...row, ...assignment }))) continue;
+      const { id, year: recordYear, discipline, version, leadId, ...data } = {
+        ...row, ...assignment
       };
       const saved = await query(`UPDATE la_publication_contributions SET data=$2,lead_id=$3,version=version+1,updated_at=now()
         WHERE id=$1 AND version=$4 AND (lease IS NULL OR lease_until<now()) RETURNING *`, [id, data, leadId, version]);
@@ -223,7 +243,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   async function snapshot(req, year) {
     const settings = await yearData(year);
     const rows = (await syncContributors(req, year)).filter(row => req.canViewStaffOverview ||
-      (req.team.myId && (row.leadId === req.team.myId || row.contributors?.some(person => person.id === req.team.myId))));
+      (row.discipline !== 'overall' && req.team.myId &&
+        (row.leadId === req.team.myId || row.contributors?.some(person => person.id === req.team.myId))));
     const people = uniquePeople([...teamPeople(req), ...rows.flatMap(row =>
       [...(row.contributors || []), ...(row.contributorEvidence?.suggestions || [])])]);
     return { year: yearValue(year), deadline: settings.deadline, hola: req.canViewStaffOverview, schoolEmail: req.user.email,
@@ -389,6 +410,10 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   async function review(req, id, input) {
     requireHola(req);
     return mutate(req, id, input.version, async (row, save) => {
+      const hola = row.discipline === 'overall' ? await verifiedHola() : null;
+      if (hola && input.leadId !== hola.id) {
+        throw failure('Overall Technology is automatically assigned to the verified Technology HOLA. Refresh the audit; its lead cannot be changed manually.');
+      }
       const people = uniquePeople([...teamPeople(req), ...(row.contributors || []), ...(row.contributorEvidence?.suggestions || [])]);
       const validLead = input.leadId === null || people.some(person => person.id === input.leadId);
       if (!validLead || !['pending', 'changes', 'ready'].includes(input.review) || ![true, false, null].includes(input.photosRequired) ||
@@ -398,7 +423,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         throw failure('Check the assigned lead, due date, photo requirement and review notes.');
       }
       if (input.review === 'ready' && row.state !== 'submitted') throw failure('The article must be submitted before it can be ready for the editor.');
-      let assignment = {};
+      let assignment = hola ? { contributors: [hola], leadSource: 'department-hola', leadWarning: '' } : {};
       if (['dtech', 'text', 'food', 'hard'].includes(row.discipline)) {
         const mode = input.contributorMode ?? (row.contributorsOverride ? 'manual' : 'timetable');
         if (!['manual', 'timetable'].includes(mode) || (input.contributorIds !== undefined &&
