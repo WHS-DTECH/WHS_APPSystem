@@ -2258,8 +2258,20 @@ Department Overview also shows TEXT, FOOD, DTECH and WOOD rows under
 Disciplines/Strands for the same verified Technology HoLAs authorised for
 Staff Overview. Selecting a row opens an app-only Strand Overview beside the
 rows on widescreens, or below the overview on smaller screens. Its Tasks section
-contains only a read-only `Budget - x%` link to that discipline's budget tab, using
-the same latest MONTY Totals percentage. This is financial information, not a
+contains a read-only `Budget - x%` link to that discipline's budget tab, using
+the same latest MONTY Totals percentage, followed by a **School Magazine** link
+to Publication Audit. The magazine item names the saved subject lead and shows
+the annual article, separate-image and Overall HOLA article submission statuses.
+Its year selector defaults to 2026 and also offers 2027, independently of Budget.
+Article and HOLA **Submitted** mean the respective annual article is recorded
+in Pounamu, not that its newest working draft or review is complete. Images use
+the Pounamu check: zero verified files means **Not Submitted**; present files
+with unresolved matching show **Submitted (needs confirmation)**. Unchecked or
+unavailable evidence stays **Not verified**; an explicit no-photo requirement
+shows **Not required**. The HOLA-only `/api/strand-overview/publications/:year`
+reads saved audit metadata without refreshing assignments, accessing Drive,
+sending email or changing records. Open Publication Audit to refresh file checks.
+Budget is financial information, not a
 completion checkbox; no checklist records or Trello content are created or
 changed. Staff and strand pop-outs are mutually exclusive.
 The department-scoped `/api/strand-overview/budgets` rechecks access before

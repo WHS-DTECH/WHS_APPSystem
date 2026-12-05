@@ -121,6 +121,16 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
         .json({ error: error.message || 'Strand budgets are unavailable. Refresh or reconnect Google Drive.' });
     }
   });
+  router.get('/api/strand-overview/publications/:year', teamData, staffOverviewAccess, async (req, res) => {
+    if (!req.canViewStaffOverview) return res.status(403).json({ error: 'Strand Overview is not available for this department.' });
+    try {
+      res.json(await publications.strandSummary(req, req.params.year));
+    } catch (error) {
+      console.error('Strand Overview publication request failed:', error.name, error.status || 503);
+      res.status([400, 403, 404, 409, 502, 503].includes(error.status) ? error.status : 503)
+        .json({ error: error.status ? error.message : 'School Magazine statuses are unavailable. Open Publication Audit or retry.' });
+    }
+  });
   router.get('/api/budget/monty/:discipline', async (req, res) => {
     if (!Object.hasOwn(DEPARTMENTS, req.params.discipline)) {
       return res.status(400).json({ error: 'Choose DTECH, TEXT, FOOD or WOOD.' });

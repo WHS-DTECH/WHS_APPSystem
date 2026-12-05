@@ -292,6 +292,45 @@ test('subject leads require saved current selections and verified same-year teac
   assert.equal(f.writes.length, 0, 'lead choices never change article files or editor handoffs');
 });
 
+test('strand summaries separate annual articles, images and Overall HOLA handoff using saved read-only evidence', async () => {
+  const f = await fixture();
+  f.state.assignments[2026] = { ...assignments(2026, [contributorTeacher]), disciplines: { dtech: [contributorTeacher] } };
+  await f.selectCurrent(2026, ['staff-teacher']);
+  let row = (await f.service.snapshot(f.hola, 2026)).rows.find(item => item.discipline === 'dtech');
+  row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher'));
+  f.db.rows.get(row.id).data.state = 'draft';
+  f.db.rows.get(row.id).data.editorCheck = { status: 'Missing image files', separate: [] };
+  const records = [...f.db.rows.values()].filter(item => item.year === 2026);
+  const hard = records.find(item => item.discipline === 'hard');
+  hard.data.editorCheck = { status: 'Match needs review', separate: [{ id: 'photo', name: 'Photo' }] };
+  const text = records.find(item => item.discipline === 'text');
+  text.data.editorPresence = { sent: null };
+  text.data.editorCheck = { status: 'Matched', countVerified: false, separate: [{ id: 'unverified-photo' }] };
+  records.find(item => item.discipline === 'food').data.photosRequired = false;
+  const stored = structuredClone([...f.db.rows.values()]);
+  f.drive.list = async () => assert.fail('A strand summary must not access Drive');
+  const summary = await f.service.strandSummary(f.hola, 2026);
+  assert.deepEqual(summary.subjects.dtech, { lead: 'Synthetic Teacher', articleStatus: 'Submitted',
+    imageStatus: 'Not Submitted', holaStatus: 'Submitted' });
+  assert.equal(summary.subjects.wood.imageStatus, 'Submitted (needs confirmation)');
+  assert.equal(summary.subjects.text.articleStatus, 'Not verified');
+  assert.equal(summary.subjects.text.imageStatus, 'Not verified');
+  assert.equal(summary.subjects.food.imageStatus, 'Not required');
+  assert.deepEqual([...f.db.rows.values()], stored, 'summary reads never modify audit versions or contents');
+  hard.data.editorCheck.status = 'Matched';
+  assert.equal((await f.service.strandSummary(f.hola, 2026)).subjects.wood.imageStatus, 'Submitted');
+  const future = [...f.db.rows.values()].filter(item => item.year === 2027);
+  future.find(item => item.discipline === 'overall').data.editorPresence = { sent: false };
+  future.find(item => item.discipline === 'dtech').data.editorPresence = { sent: false };
+  assert.deepEqual((await f.service.strandSummary(f.hola, 2027)).subjects.dtech, {
+    lead: 'Not nominated', articleStatus: 'Not Submitted', imageStatus: 'Not verified', holaStatus: 'Not Submitted'
+  });
+  await assert.rejects(f.service.strandSummary(f.staff, 2026), { status: 403 });
+  await assert.rejects(f.service.strandSummary(f.hola, 2028), { status: 400 });
+  f.db.rows.delete(future.find(item => item.discipline === 'hard').id);
+  await assert.rejects(f.service.strandSummary(f.hola, 2027), { status: 503 });
+});
+
 test('HOLA-confirmed teaching supplements only the selected year and staff, without editing KAMAR or article prose', async () => {
   const f = await fixture();
   const currentHola = { id: 'staff-hola', name: 'Synthetic HOLA', terms: [1], teachingAreas: ['Food / Hospitality'] };
