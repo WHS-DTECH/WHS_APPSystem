@@ -1945,6 +1945,10 @@ or manual entries), term-grouped arrivals, departures/leave, and optional
 confirmed next-year plans. Publication-specific wording can be added to each
 staffing selection without changing its profile history. Build article produces a preview; applying that
 preview is explicit, and Save draft persists the edited prose and selections.
+The builder has no separate HOLA-review submission button. A successful Save
+draft shows the saved record version and publication year beneath the save
+actions. Saving and failure messages appear there too; edits or year changes
+clear the previous confirmation. Saving does not mark an editor handoff.
 The builder displays the saved school Publication Google connection after reload
 or OAuth return; reconnecting is not needed for each visit. Its Working folder
 link opens **Tech Administration > School Magazine Articles > [Year]**, and new

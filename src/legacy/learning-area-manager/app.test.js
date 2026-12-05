@@ -39,6 +39,8 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   const confirmations = [];
   const recordedChanges = new Map();
   const previews = [];
+  const drafts = [];
+  let saveUnavailable = false;
   const previewText = 'Technology team\n\n' + '<b>Publication wording stays plain text</b>\n'.repeat(80);
   let refreshed = false, googleReads = 0, googleUnavailable = false;
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/department-work.js'), 'utf8'), {
@@ -50,6 +52,13 @@ test('builder team choices label confirmed year-specific starts and cover, prese
         googleReads++;
         return googleUnavailable ? Response.json({ error: 'Saved Google connection unavailable.' }, { status: 503 }) :
           Response.json({ mode: 'persistent', connected: true, csrf: 'google-test' });
+      }
+      if (input.endsWith('/builder') && options.method === 'PUT') {
+        const draft = JSON.parse(options.body);
+        drafts.push(draft);
+        return saveUnavailable ? Response.json({ error: 'Working folder unavailable.' }, { status: 503 }) :
+          Response.json({ year: input.includes('/2027/') ? 2027 : 2026, version: draft.version + 1,
+            title: draft.title, text: draft.text, builder: draft.builder, review: 'pending' });
       }
       if (input.endsWith('/builder/preview')) {
         previews.push(JSON.parse(options.body));
@@ -207,9 +216,25 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.equal(element('work-preview').innerHTML, '', 'publication wording is never inserted as HTML');
   element('work-apply').listeners.click();
   assert.equal(element('work-text').value, previewText, 'applying the expanded preview preserves the complete prose');
+  element('work-form').listeners.submit({ preventDefault() {} });
+  assert.equal(element('work-save-status').textContent, 'Saving draft...', 'success is not shown before the save completes');
+  await settle();
+  assert.equal(drafts[0].text, previewText);
+  assert.equal(element('work-save-status').textContent, 'Draft version 2 saved for 2026 in the working folder.');
+  element('work-text').value = 'Unsaved edits after the successful save';
+  element('work-form').listeners.input();
+  assert.equal(element('work-save-status').textContent, '', 'edits clear the previous save confirmation');
+  saveUnavailable = true;
+  element('work-form').listeners.submit({ preventDefault() {} });
+  await settle();
+  assert.equal(element('work-save-status').textContent, 'Save failed: Working folder unavailable.');
+  assert.doesNotMatch(element('work-save-status').textContent, /version 2 saved/);
+  assert.equal(element('work-text').value, 'Unsaved edits after the successful save', 'failed saves retain unsaved prose');
+  assert.equal(drafts[1].version, 2, 'the returned saved version is used on the next attempt');
   element('work-year').value = '2027';
   element('work-year').listeners.change();
   await settle();
+  assert.equal(element('work-save-status').textContent, '', 'a year change clears the previous year save message');
   assert.doesNotMatch(element('work-person').innerHTML, /2026|New to Technology|Temporary cover|First timetable appearance/);
   assert.match(element('work-current-staff').innerHTML, /Teaching subjects not verified for 2027/);
   assert.equal(new URL(element('pub-audit-tab').href).searchParams.get('year'), '2027');
