@@ -816,6 +816,32 @@ test('Staff Overview is visible and retrievable only for its mapped HoLA departm
   assert.equal((await fetch(url + 'course-development')).status, 200, 'Disciplines & Strands remains available');
 });
 
+test('Technology Publications provides two source-link sections behind module teacher access', async t => {
+  let user;
+  const app = express();
+  app.use((req, _res, next) => { req.user = user; next(); });
+  app.use('/module', createModuleRouter());
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = `http://127.0.0.1:${server.address().port}/module/technology-publications`;
+  assert.equal((await fetch(url)).status, 401);
+  user = { roles: ['Student'] };
+  assert.equal((await fetch(url)).status, 403);
+  for (const role of ['Teacher', 'ADMIN']) {
+    user = { roles: [role] };
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /text\/html/);
+    const html = await response.text();
+    assert.match(html, /<h1>Technology Publications<\/h1>/);
+    assert.deepEqual([...html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(match => match[1]),
+      ['Newsletters', 'School Magazine']);
+    assert.match(html, /href="\/module\/">&larr; Learning Area Manager<\/a>/);
+    assert.doesNotMatch(html, /<form|href="#"/, 'no non-functional editing controls or placeholder file links');
+  }
+});
+
 test('department cards link through Global Control for embedded and standalone hosting', () => {
   const paths = [
     ['whs-unit-library', 'Unit &amp; Lesson Planning', 'Open WHS Unit Library'],
@@ -841,6 +867,9 @@ test('department cards link through Global Control for embedded and standalone h
     assert.match(dashboard, /href="\/module\/staff-development">Staff development and PGC<\/a>/);
     assert.match(dashboard, /href="\/module\/course-development">Disciplines &amp; Strands<\/a>/);
     assert.match(dashboard, /href="\/module\/budget-resources">Budget &amp; Resources<\/a>/);
+    for (const banner of [html, dashboard]) {
+      assert.match(banner, /href="\/module\/technology-publications">Tech Publications<\/a>/);
+    }
     assert.doesNotMatch(dashboard, /Department operations/);
     assert.match(html, /These are examples, not assigned tasks\./);
   }
