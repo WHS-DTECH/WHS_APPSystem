@@ -245,6 +245,8 @@
 .la-publication-open { border: 0; padding: 0; background: none; color: #145e46; text-align: left; text-decoration: underline; font: inherit; font-weight: 700; cursor: pointer; }
 #pub-table .la-publication-table { min-width: 900px; }
 .la-publication-table th, .la-publication-table td { vertical-align: top; }
+.la-publication-table td.la-publication-image-warning { background: #f8d7da; color: #842029; }
+.la-publication-image-warning .la-help, .la-publication-image-warning a { color: inherit; }
 .la-publication-preview, .la-publication-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 #pub-detail { scroll-margin-top: 20px; }
 #pub-audit, #pub-sources { padding: 16px 0; }

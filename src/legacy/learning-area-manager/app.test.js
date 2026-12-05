@@ -292,6 +292,8 @@ test('publication audit bolds only the lead and restricts its picker to current 
   assert.match(table, /href="https:\/\/drive.google.com\/file\/d\/annual-text\/view"[^>]*>Yes<\/a>/);
   assert.match(table, /Embedded: 1 images; Separate: 0 files/);
   assert.match(table, /Prepare an image-free text version for the editor/);
+  assert.match(table, /<td class="la-publication-image-warning">[\s\S]*?Prepare an image-free text version for the editor/);
+  assert.equal((table.match(/class="la-publication-image-warning"/g) || []).length, 1, 'only the Article cell is highlighted');
   assert.match(table, /class="la-publication-contributors"><strong>TEXT-LEAD: Lead &amp; Teacher<\/strong><br>Consult: Consult &lt;Teacher&gt;<\/p>/);
   assert.doesNotMatch(table, /<strong>Consult/);
   element('record-button').listeners.click();
@@ -305,12 +307,19 @@ test('publication audit bolds only the lead and restricts its picker to current 
   row.leadId = consulting.id;
   row.leadCandidates = [];
   row.leadWarning = 'Saved lead retained; needs HOLA confirmation.';
+  row.workingCheck.checks = [];
+  row.editorCheck = { articleId: 'annual-text', status: 'Matched', checks: [{ sha: 'annual-picture' }], separate: [{ id: 'photo-file' }] };
   element('pub-refresh').listeners.click();
   await settle();
+  assert.match(element('pub-table').innerHTML, /class="la-publication-image-warning"/, 'embedded images in Pounamu still need an image-free text version, even with separate files');
   picker = /<select name="leadId">([\s\S]*?)<\/select>/.exec(element('pub-detail').innerHTML)[1];
   assert.match(picker, /value="consulting" selected>Consult &lt;Teacher&gt; \(saved lead; needs confirmation\)/);
   assert.match(element('pub-detail').innerHTML, /Saved lead retained; needs HOLA confirmation/);
   assert.match(element('pub-detail').innerHTML, /No eligible current staff are selected yet/);
+  row.editorCheck.checks = [];
+  element('pub-refresh').listeners.click();
+  await settle();
+  assert.doesNotMatch(element('pub-table').innerHTML, /la-publication-image-warning|An audited copy contains embedded images/, 'image-free copies have no red warning cell');
   element('la-publications').dataset.portal = 'true';
   vm.runInNewContext(client, context);
   await settle();
