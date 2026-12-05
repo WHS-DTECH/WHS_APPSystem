@@ -70,7 +70,7 @@ function createPublicationRouter({ service, connection, teamData, staffOverviewA
   router.put('/contributions/:id/images/:image', wrap(req => service.imageDetails(req, req.params.id, req.params.image, req.body)));
   router.use((error, _req, res, _next) => {
     console.error('Publication upload or input rejected:', error.code || error.name);
-    res.status(400).json({ error: 'The request could not be read. Upload one JPG or PNG under 8 MB and keep text within the displayed limits.' });
+    res.status(400).json({ error: 'The request could not be read. Upload one JPG, PNG or TIF under 8 MB and keep text within the displayed limits.' });
   });
   return router;
 }
