@@ -3,7 +3,8 @@ const helmet = require('helmet');
 const { Pool } = require('pg');
 const config = require('../config');
 const { query: coreQuery } = require('../db');
-const { query: kamarQuery } = require('../legacy/kamar-uploader/db');
+const { query: kamarQuery, pool: kamarPool } = require('../legacy/kamar-uploader/db');
+const { createStaffingHistory } = require('../legacy/kamar-uploader/staffingHistory');
 const { authorisedModuleUser } = require('../moduleIdentity');
 const { loadLearningAreaTeam } = require('../learningAreaTeam');
 const { verifiedLeadershipDepartments } = require('../assessmentModerationAccess');
@@ -36,7 +37,7 @@ function databaseOptions(env = process.env, coreUrl = config.databaseUrl) {
 
 function createLearningAreaManagerRouter({ env = process.env, dbQuery = coreQuery, directoryQuery = kamarQuery,
   moduleQuery, authorizeUser = authorisedModuleUser, loadTeam = loadLearningAreaTeam,
-  loadTimetable = loadLearningAreaTimetable } = {}) {
+  loadTimetable = loadLearningAreaTimetable, staffingHistory = createStaffingHistory({ pool: kamarPool }) } = {}) {
   const router = express.Router();
   let database, ready;
   const query = moduleQuery || ((...args) => {
@@ -85,7 +86,7 @@ function createLearningAreaManagerRouter({ env = process.env, dbQuery = coreQuer
     loadTeam: req => loadTeam(req.user, directoryQuery, dbQuery),
     loadLeadershipDepartments: req => verifiedLeadershipDepartments(req.user, directoryQuery, dbQuery),
     loadTimetable: (req, staffId) => loadTimetable(req.user, staffId, directoryQuery, dbQuery),
-    documentQuery: query, documentEnv: env, trelloEnv: env, montyEnv: env,
+    documentQuery: query, documentEnv: env, trelloEnv: env, montyEnv: env, staffingHistory,
     publicationScheduledIdentity: async ownerId => {
       await initialize();
       const user = await authorizeUser(ownerId, MODULE_KEY, dbQuery);

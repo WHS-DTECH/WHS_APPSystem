@@ -26,7 +26,7 @@ function memberCard(person, baseUrl, filter = '', hidden = false) {
 </article>`;
 }
 
-function renderPgc({ baseUrl, coreUrl, standalone, team, canViewDepartment, activeView, requestedDepartment }) {
+function renderPgc({ baseUrl, coreUrl, standalone, team, canViewDepartment, activeView, requestedDepartment, staffingHistoryAvailable = false }) {
   const overview = canViewDepartment && activeView === 'department';
   const self = team.people.find(person => person.id === team.myId);
   const visible = team.people.filter(person => person.departments.some(name =>
@@ -46,6 +46,7 @@ function renderPgc({ baseUrl, coreUrl, standalone, team, canViewDepartment, acti
     viewLinks: `${canViewDepartment ? viewLink('department', 'Department Overview') : ''}
         ${viewLink('my-work', 'My profile')}`
   })}
+  ${staffingHistoryAvailable ? `<p><a href="${escape(baseUrl + 'staff-development/staffing-history')}">Staff Profiles: staffing history and changes to review</a></p>` : ''}
   ${overview ? `<section class="la-panel la-team-section" aria-labelledby="team-heading">
     <div class="la-section-heading"><div><p class="la-eyebrow">Your people</p><h2 id="team-heading">Team members</h2></div></div>
     <p class="la-view-note">Choose a person to open their profile. Team membership comes from current KAMAR staff and saved department assignments.</p>
@@ -72,7 +73,7 @@ function renderPgc({ baseUrl, coreUrl, standalone, team, canViewDepartment, acti
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Staff development and PGC', body, script: overview });
 }
 
-function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timetableError, team, requestedDepartment, documentTab = 'pgc', documentsAvailable = false }) {
+function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timetableError, team, requestedDepartment, documentTab = 'pgc', documentsAvailable = false, staffingHistoryAvailable = false }) {
   const section = (heading, description) => `<section class="la-profile-section"><div><h3>${heading}</h3><p>${description}</p></div><span class="la-status-pill">Not connected</span></section>`;
   const backFilter = team && (team.access.all || team.access.departments.length)
     ? departmentFilter(team, requestedDepartment, false).selected : '';
@@ -92,6 +93,8 @@ function renderProfile({ baseUrl, coreUrl, standalone, person, timetable, timeta
       <p>${escape(person.departments.join(' / ') || 'Department not confirmed')}${person.code ? ' &middot; ' + escape(person.code) : ''}</p></div>
   </section>
   <section class="la-panel la-profile-content">
+    ${staffingHistoryAvailable ? `<h2>Staffing history</h2><p>Confirmed school employment, Technology membership, leave and temporary cover periods.</p>
+      <p><a href="${escape(baseUrl + 'staff-development/staffing-history?staff=' + encodeURIComponent(person.id))}">View staffing history</a></p>` : ''}
     <div class="la-section-heading"><div><p class="la-eyebrow">Professional growth</p><h2>At a glance</h2></div></div>
     <p class="la-view-note">Connect Google Drive once to check and open both document types. Uploads do not indicate completion of check-ins, observations or feedback.</p>
     ${documentsAvailable ? '<div class="la-document-actions la-profile-connect"><button type="button" id="la-connect-documents">Connect Google Drive</button></div>' : ''}

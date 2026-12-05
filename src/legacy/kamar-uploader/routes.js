@@ -5,6 +5,7 @@ const store = require('./store');
 const { loadDepartments } = require('./departments');
 const { staffAssignments, importStaffDepartments } = require('./staffDepartments');
 const history = require('./history');
+const { syncStaffingHistory } = require('./staffingHistory');
 const { STUDENT_PERIOD_KEYS, STUDENT_KEYS, buildStudentHeaderMap, mapStudentRow } = require('./studentTimetable');
 const { createAssessmentRouter } = require('./assessment');
 const config = require('../../config');
@@ -582,16 +583,22 @@ async function withTransaction(work, req, { saveHistory = true } = {}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    let dataset;
+    let dataset, requestDataset;
     if (req) {
       await client.query('SELECT pg_advisory_xact_lock(1377474883)');
-      const requestDataset = history.fromRequest(req);
+      requestDataset = history.fromRequest(req);
       if (saveHistory) {
         dataset = await history.saveDataset(client, requestDataset);
         await client.query("SELECT set_config('whs.kamar_dataset_id',$1,true)", [dataset.id]);
       }
     }
     const result = await work(client);
+    if (['staff', 'teacher_timetable'].includes(requestDataset?.type)) {
+      await syncStaffingHistory(client, { year: requestDataset.year, term: requestDataset.term }, {
+        staffImport: requestDataset.type === 'staff',
+        fullTimetable: requestDataset.type === 'teacher_timetable' && saveHistory
+      });
+    }
     await client.query('COMMIT');
     if (dataset) result.dataset_id = dataset.id;
     if (req) result.history_saved = Boolean(dataset);

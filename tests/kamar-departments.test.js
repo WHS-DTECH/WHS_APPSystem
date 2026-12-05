@@ -159,6 +159,7 @@ test('admin department endpoints read and update Core assignments without updati
     './departments': require('../src/legacy/kamar-uploader/departments'),
     './staffDepartments': require('../src/legacy/kamar-uploader/staffDepartments'),
     './history': require('../src/legacy/kamar-uploader/history'),
+    './staffingHistory': require('../src/legacy/kamar-uploader/staffingHistory'),
     './studentTimetable': require('../src/legacy/kamar-uploader/studentTimetable'),
     './assessment': require('../src/legacy/kamar-uploader/assessment'),
     '../../config': { appBaseUrl: 'https://school.example.test' }

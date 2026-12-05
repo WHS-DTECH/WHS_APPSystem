@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const multer = require('multer');
 const { MAX_FILE } = require('./publicationImages');
 
-function createPublicationRouter({ service, connection, teamData, staffOverviewAccess }) {
+function createPublicationRouter({ service, connection, teamData, staffOverviewAccess, staffingHistory }) {
   const router = express.Router();
   router.use(teamData, staffOverviewAccess);
   router.use('/google', connection.router);
@@ -28,6 +28,19 @@ function createPublicationRouter({ service, connection, teamData, staffOverviewA
     }
   };
   router.use(express.json({ limit: '500kb' }));
+  router.get('/staffing/profiles', wrap(async req => {
+    if (!staffingHistory) throw Object.assign(new Error('Staff Profile history is not configured.'), { status: 503 });
+    return { profiles: await staffingHistory.list(req), csrf: req.session.publicationApiCsrf };
+  }));
+  router.put('/staffing/profiles/:id', wrap(async req => {
+    if (!staffingHistory) throw Object.assign(new Error('Staff Profile history is not configured.'), { status: 503 });
+    return staffingHistory.save(req, req.params.id, req.body);
+  }));
+  router.get('/:year/builder', wrap(async req => ({
+    ...await service.builderSnapshot(req, req.params.year), csrf: req.session.publicationApiCsrf
+  })));
+  router.post('/:year/builder/preview', wrap(req => service.builderPreview(req, req.params.year, req.body)));
+  router.put('/:year/builder', wrap(req => service.saveBuilder(req, req.params.year, req.body)));
   router.get('/:year', wrap(async req => ({
     ...await service.snapshot(req, req.params.year), csrf: req.session.publicationApiCsrf
   })));

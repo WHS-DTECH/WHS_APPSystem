@@ -1823,6 +1823,48 @@ current verified Technology HOLA leadership (administrator status alone is not
 sufficient). Staff see only contributions assigned to their uniquely verified
 current staff identity, and may save an additional story for later.
 
+**My DEPT Work** is a HOLA-only tab in Tech Publications. Its first feature,
+the **Overall Technology Article Builder**, keeps one editable draft per year
+on the existing Overall Technology audit contribution. Select publication
+details for the department highlight, ordered team list (directory selections
+or manual entries), term-grouped arrivals, departures/leave, and optional
+confirmed next-year plans. Publication-specific wording can be added to each
+staffing selection without changing its profile history. Build article produces a preview; applying that
+preview is explicit, and Save draft persists the edited prose and selections.
+Refreshing profile suggestions never replaces saved prose. Rebuilds use the
+latest confirmed profile facts and refuse retracted selections. Profile
+private context is never supplied to the prose builder.
+
+Staff Profiles link to `/staff-development/staffing-history`. Staff may read
+their own history; the currently verified Technology HOLA may correct current
+Technology profiles and previously evidenced Technology members. This history
+separates joining/leaving WHS from joining/leaving Technology, and records
+temporary leave, cover periods, public wording and confirmed continuation or
+return plans. The plan's year is its future effective year. Historical access
+here does not extend access to former staff members' PGC documents.
+
+Staffing history lives beside its directory identities in the **KAMAR
+database**, in `kamar_staff_profiles` and `kamar_staff_history_state`, created
+on first use. Publication selections, article text and Drive IDs remain in
+the **separate LA Manager database**; Core curated departments are unchanged.
+No databases are merged or used as fallbacks. Upload reconciliation runs in
+the existing KAMAR staff/timetable transaction and advisory lock, using the
+persisted staff ID produced by the importer's existing email/code matching,
+and the upload's effective year/term, not today's date. A reconciliation
+failure rolls back the directory upload too.
+
+The initial staff/timetable observations establish unknown-start baselines.
+Later genuinely new staff identities get their first observed school term;
+positive, uniquely matched Technology timetable evidence records the first
+Technology term for new staff or an evidenced change from a non-Technology
+assignment. Staff and timetable uploads may arrive in either order. Repeats
+do not duplicate or advance starts, and HOLA corrections survive later uploads.
+Missing staff or lost Technology classes create review flags only: they never
+create departure/leave facts. Unreadable/ambiguous timetables are flagged,
+not treated as proof of a departure. Profile saves use version checks and
+the same upload lock; the HOLA can acknowledge a flag without recording a
+departure.
+
 The audit seeds five expected contributions in both 2026 and 2027, including
 unstarted rows. The initial 2026 inventory records all five articles already
 present in Pounamu, with review still Pending, DTECH photos outstanding and six
@@ -1839,6 +1881,10 @@ School Magazine Articles working archive
 contribution folders are reused or created as needed. Folder shortcuts cannot
 be upload destinations or escape the working archive; original sharing is never
 changed. Existing 2026 originals are read-only in the portal.
+The 2026 Overall builder instead creates a **new** working article, preserving
+the historical original link. It clears the old editor-copy handoff identity
+for that contribution; only filing the new article or its shortcut in Pounamu
+marks the revised builder draft Sent to editor.
 
 Staff save title/text as a Word draft, then add separate JPG/PNG photos,
 captions, names where needed and publication-clearance status to that same

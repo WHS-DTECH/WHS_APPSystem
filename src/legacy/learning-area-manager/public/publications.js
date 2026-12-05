@@ -75,6 +75,8 @@
       selected = button.dataset.record; dirty = false; detail();
     });
     if (!portal) {
+      $('dept-work').hidden = !state.hola;
+      $('dept-work').href = root.dataset.base + 'technology-publications/my-dept-work?year=' + state.year;
       const sources = params.get('tab') === 'sources';
       $('audit').hidden = sources || !state.hola;
       $('sources').hidden = !sources;

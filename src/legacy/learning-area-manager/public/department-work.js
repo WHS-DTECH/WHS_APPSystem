@@ -1,0 +1,268 @@
+(() => {
+  'use strict';
+  const root = document.getElementById('la-article-builder') || document.getElementById('la-staffing-history');
+  if (!root) return;
+  const builder = root.id === 'la-article-builder';
+  const prefix = builder ? 'work-' : 'history-';
+  const $ = id => document.getElementById(prefix + id);
+  const e = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[char]));
+  const option = (value, label, chosen) => `<option value="${e(value)}"${String(chosen ?? '') === String(value) ? ' selected' : ''}>${e(label)}</option>`;
+  const api = root.dataset.base + 'api/publications/';
+  const params = new URLSearchParams(location.search);
+  let state, dirty = false, busy = false, profileId, google;
+  const types = {
+    'school-start': 'Joined WHS', 'school-end': 'Left WHS',
+    'technology-start': 'New to Technology', 'technology-end': 'Left Technology (not necessarily WHS)',
+    leave: 'Temporary leave', cover: 'Temporary cover', continuation: 'Confirmed continuation / return'
+  };
+  const terms = selected => option('', 'Choose a term', selected) + [1, 2, 3, 4].map(term => option(term, 'Term ' + term, selected)).join('');
+  async function request(path, method = 'GET', body, csrf = state?.csrf) {
+    const response = await fetch(api + path, { method, credentials: 'same-origin',
+      headers: { ...(method !== 'GET' ? { 'x-publication-csrf': csrf || '' } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}) });
+    const data = response.headers.get('content-type')?.includes('application/json')
+      ? await response.json() : { error: await response.text() };
+    if (!response.ok) throw new Error(data.error || 'Department work could not be loaded or saved.');
+    return data;
+  }
+  async function run(action) {
+    if (busy) return;
+    busy = true;
+    const controls = [...root.querySelectorAll('button,input,textarea,select')].filter(control => !control.matches(':disabled'));
+    controls.forEach(control => { control.disabled = true; });
+    $('status').textContent = 'Loading or saving...';
+    try { await action(); }
+    catch (error) { $('status').textContent = error.message; }
+    finally { controls.filter(control => control.isConnected).forEach(control => { control.disabled = false; }); busy = false; }
+  }
+  function changed() {
+    dirty = true;
+    if (builder) $('preview-panel').hidden = true;
+  }
+  $('form').addEventListener('input', changed);
+  window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
+  const discard = () => !dirty || window.confirm('Discard unsaved changes and open another record?');
+
+  function teamRow(person = {}) {
+    return `<fieldset data-team-row class="la-work-row"><legend>Team entry</legend>
+      <label><input name="include" type="checkbox"${person.include ? ' checked' : ''}> Include for publication</label>
+      <label>Article order<input name="order" type="number" min="1" max="1000" value="${e(person.order || 1)}" required></label>
+      <label>Public display name<input name="name" maxlength="200" value="${e(person.name || '')}"></label>
+      <label>Teaching area or role<input name="role" maxlength="200" value="${e(person.role || '')}"></label>
+      <button type="button" data-remove>Remove team entry</button></fieldset>`;
+  }
+  function metadata() {
+    return {
+      highlight: { include: $('highlight-include').checked, headline: $('headline').value,
+        details: $('details').value, response: $('response').value },
+      team: [...$('team').querySelectorAll('[data-team-row]')].map(row => ({
+        include: row.querySelector('[name=include]').checked, order: Number(row.querySelector('[name=order]').value),
+        name: row.querySelector('[name=name]').value, role: row.querySelector('[name=role]').value
+      })),
+      selected: [...root.querySelectorAll('[data-suggestion]:checked')].map(input => input.value),
+      wording: Object.fromEntries([...root.querySelectorAll('[data-publication-wording]')].filter(input =>
+        input.value !== (state.suggestions.find(entry => entry.id === input.dataset.publicationWording)?.publicationText || '')
+      ).map(input => [input.dataset.publicationWording, input.value])),
+      includeAhead: $('ahead-include').checked, ahead: $('ahead').value
+    };
+  }
+  function renderSuggestions(selected, wording = {}) {
+    for (const [target, wanted] of [
+      ['arrivals', ['technology-start', 'cover']], ['departures', ['technology-end', 'school-end', 'leave']],
+      ['plans', ['continuation']]
+    ]) {
+      const entries = state.suggestions.filter(entry => wanted.includes(entry.type));
+      $(target).innerHTML = [1, 2, 3, 4].map(term => {
+        const group = entries.filter(entry => entry.term === term);
+        return group.length ? `<h4>Term ${term}</h4>${group.map(entry => `<label class="la-work-selection">
+          <input type="checkbox" data-suggestion value="${e(entry.id)}"${selected.includes(entry.id) ? ' checked' : ''}>
+          ${e(entry.name)} - ${e(types[entry.type])}, ${e(entry.year)}${entry.role ? ', ' + e(entry.role) : ''}
+          ${entry.endYear ? ' through Term ' + e(entry.endTerm) + ', ' + e(entry.endYear) : ''}
+          ${entry.plan ? ' (' + e(entry.plan) + ')' : ''}
+          </label><label>Publication wording for ${e(entry.name)}
+            <textarea maxlength="2000" data-publication-wording="${e(entry.id)}">${e(Object.hasOwn(wording, entry.id) ? wording[entry.id] : entry.publicationText)}</textarea>
+          </label>`).join('')}` : '';
+      }).join('') || '<p>No confirmed profile entries for this section and year.</p>';
+    }
+    const unavailable = selected.filter(id => !state.suggestions.some(entry => entry.id === id));
+    $('unavailable').innerHTML = unavailable.length ? '<h4>Previously selected entries no longer available</h4><p>Uncheck these before rebuilding. Saved prose is unchanged.</p>' +
+      unavailable.map(id => `<label><input type="checkbox" data-suggestion value="${e(id)}" checked> Remove this unavailable selection by unticking it: ${e(id)}</label>
+        <label>Retained publication wording for unavailable entry<textarea maxlength="2000" data-publication-wording="${e(id)}">${e(wording[id])}</textarea></label>`).join('') : '';
+  }
+  function renderBuilder() {
+    const row = state.row, data = row.builder || {
+      highlight: { include: false, headline: '', details: '', response: '' }, team: [],
+      selected: [], includeAhead: false, ahead: ''
+    };
+    $('title').value = row.title;
+    $('text').value = row.text;
+    $('highlight-include').checked = data.highlight.include;
+    for (const field of ['headline', 'details', 'response']) $(field).value = data.highlight[field];
+    $('ahead-include').checked = data.includeAhead;
+    $('ahead').value = data.ahead;
+    $('team').innerHTML = data.team.map(teamRow).join('');
+    $('person').innerHTML = option('', 'Choose a team member', '') + state.people.map(person => option(person.id, person.name, '')).join('');
+    renderSuggestions(data.selected, data.wording);
+    $('links').innerHTML = `<p><a href="${e(root.dataset.base + 'technology-publications?year=' + $('year').value)}">Open Publication Audit</a>
+      ${row.articleId ? ` &middot; <a href="https://drive.google.com/file/d/${e(row.articleId)}/view" target="_blank" rel="noopener noreferrer">Open saved working article</a>` : ''}
+      ${row.workingFolderId ? ` &middot; <a href="https://drive.google.com/drive/folders/${e(row.workingFolderId)}" target="_blank" rel="noopener noreferrer">Working folder</a>` : ''}</p>
+      ${row.archiveOriginal ? `<p>Historical 2026 original (unchanged):
+        <a href="https://drive.google.com/file/d/${e(row.archiveOriginal.articleId || row.archiveOriginal.editorEntryId)}/view" target="_blank" rel="noopener noreferrer">Original article</a>.
+        The new builder draft needs its own manual Pounamu handoff.</p>` : ''}
+      <p>HOLA review: ${e(row.review)}. Sent to editor: ${row.editorPresence?.sent === true ? 'Yes' : row.editorPresence?.sent === false ? 'No' : 'Not verified'}.</p>`;
+    $('fields').disabled = false;
+    $('preview-panel').hidden = true;
+    dirty = false;
+  }
+  async function loadBuilder() {
+    state = await request($('year').value + '/builder');
+    renderBuilder();
+    $('status').textContent = 'Saved article loaded. Build previews never overwrite this prose automatically.';
+  }
+  function historyRow(event) {
+    return `<fieldset class="la-work-row" data-event-row data-id="${e(event.id)}"><legend>Confirmed staffing entry</legend>
+      <label>Event<select name="type">${Object.entries(types).map(([id, label]) => option(id, label, event.type)).join('')}</select></label>
+      <label>Effective year<input name="year" type="number" min="2000" max="2100" value="${e(event.year)}" required></label>
+      <label>Effective term<select name="term" required>${terms(event.term)}</select></label>
+      <label>Teaching area or role<input name="role" maxlength="2000" value="${e(event.role)}"></label>
+      <label>Leave / cover end year (optional)<input name="endYear" type="number" min="2000" max="2100" value="${e(event.endYear)}"></label>
+      <label>Leave / cover end term (optional)<select name="endTerm">${terms(event.endTerm)}</select></label>
+      <label>Continuation / return plan<select name="plan">${option('', 'For future plans only', event.plan)}${option('continuing', 'Continuing', event.plan)}${option('returning', 'Returning', event.plan)}</select></label>
+      <label>Private context<textarea name="context" maxlength="2000">${e(event.context)}</textarea></label>
+      <label>Public wording: welcome, acknowledgement or confirmed plan<textarea name="publicationText" maxlength="2000">${e(event.publicationText)}</textarea></label>
+      <p>Evidence: ${e(event.source || 'HOLA confirmed')}. Corrections do not change saved article prose.</p>
+      <button type="button" data-remove>Remove history entry</button></fieldset>`;
+  }
+  function renderProfile() {
+    const person = state.profiles.find(item => item.id === profileId);
+    if (!person) {
+      $('fields').disabled = true;
+      $('status').textContent = 'No authorised Staff Profile was found. Ask an administrator to check the directory assignment.';
+      return;
+    }
+    $('name').textContent = person.name + (person.status !== 'Current' ? ' (historical directory record)' : '');
+    $('events').innerHTML = person.data.events.map(historyRow).join('') ||
+      '<p data-empty-history>No confirmed history dates yet. Unknown baseline start terms are intentionally blank.</p>';
+    $('alerts').innerHTML = Object.entries(person.data.alerts).map(([id, alert]) =>
+      `<p>${e(alert.year)} Term ${e(alert.term)}: ${e(alert.message)}</p>
+      ${person.editable ? `<label><input type="checkbox" name="dismiss" value="${e(id)}"> Acknowledge this review flag (does not record a departure)</label>` : ''}`).join('');
+    $('fields').disabled = !person.editable;
+    dirty = false;
+    $('status').textContent = person.editable ? 'History loaded. Save only confirmed changes; leave is not a departure.' : 'Your confirmed staffing history (read-only). Contact the HOLA for corrections.';
+  }
+  root.addEventListener('click', event => {
+    const button = event.target.closest('[data-remove]');
+    if (button && window.confirm('Remove this entry when the record is next saved?')) {
+      button.closest(builder ? '[data-team-row]' : '[data-event-row]').remove(); changed();
+    }
+  });
+  if (builder) {
+    $('year').value = ['2026', '2027'].includes(params.get('year')) ? params.get('year') : '2026';
+    $('year').addEventListener('change', () => {
+      if (!discard()) { $('year').value = String(state.row.year); return; }
+      run(async () => { await loadBuilder(); history.replaceState(null, '', '?year=' + $('year').value); });
+    });
+    $('add-person').addEventListener('click', () => {
+      const person = state.people.find(item => item.id === $('person').value);
+      if (!person) { $('status').textContent = 'Choose a Learning Area Team member first.'; return; }
+      $('team').insertAdjacentHTML('beforeend', teamRow({ name: person.name, include: true, order: $('team').children.length + 1 }));
+      changed();
+    });
+    $('add-manual').addEventListener('click', () => {
+      $('team').insertAdjacentHTML('beforeend', teamRow({ order: $('team').children.length + 1 }));
+      changed();
+    });
+    $('refresh').addEventListener('click', () => run(async () => {
+      if (!state) return loadBuilder();
+      const current = metadata(), updated = await request($('year').value + '/builder');
+      state.suggestions = updated.suggestions;
+      state.people = updated.people;
+      const selectedPerson = $('person').value;
+      $('person').innerHTML = option('', 'Choose a team member', '') + state.people.map(person => option(person.id, person.name, selectedPerson)).join('');
+      renderSuggestions(current.selected, current.wording);
+      $('preview-panel').hidden = true;
+      $('status').textContent = updated.row.version === state.row.version
+        ? 'Profile suggestions refreshed; your selections and prose are unchanged.'
+        : 'Profile suggestions refreshed. The saved article changed elsewhere; keep your text and reload before saving.';
+    }));
+    $('build').addEventListener('click', () => run(async () => {
+      if (!$('form').reportValidity()) { $('status').textContent = 'Check the highlighted article fields.'; return; }
+      const preview = await request($('year').value + '/builder/preview', 'POST', { version: state.row.version, builder: metadata() });
+      $('preview').value = preview.text;
+      $('preview-panel').hidden = false;
+      $('preview-panel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      $('status').textContent = 'Preview ready. Your edited prose has not been replaced.';
+    }));
+    $('apply').addEventListener('click', () => {
+      $('text').value = $('preview').value; changed();
+      $('status').textContent = 'Preview applied to editable prose. Save draft to keep it.';
+    });
+    $('cancel-preview').addEventListener('click', () => { $('preview-panel').hidden = true; });
+    $('form').addEventListener('submit', event => {
+      event.preventDefault();
+      run(async () => {
+        const row = await request($('year').value + '/builder', 'PUT', {
+          version: state.row.version, builder: metadata(), title: $('title').value, text: $('text').value
+        });
+        state.row = row; renderBuilder();
+        $('status').textContent = 'Draft and selections saved to the same Overall Technology record and Technology working folder.';
+      });
+    });
+    $('submit').addEventListener('click', () => run(async () => {
+      if (dirty) throw new Error('Save your draft before submitting it for HOLA review.');
+      state.row = await request('contributions/' + state.row.id + '/submit', 'POST', { version: state.row.version });
+      renderBuilder(); $('status').textContent = 'Awaiting HOLA review. This does not mark the article as sent to editor.';
+    }));
+    $('connect').addEventListener('click', () => run(async () => {
+      if (!discard()) { $('status').textContent = 'Google connection cancelled; keep your unsaved text.'; return; }
+      google = await request('google/config');
+      const result = await request('google/connect', 'POST', { tab: $('year').value, returnTo: 'builder' }, google.csrf);
+      dirty = false; location.assign(result.url);
+    }));
+    run(loadBuilder);
+  } else {
+    $('person').addEventListener('change', () => {
+      if (!discard()) { $('person').value = profileId; return; }
+      profileId = $('person').value; renderProfile();
+      history.replaceState(null, '', '?staff=' + encodeURIComponent(profileId));
+    });
+    $('add').addEventListener('click', () => {
+      $('events').querySelector('[data-empty-history]')?.remove();
+      $('events').insertAdjacentHTML('beforeend', historyRow({
+        id: crypto.randomUUID(), type: 'technology-start', year: new Date().getFullYear(), term: '',
+        role: '', context: '', publicationText: ''
+      }));
+      changed();
+    });
+    $('form').addEventListener('submit', event => {
+      event.preventDefault();
+      run(async () => {
+        const person = state.profiles.find(item => item.id === profileId);
+        const events = [...$('events').querySelectorAll('[data-event-row]')].map(row => {
+          const value = name => row.querySelector('[name=' + name + ']').value;
+          return { id: row.dataset.id, type: value('type'), year: Number(value('year')), term: Number(value('term')),
+            role: value('role'), context: value('context'), publicationText: value('publicationText'), plan: value('plan'),
+            ...(value('endYear') || value('endTerm') ? {
+              endYear: value('endYear') ? Number(value('endYear')) : null,
+              endTerm: value('endTerm') ? Number(value('endTerm')) : null
+            } : {}) };
+        });
+        const updated = await request('staffing/profiles/' + encodeURIComponent(profileId), 'PUT', {
+          version: person.version, events, dismissAlerts: [...$('alerts').querySelectorAll('input:checked')].map(input => input.value)
+        });
+        state.profiles = state.profiles.map(item => item.id === profileId ? updated : item);
+        renderProfile(); $('status').textContent = 'Confirmed staffing history saved. Existing article prose is unchanged.';
+      });
+    });
+    run(async () => {
+      state = await request('staffing/profiles');
+      profileId = params.get('staff') || state.profiles[0]?.id;
+      $('person').innerHTML = state.profiles.map(person => option(person.id, person.name +
+        (Object.keys(person.data.alerts).length ? ' - review needed' : ''), profileId)).join('');
+      renderProfile();
+    });
+  }
+})();
