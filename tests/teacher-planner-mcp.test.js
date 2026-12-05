@@ -11,6 +11,7 @@ const { createStudentTrackerMcpRouter } = require('../src/studentTrackerMcp');
 const { createDtechCatalogueMcpRouter } = require('../src/dtechCatalogueMcp');
 const { createAssessmentManagerMcpRouter } = require('../src/assessmentManagerMcp');
 const { createLearningAreaManagerMcpRouter } = require('../src/learningAreaManagerMcp');
+const { createTechnologyHubMcpRouter } = require('../src/technologyHubMcp');
 const { safeNext } = require('../src/globalNav');
 
 const origin = 'https://school.example.test';
@@ -18,16 +19,17 @@ const callback = 'https://chatgpt.com/connector/oauth/test-callback';
 const resource = origin + MCP_PATH;
 const digest = value => crypto.createHash('sha256').update(value).digest('base64url');
 
-async function fixture(t, { configured = true, integration = 'teacher-planner', trackerData, catalogueData, assessmentData } = {}) {
+async function fixture(t, { configured = true, integration = 'teacher-planner', trackerData, catalogueData, assessmentData, technologyData } = {}) {
   const isTracker = integration === 'student-tracker';
   const isCatalogue = integration === 'dtech-catalogue';
   const isAssessment = integration === 'assessment-manager';
   const isLearningArea = integration === 'learning-area-manager';
+  const isTechnology = integration === 'technology-hubs';
   const prefix = '/integrations/' + integration;
   const mcpPath = prefix + '/mcp';
   const resource = origin + mcpPath;
-  const clientId = isTracker ? 'student-tracker-chatgpt' : isCatalogue ? 'dtech-catalogue-chatgpt' : isAssessment ? 'assessment-manager-chatgpt' : isLearningArea ? 'learning-area-manager-chatgpt' : CLIENT_ID;
-  const scope = isTracker ? 'tracker:read' : isCatalogue ? 'dtech-catalogue:read' : isAssessment ? 'assessment:read' : isLearningArea ? 'learning-area:read' : 'planner:read';
+  const clientId = isTracker ? 'student-tracker-chatgpt' : isCatalogue ? 'dtech-catalogue-chatgpt' : isAssessment ? 'assessment-manager-chatgpt' : isLearningArea ? 'learning-area-manager-chatgpt' : isTechnology ? 'technology-hubs-chatgpt' : CLIENT_ID;
+  const scope = isTracker ? 'tracker:read' : isCatalogue ? 'dtech-catalogue:read' : isAssessment ? 'assessment:read' : isLearningArea ? 'learning-area:read' : isTechnology ? 'technology-hubs:read' : 'planner:read';
   const owner = crypto.randomUUID();
   const codes = new Map(), grants = new Map(), refreshTokens = new Map();
   const state = { signedIn: true, allowed: true, setupVersion: crypto.randomUUID(), reads: [], codes, grants, refreshTokens };
@@ -39,10 +41,12 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
     if (isCatalogue) assert.match(sql, /dtech_catalogue_mcp_/, 'Catalogue never reads or writes other MCP grants');
     if (isAssessment) assert.match(sql, /assessment_manager_mcp_/, 'Assessment Manager never reads or writes other MCP grants');
     if (isLearningArea) assert.match(sql, /learning_area_manager_mcp_/, 'Learning Area Manager never reads or writes other MCP grants');
+    if (isTechnology) assert.match(sql, /technology_hubs_mcp_/, 'HUB evidence requires its own grants, not catalogue-only approval');
     sql = sql.replaceAll('student_tracker_mcp', 'teacher_planner_mcp');
     sql = sql.replaceAll('dtech_catalogue_mcp', 'teacher_planner_mcp');
     sql = sql.replaceAll('assessment_manager_mcp', 'teacher_planner_mcp');
     sql = sql.replaceAll('learning_area_manager_mcp', 'teacher_planner_mcp');
+    sql = sql.replaceAll('technology_hubs_mcp', 'teacher_planner_mcp');
     if (sql.startsWith('DELETE') && sql.includes('expires_at <= NOW()')) return { rows: [] };
     if (sql.startsWith('WITH family AS')) {
       grants.set(values[0], { user_id: values[1], client_id: values[2], resource: values[3],
@@ -117,13 +121,14 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
   app.use(session({ secret: 'synthetic-mcp-session-secret', resave: false, saveUninitialized: false }));
   app.use((req, res, next) => { if (state.signedIn) req.user = { id: owner }; next(); });
   if (isTracker || isCatalogue || isAssessment || isLearningArea) app.use(createTeacherPlannerMcpRouter({ env: { APP_BASE_URL: origin } }));
-  const createRouter = isTracker ? createStudentTrackerMcpRouter : isCatalogue ? createDtechCatalogueMcpRouter : isAssessment ? createAssessmentManagerMcpRouter : isLearningArea ? createLearningAreaManagerMcpRouter : createTeacherPlannerMcpRouter;
-  app.use(createRouter({ dbQuery: query, data: assessmentData || catalogueData || trackerData || data,
+  const createRouter = isTracker ? createStudentTrackerMcpRouter : isCatalogue ? createDtechCatalogueMcpRouter : isAssessment ? createAssessmentManagerMcpRouter : isLearningArea ? createLearningAreaManagerMcpRouter : isTechnology ? createTechnologyHubMcpRouter : createTeacherPlannerMcpRouter;
+  app.use(createRouter({ dbQuery: query, data: isTechnology ? { ...technologyData,
+    authorizeUser: async id => state.allowed && id === owner ? { id: owner } : undefined } : assessmentData || catalogueData || trackerData || data,
     authorizeUser: async id => state.allowed && id === owner ? { id: owner, mcpSetupVersion: state.setupVersion } : undefined,
     env: { APP_BASE_URL: origin, STUDENT_TRACKER_MCP_APP_URL: 'https://tracker.example.test',
       ...(configured ? { [isTracker ? 'STUDENT_TRACKER_MCP_REDIRECT_URI' :
         isCatalogue ? 'DTECH_CATALOGUE_MCP_REDIRECT_URI' : isAssessment ? 'ASSESSMENT_MANAGER_MCP_REDIRECT_URI' :
-          isLearningArea ? 'LEARNING_AREA_MANAGER_MCP_REDIRECT_URI' : 'TEACHER_PLANNER_MCP_REDIRECT_URI']: callback } : {}) } }));
+          isLearningArea ? 'LEARNING_AREA_MANAGER_MCP_REDIRECT_URI' : isTechnology ? 'TECHNOLOGY_HUBS_MCP_REDIRECT_URI' : 'TEACHER_PLANNER_MCP_REDIRECT_URI']: callback } : {}) } }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -184,6 +189,40 @@ async function fixture(t, { configured = true, integration = 'teacher-planner', 
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
   return { state, owner, call, consent, approve, exchange, link, rpc };
 }
+
+test('HUB evidence has separate consent, scoped tokens and live authorisation without widening catalogue grants', async t => {
+  const calls = [];
+  const f = await fixture(t, { integration: 'technology-hubs', technologyData: { read: async (id, args) => {
+    calls.push({ id, args });
+    return { source: 'FOOD-HUB', availability: 'unavailable',
+      capabilities: { activityRecords: false, resources: true, actualActivityDates: false,
+        historical: false, termFiltering: false, classFiltering: false },
+      dateFilterBasis: [], records: null, pagination: null, warnings: ['Actual cooking is not recorded.'],
+      retrievedAt: new Date().toISOString(), query: args, studentInformationExcluded: true };
+  } } });
+  const metadata = await (await f.call('/.well-known/oauth-protected-resource/integrations/technology-hubs/mcp')).json();
+  assert.deepEqual(metadata.scopes_supported, ['technology-hubs:read']);
+  assert.equal((await f.rpc(null, 'tools/list')).status, 401);
+  const form = await f.consent();
+  assert.match(form.html, /Student identities, individual grades, raw submissions, photos/);
+  const forged = await f.approve({ ...form.fields, csrf: 'forged' });
+  assert.equal(new URL(forged.headers.get('location')).searchParams.get('error'), 'access_denied');
+  const token = await f.link();
+  assert.equal(token.scope, 'technology-hubs:read');
+  const tools = await (await f.rpc(token.access_token, 'tools/list')).json();
+  assert.deepEqual(tools.result.tools.map(tool => tool.name), ['get_technology_hub_evidence']);
+  assert.equal(tools.result.tools[0].annotations.readOnlyHint, true);
+  const result = await (await f.rpc(token.access_token, 'tools/call',
+    { name: 'get_technology_hub_evidence', arguments: { hub: 'FOOD', year: 2026 } })).json();
+  assert.equal(result.result.structuredContent.availability, 'unavailable');
+  assert.equal(calls[0].id, f.owner);
+  const invalid = await (await f.rpc(token.access_token, 'tools/call',
+    { name: 'get_technology_hub_evidence', arguments: { hub: 'FOOD', year: 2026, studentEmail: 'private' } })).json();
+  assert.ok(invalid.error || invalid.result.isError);
+  assert.equal(calls.length, 1);
+  f.state.allowed = false;
+  assert.equal((await f.rpc(token.access_token, 'tools/list')).status, 401);
+});
 
 test('Tracker discovery has an isolated issuer, even before Planner is configured, and requires separate OAuth', async t => {
   const { call, rpc } = await fixture(t, { integration: 'student-tracker' });

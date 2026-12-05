@@ -11,6 +11,12 @@ services:
         sync: false
       - key: DTECH_CATALOGUE_MCP_REDIRECT_URI
         value: https://chatgpt.com/connector/oauth/QUc6nPqZHRw9
+      - key: TECHNOLOGY_HUBS_MCP_REDIRECT_URI
+        sync: false
+      - key: DTECH_EVIDENCE_APP_URL
+        value: https://dtech-hub2.onrender.com
+      - key: TECHNOLOGY_EVIDENCE_BRIDGE_KEY
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: WHS_APPSystem_db

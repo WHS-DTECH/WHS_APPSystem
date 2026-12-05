@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect ChatGPT to Technology HUB evidence</title>
+  <link rel="stylesheet" href="/account-controls.css">
+</head>
+<body>
+  <main>
+    <h1>Connect ChatGPT to Technology HUB evidence</h1>
+    <p>Approve read-only access to the HUBs you are currently authorised to use: aggregate DTECH review and tracker evidence, FOOD plans and recipes, and Sewing and Workshop teaching resources.</p>
+    <p>Student identities, individual grades, raw submissions, photos and changes are excluded. Your current school and source HUB permissions are checked on every read. Source and filter limitations remain visible.</p>
+    <p>This connection does not update spreadsheets, Top10 or publication drafts. The HOLA selects and verifies evidence before publication.</p>
+    <p>Information returned to ChatGPT is processed by OpenAI under your ChatGPT workspace's policies. Only approve this connection in a school-authorised workspace.</p>
+    <form method="post" action="/integrations/technology-hubs/oauth/authorize">
+      <% for (const [name, value] of Object.entries(fields)) { %>
+        <input type="hidden" name="<%= name %>" value="<%= value %>">
+      <% } %>
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <button type="submit" name="decision" value="allow">Approve read-only connection</button>
+      <button type="submit" name="decision" value="deny">Cancel</button>
+    </form>
+  </main>
+</body>
+</html>
