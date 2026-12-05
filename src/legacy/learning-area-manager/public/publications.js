@@ -62,18 +62,18 @@
     $('deadline').textContent = 'School deadline: ' + date(state.deadline) + '. Internal due dates are shown separately.';
     const expected = state.rows.filter(row => row.discipline !== 'story');
     $('summary').textContent = state.hola && !portal
-      ? `${expected.filter(row => row.editorPresence?.sent === true).length} of ${expected.length} articles sent to editor. Review and photo completeness are independent.`
+      ? `${expected.filter(row => row.editorPresence?.sent === true).length} of ${expected.length} articles sent to editor for ${state.year}. Newer working drafts and photo completeness are independent.`
       : 'Only contributions assigned to your verified school staff identity are shown.';
     $('table').innerHTML = state.rows.length ? `<table class="la-budget-table la-publication-table"><thead><tr>
-      <th>Contribution, contributors and lead</th><th>Article</th><th>Separate images</th><th>HOLA review</th><th>Sent to editor</th><th>Next action</th>
+      <th>Contribution, contributors and lead</th><th>Article</th><th>Separate images</th>${portal ? '<th>HOLA review</th>' : ''}<th>Sent to editor</th><th>Next action</th>
       </tr></thead><tbody>${state.rows.map(row => `<tr><th scope="row"><button type="button" class="la-publication-open" data-record="${e(row.id)}">${e(labels[row.discipline])}</button>
         <p class="la-publication-contributors">${contributorMarkup(row)}</p>${row.contributors?.length ? `<small>Lead: ${e(leadName(row))}</small><br>` : ''}
         ${row.leadWarning || row.contributorEvidence?.status === 'needs-confirmation' ? '<small>Needs HOLA confirmation</small><br>' : ''}
         <small>Internal due: ${e(row.internalDue || 'Not set')}</small></th>
         <td>${e(articles[row.state])}<br>${fileLink(row.articleId || row.editorEntryId, row.title)}</td>
         <td>Working: ${e(count(row.workingCheck))}<br>Pounamu: ${e(count(row.editorCheck))}</td>
-        <td>${e(row.state === 'submitted' && row.review === 'pending' ? 'Awaiting HOLA review (Pending)' : reviews[row.review])}</td>
-        <td>${row.editorPresence?.sent === true ? 'Yes' : row.editorPresence?.sent === false ? 'No' : 'Not verified'}${row.editorPresence?.initialInventory ? '<br><small>Initial 2026 folder inventory</small>' : ''}
+        ${portal ? `<td>${e(row.state === 'submitted' && row.review === 'pending' ? 'Awaiting HOLA review (Pending)' : reviews[row.review])}</td>` : ''}
+        <td>${row.editorPresence?.sent === true ? fileLink(row.editorPresence.articleId, 'Yes') || 'Yes' : row.editorPresence?.sent === false ? 'No' : 'Not verified'}${row.editorPresence?.initialInventory ? '<br><small>Initial 2026 folder inventory</small>' : ''}
         ${row.editorPresence?.error ? '<br>' + e(row.editorPresence.error) : ''}</td><td>${e(row.nextAction)}</td></tr>`).join('')}</tbody></table>` :
       '<p>No contributions are assigned to you for this year. Ask the HOLA to assign a contribution, or save a story for later.</p>';
     for (const button of root.querySelectorAll('[data-record]')) button.addEventListener('click', () => {

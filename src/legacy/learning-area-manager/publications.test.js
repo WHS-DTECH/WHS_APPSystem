@@ -543,7 +543,7 @@ test('Tech Event Summary configuration and selections are year-specific, HOLA-on
   assert.equal(f.writes.length, 0, 'source configuration and previews never write article files');
 });
 
-test('2026 builder creates a new working article on the existing Overall row and never counts the old editor copy as its handoff', async () => {
+test('2026 builder preserves the annual Pounamu article independently of newer working drafts', async () => {
   const f = await fixture();
   const original = seeds(2026).find(row => row.discipline === 'overall');
   f.add(POUNAMU_2026, { id: original.editorEntryId, name: 'Historical article', mimeType: DOCX,
@@ -554,16 +554,23 @@ test('2026 builder creates a new working article on the existing Overall row and
     builder: builderValues([]), title: '2026 Overall Technology', text: 'HOLA-edited prose.' });
   assert.equal(row.id, original.id);
   assert.equal(row.archiveOriginal.editorEntryId, original.editorEntryId);
-  assert.equal(row.editorEntryId, undefined);
-  assert.equal(row.editorPresence.sent, false);
+  assert.equal(row.editorEntryId, original.editorEntryId);
+  assert.equal(row.editorPresence.sent, true);
   assert.equal(f.writes[0].id, undefined, 'no original 2026 article is overwritten');
   assert.equal(f.writes[0].parent, WORKING_2026, 'the inherited editor shortcut is never used as the draft destination');
   assert.equal(row.workingFolderId, WORKING_2026);
   const submitted = await f.service.submit(f.hola, row.id, row.version);
   assert.equal(submitted.state, 'submitted');
-  assert.equal(submitted.editorPresence.sent, false);
+  assert.equal(submitted.editorPresence.sent, true);
+  const stored = f.db.rows.get(row.id);
+  delete stored.data.editorEntryId;
+  stored.data.editorPresence = { sent: false };
+  stored.data.editorCheck = null;
   let audit = await f.service.refresh(f.hola, 2026);
-  assert.equal(audit.rows.find(item => item.id === row.id).editorPresence.sent, false);
+  let checked = audit.rows.find(item => item.id === row.id);
+  assert.equal(checked.editorPresence.sent, true, 'archiveOriginal recovers handoffs cleared by earlier builder saves');
+  assert.equal(checked.editorPresence.articleId, original.editorEntryId);
+  assert.equal(checked.editorEntryId, original.editorEntryId);
   f.add(POUNAMU_2026, { id: 'new_builder_shortcut', name: 'Overall Technology', mimeType: SHORTCUT,
     shortcutDetails: { targetId: row.articleId, targetMimeType: DOCX } });
   audit = await f.service.refresh(f.hola, 2026);
@@ -576,12 +583,58 @@ test('2026 builder creates a new working article on the existing Overall row and
   });
   assert.notEqual(latest.articleId, row.articleId);
   assert.equal(latest.archiveOriginal.editorEntryId, original.editorEntryId);
-  assert.equal(latest.editorPresence.sent, false);
+  assert.equal(latest.editorPresence.sent, true);
+  assert.deepEqual(latest.editorCheck, audit.rows.find(item => item.id === row.id).editorCheck);
   assert.deepEqual(structuredClone(f.files.get(row.articleId)), earlierFile);
   audit = await f.service.refresh(f.hola, 2026);
-  assert.equal(audit.rows.find(item => item.id === row.id).editorPresence.sent, false, 'an earlier draft shortcut does not hand off the new file');
+  checked = audit.rows.find(item => item.id === row.id);
+  assert.equal(checked.editorPresence.sent, true, 'an annual article still present confirms the year, not the latest working file');
+  assert.equal(checked.nextAction, 'Review image correspondence and captions', 'annual file presence leaves photo checks independent, not a submit-for-review instruction');
   assert.equal(f.writes[1].name, row.title + ' - Draft ' + latest.version + '.docx');
   assert.equal(f.writes[1].id, undefined);
+});
+
+test('annual handoffs find earlier builder files, stay year-scoped and are cleared when those articles leave Pounamu', async () => {
+  const f = await fixture();
+  await f.settings(2027);
+  const current = await f.service.builderSnapshot(f.hola, 2027);
+  let row = await f.service.saveBuilder(f.hola, 2027, { version: current.row.version,
+    builder: builderValues([]), title: '2027 Technology', text: 'First annual article.' });
+  const firstId = row.articleId;
+  f.add('editor_year_2027', { id: 'annual_article_shortcut', mimeType: SHORTCUT,
+    shortcutDetails: { targetId: firstId, targetMimeType: DOCX } });
+  row = await f.service.saveBuilder(f.hola, 2027, { version: row.version,
+    builder: builderValues([]), title: row.title, text: 'A newer working draft.' });
+  assert.deepEqual(row.previousArticleIds, [firstId]);
+  let audit = await f.service.refresh(f.hola, 2027);
+  row = audit.rows.find(item => item.id === row.id);
+  assert.equal(row.editorPresence.sent, true, 'a first refresh recognises an earlier saved file, even after a newer draft was saved');
+  assert.equal(row.editorEntryId, 'annual_article_shortcut');
+  assert.equal(row.review, 'pending', 'file presence never approves an article');
+  const editorCheck = structuredClone(row.editorCheck);
+  row = await f.service.saveBuilder(f.hola, 2027, { version: row.version,
+    builder: builderValues([]), title: row.title, text: 'Another working version.' });
+  assert.equal(row.editorPresence.sent, true);
+  assert.deepEqual(row.editorCheck, editorCheck);
+  f.folders.set('editor_year_2027', []);
+  f.add(POUNAMU_2026, { id: 'annual_article_shortcut', mimeType: SHORTCUT,
+    shortcutDetails: { targetId: firstId, targetMimeType: DOCX } });
+  f.add('editor_year_2027', { id: 'similar_name', name: '2027 Technology', mimeType: DOCX,
+    buffer: await articleDocument('2027 Technology', 'An unrelated document.') });
+  audit = await f.service.refresh(f.hola, 2027);
+  row = audit.rows.find(item => item.id === row.id);
+  assert.equal(row.editorPresence.sent, false, 'a file in another year or a similar name is not a verified annual handoff');
+  assert.equal(row.editorCheck, null);
+  const realList = f.drive.list;
+  f.drive.list = async (token, folder) => {
+    if (folder === 'editor_year_2027') throw new Error('Pounamu folder unavailable');
+    return realList(token, folder);
+  };
+  audit = await f.service.refresh(f.hola, 2027);
+  row = audit.rows.find(item => item.id === row.id);
+  assert.equal(row.editorPresence.sent, null);
+  assert.match(row.editorPresence.error, /Pounamu folder unavailable/);
+  assert.equal(f.writes.length, 3, 'refresh never writes into Pounamu');
 });
 
 test('2027 builder reopens the latest numbered draft, preserves earlier Drive edits and previews rebuilds without saving', async () => {

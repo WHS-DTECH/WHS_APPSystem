@@ -59,16 +59,17 @@ async function articleDocument(title, text) {
 }
 
 function nextAction(row) {
-  if (row.state === 'awaiting') return row.leadId ? 'Add a contribution' : 'Assign a lead and add a contribution';
-  if (row.state === 'draft') return 'Submit for review';
-  if (row.review === 'changes') return 'Address HOLA review notes';
+  const sent = row.editorPresence?.sent === true;
+  if (!sent && row.state === 'awaiting') return row.leadId ? 'Add a contribution' : 'Assign a lead and add a contribution';
+  if (!sent && row.state === 'draft') return 'Submit for review';
+  if (!sent && row.review === 'changes') return 'Address HOLA review notes';
   if (row.workingCheck?.status === 'Missing image files' || row.editorCheck?.status === 'Missing image files') return 'Add photos';
   if (row.workingCheck?.status === 'Unable to check' || row.editorCheck?.status === 'Unable to check') return 'Check files manually';
   if (row.workingCheck?.status === 'Match needs review' || row.editorCheck?.status === 'Match needs review') return 'Review image correspondence and captions';
   if (row.images.some(image => image.cleared !== 'yes')) return 'Confirm publication clearance';
   if (row.images.some(image => !image.caption.trim())) return 'Review captions';
-  if (row.review !== 'ready') return 'Awaiting HOLA review';
-  return row.editorPresence?.sent ? 'Handoff recorded; check photo completeness' : 'File in Pounamu';
+  if (!sent && row.review !== 'ready') return 'Awaiting HOLA review';
+  return sent ? 'Handoff recorded; check photo completeness' : 'File in Pounamu';
 }
 
 function missingFindings(rows) {
@@ -299,15 +300,13 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         if (row.year === 2026 && !row.builder) {
           row.archiveOriginal = { articleId: row.articleId, editorEntryId: row.editorEntryId, title: row.title };
         }
+        row.previousArticleIds = [...new Set([...(row.previousArticleIds || []), row.articleId].filter(Boolean))];
         delete row.articleId;
         delete row.articleVersion;
-        delete row.editorEntryId;
         delete row.workingFolderId;
         delete row.workingYearId;
         delete row.workingDisciplineId;
-        row.editorPresence = { sent: false };
-        row.editorCheck = null;
-        row.decisions = {};
+        row.editorPresence ||= { sent: false };
       }
       if (!row.workingFolderId) {
         const lease = crypto.randomUUID();
@@ -592,8 +591,12 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       const workingCheck = await scanWorking(token, row);
       let editorPresence = { sent: null, error: editorError || 'Pounamu submission folder not configured.' }, editorCheck = null;
       if (entries) {
-        const targets = new Set([row.articleId, row.editorEntryId, workingCheck?.articleId].filter(Boolean));
-        const match = entries.find(({ file }) => targets.has(file.id) || targets.has(file.shortcutDetails?.targetId));
+        const targets = [...new Set([row.editorPresence?.articleId, row.editorEntryId,
+          row.archiveOriginal?.editorEntryId, row.archiveOriginal?.articleId,
+          row.articleId, workingCheck?.articleId, ...(row.previousArticleIds || [])].filter(Boolean))];
+        const articles = entries.filter(({ file }) => [GOOGLE_DOC, DOCX, SHORTCUT].includes(file.mimeType));
+        const match = targets.map(id => articles.find(({ file }) =>
+          file.id === id || file.shortcutDetails?.targetId === id)).find(Boolean);
         editorPresence = { sent: Boolean(match), checkedAt: new Date().toISOString(),
           ...(match ? { folderId: match.folderId, articleId: match.file.id } : {}) };
         if (match) {
@@ -606,7 +609,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         }
       }
       await connection.unchanged(req, connectionId);
-      await mutate(req, row.id, row.version, async (current, save) => save({ ...current, workingCheck, editorPresence, editorCheck }));
+      await mutate(req, row.id, row.version, async (current, save) => save({ ...current, workingCheck, editorPresence, editorCheck,
+        ...(editorPresence.sent ? { editorEntryId: editorPresence.articleId } : {}) }));
     }
     if (settings.enabled) await notify(req, year);
     return snapshot(req, year);
