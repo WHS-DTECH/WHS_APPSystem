@@ -86,7 +86,8 @@ function renderDepartmentWork(options) {
           <div id="work-unavailable"></div>
           <h3>Editable article draft</h3>
           <p>Build article opens a preview. Nothing replaces this prose until you apply the preview.
-          Save draft writes your edited text and selections to this year's Overall Technology audit row and working file.</p>
+          Save draft keeps your edited text and selections on this year's Overall Technology audit row and creates a new numbered working file.
+          Earlier draft files are never overwritten.</p>
           <label>Article prose<textarea id="work-text" rows="18" maxlength="100000"></textarea></label>
           <div class="la-document-actions"><button type="submit">Save draft</button>
             <button type="button" id="work-build">Build article</button></div>

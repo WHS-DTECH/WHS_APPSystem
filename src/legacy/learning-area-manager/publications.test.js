@@ -111,8 +111,11 @@ async function fixture() {
     workingFolder: async (_token, year, discipline, id) => discipline === 'overall'
       ? { id: year === 2026 ? WORKING_2026 : 'working_year_' + year, yearId: year === 2026 ? WORKING_2026 : 'working_year_' + year }
       : { id: 'working_' + id, yearId: 'working_year_' + year, disciplineId: 'working_' + discipline },
-    upload: async (token, parent, name, mimeType, buffer, id) => {
-      writes.push({ token, parent, id });
+    upload: async (token, parent, name, mimeType, buffer, id, expectedVersion) => {
+      if (id && expectedVersion && files.get(id)?.version !== expectedVersion) {
+        throw Object.assign(new Error('The article changed in Drive.'), { status: 409 });
+      }
+      writes.push({ token, parent, id, name, expectedVersion });
       return add(parent, { id: id || 'generated_file_' + (files.size + 1), name, mimeType, buffer, version: '1' });
     },
     list: async (_token, id) => folders.get(id) || [],
@@ -515,9 +518,22 @@ test('2026 builder creates a new working article on the existing Overall row and
   audit = await f.service.refresh(f.hola, 2026);
   assert.equal(audit.rows.find(item => item.id === row.id).editorPresence.sent, true);
   assert.equal(f.writes.length, 1);
+  const earlierFile = structuredClone(f.files.get(row.articleId));
+  const latest = await f.service.saveBuilder(f.hola, 2026, {
+    version: audit.rows.find(item => item.id === row.id).version,
+    builder: builderValues([]), title: row.title, text: 'The next visible draft.'
+  });
+  assert.notEqual(latest.articleId, row.articleId);
+  assert.equal(latest.archiveOriginal.editorEntryId, original.editorEntryId);
+  assert.equal(latest.editorPresence.sent, false);
+  assert.deepEqual(structuredClone(f.files.get(row.articleId)), earlierFile);
+  audit = await f.service.refresh(f.hola, 2026);
+  assert.equal(audit.rows.find(item => item.id === row.id).editorPresence.sent, false, 'an earlier draft shortcut does not hand off the new file');
+  assert.equal(f.writes[1].name, row.title + ' - Draft ' + latest.version + '.docx');
+  assert.equal(f.writes[1].id, undefined);
 });
 
-test('2027 builder returns the same saved draft, refreshes profile suggestions without overwriting edits and previews rebuilds without saving', async () => {
+test('2027 builder reopens the latest numbered draft, preserves earlier Drive edits and previews rebuilds without saving', async () => {
   const f = await fixture();
   f.profiles.push(profile('arrival', 'Synthetic Teacher', 'technology-start', 2027, 2));
   f.profiles.push(profile('departure', 'Synthetic Leaving Teacher', 'technology-end', 2027, 4));
@@ -528,6 +544,11 @@ test('2027 builder returns the same saved draft, refreshes profile suggestions w
     version: current.row.version, builder, title: '2027 Technology', text: 'My carefully edited prose.'
   });
   const firstId = row.id, fileId = row.articleId;
+  const earlierFile = f.files.get(fileId);
+  earlierFile.version = '99';
+  earlierFile.buffer = await articleDocument('An earlier Drive edit', 'Do not overwrite this file.');
+  const earlierContents = Buffer.from(earlierFile.buffer);
+  assert.equal(earlierFile.name, row.title + ' - Draft ' + row.version + '.docx');
   assert.equal(f.writes[0].parent, 'working_year_2027', 'Overall drafts are saved directly in the selected year folder');
   f.profiles[0].data.events[0].term = 3;
   current = await f.service.builderSnapshot(f.hola, 2027);
@@ -542,9 +563,19 @@ test('2027 builder returns the same saved draft, refreshes profile suggestions w
   assert.equal((await f.service.builderSnapshot(f.hola, 2027)).row.text, 'My carefully edited prose.');
   row = await f.service.saveBuilder(f.hola, 2027, { version: row.version, builder, title: row.title, text: preview.text + '\nHOLA final edits.' });
   assert.equal(row.id, firstId);
-  assert.equal(row.articleId, fileId);
+  assert.notEqual(row.articleId, fileId);
+  assert.equal(f.files.get(fileId).version, '99');
+  assert.deepEqual(f.files.get(fileId).buffer, earlierContents, 'saving the visible draft never overwrites an earlier Drive edit');
+  assert.equal(f.writes[1].id, undefined);
+  assert.equal(f.writes[1].expectedVersion, undefined);
+  assert.equal(f.files.get(row.articleId).name, row.title + ' - Draft ' + row.version + '.docx');
+  const savedXml = await (await JSZip.loadAsync(f.files.get(row.articleId).buffer)).file('word/document.xml').async('string');
+  assert.match(savedXml, /HOLA final edits\./);
   assert.equal(f.writes[1].parent, f.writes[0].parent);
-  assert.match((await f.service.builderSnapshot(f.hola, 2027)).row.text, /HOLA final edits/);
+  const reopened = await f.service.builderSnapshot(f.hola, 2027);
+  assert.equal(reopened.row.articleId, row.articleId);
+  assert.deepEqual(reopened.row.builder, row.builder);
+  assert.match(reopened.row.text, /HOLA final edits/);
   await assert.rejects(f.service.saveBuilder(f.hola, 2027, { version: 0, builder, title: row.title, text: 'Stale edits' }), { status: 409 });
   f.profiles[0].data.events[0].confirmed = false;
   await assert.rejects(f.service.builderPreview(f.hola, 2027, { version: row.version, builder }), { status: 409 });
@@ -907,7 +938,7 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
     headers: { 'Content-Type': 'application/json', 'x-publication-csrf': current.csrf }, body: sourceBody })).status, 403);
 });
 
-test('Overall Drive drafts save and update directly in the verified year folder, not editor shortcuts', async () => {
+test('publication Drive supports verified year-folder drafts and protected in-place updates', async () => {
   const recordId = '11111111-1111-4111-8111-111111111111';
   const nodes = new Map([
     [ARCHIVE, { id: ARCHIVE, mimeType: FOLDER, capabilities: { canAddChildren: false } }],

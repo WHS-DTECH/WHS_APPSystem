@@ -1945,6 +1945,13 @@ or manual entries), term-grouped arrivals, departures/leave, and optional
 confirmed next-year plans. Publication-specific wording can be added to each
 staffing selection without changing its profile history. Build article produces a preview; applying that
 preview is explicit, and Save draft persists the edited prose and selections.
+Each Overall builder save creates a new Word file named
+`[Article title] - Draft [saved record version].docx` from the visible prose.
+Earlier files, including files edited directly in Drive, are never overwritten.
+The same annual audit record and builder reopen the latest saved file and
+selections. Each new file needs its own Pounamu handoff; an earlier draft's
+handoff never marks the latest draft Sent to editor. Other staff-portal
+contributions still update their existing file with Drive conflict protection.
 The builder has no separate HOLA-review submission button. A successful Save
 draft shows the saved record version and publication year beneath the save
 actions. Saving and failure messages appear there too; edits or year changes
@@ -1954,8 +1961,8 @@ or OAuth return; reconnecting is not needed for each visit. Its Working folder
 link opens **Tech Administration > School Magazine Articles > [Year]**, and new
 Overall drafts are saved directly in that year folder. The first 2026 builder
 save discards the inherited editor-folder shortcut as a write destination while
-retaining the historical article reference. Existing saved builder files retain
-their IDs and locations; Pounamu remains read-only and requires a separate handoff.
+retaining the historical article reference. Earlier builder files retain their
+IDs and locations; Pounamu remains read-only and requires a separate handoff.
 The read-only preview expands to show the full article without an internal scrollbar.
 **Department Highlight** also offers **Top 10 Events - choose up to 2** above
 the manual highlight. **Source Links** configures a Tech Event Summary spreadsheet
@@ -2113,7 +2120,8 @@ record/folder. Text may be saved before photos; captions and clearance can be
 updated later. Submit for review runs the working-folder image check and puts
 the record in **Awaiting HOLA review**, not in Pounamu. Changes requested keeps
 the same record available for revisions. Approved articles are read-only until
-the HOLA requests changes. If an article has changed directly in Drive since
+the HOLA requests changes. For staff-portal contributions, if an article has
+changed directly in Drive since
 the last portal save, the portal refuses to overwrite that version; review the
 original and submit it without saving over it.
 
