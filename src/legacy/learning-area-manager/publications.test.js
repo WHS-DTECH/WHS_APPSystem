@@ -884,7 +884,7 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   assert.match(html, /<pre id="work-preview"[^>]+aria-labelledby="work-preview-label"[^>]+tabindex="0"><\/pre>/);
   assert.doesNotMatch(html, /<textarea id="work-preview"/);
   assert.doesNotMatch(html, /id="work-submit"|Submit saved draft for HOLA review/);
-  assert.match(html, /Save draft<\/button>[\s\S]*?id="work-build"[\s\S]*?<\/div>\s*<p id="work-save-status" role="status" aria-live="polite"><\/p>/);
+  assert.match(html, /id="work-build">Build article<\/button>\s*<button type="submit">Save draft<\/button><\/div>\s*<p id="work-save-status" role="status" aria-live="polite"><\/p>/);
   assert.ok(html.indexOf('id="work-top-events"') < html.indexOf('id="work-highlight-include"'));
   const current = await (await fetch(base + 'api/publications/2027/builder')).json();
   const comparisonUrl = base + 'api/publications/staffing/compare';

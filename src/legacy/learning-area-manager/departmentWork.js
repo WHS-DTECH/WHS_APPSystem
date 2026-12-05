@@ -89,8 +89,8 @@ function renderDepartmentWork(options) {
           Save draft keeps your edited text and selections on this year's Overall Technology audit row and creates a new numbered working file.
           Earlier draft files are never overwritten.</p>
           <label>Article prose<textarea id="work-text" rows="18" maxlength="100000"></textarea></label>
-          <div class="la-document-actions"><button type="submit">Save draft</button>
-            <button type="button" id="work-build">Build article</button></div>
+          <div class="la-document-actions"><button type="button" id="work-build">Build article</button>
+            <button type="submit">Save draft</button></div>
           <p id="work-save-status" role="status" aria-live="polite"></p>
         </fieldset>
       </form>
