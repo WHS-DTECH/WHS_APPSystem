@@ -303,7 +303,7 @@
       if (![2026, 2027].includes(result.year) || typeof subject?.lead !== 'string' || !subject.lead.trim() ||
           !submitted.includes(subject.articleStatus) || (selected === 'dtech' && !submitted.includes(subject.holaStatus)) ||
           ![...submitted, 'Not required', 'Submitted (needs confirmation)'].includes(subject.imageStatus) ||
-          !['Embedded images', 'Image-free', 'Not verified'].includes(subject.textStatus) ||
+          !['Embedded images', 'No embedded images', 'Not verified'].includes(subject.textStatus) ||
           typeof subject.nextAction !== 'string' || !subject.nextAction.trim() ||
           ![subject.working, subject.pounamu].every(copy => copy && validCount(copy.embedded) && validCount(copy.separate))) {
         throw new Error('The current contribution year has no verified School Magazine summary for ' + disciplines[selected] + '.');
@@ -316,8 +316,8 @@
         (location === 'working' ? 'Working: ' : 'Pounamu: ') +
         (subject[location][field] === null ? 'Not verified' : subject[location][field] + ' ' + unit)).join('; ');
       magazineRow(list, 'Pounamu article', deliveryText(subject.articleStatus), deliveryTone(subject.articleStatus));
-      magazineRow(list, 'Text version', subject.textStatus === 'Embedded images' ? 'Contains images - image-free copy needed' : subject.textStatus,
-        subject.textStatus === 'Embedded images' ? 'danger' : subject.textStatus === 'Image-free' ? 'clear' : 'review',
+      magazineRow(list, 'Article images', subject.textStatus === 'Embedded images' ? 'Contains images - matching separate files required' : subject.textStatus,
+        subject.textStatus === 'Not verified' ? 'review' : '',
         copyCounts('embedded', 'embedded images'));
       magazineRow(list, 'Separate images', subject.imageStatus, deliveryTone(subject.imageStatus), copyCounts('separate', 'files'));
       if (selected === 'dtech') magazineRow(list, 'Overall HOLA article', deliveryText(subject.holaStatus), deliveryTone(subject.holaStatus));

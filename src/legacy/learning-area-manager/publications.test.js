@@ -313,7 +313,7 @@ test('strand summaries separate annual articles, images and Overall HOLA handoff
   f.drive.list = async () => assert.fail('A strand summary must not access Drive');
   const summary = await f.service.strandSummary(f.hola, 2026);
   assert.deepEqual(summary.subjects.dtech, { lead: 'Synthetic Teacher', articleStatus: 'Submitted',
-    imageStatus: 'Not Submitted', textStatus: 'Image-free',
+    imageStatus: 'Not Submitted', textStatus: 'No embedded images',
     working: { embedded: 0, separate: 0 }, pounamu: { embedded: 0, separate: 0 },
     nextAction: 'Add photos', holaStatus: 'Submitted' });
   assert.equal(summary.subjects.wood.imageStatus, 'Submitted (needs confirmation)');
@@ -322,7 +322,7 @@ test('strand summaries separate annual articles, images and Overall HOLA handoff
   assert.equal(summary.subjects.text.textStatus, 'Embedded images');
   assert.deepEqual(summary.subjects.text.working, { embedded: 1, separate: 0 });
   assert.deepEqual(summary.subjects.text.pounamu, { embedded: null, separate: null });
-  assert.equal(summary.subjects.text.nextAction, 'Prepare image-free text version');
+  assert.equal(summary.subjects.text.nextAction, 'Add photos');
   assert.equal(summary.subjects.wood.pounamu.separate, 1);
   assert.equal(summary.subjects.food.imageStatus, 'Not required');
   for (const strand of ['text', 'food', 'wood']) {
@@ -331,6 +331,18 @@ test('strand summaries separate annual articles, images and Overall HOLA handoff
   assert.deepEqual([...f.db.rows.values()], stored, 'summary reads never modify audit versions or contents');
   hard.data.editorCheck.status = 'Matched';
   assert.equal((await f.service.strandSummary(f.hola, 2026)).subjects.wood.imageStatus, 'Submitted');
+  text.data.workingCheck = { articleId: 'current-text', status: 'Matched', checks: [{ sha: 'embedded-text' }], separate: [{ id: 'matching-photo' }] };
+  text.data.editorPresence = { sent: true };
+  text.data.editorCheck = { ...text.data.workingCheck, articleId: 'annual-text' };
+  text.data.photosRequired = false;
+  const matched = (await f.service.strandSummary(f.hola, 2026)).subjects.text;
+  assert.equal(matched.textStatus, 'Embedded images');
+  assert.equal(matched.imageStatus, 'Submitted', 'embedded images still need separate files even when no extra photos are required');
+  assert.equal(matched.nextAction, 'Handoff recorded; check photo completeness');
+  text.data.editorCheck.status = 'Missing image files';
+  text.data.editorCheck.separate = [];
+  assert.equal((await f.service.strandSummary(f.hola, 2026)).subjects.text.imageStatus, 'Not Submitted',
+    'a no-extra-photos setting does not exempt the images already embedded in the article');
   const future = [...f.db.rows.values()].filter(item => item.year === 2027);
   future.find(item => item.discipline === 'overall').data.editorPresence = { sent: false };
   future.find(item => item.discipline === 'dtech').data.editorPresence = { sent: false };
@@ -982,7 +994,9 @@ test('HOLA email is previewed and test-gated, consolidates changed missing findi
   assert.equal(row.workingCheck.missing, 1);
   assert.equal(f.mails.length, 1);
   assert.match(f.mails[0].text, /1 embedded image\(s\), but no separate JPG\/PNG\/TIF files/);
-  assert.match(f.mails[0].text, /image-free text version/);
+  assert.match(f.mails[0].text, /matching separate JPG\/PNG\/TIF files for the images in the article/);
+  assert.match(f.mails[0].text, /Images may remain in the article/);
+  assert.doesNotMatch(f.mails[0].text, /image-free/);
   assert.match(f.mails[0].html, /Email &lt;story&gt;/);
   assert.doesNotMatch(f.mails[0].html, /Email <story>/);
   await f.service.scheduled();
