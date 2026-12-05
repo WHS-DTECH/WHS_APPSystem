@@ -172,6 +172,7 @@ test('Overall articles always use the verified HOLA, independently of year, time
     assert.equal(row.leadId, 'staff-hola');
     assert.deepEqual(row.contributors, [{ id: 'staff-hola', name: 'Synthetic HOLA' }]);
     assert.equal(row.leadSource, 'department-hola');
+    if (year === 2027) assert.equal(row.nextAction, 'Add a contribution');
     assert.equal((await f.service.snapshot(f.hola, year)).rows.find(item => item.id === row.id).version, row.version);
     for (const lead of [null, 'staff-teacher']) {
       await assert.rejects(f.service.review(f.hola, row.id, reviewInput(row, lead)), /cannot be changed manually/);
