@@ -50,6 +50,8 @@ function renderDepartmentWork(options) {
             <h4 id="work-current-staff-heading">Current Staff</h4>
             <p>Current Learning Area Team members and their teaching subjects for the selected publication year.
             Tick the people to include in the Technology team paragraph. This does not record an arrival, leave or other staffing change.</p>
+            <p>Saved selections also define eligible subject-article lead choices in Publication Audit.
+            The HOLA nominates one lead there; ticking a person does not automatically assign them.</p>
             <p id="work-current-staff-warning" role="status"></p>
             <div id="work-current-staff"></div>
             <h4>Team article wording and order</h4>

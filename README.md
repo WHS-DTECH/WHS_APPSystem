@@ -1910,8 +1910,15 @@ Staff Profiles, including former staff. Ambiguous identities are not guessed.
 
 One shared article remains on each existing year/discipline audit row.
 Contributors can edit the same draft and add photos; the HOLA nominates one
-lead to coordinate and submit it for review. A sole suggested contributor is
-the initial lead. Multiple contributors require a HOLA lead nomination.
+lead to coordinate and submit it for review. Subject-article leads are never
+chosen automatically, even when there is only one eligible teacher. The lead
+picker uses only verified current Learning Area Team members ticked and saved
+in that publication year's Overall Article Builder, intersected with the
+discipline's verified KAMAR teaching assignments. The server rechecks those
+selections and timetable evidence when nominating a new lead. Saved HOLA
+nominations are retained with a confirmation warning if no longer eligible.
+The audit shows the nominated lead in bold and other contributors in normal
+text for consultation; their existing shared-article access remains unchanged.
 Existing 2026 articles stay read-only in the portal, and assigning contributors
 does not change their article IDs, review, photos or **Sent to editor** status.
 
