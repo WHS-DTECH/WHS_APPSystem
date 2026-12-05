@@ -144,7 +144,7 @@ const builderValues = selected => ({
     { include: false, name: 'NOT SELECTED', role: 'Not public', order: 1 }],
   selected, includeAhead: false, ahead: 'NOT CONFIRMED FOR PUBLICATION'
 });
-const profile = (id, name, type, year, term, extra = {}) => ({ id, name, data: { events: [{
+const profile = (id, name, type, year, term, extra = {}) => ({ id, name, version: 1, data: { events: [{
   id: 'event-' + id, type, year, term, role: '', publicationText: '', context: 'PRIVATE CONTEXT',
   confirmed: true, ...extra
 }] } });
@@ -385,6 +385,27 @@ test('builder exposes selected-year timetable evidence separately from confirmed
     'a known earlier Technology start is not a new unconfirmed arrival');
 });
 
+test('builder prefills exact selected-year teaching areas while preserving staff identity and HOLA-edited team wording', async () => {
+  const f = await fixture();
+  const teacher = { ...contributorTeacher, teachingAreas: ['Textiles'] };
+  f.state.assignments[2026] = assignments(2026, [teacher]);
+  f.state.assignments[2026].disciplines.dtech = [{ ...teacher, teachingAreas: ['Digital Technology'] }];
+  f.profiles.push(profile(teacher.id, teacher.name, 'technology-start', 2026, 3));
+  let current = await f.service.builderSnapshot(f.hola, 2026);
+  assert.equal(current.people.find(person => person.id === teacher.id).role, 'Digital Technology, Textiles');
+  assert.equal(current.profileVersions[teacher.id], 1);
+  const builder = builderValues([]);
+  builder.team = [{ include: true, staffId: teacher.id, name: 'Edited public name', role: 'HOLA public role', order: 1 }];
+  await f.service.saveBuilder(f.hola, 2026, { version: current.row.version, builder, title: 'Team draft', text: 'Edited prose' });
+  teacher.teachingAreas = ['Food / Hospitality'];
+  current = await f.service.builderSnapshot(f.hola, 2026);
+  assert.equal(current.row.builder.team[0].staffId, teacher.id);
+  assert.equal(current.row.builder.team[0].role, 'HOLA public role');
+  assert.equal(current.row.text, 'Edited prose');
+  assert.equal((await f.service.builderSnapshot(f.hola, 2027)).people.find(person => person.id === teacher.id).role, '',
+    '2027 never inherits 2026 teaching areas');
+});
+
 test('2026 audit seeds all five verified handoffs, independent pending reviews, DTECH missing photos and six Hard Materials JPGs', async () => {
   const f = await fixture();
   let audit = await f.service.snapshot(f.hola, 2026);
@@ -597,6 +618,14 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
     comparisons++;
     return { year, coveredTerms: [1, 2, 3, 4], warnings: [], changedProfiles: 2 };
   };
+  let arrivalSaves = 0;
+  f.staffingHistory.confirmArrival = async (req, id, input) => {
+    assert.equal(req.canViewStaffOverview, true);
+    assert.equal(id, 'staff-teacher');
+    assert.equal(input.role, 'Textiles');
+    arrivalSaves++;
+    return profile(id, 'Synthetic Teacher', 'technology-start', input.year, input.term, { role: input.role });
+  };
   let identity = f.staff;
   const app = express();
   app.use((req, _res, next) => { req.user = identity.user; req.session = session; next(); });
@@ -633,6 +662,19 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   assert.equal(comparison.status, 200);
   assert.equal((await comparison.json()).changedProfiles, 2);
   assert.equal(comparisons, 1);
+  const arrivalUrl = base + 'api/publications/staffing/profiles/staff-teacher/arrival';
+  const arrivalBody = JSON.stringify({ version: 0, year: 2027, term: 2, type: 'technology-start', role: 'Textiles' });
+  assert.equal((await fetch(arrivalUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: arrivalBody })).status, 403);
+  assert.equal(arrivalSaves, 0);
+  const arrival = await fetch(arrivalUrl, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-publication-csrf': current.csrf }, body: arrivalBody });
+  assert.equal(arrival.status, 200);
+  const saved = await arrival.json();
+  assert.equal(saved.suggestions[0].role, 'Textiles');
+  assert.equal(saved.suggestions[0].term, 2);
+  assert.equal(saved.version, 1);
+  assert.equal(arrivalSaves, 1);
+  assert.doesNotMatch(JSON.stringify(saved), /PRIVATE CONTEXT/);
   const body = JSON.stringify({ version: current.row.version, builder: builderValues([]) });
   const url = base + 'api/publications/2027/builder/preview';
   assert.equal((await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, 403);

@@ -47,11 +47,28 @@
   const discard = () => !dirty || window.confirm('Discard unsaved changes and open another record?');
 
   function teamRow(person = {}) {
-    return `<fieldset data-team-row class="la-work-row"><legend>Team entry</legend>
+    const matches = state.people.filter(item => person.staffId ? item.id === person.staffId : item.name === person.name);
+    const linked = matches.length === 1 ? matches[0] : null;
+    const arrivals = linked ? state.suggestions.filter(entry => entry.staffId === linked.id &&
+      entry.year === Number($('year').value) && ['technology-start', 'cover'].includes(entry.type)) : [];
+    const existing = arrivals.length === 1 ? arrivals[0] : null;
+    return `<fieldset data-team-row data-staff-id="${e(linked?.id || person.staffId || '')}" class="la-work-row"><legend>Team entry</legend>
       <label><input name="include" type="checkbox"${person.include ? ' checked' : ''}> Include for publication</label>
       <label>Article order<input name="order" type="number" min="1" max="1000" value="${e(person.order || 1)}" required></label>
       <label>Public display name<input name="name" maxlength="200" value="${e(person.name || '')}"></label>
       <label>Teaching area or role<input name="role" maxlength="200" value="${e(person.role || '')}"></label>
+      ${linked ? `<p>Staff Profile: ${e(linked.name)}.
+        ${linked.role ? 'Timetable suggestion for ' + e($('year').value) + ': ' + e(linked.role) + '.' :
+        'No verified teaching area is available for this year; enter it above.'}</p>
+        ${linked.role ? '<div class="la-document-actions"><button type="button" data-use-timetable>Use timetable teaching area</button></div>' : ''}
+        <h4>Confirm New staff entry for ${e($('year').value)}</h4>
+        <p>Choose the confirmed status and term. This saves staffing history, not the team list or article prose.
+        ${existing ? "Saving updates this year's existing arrival or cover entry." : 'Timetable appearances alone do not establish a joining date.'}</p>
+        <div class="la-document-actions">
+          <label>New staff status<select name="arrivalType">${option('', 'Choose a status', existing?.type)}${option('technology-start', 'New to Technology', existing?.type)}${option('cover', 'Temporary cover', existing?.type)}</select></label>
+          <label>Term joined / cover started<select name="arrivalTerm">${terms(existing?.term)}</select></label>
+          <button type="button" data-confirm-arrival>Save new staff entry</button>
+        </div>` : '<p>To confirm a New staff entry, add a linked Staff Profile from Learning Area Team. Manual names remain publication wording only.</p>'}
       <button type="button" data-remove>Remove team entry</button></fieldset>`;
   }
   function metadata() {
@@ -60,7 +77,8 @@
         details: $('details').value, response: $('response').value },
       team: [...$('team').querySelectorAll('[data-team-row]')].map(row => ({
         include: row.querySelector('[name=include]').checked, order: Number(row.querySelector('[name=order]').value),
-        name: row.querySelector('[name=name]').value, role: row.querySelector('[name=role]').value
+        name: row.querySelector('[name=name]').value, role: row.querySelector('[name=role]').value,
+        ...(row.dataset.staffId ? { staffId: row.dataset.staffId } : {})
       })),
       selected: [...root.querySelectorAll('[data-suggestion]:checked')].map(input => input.value),
       wording: Object.fromEntries([...root.querySelectorAll('[data-publication-wording]')].filter(input =>
@@ -192,12 +210,45 @@
     $('add-person').addEventListener('click', () => {
       const person = state.people.find(item => item.id === $('person').value);
       if (!person) { $('status').textContent = 'Choose a Learning Area Team member first.'; return; }
-      $('team').insertAdjacentHTML('beforeend', teamRow({ name: person.name, include: true, order: $('team').children.length + 1 }));
+      $('team').insertAdjacentHTML('beforeend', teamRow({
+        staffId: person.id, name: person.name, role: person.role, include: true, order: $('team').children.length + 1
+      }));
       changed();
     });
     $('add-manual').addEventListener('click', () => {
       $('team').insertAdjacentHTML('beforeend', teamRow({ order: $('team').children.length + 1 }));
       changed();
+    });
+    root.addEventListener('click', event => {
+      const timetable = event.target.closest('[data-use-timetable]');
+      if (timetable) {
+        const row = timetable.closest('[data-team-row]'), person = state.people.find(item => item.id === row.dataset.staffId);
+        if (!person?.role) { $('status').textContent = 'No verified timetable teaching area is available for this year. Enter the area manually.'; return; }
+        row.querySelector('[name=role]').value = person.role;
+        changed();
+      }
+      const confirm = event.target.closest('[data-confirm-arrival]');
+      if (!confirm) return;
+      run(async () => {
+        const row = confirm.closest('[data-team-row]'), id = row.dataset.staffId;
+        const type = row.querySelector('[name=arrivalType]').value;
+        const term = Number(row.querySelector('[name=arrivalTerm]').value), role = row.querySelector('[name=role]').value.trim();
+        if (!['technology-start', 'cover'].includes(type) || ![1, 2, 3, 4].includes(term) || !role) {
+          throw new Error('Choose a confirmed new-staff or cover status and term, and enter the teaching area or role.');
+        }
+        if (!Number.isInteger(state.profileVersions?.[id])) throw new Error('Refresh profile suggestions or compare saved timetables in Staff Profiles before confirming this person.');
+        const current = metadata();
+        const result = await request('staffing/profiles/' + encodeURIComponent(id) + '/arrival', 'POST', {
+          version: state.profileVersions[id], year: Number($('year').value), type, term, role
+        });
+        state.profileVersions[id] = result.version;
+        state.suggestions = [...state.suggestions.filter(entry => entry.staffId !== id), ...result.suggestions]
+          .sort((a, b) => a.term - b.term || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+        renderTeamChoices($('person').value);
+        renderSuggestions(current.selected, current.wording);
+        $('preview-panel').hidden = true;
+        $('status').textContent = 'Confirmed history saved to Staff Profiles and listed under New staff. Tick the entry to include it in the article. Your prose and team edits are unchanged; Save draft keeps the team list.';
+      });
     });
     $('refresh').addEventListener('click', () => run(async () => {
       if (!state) return loadBuilder();
@@ -205,6 +256,7 @@
       state.suggestions = updated.suggestions;
       state.people = updated.people;
       state.staffingEvidence = updated.staffingEvidence;
+      state.profileVersions = updated.profileVersions;
       const selectedPerson = $('person').value;
       renderTeamChoices(selectedPerson);
       renderSuggestions(current.selected, current.wording);

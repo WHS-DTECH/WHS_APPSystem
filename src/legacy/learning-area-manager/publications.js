@@ -175,7 +175,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   const assignmentState = row => [
     row.contributors?.map(person => [person.id, person.name]),
     row.contributorEvidence && [row.contributorEvidence.status, row.contributorEvidence.coveredTerms,
-      row.contributorEvidence.warnings, row.contributorEvidence.suggestions.map(person => [person.id, person.name, person.terms])],
+      row.contributorEvidence.warnings, row.contributorEvidence.suggestions.map(person => [person.id, person.name, person.terms, person.teachingAreas || []])],
     row.leadId, row.leadSource, row.leadWarning || ''
   ];
   async function verifiedHola() {
@@ -321,7 +321,12 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
           event.year * 4 + event.term <= Number(year) * 4 + person.data.timetableEvidence[year].firstTerm)).map(person => ({
         staffId: person.id, ...person.data.timetableEvidence[year]
       })),
-      suggestions: suggestions(profiles, yearValue(year)), people: snapshotData.people, deadline: snapshotData.deadline };
+      profileVersions: Object.fromEntries(profiles.map(person => [person.id, person.version])),
+      suggestions: suggestions(profiles, yearValue(year)),
+      people: snapshotData.people.map(person => ({ ...person,
+        role: [...new Set(snapshotData.rows.flatMap(row => (row.contributorEvidence?.suggestions || [])
+          .filter(entry => entry.id === person.id).flatMap(entry => entry.teachingAreas || [])))].sort().join(', ')
+      })), deadline: snapshotData.deadline };
   }
   async function builderPreview(req, year, input) {
     const current = await builderSnapshot(req, year);

@@ -30,12 +30,13 @@ function renderDepartmentWork(options) {
           <label>Supporting figures or details<textarea id="work-details" maxlength="4000"></textarea></label>
           <label>Department response<textarea id="work-response" maxlength="4000"></textarea></label>
           <h3>Technology team</h3>
-          <p>Choose public display names, teaching areas or roles, and article order. Only ticked entries are built.</p>
+          <p>Choose public display names, teaching areas or roles, and article order. Teaching areas are suggested from this year's KAMAR timetables and remain editable. Only ticked entries are built.</p>
           <div class="la-document-actions"><label>Learning Area Team<select id="work-person"></select></label>
             <button type="button" id="work-add-person">Add selected team member</button>
             <button type="button" id="work-add-manual">Add someone manually</button></div>
           <p>Start and cover labels use confirmed Staff Profiles. A first timetable appearance is evidence to check, not a confirmed joining date.
-          Compare saved term timetables in Staff Profiles to identify earlier changes.</p>
+          Compare saved term timetables in Staff Profiles to identify earlier changes.
+          Save new staff entry confirms history in Staff Profiles and lists it below; Save draft keeps your team list and edited article.</p>
           <div id="work-team"></div>
           <h3>New staff</h3>
           <p>Confirmed arrivals and cover periods, grouped by term. Correct history once in Staff Profiles.

@@ -36,7 +36,10 @@ function builderInput(value) {
       }
       const name = clean(person.name, 200);
       if (person.include && !name) throw failure('Give included team members a public display name.');
-      return { include: person.include, name, role: clean(person.role, 200), order: person.order };
+      const staffId = person.staffId === undefined ? undefined : clean(person.staffId, 100);
+      if (staffId === '') throw failure('Choose a linked Staff Profile or leave a manual team entry unlinked.');
+      return { include: person.include, name, role: clean(person.role, 200), order: person.order,
+        ...(staffId ? { staffId } : {}) };
     }),
     selected: [...value.selected],
     wording: Object.fromEntries(Object.entries(wording).map(([id, text]) => [id, clean(text, 2000)])),

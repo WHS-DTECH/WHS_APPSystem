@@ -23,16 +23,26 @@ test('builder team choices label confirmed year-specific starts and cover, prese
     ['pub-dept-work', '/my-dept-work']]) {
     element(id).href = 'https://school.example/module/technology-publications' + path;
   }
-  const people = [{ id: '1', name: 'New Teacher' }, { id: '2', name: 'Cover Teacher' }, { id: '3', name: 'Unconfirmed Teacher' }];
+  const people = [{ id: '1', name: 'New Teacher', role: 'Digital Technology' },
+    { id: '2', name: 'Cover Teacher', role: 'Textiles' }, { id: '3', name: 'Unconfirmed Teacher', role: '' }];
+  const confirmations = [];
   let refreshed = false;
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/department-work.js'), 'utf8'), {
     document: { getElementById: element }, URL, URLSearchParams,
     location: { search: '?year=2026', href: 'https://school.example/module/technology-publications/my-dept-work?year=2026' },
     history: { replaceState() {} }, window: { addEventListener() {}, confirm: () => true },
-    fetch: async input => {
+    fetch: async (input, options) => {
+      if (input.endsWith('/staffing/profiles/2/arrival')) {
+        confirmations.push(JSON.parse(options.body));
+        return Response.json({ version: 2, suggestions: [{
+          id: '2/cover', staffId: '2', type: 'cover', year: 2026, term: 4,
+          name: 'Cover Teacher', role: 'Edited teaching area', publicationText: ''
+        }] });
+      }
       const year = input.includes('/2027/') ? 2027 : 2026;
       return Response.json({ row: { year, title: 'Saved article', text: 'Saved prose', review: 'Pending', version: 1 },
-        people, csrf: 'test', suggestions: year === 2026 ? [
+        people: people.map(person => ({ ...person, role: year === 2026 ? person.role : '' })),
+        profileVersions: { 2: 1 }, csrf: 'test', suggestions: year === 2026 ? [
           { id: 'start', staffId: '1', type: 'technology-start', year, term: refreshed ? 2 : 3, name: people[0].name, publicationText: '' },
           { id: 'cover', staffId: '2', type: 'cover', year, term: 4, name: people[1].name, publicationText: '' }
         ] : [],
@@ -56,6 +66,28 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.match(element('work-person').innerHTML, /value="2" selected/);
   element('work-add-person').listeners.click();
   assert.match(element('work-team').innerHTML, /name="name" maxlength="200" value="Cover Teacher"/, 'annotation never becomes publication wording');
+  assert.match(element('work-team').innerHTML, /data-staff-id="2"/);
+  assert.match(element('work-team').innerHTML, /name="role" maxlength="200" value="Textiles"/);
+  const teamMarkup = element('work-team').innerHTML;
+  let arrivalType = '';
+  const row = { dataset: { staffId: '2' }, querySelector: selector => ({
+    value: selector === '[name=arrivalType]' ? arrivalType : selector === '[name=arrivalTerm]' ? '4' : 'Edited teaching area'
+  }) };
+  const target = { closest: selector => selector === '[data-confirm-arrival]' ? { closest: () => row } : null };
+  element('la-article-builder').listeners.click({ target });
+  await settle();
+  assert.equal(confirmations.length, 0, 'saving requires an explicit status confirmation');
+  arrivalType = 'cover';
+  element('la-article-builder').listeners.click({ target });
+  await settle();
+  assert.equal(confirmations[0].version, 1);
+  assert.equal(confirmations[0].role, 'Edited teaching area', 'HOLA edits win over the timetable suggestion');
+  assert.match(element('work-arrivals').innerHTML, /Cover Teacher - Temporary cover, 2026, Edited teaching area/);
+  assert.equal(element('work-team').innerHTML, teamMarkup, 'saving history does not rebuild or discard team edits');
+  assert.equal(element('work-text').value, 'My edited prose');
+  element('la-article-builder').listeners.click({ target });
+  await settle();
+  assert.equal(confirmations[1].version, 2, 'the returned profile version is used for subsequent saves');
   element('work-year').value = '2027';
   element('work-year').listeners.change();
   await settle();

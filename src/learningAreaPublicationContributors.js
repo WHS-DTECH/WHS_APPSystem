@@ -7,6 +7,8 @@ const normal = value => String(value || '').trim().toUpperCase();
 const headerKey = value => String(value).toLowerCase().replace(/[^a-z0-9]/g, '');
 const disciplines = { DTECH: 'dtech', COMP: 'dtech', DTONLINE: 'dtech', MPROG: 'dtech',
   TEXTILES: 'text', FOOD: 'food', WOOD: 'hard', DVC: 'hard' };
+const teachingAreas = { DTECH: 'Digital Technology', COMP: 'Computer Science', DTONLINE: 'Digital Technology Online',
+  MPROG: 'MPROG', TEXTILES: 'Textiles', FOOD: 'Food / Hospitality', WOOD: 'Wood / Furniture', DVC: 'Design & Visual Communication' };
 const termNumber = value => Number(/^(?:Term\s*)?([1-4])$/i.exec(String(value || '').trim())?.[1]);
 
 async function loadPublicationContributors(year, query) {
@@ -37,9 +39,10 @@ async function loadPublicationContributors(year, query) {
       try {
         const periods = parseTimetable(row.data).filter(period => period.label.startsWith('Period '));
         if (!periods.length) throw new Error('No teaching periods.');
-        const found = new Set(periods.flatMap(period => period.cells).flatMap(cell =>
+        const families = new Set(periods.flatMap(period => period.cells).flatMap(cell =>
           teacherClassCodes(cell, staffCodes, []).codes)
-          .map(code => disciplines[subjectFamily(code)]).filter(Boolean));
+          .map(subjectFamily).filter(family => disciplines[family]));
+        const found = new Set([...families].map(family => disciplines[family]));
         if (!found.size) continue;
         const people = byCode.get(normal(row.teacher)) || [];
         if (counts.get(normal(row.teacher)) !== 1 || people.length !== 1 || !people[0].name?.trim()) {
@@ -49,8 +52,13 @@ async function loadPublicationContributors(year, query) {
         }
         const person = people[0];
         for (const discipline of found) {
-          const entry = suggestions[discipline].get(person.id) || { id: person.id, name: person.name, terms: [] };
+          const entry = suggestions[discipline].get(person.id) || { id: person.id, name: person.name, terms: [], teachingAreas: [] };
           if (!entry.terms.includes(term)) entry.terms.push(term);
+          for (const family of families) {
+            if (disciplines[family] === discipline && !entry.teachingAreas.includes(teachingAreas[family])) {
+              entry.teachingAreas.push(teachingAreas[family]);
+            }
+          }
           suggestions[discipline].set(person.id, entry);
         }
       } catch (error) {
@@ -81,7 +89,8 @@ async function loadPublicationContributors(year, query) {
   return { year, coveredTerms, status: warnings.size ? 'needs-confirmation' : 'verified', warnings: [...warnings],
     people: staff.rows.map(({ id, name }) => ({ id, name })),
     disciplines: Object.fromEntries(Object.entries(suggestions).map(([key, entries]) => [key,
-      [...entries.values()].map(entry => ({ ...entry, terms: entry.terms.sort() })).sort((a, b) => a.name.localeCompare(b.name, 'en-NZ'))])) };
+      [...entries.values()].map(entry => ({ ...entry, terms: entry.terms.sort(), teachingAreas: entry.teachingAreas.sort() }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'en-NZ'))])) };
 }
 
 async function loadPublicationHola(directoryQuery, dbQuery) {

@@ -78,6 +78,12 @@ test('publication contributors use all selected-year terms, including cover and 
   assert.deepEqual(archive.disciplines.text.map(person => person.id).sort(), ['1', '2', '3']);
   assert.deepEqual(archive.disciplines.text.find(person => person.id === '1').terms, [1, 2, 3]);
   assert.deepEqual(archive.disciplines.text.find(person => person.id === '2').terms, [4]);
+  assert.deepEqual(archive.disciplines.text.find(person => person.id === '2').teachingAreas, ['Textiles']);
+  assert.deepEqual(archive.disciplines.dtech.find(person => person.id === '3').teachingAreas, ['Digital Technology']);
+  f.people.push({ id: '4', code: 'DVC', name: 'Synthetic DVC Teacher' });
+  f.datasets[2026][0].payload.rows.push(['DVC', '11DVC', '', '', '']);
+  assert.deepEqual((await loadPublicationContributors(2026, f.query)).disciplines.hard.find(person => person.id === '4').teachingAreas,
+    ['Design & Visual Communication'], 'a DVC-only timetable does not suggest Wood/Furniture');
   const next = await loadPublicationContributors(2027, f.query);
   assert.deepEqual(next.disciplines.text.map(person => person.id), ['1']);
   assert.equal(next.status, 'needs-confirmation');

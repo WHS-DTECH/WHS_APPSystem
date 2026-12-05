@@ -2,6 +2,7 @@ const { parseTimetable } = require('../../learningAreaTimetable');
 const { subjectFamily, teacherClassCodes } = require('../../studentTracker');
 const { loadPublicationContributors } = require('../../learningAreaPublicationContributors');
 const { isDeepStrictEqual } = require('node:util');
+const { randomUUID } = require('node:crypto');
 
 const TYPES = ['school-start', 'school-end', 'technology-start', 'technology-end', 'leave', 'cover', 'continuation'];
 const failure = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -247,7 +248,28 @@ function createStaffingHistory({ pool, teachingAssignments = loadPublicationCont
       return { year, coveredTerms: source.coveredTerms, warnings: source.warnings, changedProfiles };
     });
   }
-  return { list, save, compare };
+  async function confirmArrival(req, id, input) {
+    if (!req.canViewStaffOverview) throw failure('Verified Technology HOLA access required.', 403);
+    if (!period(input) || !['technology-start', 'cover'].includes(input.type) ||
+        typeof input.role !== 'string' || !input.role.trim() || input.role.length > 200) {
+      throw failure('Choose a new-staff or cover status, year and term, and enter a teaching area or role (up to 200 characters).');
+    }
+    const person = (await list(req)).find(row => row.id === id);
+    if (!person) throw failure('Staff Profile not found or not authorised.', 404);
+    if (!Number.isInteger(input.version) || input.version !== person.version) throw failure('Staff Profile changed. Refresh profile suggestions before confirming.', 409);
+    const arrivals = person.data.events.filter(event => event.year === input.year && ['technology-start', 'cover'].includes(event.type));
+    if (arrivals.length > 1) throw failure('This person has multiple arrival or cover entries this year. Update the correct entry in Staff Profiles.', 409);
+    const previous = arrivals[0];
+    const event = { ...(previous || { id: randomUUID(), context: '', publicationText: '' }),
+      year: input.year, term: input.term, type: input.type, role: input.role.trim() };
+    const flag = 'timetable-first-' + input.year;
+    const dismissAlerts = person.data.alerts[flag] && input.term <= person.data.alerts[flag].term ? [flag] : [];
+    if (previous?.confirmed && !dismissAlerts.length && ['year', 'term', 'type', 'role'].every(field => previous[field] === event[field])) return person;
+    const events = previous ? person.data.events.map(item => item.id === previous.id ? event : item) : [...person.data.events, event];
+    return save(req, id, { version: input.version, events,
+      dismissAlerts });
+  }
+  return { list, save, compare, confirmArrival };
 }
 
 module.exports = { createStaffingHistory, syncStaffingHistory, reconcile, timetableEvidence, validateEvents };
