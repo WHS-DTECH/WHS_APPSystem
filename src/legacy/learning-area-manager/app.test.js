@@ -272,6 +272,7 @@ test('publication audit bolds only the lead and restricts its picker to current 
   const row = { id: 'shared-text', discipline: 'text', year: 2026, title: 'Shared article', leadId: lead.id,
     leadSource: 'hola', leadCandidates: [lead], contributors: [lead, consulting], images: [], notes: '', internalDue: '',
     review: 'pending', state: 'submitted', articleId: 'working-text', editorPresence: { sent: true, articleId: 'annual-text' },
+    confirmedTeachers: [lead], currentStaffCandidates: [lead],
     contributorEvidence: { status: 'verified', warnings: [], suggestions: [lead, consulting] } };
   const snapshot = { rows: [row], year: 2026, hola: true, people: [lead, consulting, unselected], settings: {}, deadline: '' };
   const client = fs.readFileSync(require.resolve('./public/publications.js'), 'utf8');
@@ -288,7 +289,7 @@ test('publication audit bolds only the lead and restricts its picker to current 
   assert.doesNotMatch(table, /<th>HOLA review<\/th>|Awaiting HOLA review \(Pending\)/);
   assert.equal((table.match(/<th>/g) || []).length, 5);
   assert.match(table, /href="https:\/\/drive.google.com\/file\/d\/annual-text\/view"[^>]*>Yes<\/a>/);
-  assert.match(table, /class="la-publication-contributors"><strong>Lead &amp; Teacher<\/strong>, Consult &lt;Teacher&gt;<\/p>/);
+  assert.match(table, /class="la-publication-contributors"><strong>TEXT-LEAD: Lead &amp; Teacher<\/strong><br>Consult: Consult &lt;Teacher&gt;<\/p>/);
   assert.doesNotMatch(table, /<strong>Consult/);
   element('record-button').listeners.click();
   let picker = /<select name="leadId">([\s\S]*?)<\/select>/.exec(element('pub-detail').innerHTML)[1];
@@ -296,6 +297,8 @@ test('publication audit bolds only the lead and restricts its picker to current 
   assert.doesNotMatch(picker, /value="consulting"|value="unselected"/);
   assert.match(element('pub-detail').innerHTML, /Current Staff ticked and saved for 2026/);
   assert.match(element('pub-detail').innerHTML, /HOLA review and assignment/);
+  assert.match(element('pub-detail').innerHTML, /name="confirmedTeacherIds" value="lead" checked/);
+  assert.doesNotMatch(element('pub-detail').innerHTML, /name="confirmedTeacherIds" value="unselected"/);
   row.leadId = consulting.id;
   row.leadCandidates = [];
   row.leadWarning = 'Saved lead retained; needs HOLA confirmation.';

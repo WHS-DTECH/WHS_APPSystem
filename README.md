@@ -1914,11 +1914,19 @@ lead to coordinate and submit it for review. Subject-article leads are never
 chosen automatically, even when there is only one eligible teacher. The lead
 picker uses only verified current Learning Area Team members ticked and saved
 in that publication year's Overall Article Builder, intersected with the
-discipline's verified KAMAR teaching assignments. The server rechecks those
-selections and timetable evidence when nominating a new lead. Saved HOLA
+discipline's verified KAMAR teaching assignments or separately recorded,
+year-specific **HOLA-confirmed subject teaching**. In a subject's assignment
+panel the HOLA can confirm an additional teacher from saved Current Staff,
+save that confirmation, then nominate the lead. Confirmations also add that
+subject to the Current Staff teaching label and retain the teacher as a
+consulting contributor; they never change KAMAR or saved article wording.
+Editable public roles and ordinary contributor overrides are not teaching proof.
+The server rechecks current selections and teaching evidence when nominating a new lead. Saved HOLA
 nominations are retained with a confirmation warning if no longer eligible.
-The audit shows the nominated lead in bold and other contributors in normal
-text for consultation; their existing shared-article access remains unchanged.
+The audit shows the nominated lead with a bold **DTECH-LEAD**, **FOOD-LEAD**,
+**WOOD-LEAD**, **HOLA LEAD** or **TEXT-LEAD** label, and other contributors in
+normal text for consultation. Names and assignments are saved data, never
+hard-coded display labels.
 Existing 2026 articles stay read-only in the portal, and assigning contributors
 does not change their article IDs, review, photos or **Sent to editor** status.
 

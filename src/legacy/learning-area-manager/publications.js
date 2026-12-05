@@ -11,6 +11,8 @@ const DISCIPLINES = {
   hard: 'Hard Materials (WOOD/FURN and DVC)', text: 'TEXT', food: 'FOOD / HOSP'
 };
 const SUBJECT_DISCIPLINES = ['dtech', 'text', 'food', 'hard'];
+const TEACHING_AREAS = { dtech: 'Digital Technology / Computer Science', text: 'Textiles',
+  food: 'Food / Hospitality', hard: 'Hard Materials' };
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const digest = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -176,11 +178,15 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   const teamPeople = req => req.team.people.filter(person => person.departments.some(name => name.toLowerCase() === 'technology'))
     .map(({ id, name }) => ({ id, name }));
   const uniquePeople = people => [...new Map(people.map(person => [person.id, { id: person.id, name: person.name }])).values()];
-  function subjectLeadChoices(req, rows, row) {
+  function selectedCurrentStaff(req, rows) {
     const selected = new Set((rows.find(item => item.discipline === 'overall')?.builder?.team || [])
       .filter(person => person.include && person.staffId).map(person => person.staffId));
-    const teachers = new Set((row.contributorEvidence?.suggestions || []).map(person => person.id));
-    return teamPeople(req).filter(person => selected.has(person.id) && teachers.has(person.id));
+    return teamPeople(req).filter(person => selected.has(person.id));
+  }
+  function subjectLeadChoices(req, rows, row) {
+    const teachers = new Set([...(row.contributorEvidence?.suggestions || []), ...(row.confirmedTeachers || [])]
+      .map(person => person.id));
+    return selectedCurrentStaff(req, rows).filter(person => teachers.has(person.id));
   }
   const assignmentState = row => [
     row.contributors?.map(person => [person.id, person.name]),
@@ -198,8 +204,9 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   }
   function automaticContributors(row, suggestions, status, leadId = row.leadId, people = []) {
     const saved = row.contributors || [];
-    const available = uniquePeople([...saved, ...people, ...suggestions]);
-    const ids = new Set([...(status === 'verified' ? [] : saved.map(person => person.id)), ...suggestions.map(person => person.id)]);
+    const available = uniquePeople([...(row.confirmedTeachers || []), ...saved, ...people, ...suggestions]);
+    const ids = new Set([...(status === 'verified' ? [] : saved.map(person => person.id)),
+      ...suggestions.map(person => person.id), ...(row.confirmedTeachers || []).map(person => person.id)]);
     if (leadId && row.leadSource !== 'timetable') ids.add(leadId);
     return [...ids].map(id => available.find(person => person.id === id) || { id, name: 'Staff Profile unavailable' });
   }
@@ -256,7 +263,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       (row.discipline !== 'overall' && req.team.myId &&
         (row.leadId === req.team.myId || row.contributors?.some(person => person.id === req.team.myId))));
     const people = uniquePeople([...teamPeople(req), ...rows.flatMap(row =>
-      [...(row.contributors || []), ...(row.contributorEvidence?.suggestions || [])])]);
+      [...(row.confirmedTeachers || []), ...(row.contributors || []), ...(row.contributorEvidence?.suggestions || [])])]);
     return { year: yearValue(year), deadline: settings.deadline, hola: req.canViewStaffOverview, schoolEmail: req.user.email,
       workingYearId: Number(year) === 2026 ? WORKING_2026 : rows.find(row => row.workingYearId)?.workingYearId,
       settings: req.canViewStaffOverview ? settings : undefined,
@@ -266,9 +273,9 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         const leadCandidates = req.canViewStaffOverview && SUBJECT_DISCIPLINES.includes(row.discipline)
           ? subjectLeadChoices(req, rows, row) : undefined;
         return { ...row, ...(leadCandidates ? {
-          leadCandidates,
+          leadCandidates, currentStaffCandidates: selectedCurrentStaff(req, rows),
           leadWarning: row.leadId && !leadCandidates.some(person => person.id === row.leadId)
-            ? 'Saved lead retained; needs HOLA confirmation. Check the ticked, saved Current Staff and this year\'s teaching assignments.'
+            ? 'Saved lead retained; needs HOLA confirmation. Check the ticked, saved Current Staff and this year\'s confirmed teaching.'
             : row.leadWarning || ''
         } : {}), canSubmit: req.canViewStaffOverview || row.leadId === req.team.myId, nextAction: nextAction(row) };
       }) };
@@ -340,8 +347,11 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     const profiles = await staffingHistory.list(req);
     const snapshotData = await snapshot(req, year);
     const people = snapshotData.people.map(person => ({ ...person,
-      role: [...new Set(snapshotData.rows.flatMap(row => (row.contributorEvidence?.suggestions || [])
-        .filter(entry => entry.id === person.id).flatMap(entry => entry.teachingAreas || [])))].sort().join(', ')
+      role: [...new Set(snapshotData.rows.flatMap(row => [
+        ...(row.contributorEvidence?.suggestions || []).filter(entry => entry.id === person.id)
+          .flatMap(entry => entry.teachingAreas || []),
+        ...(row.confirmedTeachers?.some(entry => entry.id === person.id) ? [TEACHING_AREAS[row.discipline]] : [])
+      ]))].sort().join(', ')
     }));
     return { row: snapshotData.rows.find(row => row.discipline === 'overall'),
       techEvents: await loadTechEvents(req, year, snapshotData.settings),
@@ -503,7 +513,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       if (hola && input.leadId !== hola.id) {
         throw failure('Overall Technology is automatically assigned to the verified Technology HOLA. Refresh the audit; its lead cannot be changed manually.');
       }
-      const people = uniquePeople([...teamPeople(req), ...(row.contributors || []), ...(row.contributorEvidence?.suggestions || [])]);
+      const people = uniquePeople([...(row.confirmedTeachers || []), ...teamPeople(req),
+        ...(row.contributors || []), ...(row.contributorEvidence?.suggestions || [])]);
       const validLead = input.leadId === null || people.some(person => person.id === input.leadId);
       if (!validLead || !['pending', 'changes', 'ready'].includes(input.review) || ![true, false, null].includes(input.photosRequired) ||
           typeof input.notes !== 'string' || input.notes.length > 10000 ||
@@ -514,6 +525,17 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       if (input.review === 'ready' && row.state !== 'submitted') throw failure('The article must be submitted before it can be ready for the editor.');
       let assignment = hola ? { contributors: [hola], leadSource: 'department-hola', leadWarning: '' } : {};
       if (SUBJECT_DISCIPLINES.includes(row.discipline)) {
+        const confirmedIds = input.confirmedTeacherIds ?? (row.confirmedTeachers || []).map(person => person.id);
+        if (!Array.isArray(confirmedIds) || confirmedIds.length > 100 || new Set(confirmedIds).size !== confirmedIds.length ||
+            confirmedIds.some(id => typeof id !== 'string' || !people.some(person => person.id === id))) {
+          throw failure('Choose verified Staff Profiles for HOLA-confirmed subject teaching.');
+        }
+        const currentStaff = selectedCurrentStaff(req, await list(row.year));
+        if (confirmedIds.some(id => !row.confirmedTeachers?.some(person => person.id === id) &&
+            !currentStaff.some(person => person.id === id))) {
+          throw failure('Confirm subject teaching only for Current Staff ticked and saved for ' + row.year + '.');
+        }
+        const confirmedTeachers = confirmedIds.map(id => people.find(person => person.id === id));
         if (input.leadId && (input.leadId !== row.leadId || row.leadSource !== 'hola')) {
           let source;
           try {
@@ -527,10 +549,11 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
             throw failure('Current lead eligibility could not be verified. Check the KAMAR timetable source and retry.', 503);
           }
           const choices = subjectLeadChoices(req, await list(row.year), {
-            ...row, contributorEvidence: { suggestions: source.disciplines[row.discipline] || [] }
+            ...row, confirmedTeachers, contributorEvidence: { suggestions: source.disciplines[row.discipline] || [] }
           });
           if (!choices.some(person => person.id === input.leadId)) {
-            throw failure('Choose a lead from Current Staff ticked and saved for ' + row.year + ' with verified teaching in this discipline.');
+            throw failure('Choose a lead from Current Staff ticked and saved for ' + row.year +
+              ' with verified teaching in this discipline or explicit HOLA-confirmed subject teaching.');
           }
         }
         const mode = input.contributorMode ?? (row.contributorsOverride ? 'manual' : 'timetable');
@@ -542,10 +565,12 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         }
         const contributors = mode === 'manual'
           ? (input.contributorIds || (row.contributors || []).map(person => person.id)).map(id => people.find(person => person.id === id))
-          : automaticContributors({ ...row, leadSource: 'hola' }, row.contributorEvidence?.suggestions || [],
+          : automaticContributors({ ...row, confirmedTeachers, leadSource: 'hola' }, row.contributorEvidence?.suggestions || [],
             row.contributorEvidence?.status, input.leadId, people);
         if (input.leadId && !contributors.some(person => person.id === input.leadId)) throw failure('Choose the lead from this article\'s contributors.');
-        assignment = { contributors, contributorsOverride: mode === 'manual', leadSource: 'hola' };
+        assignment = { contributors, contributorsOverride: mode === 'manual', leadSource: 'hola', confirmedTeachers };
+      } else if (input.confirmedTeacherIds !== undefined) {
+        throw failure('Confirm teaching only on subject articles.');
       }
       return save({ ...row, leadId: input.leadId, review: input.review, notes: input.notes,
         internalDue: input.internalDue, photosRequired: input.photosRequired, ...assignment });

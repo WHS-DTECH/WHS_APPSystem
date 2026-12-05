@@ -13,6 +13,7 @@
   const fileLink = (id, label) => id ? `<a href="https://drive.google.com/file/d/${e(id)}/view" target="_blank" rel="noopener noreferrer">${e(label)}</a>` : '';
   const folderLink = (id, label) => id ? `<a href="https://drive.google.com/drive/folders/${e(id)}" target="_blank" rel="noopener noreferrer">${e(label)}</a>` : '';
   const labels = { overall: 'Overall Technology', dtech: 'DTECH / COMP', hard: 'Hard Materials (WOOD/FURN and DVC)', text: 'TEXT', food: 'FOOD / HOSP', story: 'Story for later' };
+  const leadLabels = { overall: 'HOLA LEAD', dtech: 'DTECH-LEAD', hard: 'WOOD-LEAD', text: 'TEXT-LEAD', food: 'FOOD-LEAD', story: 'LEAD' };
   const reviews = { pending: 'Pending', changes: 'Changes requested', ready: 'Ready for editor' };
   const articles = { awaiting: 'Awaiting contribution', draft: 'Draft', submitted: 'Submitted for review' };
   const date = value => value ? new Intl.DateTimeFormat('en-NZ', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)) + ' NZ time' : 'Not set';
@@ -20,6 +21,8 @@
   const count = check => check ? `${check.countVerified === false ? 'File count unverified' : (check.separate?.length || 0) + ' files'} - ${check.status}${check.error ? ': ' + check.error : ''}` : 'Not yet checked';
   const leadName = row => state.people.find(person => person.id === row.leadId)?.name ||
     row.contributors?.find(person => person.id === row.leadId)?.name || 'Not nominated';
+  const leadMarkup = row => `<strong>${e(leadLabels[row.discipline])}: ${e(leadName(row))}</strong>`;
+  const consultingNames = row => (row.contributors || []).filter(person => person.id !== row.leadId).map(person => person.name).join(', ');
   const contributorMarkup = row => row.contributors?.length
     ? row.contributors.map(person => person.id === row.leadId ? `<strong>${e(person.name)}</strong>` : e(person.name)).join(', ')
     : row.leadId ? `<strong>${e(leadName(row))}</strong>` : 'Unassigned';
@@ -67,7 +70,7 @@
     $('table').innerHTML = state.rows.length ? `<table class="la-budget-table la-publication-table"><thead><tr>
       <th>Contribution, contributors and lead</th><th>Article</th><th>Separate images</th>${portal ? '<th>HOLA review</th>' : ''}<th>Sent to editor</th><th>Next action</th>
       </tr></thead><tbody>${state.rows.map(row => `<tr><th scope="row"><button type="button" class="la-publication-open" data-record="${e(row.id)}">${e(labels[row.discipline])}</button>
-        <p class="la-publication-contributors">${contributorMarkup(row)}</p>${row.contributors?.length ? `<small>Lead: ${e(leadName(row))}</small><br>` : ''}
+        <p class="la-publication-contributors">${leadMarkup(row)}${consultingNames(row) ? `<br>Consult: ${e(consultingNames(row))}` : ''}</p>
         ${row.leadWarning || row.contributorEvidence?.status === 'needs-confirmation' ? '<small>Needs HOLA confirmation</small><br>' : ''}
         <small>Internal due: ${e(row.internalDue || 'Not set')}</small></th>
         <td>${e(articles[row.state])}<br>${fileLink(row.articleId || row.editorEntryId, row.title)}</td>
@@ -137,9 +140,11 @@
     if (!row) { panel.hidden = true; return; }
     const editable = row.year === 2027 && row.review !== 'ready';
     const leadPeople = row.contributorEvidence ? row.leadCandidates || [] : state.people;
+    const teachingPeople = state.people.filter(person => row.currentStaffCandidates?.some(entry => entry.id === person.id) ||
+      row.confirmedTeachers?.some(entry => entry.id === person.id));
     panel.hidden = false;
     panel.innerHTML = `<h3 tabindex="-1">${e(labels[row.discipline])} - ${e(row.title)}</h3>
-      <p>Contributors: ${contributorMarkup(row)}<br>Lead: ${e(leadName(row))}</p>
+      <p>Contributors: ${contributorMarkup(row)}<br>${leadMarkup(row)}</p>
       ${row.leadWarning && row.discipline !== 'overall' ? `<p role="status">${e(row.leadWarning)}</p>` : ''}
       ${row.discipline === 'overall' ? `<p>Automatically assigned to the verified Technology HOLA. The lead cannot be changed manually.</p>
         ${row.leadWarning ? `<p role="status">${e(row.leadWarning)}</p>` : ''}` : ''}
@@ -175,13 +180,19 @@
           ${option('manual', 'Preserve HOLA contributor override', row.contributorsOverride ? 'manual' : 'timetable')}</select></label>
           <fieldset id="pub-contributors"><legend>Contributors to this one shared article</legend>
           ${state.people.map(person => `<label><input type="checkbox" name="contributorIds" value="${e(person.id)}"${row.contributors?.some(item => item.id === person.id) ? ' checked' : ''}${row.contributorsOverride ? '' : ' disabled'}> ${e(person.name)}</label>`).join('')}
-          </fieldset><p>Choose HOLA override to change contributors. The lead must be one of the selected contributors. New timetable suggestions never replace a HOLA override.</p>` : ''}
+          </fieldset><p>Choose HOLA override to change contributors. The lead must be one of the selected contributors. New timetable suggestions never replace a HOLA override.</p>
+          <details><summary>HOLA-confirmed subject teaching for ${e(row.year)}</summary>
+            <p>Confirm actual teaching in this discipline that is missing from KAMAR. This adds the subject to Current Staff labels and lead eligibility for this year only; it never changes the timetable or saved article wording.
+            Save the confirmation, then choose the lead.</p>
+            <fieldset><legend>Additional confirmed teachers</legend>${teachingPeople.map(person =>
+              `<label><input type="checkbox" name="confirmedTeacherIds" value="${e(person.id)}"${row.confirmedTeachers?.some(entry => entry.id === person.id) ? ' checked' : ''}> ${e(person.name)}</label>`).join('')}
+            </fieldset></details>` : ''}
         ${row.discipline === 'overall' ? `<p>Assigned lead: ${e(leadName(row))} (Technology HOLA)</p>
           <input type="hidden" name="leadId" value="${e(row.leadId || '')}">` :
           `<label>Assigned lead<select name="leadId">${option('', 'Unassigned', row.leadId)}
             ${row.leadId && !leadPeople.some(person => person.id === row.leadId) ? option(row.leadId, leadName(row) + ' (saved lead; needs confirmation)', row.leadId) : ''}
             ${leadPeople.map(person => option(person.id, person.name, row.leadId)).join('')}</select></label>
-            ${row.contributorEvidence ? `<p>Choose one lead from Current Staff ticked and saved for ${e(row.year)}, with verified teaching in this discipline.
+            ${row.contributorEvidence ? `<p>Choose one lead from Current Staff ticked and saved for ${e(row.year)}, with KAMAR evidence or explicit HOLA-confirmed teaching in this discipline.
               Other contributors remain listed for consultation. No lead is chosen automatically.
               ${!leadPeople.length ? 'No eligible current staff are selected yet. ' : ''}
               <a href="${e(root.dataset.base + 'technology-publications/my-dept-work?year=' + row.year)}">Update and save Current Staff in the Overall Article Builder</a>.</p>` : ''}`}
@@ -223,7 +234,8 @@
       if (dirty) throw new Error('Save article text changes before updating the review.');
       const form = new FormData(event.target), data = Object.fromEntries(form);
       await request(path + '/review', { method: 'PUT', body: { ...data, leadId: data.leadId || null,
-        ...(row.contributorEvidence ? { contributorIds: form.getAll('contributorIds') } : {}),
+        ...(row.contributorEvidence ? { contributorIds: form.getAll('contributorIds'),
+          confirmedTeacherIds: form.getAll('confirmedTeacherIds') } : {}),
         photosRequired: data.photosRequired === '' ? null : data.photosRequired === 'true', version: row.version } });
       await load(); $('status').textContent = 'Review and assignment saved. Refresh the audit to rerun image checks.';
     }); });

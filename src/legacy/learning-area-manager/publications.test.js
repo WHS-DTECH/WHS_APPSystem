@@ -292,6 +292,46 @@ test('subject leads require saved current selections and verified same-year teac
   assert.equal(f.writes.length, 0, 'lead choices never change article files or editor handoffs');
 });
 
+test('HOLA-confirmed teaching supplements only the selected year and staff, without editing KAMAR or article prose', async () => {
+  const f = await fixture();
+  const currentHola = { id: 'staff-hola', name: 'Synthetic HOLA', terms: [1], teachingAreas: ['Food / Hospitality'] };
+  f.state.assignments[2026] = assignments(2026, [contributorTeacher, contributorCover]);
+  f.state.assignments[2026].disciplines.food = [currentHola];
+  const kamar = structuredClone(f.state.assignments[2026]);
+  await f.selectCurrent(2026, ['staff-hola', 'staff-teacher']);
+  let row = (await f.service.snapshot(f.hola, 2026)).rows.find(item => item.discipline === 'text');
+  const original = structuredClone(row);
+  await assert.rejects(f.service.review(f.hola, row.id, reviewInput(row, 'staff-hola')), /verified teaching/);
+  await assert.rejects(f.service.review(f.hola, row.id, reviewInput(row, null, {
+    confirmedTeacherIds: ['staff-cover']
+  })), /Current Staff ticked and saved/);
+  await assert.rejects(f.service.review(f.staff, row.id, reviewInput(row, null, {
+    confirmedTeacherIds: ['staff-teacher']
+  })), { status: 403 });
+  row = await f.service.review(f.hola, row.id, reviewInput(row, null, { confirmedTeacherIds: ['staff-hola'] }));
+  assert.equal(row.leadId, null, 'confirming teaching does not automatically nominate a lead');
+  assert.deepEqual(row.confirmedTeachers.map(person => person.id), ['staff-hola']);
+  const builder = await f.service.builderSnapshot(f.hola, 2026);
+  assert.equal(builder.currentTeam.find(person => person.id === 'staff-hola').role, 'Food / Hospitality, Textiles');
+  row = (await f.service.snapshot(f.hola, 2026)).rows.find(item => item.id === row.id);
+  assert.deepEqual(row.leadCandidates.map(person => person.id), ['staff-hola', 'staff-teacher']);
+  row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-hola'));
+  assert.equal(row.leadId, 'staff-hola');
+  assert.deepEqual(row.contributors.map(person => person.id), ['staff-teacher', 'staff-cover', 'staff-hola']);
+  assert.equal(row.text, original.text);
+  assert.deepEqual(row.editorPresence, original.editorPresence);
+  assert.deepEqual(f.state.assignments[2026], kamar, 'confirmed teaching never writes into the imported timetable');
+  await f.selectCurrent(2027, ['staff-hola']);
+  const nextYear = await f.service.builderSnapshot(f.hola, 2027);
+  assert.equal(nextYear.currentTeam.find(person => person.id === 'staff-hola').role, '');
+  assert.equal((await f.service.snapshot(f.hola, 2027)).rows.find(item => item.discipline === 'text').leadCandidates.length, 0);
+  await f.selectCurrent(2026, ['staff-teacher']);
+  row = (await f.service.snapshot(f.hola, 2026)).rows.find(item => item.id === row.id);
+  assert.match(row.leadWarning, /needs HOLA confirmation/);
+  assert.deepEqual(row.leadCandidates.map(person => person.id), ['staff-teacher']);
+  assert.equal(f.writes.length, 0);
+});
+
 test('contributors edit one 2027 draft and only the HOLA-nominated lead submits it', async () => {
   const f = await fixture();
   f.state.assignments[2027] = assignments(2027, [contributorTeacher, contributorCover]);
