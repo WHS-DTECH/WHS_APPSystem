@@ -538,11 +538,15 @@ test('builder exposes selected-year timetable evidence separately from confirmed
 test('builder prefills exact selected-year teaching areas while preserving staff identity and HOLA-edited team wording', async () => {
   const f = await fixture();
   const teacher = { ...contributorTeacher, teachingAreas: ['Textiles'] };
-  f.state.assignments[2026] = assignments(2026, [teacher]);
+  f.state.assignments[2026] = assignments(2026, [teacher, contributorCover]);
   f.state.assignments[2026].disciplines.dtech = [{ ...teacher, teachingAreas: ['Digital Technology'] }];
   f.profiles.push(profile(teacher.id, teacher.name, 'technology-start', 2026, 3));
   let current = await f.service.builderSnapshot(f.hola, 2026);
   assert.equal(current.people.find(person => person.id === teacher.id).role, 'Digital Technology, Textiles');
+  assert.deepEqual(current.currentTeam.map(person => person.id), ['staff-hola', 'staff-teacher']);
+  assert.equal(current.currentTeam.find(person => person.id === teacher.id).role, 'Digital Technology, Textiles');
+  assert.ok(current.people.some(person => person.id === contributorCover.id), 'historical teachers remain available for staffing review');
+  assert.ok(!current.currentTeam.some(person => person.id === contributorCover.id), 'year-specific cover evidence does not establish current team membership');
   assert.equal(current.profileVersions[teacher.id], 1);
   const builder = builderValues([]);
   builder.team = [{ include: true, staffId: teacher.id, name: 'Edited public name', role: 'HOLA public role', order: 1 }];
@@ -554,6 +558,11 @@ test('builder prefills exact selected-year teaching areas while preserving staff
   assert.equal(current.row.text, 'Edited prose');
   assert.equal((await f.service.builderSnapshot(f.hola, 2027)).people.find(person => person.id === teacher.id).role, '',
     '2027 never inherits 2026 teaching areas');
+  assert.equal((await f.service.builderSnapshot(f.hola, 2027)).currentTeam.find(person => person.id === teacher.id).role, '');
+  f.state.assignments[2027] = assignments(2027, [{ ...teacher, teachingAreas: ['Food / Hospitality'] }]);
+  assert.equal((await f.service.builderSnapshot(f.hola, 2027)).currentTeam.find(person => person.id === teacher.id).role, 'Food / Hospitality');
+  f.hola.team.unmatched = true;
+  assert.match((await f.service.builderSnapshot(f.hola, 2026)).currentTeamWarning, /memberships could not be verified/);
 });
 
 test('2026 audit seeds all five verified handoffs, independent pending reviews, DTECH missing photos and six Hard Materials JPGs', async () => {
@@ -808,6 +817,8 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   assert.ok(html.indexOf('id="work-team"') > html.indexOf('id="work-panel-team"') &&
     html.indexOf('id="work-departures"') < html.indexOf('id="work-panel-ahead"'));
   assert.ok(html.indexOf('id="work-text"') > html.indexOf('id="work-panel-ahead"'));
+  assert.ok(html.indexOf('id="work-current-staff"') < html.indexOf('id="work-person"') &&
+    html.indexOf('id="work-team"') < html.indexOf('id="work-changes-heading"'));
   assert.match(html, /<pre id="work-preview"[^>]+aria-labelledby="work-preview-label"[^>]+tabindex="0"><\/pre>/);
   assert.doesNotMatch(html, /<textarea id="work-preview"/);
   assert.ok(html.indexOf('id="work-top-events"') < html.indexOf('id="work-highlight-include"'));

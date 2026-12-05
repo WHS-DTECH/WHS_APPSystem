@@ -1987,12 +1987,23 @@ show confirmed Technology arrivals, cover, leave and departure terms for that ye
 first timetable appearances are labelled **Needs HOLA confirmation**, never
 treated as confirmed new-staff publication entries.
 
-Adding a directory team member suggests their teaching areas from the selected
+**Current Staff**, directly below the Technology team heading, lists verified
+current Technology Learning Area Team members with their selected-year teaching
+subjects. It is separate from the staffing-status picker: historical timetable
+contributors are available for staffing review but do not become current members
+solely because they taught that year. Unknown subjects and unverified directory
+memberships are labelled explicitly. Tick a person to include their team article
+entry; unticking and reselecting retain edited names, subjects and order without
+creating a duplicate. Save draft persists these choices in the existing annual
+team metadata. Refreshing the directory does not erase saved team entries or prose.
+
+Selecting a current team member suggests their teaching areas from the selected
 year's verified KAMAR subject families (including separate DVC versus
 Wood/Furniture evidence). The fields stay editable, and **Use timetable teaching
 area** explicitly reapplies the latest suggestion without overwriting other
 edits. Blank/unavailable year evidence is not filled from another year.
-Each linked team entry has **Save staffing change**: the HOLA explicitly chooses
+In the separate **Staffing changes** box, choose a Staff Profile and **Open staffing
+change**, then use **Save staffing change**. The HOLA explicitly chooses
 New to Technology, Temporary cover, Temporary leave, Left Technology, Left WHS or Reduced Time Allocation,
 and confirms the effective term and teaching area.
 Arrival/cover, temporary leave, Technology departure and WHS departure records remain separate, so recording

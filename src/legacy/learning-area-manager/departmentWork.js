@@ -45,14 +45,27 @@ function renderDepartmentWork(options) {
           </section>
           <section id="work-panel-team" class="la-budget-sheet la-work-tab-panel" role="tabpanel" aria-labelledby="work-tab-team" tabindex="0" hidden>
           <h3>Technology team</h3>
-          <p>Choose public display names, teaching areas or roles, and article order. Teaching areas are suggested from this year's KAMAR timetables and remain editable. Only ticked entries are built.</p>
-          <div class="la-document-actions"><label>Learning Area Team<select id="work-person"></select></label>
-            <button type="button" id="work-add-person">Add selected team member</button>
-            <button type="button" id="work-add-manual">Add someone manually</button></div>
+          <section class="la-work-row" aria-labelledby="work-current-staff-heading">
+            <h4 id="work-current-staff-heading">Current Staff</h4>
+            <p>Current Learning Area Team members and their teaching subjects for the selected publication year.
+            Tick the people to include in the Technology team paragraph. This does not record an arrival, leave or other staffing change.</p>
+            <p id="work-current-staff-warning" role="status"></p>
+            <div id="work-current-staff"></div>
+            <h4>Team article wording and order</h4>
+            <p>Public names, subjects and article order remain editable. Save draft keeps these selections and edits.</p>
+            <div class="la-document-actions"><button type="button" id="work-add-manual">Add someone manually</button></div>
+            <div id="work-team"></div>
+          </section>
+          <section class="la-work-row" aria-labelledby="work-changes-heading">
+          <h4 id="work-changes-heading">Staffing changes</h4>
+          <p>Choose a Staff Profile to confirm a change separately from the Current Staff selection.</p>
+          <div class="la-document-actions"><label>Staff Profile<select id="work-person"></select></label>
+            <button type="button" id="work-add-person">Open staffing change</button></div>
           <p>Start and cover labels use confirmed Staff Profiles. A first timetable appearance is evidence to check, not a confirmed joining date.
           Compare saved term timetables in Staff Profiles to identify earlier changes.
           Save staffing change confirms arrivals, cover, leave, departures or reduced allocations in Staff Profiles and lists them in the appropriate section below; Save draft keeps your team list and edited article.</p>
-          <div id="work-team"></div>
+          <div id="work-change"></div>
+          </section>
           <h3>New staff</h3>
           <p>Confirmed arrivals and cover periods, grouped by term. Correct history once in Staff Profiles.
           Add publication-specific wording below any selected entry; private profile context is never built.</p>

@@ -62,6 +62,7 @@ test('builder team choices label confirmed year-specific starts and cover, prese
       const year = input.includes('/2027/') ? 2027 : 2026;
       return Response.json({ row: { year, title: 'Saved article', text: 'Saved prose', review: 'Pending', version: 1 },
         people: people.map(person => ({ ...person, role: year === 2026 ? person.role : '' })),
+        currentTeam: people.slice(0, 2).map(person => ({ ...person, role: year === 2026 ? person.role : '' })),
         profileVersions: { 2: 1 }, csrf: 'test', suggestions: year === 2026 ? [
           { id: 'start', staffId: '1', type: 'technology-start', year, term: refreshed ? 2 : 3, name: people[0].name, publicationText: '' },
           { id: 'cover', staffId: '2', type: 'cover', year, term: 4, name: people[1].name, publicationText: '' }
@@ -74,6 +75,8 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.match(element('work-person').innerHTML, /New Teacher - New to Technology: Term 3, 2026/);
   assert.match(element('work-person').innerHTML, /Cover Teacher - Temporary cover: Term 4, 2026/);
   assert.match(element('work-person').innerHTML, /Unconfirmed Teacher - First timetable appearance: Term 4, 2026 - needs HOLA confirmation/);
+  assert.match(element('work-current-staff').innerHTML, /Cover Teacher - Textiles/);
+  assert.doesNotMatch(element('work-current-staff').innerHTML, /Temporary cover|New to Technology|Unconfirmed Teacher/);
   assert.equal(new URL(element('pub-sources-tab').href).searchParams.get('year'), '2026');
   element('work-text').value = 'My edited prose';
   element('work-person').value = '2';
@@ -84,11 +87,32 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.equal(element('work-text').value, 'My edited prose');
   assert.match(element('work-person').innerHTML, /New to Technology: Term 2, 2026/);
   assert.match(element('work-person').innerHTML, /value="2" selected/);
-  element('work-add-person').listeners.click();
+  const currentInput = { checked: true, value: '2', matches: selector => selector === '[data-current-staff]' };
+  element('la-article-builder').listeners.change({ target: currentInput });
   assert.match(element('work-team').innerHTML, /name="name" maxlength="200" value="Cover Teacher"/, 'annotation never becomes publication wording');
   assert.match(element('work-team').innerHTML, /data-staff-id="2"/);
   assert.match(element('work-team').innerHTML, /name="role" maxlength="200" value="Textiles"/);
+  assert.doesNotMatch(element('work-team').innerHTML, /data-confirm-change|name="changeType"|Effective term/);
   const teamMarkup = element('work-team').innerHTML;
+  const teamControls = {
+    '[name=include]': { checked: true }, '[name=order]': { value: '3' },
+    '[name=name]': { value: 'Edited current display name' }, '[name=role]': { value: 'Edited current subjects' }
+  };
+  const currentRow = { dataset: { staffId: '2' }, querySelector: selector => teamControls[selector] };
+  element('work-team').querySelectorAll = () => element('work-team').innerHTML.includes('data-staff-id="2"') ? [currentRow] : [];
+  currentInput.checked = false;
+  element('la-article-builder').listeners.change({ target: currentInput });
+  assert.equal(teamControls['[name=include]'].checked, false);
+  currentInput.checked = true;
+  element('la-article-builder').listeners.change({ target: currentInput });
+  assert.equal(teamControls['[name=include]'].checked, true);
+  assert.equal(teamControls['[name=name]'].value, 'Edited current display name');
+  assert.equal(element('work-team').innerHTML, teamMarkup, 'reselecting does not duplicate the member or discard wording');
+  element('work-add-person').listeners.click();
+  assert.match(element('work-change').innerHTML, /data-change-row data-staff-id="2"/);
+  assert.match(element('work-change').innerHTML, /name="role" maxlength="200" value="Textiles"/);
+  assert.match(element('work-change').innerHTML, /data-confirm-change/);
+  assert.equal(element('work-team').innerHTML, teamMarkup, 'opening staffing changes does not alter the Current Staff list');
   let arrivalType = '', effectiveTerm = '4';
   const termControl = { get value() { return effectiveTerm; }, set value(value) { effectiveTerm = value; } };
   const actingControl = { value: '' }, actingLabel = { hidden: true };
@@ -166,6 +190,8 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   await settle();
   assert.equal(previews[0].builder.highlight.headline, 'Edited department highlight');
   assert.equal(previews[0].builder.ahead, 'Edited next-year plans', 'building includes fields from hidden tabs');
+  assert.equal(previews[0].builder.team[0].name, 'Edited current display name');
+  assert.equal(previews[0].builder.team[0].role, 'Edited current subjects', 'staffing-history corrections do not replace team article wording');
   assert.equal(element('work-text').value, 'My edited prose');
   assert.equal(element('work-preview').textContent, previewText, 'long previews retain all line breaks as plain text');
   assert.equal(element('work-preview').innerHTML, '', 'publication wording is never inserted as HTML');
@@ -175,6 +201,7 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   element('work-year').listeners.change();
   await settle();
   assert.doesNotMatch(element('work-person').innerHTML, /2026|New to Technology|Temporary cover|First timetable appearance/);
+  assert.match(element('work-current-staff').innerHTML, /Teaching subjects not verified for 2027/);
   assert.equal(new URL(element('pub-audit-tab').href).searchParams.get('year'), '2027');
   assert.equal(new URL(element('pub-sources-tab').href).searchParams.get('tab'), 'sources');
   assert.equal(new URL(element('pub-dept-work').href).searchParams.get('year'), '2027');

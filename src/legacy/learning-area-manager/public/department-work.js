@@ -48,16 +48,16 @@
     dirty = true;
     if (builder) $('preview-panel').hidden = true;
   }
-  $('form').addEventListener('input', changed);
+  $('form').addEventListener('input', event => {
+    if (builder && (event?.target?.id === 'work-person' || event?.target?.closest('[data-change-row]'))) return;
+    changed();
+  });
   window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
   const discard = () => !dirty || window.confirm('Discard unsaved changes and open another record?');
 
   function teamRow(person = {}) {
     const matches = state.people.filter(item => person.staffId ? item.id === person.staffId : item.name === person.name);
     const linked = matches.length === 1 ? matches[0] : null;
-    const changes = linked ? state.suggestions.filter(entry => entry.staffId === linked.id &&
-      entry.year === Number($('year').value) && changeTypes.includes(entry.type)) : [];
-    const existing = changes.length === 1 ? changes[0] : null;
     return `<fieldset data-team-row data-staff-id="${e(linked?.id || person.staffId || '')}" class="la-work-row"><legend>Team entry</legend>
       <label><input name="include" type="checkbox"${person.include ? ' checked' : ''}> Include for publication</label>
       <label>Article order<input name="order" type="number" min="1" max="1000" value="${e(person.order || 1)}" required></label>
@@ -66,8 +66,18 @@
       ${linked ? `<p>Staff Profile: ${e(linked.name)}.
         ${linked.role ? 'Timetable suggestion for ' + e($('year').value) + ': ' + e(linked.role) + '.' :
         'No verified teaching area is available for this year; enter it above.'}</p>
-        ${linked.role ? '<div class="la-document-actions"><button type="button" data-use-timetable>Use timetable teaching area</button></div>' : ''}
-        <h4>Confirm staffing change for ${e($('year').value)}</h4>
+        ${linked.role ? '<div class="la-document-actions"><button type="button" data-use-timetable>Use timetable teaching area</button></div>' : ''}` :
+        '<p>Manual names are article wording only, not Staff Profile history.</p>'}
+      <button type="button" data-remove>Remove team entry</button></fieldset>`;
+  }
+  function staffingChangeRow(person) {
+    const changes = state.suggestions.filter(entry => entry.staffId === person.id &&
+      entry.year === Number($('year').value) && changeTypes.includes(entry.type));
+    const existing = changes.length === 1 ? changes[0] : null;
+    return `<fieldset data-change-row data-staff-id="${e(person.id)}" class="la-work-row">
+        <legend>${e(person.name)} - confirm staffing change for ${e($('year').value)}</legend>
+        <label>Teaching area or role<input name="role" maxlength="200" value="${e(existing?.role || person.role || '')}"></label>
+        ${person.role ? '<div class="la-document-actions"><button type="button" data-use-timetable>Use timetable teaching area</button></div>' : ''}
         <p>Choose the confirmed status and term. This saves staffing history, not the team list or article prose.
         Arrival, leave, departure and reduced allocation records stay separate. Timetable changes alone never confirm a departure.</p>
         <div class="la-document-actions">
@@ -77,8 +87,23 @@
             <label>Acting role<select name="actingRole">${actingOptions(existing?.actingRole)}</select></label>
           </div>
           <button type="button" data-confirm-change>Save staffing change</button>
-        </div>` : '<p>To confirm staffing history, add a linked Staff Profile from Learning Area Team. Manual names remain publication wording only.</p>'}
-      <button type="button" data-remove>Remove team entry</button></fieldset>`;
+        </div></fieldset>`;
+  }
+  const includedStaffIds = () => new Set([...$('team').querySelectorAll('[data-team-row]')]
+    .filter(row => row.querySelector('[name=include]').checked).map(row => row.dataset.staffId));
+  function syncCurrentStaff() {
+    const selected = includedStaffIds();
+    $('current-staff').querySelectorAll('[data-current-staff]').forEach(input => { input.checked = selected.has(input.value); });
+  }
+  function renderCurrentStaff() {
+    const selected = includedStaffIds();
+    const current = state.currentTeam || [];
+    $('current-staff-warning').textContent = state.currentTeamWarning || (!state.currentTeam
+      ? 'Current Learning Area Team is unavailable. Refresh before choosing staff.' : '');
+    $('current-staff').innerHTML = current.map(person => `<label class="la-work-selection">
+      <input type="checkbox" data-current-staff value="${e(person.id)}"${selected.has(person.id) ? ' checked' : ''}>
+      ${e(person.name)} - ${e(person.role || 'Teaching subjects not verified for ' + $('year').value + '; enter them in the team wording')}
+      </label>`).join('') || '<p>No verified current Technology team members are available. Check Learning Area Team; saved team wording is retained.</p>';
   }
   function metadata() {
     return {
@@ -163,6 +188,8 @@
     $('ahead-include').checked = data.includeAhead;
     $('ahead').value = data.ahead;
     $('team').innerHTML = data.team.map(teamRow).join('');
+    renderCurrentStaff();
+    $('change').innerHTML = '';
     renderTopEvents(data.topHighlights || []);
     renderTeamChoices('');
     renderSuggestions(data.selected, data.wording);
@@ -178,7 +205,7 @@
     dirty = false;
   }
   function renderTeamChoices(chosen) {
-    $('person').innerHTML = option('', 'Choose a team member', chosen) + state.people.map(person => {
+    $('person').innerHTML = option('', 'Choose a Staff Profile', chosen) + state.people.map(person => {
       const entries = state.suggestions.filter(entry => entry.staffId === person.id &&
         entry.year === Number($('year').value) && changeTypes.includes(entry.type));
       const labels = [...new Set(entries.map(entry =>
@@ -243,6 +270,7 @@
     const button = event.target.closest('[data-remove]');
     if (button && window.confirm('Remove this entry when the record is next saved?')) {
       button.closest(builder ? '[data-team-row]' : '[data-event-row]').remove(); changed();
+      if (builder) syncCurrentStaff();
     }
   });
   if (builder) {
@@ -278,17 +306,29 @@
     });
     $('add-person').addEventListener('click', () => {
       const person = state.people.find(item => item.id === $('person').value);
-      if (!person) { $('status').textContent = 'Choose a Learning Area Team member first.'; return; }
-      $('team').insertAdjacentHTML('beforeend', teamRow({
-        staffId: person.id, name: person.name, role: person.role, include: true, order: $('team').children.length + 1
-      }));
-      changed();
+      if (!person) { $('status').textContent = 'Choose a Staff Profile first.'; return; }
+      $('change').innerHTML = staffingChangeRow(person);
     });
     $('add-manual').addEventListener('click', () => {
       $('team').insertAdjacentHTML('beforeend', teamRow({ order: $('team').children.length + 1 }));
       changed();
     });
     root.addEventListener('change', event => {
+      if (event.target.matches('[data-current-staff]')) {
+        const person = state.currentTeam.find(person => person.id === event.target.value);
+        if (!person) { event.target.checked = false; $('status').textContent = 'This Current Staff member is unavailable. Refresh the team before selecting them.'; return; }
+        const rows = [...$('team').querySelectorAll('[data-team-row]')].filter(row => row.dataset.staffId === person.id);
+        if (event.target.checked && !rows.length) {
+          $('team').insertAdjacentHTML('beforeend', teamRow({ staffId: person.id, name: person.name, role: person.role,
+            include: true, order: $('team').children.length + 1 }));
+        } else rows.forEach(row => { row.querySelector('[name=include]').checked = event.target.checked; });
+        changed();
+        return;
+      }
+      if (event.target.matches('[name=include]') && event.target.closest('[data-team-row]')) {
+        syncCurrentStaff();
+        return;
+      }
       if (event.target.matches('[data-top-event]')) {
         const selected = readTopHighlights();
         if (event.target.checked && selected.length === 2) {
@@ -310,7 +350,7 @@
         return;
       }
       if (!event.target.matches('[name=changeType]')) return;
-      const row = event.target.closest('[data-team-row]'), group = changeTypes.includes(event.target.value) ? changeGroup(event.target.value) : [];
+      const row = event.target.closest('[data-change-row]'), group = changeTypes.includes(event.target.value) ? changeGroup(event.target.value) : [];
       const entries = state.suggestions.filter(entry => entry.staffId === row.dataset.staffId &&
         entry.year === Number($('year').value) && group.includes(entry.type));
       row.querySelector('[name=changeTerm]').value = entries.length === 1 ? String(entries[0].term) : '';
@@ -320,15 +360,15 @@
     root.addEventListener('click', event => {
       const timetable = event.target.closest('[data-use-timetable]');
       if (timetable) {
-        const row = timetable.closest('[data-team-row]'), person = state.people.find(item => item.id === row.dataset.staffId);
+        const row = timetable.closest('[data-team-row],[data-change-row]'), person = state.people.find(item => item.id === row.dataset.staffId);
         if (!person?.role) { $('status').textContent = 'No verified timetable teaching area is available for this year. Enter the area manually.'; return; }
         row.querySelector('[name=role]').value = person.role;
-        changed();
+        if (row.matches('[data-team-row]')) changed();
       }
       const confirm = event.target.closest('[data-confirm-change]');
       if (!confirm) return;
       run(async () => {
-        const row = confirm.closest('[data-team-row]'), id = row.dataset.staffId;
+        const row = confirm.closest('[data-change-row]'), id = row.dataset.staffId;
         const type = row.querySelector('[name=changeType]').value;
         const term = Number(row.querySelector('[name=changeTerm]').value), role = row.querySelector('[name=role]').value.trim();
         if (!changeTypes.includes(type) || ![1, 2, 3, 4].includes(term) || !role) {
@@ -363,10 +403,13 @@
       state.staffingEvidence = updated.staffingEvidence;
       state.profileVersions = updated.profileVersions;
       state.techEvents = updated.techEvents;
+      state.currentTeam = updated.currentTeam;
+      state.currentTeamWarning = updated.currentTeamWarning;
       const selectedPerson = $('person').value;
       renderTeamChoices(selectedPerson);
       renderSuggestions(current.selected, current.wording);
       renderTopEvents(current.topHighlights);
+      renderCurrentStaff();
       $('preview-panel').hidden = true;
       $('status').textContent = updated.row.version === state.row.version
         ? 'Profile and Top10 suggestions refreshed; your selections, wording and prose are unchanged.'

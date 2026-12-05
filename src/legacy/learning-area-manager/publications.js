@@ -318,6 +318,10 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     if (!staffingHistory) throw failure('Staff Profile history is not configured.', 503);
     const profiles = await staffingHistory.list(req);
     const snapshotData = await snapshot(req, year);
+    const people = snapshotData.people.map(person => ({ ...person,
+      role: [...new Set(snapshotData.rows.flatMap(row => (row.contributorEvidence?.suggestions || [])
+        .filter(entry => entry.id === person.id).flatMap(entry => entry.teachingAreas || [])))].sort().join(', ')
+    }));
     return { row: snapshotData.rows.find(row => row.discipline === 'overall'),
       techEvents: await loadTechEvents(req, year, snapshotData.settings),
       staffingEvidence: profiles.filter(person => person.data.timetableEvidence?.[year]?.firstTerm > 1 &&
@@ -327,10 +331,10 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       })),
       profileVersions: Object.fromEntries(profiles.map(person => [person.id, person.version])),
       suggestions: suggestions(profiles, yearValue(year)),
-      people: snapshotData.people.map(person => ({ ...person,
-        role: [...new Set(snapshotData.rows.flatMap(row => (row.contributorEvidence?.suggestions || [])
-          .filter(entry => entry.id === person.id).flatMap(entry => entry.teachingAreas || [])))].sort().join(', ')
-      })), deadline: snapshotData.deadline };
+      people,
+      currentTeam: teamPeople(req).map(person => ({ ...person, role: people.find(entry => entry.id === person.id)?.role || '' })),
+      currentTeamWarning: req.team.unmatched ? 'Some Learning Area Team memberships could not be verified. Check the team directory before finalising the article.' : '',
+      deadline: snapshotData.deadline };
   }
   async function builderPreview(req, year, input) {
     const current = await builderSnapshot(req, year);
