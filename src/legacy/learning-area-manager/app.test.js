@@ -39,6 +39,7 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   const confirmations = [];
   const recordedChanges = new Map();
   const previews = [];
+  const previewText = 'Technology team\n\n' + '<b>Publication wording stays plain text</b>\n'.repeat(80);
   let refreshed = false;
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/department-work.js'), 'utf8'), {
     document: { getElementById: element }, URL, URLSearchParams,
@@ -47,7 +48,7 @@ test('builder team choices label confirmed year-specific starts and cover, prese
     fetch: async (input, options) => {
       if (input.endsWith('/builder/preview')) {
         previews.push(JSON.parse(options.body));
-        return Response.json({ text: 'Preview only' });
+        return Response.json({ text: previewText });
       }
       if (input.endsWith('/staffing/profiles/2/change')) {
         confirmations.push(JSON.parse(options.body));
@@ -166,6 +167,10 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.equal(previews[0].builder.highlight.headline, 'Edited department highlight');
   assert.equal(previews[0].builder.ahead, 'Edited next-year plans', 'building includes fields from hidden tabs');
   assert.equal(element('work-text').value, 'My edited prose');
+  assert.equal(element('work-preview').textContent, previewText, 'long previews retain all line breaks as plain text');
+  assert.equal(element('work-preview').innerHTML, '', 'publication wording is never inserted as HTML');
+  element('work-apply').listeners.click();
+  assert.equal(element('work-text').value, previewText, 'applying the expanded preview preserves the complete prose');
   element('work-year').value = '2027';
   element('work-year').listeners.change();
   await settle();

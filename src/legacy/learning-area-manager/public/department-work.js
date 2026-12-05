@@ -322,14 +322,14 @@
       if (!$('form').reportValidity()) { $('status').textContent = 'Check the highlighted article fields.'; return; }
       run(async () => {
         const preview = await request($('year').value + '/builder/preview', 'POST', { version: state.row.version, builder: metadata() });
-        $('preview').value = preview.text;
+        $('preview').textContent = preview.text;
         $('preview-panel').hidden = false;
         $('preview-panel').scrollIntoView({ block: 'start', behavior: 'smooth' });
         $('status').textContent = 'Preview ready. Your edited prose has not been replaced.';
       });
     });
     $('apply').addEventListener('click', () => {
-      $('text').value = $('preview').value; changed();
+      $('text').value = $('preview').textContent; changed();
       $('status').textContent = 'Preview applied to editable prose. Save draft to keep it.';
     });
     $('cancel-preview').addEventListener('click', () => { $('preview-panel').hidden = true; });

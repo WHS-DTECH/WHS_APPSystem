@@ -73,7 +73,8 @@ function renderDepartmentWork(options) {
         </fieldset>
       </form>
       <section id="work-preview-panel" hidden><h3>Revised wording preview</h3>
-        <label>Preview (not yet applied)<textarea id="work-preview" rows="16" readonly></textarea></label>
+        <p id="work-preview-label"><strong>Preview (not yet applied)</strong></p>
+        <pre id="work-preview" class="la-publication-preview" role="region" aria-labelledby="work-preview-label" tabindex="0"></pre>
         <div class="la-document-actions"><button type="button" id="work-apply">Replace editable prose with this preview</button>
           <button type="button" id="work-cancel-preview">Keep my existing prose</button></div>
       </section>
