@@ -1815,9 +1815,93 @@ Tech Publications opens `/technology-publications`, titled Technology
 Publications, with the shared department menu banner above separate Newsletters
 and School Magazine preparation sections and a return link to Learning Area
 Manager. The banner includes Department Overview and all department shortcuts.
-Both sections currently show empty
-states ready for source-file links to be added later; no editing, file import or
-publication workflow is connected. Existing module teacher/admin access applies.
+Newsletters retains its source-link placeholder. School Magazine provides
+Publication Audit and Source Links tabs plus a separate
+`/publication-submissions?year=2027` staff portal. School sign-in and existing
+module teacher/admin access apply. Audit management additionally requires
+current verified Technology HOLA leadership (administrator status alone is not
+sufficient). Staff see only contributions assigned to their uniquely verified
+current staff identity, and may save an additional story for later.
+
+The audit seeds five expected contributions in both 2026 and 2027, including
+unstarted rows. The initial 2026 inventory records all five articles already
+present in Pounamu, with review still Pending, DTECH photos outstanding and six
+Hard Materials JPGs visible but initially unverified. Refresh rechecks actual
+folder membership rather than treating those initial observations as permanent.
+The 2026 school deadline is Thursday 3 December, 4 pm New Zealand time,
+independent of each contribution's internal due date. The 2027 deadline starts
+Not set and is configurable by the HOLA.
+
+Staff drafts and submitted articles are saved **only** below Technology's
+School Magazine Articles working archive
+`1fqQj8I4KK97eVbby6TgEHag6rMu43frl`. The original 2026 working year is
+`1p3r34FyglWqbfAXMZlY27Emoe7kBzmVH`. The 2027 year, discipline and
+contribution folders are reused or created as needed. Folder shortcuts cannot
+be upload destinations or escape the working archive; original sharing is never
+changed. Existing 2026 originals are read-only in the portal.
+
+Staff save title/text as a Word draft, then add separate JPG/PNG photos,
+captions, names where needed and publication-clearance status to that same
+record/folder. Text may be saved before photos; captions and clearance can be
+updated later. Submit for review runs the working-folder image check and puts
+the record in **Awaiting HOLA review**, not in Pounamu. Changes requested keeps
+the same record available for revisions. Approved articles are read-only until
+the HOLA requests changes. If an article has changed directly in Drive since
+the last portal save, the portal refuses to overwrite that version; review the
+original and submit it without saving over it.
+
+The HOLA reviews article, photos, captions and clearance, then manually files
+the approved article and separate images in the school's Pounamu submission
+folder. Pounamu is a **read-only audit source, never a staff storage or upload
+destination**. Its 2026 Technology folder is
+`1sROVM6A9B62wor8xv6amEPYV-mJcD6bh`; configure the 2027 folder when available.
+Refresh detects exact article IDs or shortcuts to them in that folder or its
+discipline subfolders. The verified historical 2026 editor copies are separately
+identified; similar names alone never establish a handoff. **Sent to editor**
+is independent of both **Ready for editor** and photo completeness.
+
+Each user explicitly connects their own school Google account. Publication
+consent requests `openid email https://www.googleapis.com/auth/drive`, needed
+to write into the existing shared working archive without altering permissions.
+All server-side uploads still enforce working-root ancestry. Publication
+credentials, CSRF and OAuth state are isolated from MONTY; encrypted credentials
+use a separate owner-bound context and `la_publication_google_connections`.
+The existing registered `/api/budget/monty/callback` callback is reused with
+publication-prefixed state routing; budget consent remains read-only. Reuse
+`GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET` and
+`GOOGLE_DRIVE_TOKEN_KEY`; no Calendar credentials are changed. Current Google
+Drive permissions must allow each staff member to add/edit their contribution.
+
+The checker directly lists configured folder IDs with pagination, resolves
+article shortcuts and scans Google Docs exports or Word files for embedded
+images. Separate files are checked beside the article/shortcut, independently
+in the working and Pounamu folders. Exact bytes or identical normalized pixels
+can match automatically. Similar images require HOLA confirmation; matching
+counts alone never pass. An absent or unconfirmed corresponding image remains
+an unresolved finding until actually matched, confirmed or exempted as
+decorative. Confirmations are tied to current image fingerprints, so replacing
+files invalidates old decisions. Unsupported/unreadable content remains
+**Unable to check**, never a success. Limits are 8 MB per uploaded/exported file,
+40 megapixels per decoded image, and 100 separate images per check.
+
+HOLA email settings offer preview and test delivery. Hourly checks and
+consolidated new/changed missing-image emails start **disabled**; save the
+verified HOLA address and a test recipient, successfully send a test, then
+explicitly enable alerts. Changes to recipients, deadline or submission folder
+require another successful test. A failed/skipped delivery never counts as a
+test or marks findings notified. The running embedded web service revalidates
+current school/module/HOLA access for scheduled work and uses the HOLA's own
+saved Google connection. Unchanged issues are suppressed using stored
+fingerprints; working drafts are not emailed before submission. Uncertain
+matches and unreadable files remain visible in the audit. Email bodies are
+redacted from the shared framework email log.
+
+Contribution text, Drive IDs, captions, review decisions, year settings and
+notification fingerprints live only in LA Manager's existing separate
+database (`la_publication_contributions`, `la_publication_years` and the
+publication credential table). Version checks and database leases prevent
+overlapping record writes, duplicate working-folder creation and concurrent
+notification deliveries. No application databases are merged.
 Budget & Resources opens `/budget-resources` within the module, with a return
 link to the homepage. Stacked page tabs open DTECH, TEXT, FOOD and WOOD
 workspaces, with DTECH selected by default. A fifth Source Files tab retains the

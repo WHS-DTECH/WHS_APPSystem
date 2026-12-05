@@ -1,0 +1,353 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const sharp = require('sharp');
+const JSZip = require('jszip');
+const { createPublications, seeds, articleDocument, missingFindings } = require('./publications');
+const { embeddedImages, fingerprint, compareImages } = require('./publicationImages');
+const { createPublicationDrive, ARCHIVE, POUNAMU_2026, FOLDER, SHORTCUT, DOCX } = require('./publicationDrive');
+const { createModuleRouter } = require('./app');
+
+function database() {
+  const years = new Map(), rows = new Map();
+  const copy = value => structuredClone(value);
+  const result = row => ({ rows: row ? [copy(row)] : [] });
+  async function query(sql, values = []) {
+    if (sql.startsWith('CREATE TABLE')) return result();
+    const [id, value, third, fourth, fifth] = values;
+    if (sql.startsWith('INSERT INTO la_publication_years')) {
+      if (!years.has(id)) years.set(id, { year: id, data: copy(value), version: 0 });
+      return result();
+    }
+    if (sql.startsWith('INSERT INTO la_publication_contributions')) {
+      if (!rows.has(id)) rows.set(id, { id, year: value, discipline: third, lead_id: fourth, data: copy(fifth), version: 0 });
+      return result();
+    }
+    if (sql.startsWith('SELECT * FROM la_publication_years')) return result(years.get(id));
+    if (sql.startsWith('SELECT * FROM la_publication_contributions WHERE id')) return result(rows.get(id));
+    if (sql.startsWith('SELECT * FROM la_publication_contributions WHERE year')) return { rows: [...rows.values()].filter(row => row.year === id).map(copy) };
+    if (sql.startsWith('UPDATE la_publication_contributions')) {
+      const row = rows.get(id);
+      if (!row) return result();
+      if (sql.includes('SET lease=$2')) {
+        if (row.lease || row.version !== third) return result();
+        row.lease = value; return result(row);
+      }
+      if (sql.includes('SET lease=NULL')) { if (row.lease === value) row.lease = null; return result(); }
+      if (row.lease !== value || row.version !== fifth) return result();
+      row.lead_id = third; row.data = copy(fourth); row.version++; return result(row);
+    }
+    if (sql.startsWith('UPDATE la_publication_years')) {
+      const row = years.get(id);
+      if (!row) return result();
+      for (const kind of ['folder', 'mail']) {
+        if (sql.includes(`SET ${kind}_lease=$2`)) {
+          if (row[kind + '_lease']) return result();
+          row[kind + '_lease'] = value; return result(row);
+        }
+        if (sql.includes(`SET ${kind}_lease=NULL`)) {
+          if (row[kind + '_lease'] === value) row[kind + '_lease'] = null;
+          return result();
+        }
+      }
+      if (sql.includes('SET data=$2')) {
+        if (row.version !== third) return result();
+        row.data = copy(value); row.version++; return result(row);
+      }
+      if (sql.includes("'{tested}'")) {
+        if (row.version !== third) return result();
+        row.data.tested = JSON.parse(value); row.version++; return result(row);
+      }
+      if (sql.includes("'{notified}'")) {
+        if (row.mail_lease !== third) return result();
+        row.data.notified = JSON.parse(value); row.version++; return result(row);
+      }
+    }
+    throw new Error('Unexpected publication query: ' + sql);
+  }
+  return { query, rows, years };
+}
+
+async function imageArticle(image, { external = false } = {}) {
+  const zip = await JSZip.loadAsync(await articleDocument('Image article', 'An original story.'));
+  zip.file('word/document.xml', `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><a:blip r:embed="photo1"/><a:blip r:embed="photo1"/></w:r></w:p></w:body></w:document>`);
+  zip.file('word/_rels/document.xml.rels', `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="photo1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${external ? 'https://example.invalid/photo.jpg' : 'media/photo1.jpg'}"${external ? ' TargetMode="External"' : ''}/></Relationships>`);
+  zip.file('word/media/photo1.jpg', image);
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+async function fixture() {
+  const db = database(), folders = new Map(), files = new Map(), writes = [], mails = [];
+  const photo = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#247a51' } }).jpeg().toBuffer();
+  const otherPhoto = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#ee6712' } }).jpeg().toBuffer();
+  const people = [{ id: 'staff-hola', name: 'Synthetic HOLA', code: 'HLA', departments: ['Technology'], own: true },
+    { id: 'staff-teacher', name: 'Synthetic Teacher', code: 'TCH', departments: ['Technology'], own: false }];
+  const hola = { user: { id: '11111111-1111-4111-8111-111111111111', email: 'hola@example.invalid', roles: ['Teacher'] },
+    canViewStaffOverview: true, team: { myId: 'staff-hola', people, access: { all: false, departments: ['Technology'] }, departments: ['Technology'], unmatched: false } };
+  const staff = { user: { id: '22222222-2222-4222-8222-222222222222', email: 'teacher@example.invalid', roles: ['Teacher'] },
+    canViewStaffOverview: false, team: { myId: 'staff-teacher', people: [{ ...people[1], own: true }],
+      access: { all: false, departments: [] }, departments: ['Technology'], unmatched: false } };
+  function add(parent, file) {
+    files.set(file.id, file);
+    folders.set(parent, [...(folders.get(parent) || []).filter(existing => existing.id !== file.id), file]);
+    return file;
+  }
+  const connection = { access: async req => ({ token: 'token-for-' + req.user.id, connectionId: req.user.id }),
+    unchanged: async () => {}, router: express.Router() };
+  const drive = {
+    identity: async (token, user) => assert.equal(token, 'token-for-' + user.id),
+    editorFolder: async (_token, id) => { if (id === ARCHIVE) throw new Error('Working tree is not an editor source.'); },
+    workingFolder: async (_token, year, discipline, id) => ({ id: 'working_' + id, yearId: 'working_year_' + year, disciplineId: 'working_' + discipline }),
+    upload: async (token, parent, name, mimeType, buffer, id) => {
+      writes.push({ token, parent, id });
+      return add(parent, { id: id || 'generated_file_' + (files.size + 1), name, mimeType, buffer, version: '1' });
+    },
+    list: async (_token, id) => folders.get(id) || [],
+    check: async (_token, article, siblings, decisions, photosRequired) => {
+      const target = article.mimeType === SHORTCUT ? files.get(article.shortcutDetails.targetId) : article;
+      const separate = [];
+      for (const file of siblings.filter(file => file.mimeType === 'image/jpeg')) separate.push({ id: file.id, name: file.name, ...await fingerprint(file.buffer) });
+      return { ...compareImages(await embeddedImages(target.buffer), separate, decisions, photosRequired), articleId: target.id, articleTitle: target.name };
+    }
+  };
+  const state = { failMail: false, currentHola: true };
+  const service = createPublications({ query: db.query, connection, drive, sendEmail: async message => {
+    mails.push(message); return state.failMail ? { ok: false, skipped: true } : { ok: true, messageId: 'test-message-' + mails.length };
+  }, scheduledIdentity: async () => state.currentHola ? hola : null });
+  async function assign() {
+    const row = (await service.snapshot(hola, 2027)).rows.find(row => row.discipline === 'dtech');
+    return service.review(hola, row.id, { version: row.version, leadId: 'staff-teacher', internalDue: '2027-11-25',
+      photosRequired: true, review: 'pending', notes: '' });
+  }
+  async function settings(year, enabled = false) {
+    const current = (await service.snapshot(hola, year)).settings;
+    return service.configure(hola, year, { version: current.version, recipient: hola.user.email,
+      testRecipient: 'test@example.invalid', deadline: current.deadline, editorFolderId: year === 2026 ? POUNAMU_2026 : 'editor_year_2027', enabled });
+  }
+  return { db, folders, files, add, connection, drive, state, photo, otherPhoto, writes, mails, hola, staff, service, assign, settings };
+}
+
+test('2026 audit seeds all five verified handoffs, independent pending reviews, DTECH missing photos and six Hard Materials JPGs', async () => {
+  const f = await fixture();
+  let audit = await f.service.snapshot(f.hola, 2026);
+  assert.equal(audit.rows.length, 5);
+  assert.equal(audit.rows.filter(row => row.editorPresence.sent).length, 5);
+  assert.ok(audit.rows.every(row => row.review === 'pending'));
+  assert.equal(audit.deadline, '2026-12-03T03:00:00.000Z');
+  assert.equal(new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', hour: 'numeric', minute: 'numeric', hour12: false }).format(new Date(audit.deadline)), '16:00');
+  assert.equal(audit.rows.find(row => row.discipline === 'dtech').editorCheck.status, 'Missing image files');
+  assert.equal(audit.rows.find(row => row.discipline === 'hard').editorCheck.separate.length, 6);
+  for (const row of audit.rows) {
+    const buffer = await imageArticle(f.photo);
+    const target = { id: 'target_article_' + row.discipline, name: row.title, mimeType: DOCX, buffer };
+    f.files.set(target.id, target);
+    const article = row.discipline === 'hard' ? { id: row.editorEntryId, mimeType: SHORTCUT, shortcutDetails: { targetId: target.id } }
+      : { ...target, id: row.editorEntryId };
+    const parent = row.editorPresence.folderId;
+    if (parent !== POUNAMU_2026 && !f.folders.get(POUNAMU_2026)?.some(file => file.id === parent)) f.add(POUNAMU_2026, { id: parent, mimeType: FOLDER });
+    f.add(parent, article);
+    if (row.articleId) f.add(row.workingFolderId, { ...target, id: row.articleId });
+    if (row.discipline === 'hard') for (const image of row.editorCheck.separate) f.add(parent, { ...image, mimeType: 'image/jpeg', buffer: f.photo });
+  }
+  audit = await f.service.refresh(f.hola, 2026);
+  assert.equal(audit.rows.filter(row => row.editorPresence.sent).length, 5);
+  assert.equal(audit.rows.find(row => row.discipline === 'dtech').editorCheck.missing, 1);
+  assert.equal(audit.rows.find(row => row.discipline === 'hard').editorCheck.separate.length, 6);
+  assert.equal(f.writes.length, 0, 'refresh never modifies original working or Pounamu files');
+});
+
+test('assigned staff save text, add photos later and submit the same record; only actual Pounamu shortcut placement marks handoff', async () => {
+  const f = await fixture();
+  let row = await f.assign();
+  assert.equal((await f.service.snapshot(f.staff, 2027)).rows.length, 1);
+  row = await f.service.draft(f.staff, row.id, { version: row.version, title: 'Our technology story', text: 'Saved today.' });
+  const id = row.id, articleId = row.articleId;
+  assert.equal(row.state, 'draft');
+  assert.equal(row.editorPresence, undefined);
+  row = await f.service.image(f.staff, id, { version: String(row.version), caption: 'Making a prototype', names: '', cleared: 'unknown' },
+    { mimetype: 'image/jpeg', originalname: 'prototype.jpg', buffer: f.photo });
+  row = await f.service.imageDetails(f.staff, id, row.images[0].id, { version: row.version, caption: 'Finished prototype', names: 'With publication consent', cleared: 'yes' });
+  row = await f.service.submit(f.staff, id, row.version);
+  assert.equal(row.id, id);
+  assert.equal(row.articleId, articleId);
+  assert.equal(row.state, 'submitted');
+  assert.equal(row.review, 'pending');
+  const holaRow = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.id === id);
+  assert.equal(holaRow.text, 'Saved today.');
+  assert.equal(holaRow.images[0].caption, 'Finished prototype');
+  row = await f.service.review(f.hola, id, { ...row, review: 'ready' });
+  assert.equal(row.editorPresence, undefined, 'approval is not a handoff');
+  await f.settings(2027);
+  f.add('editor_year_2027', { id: 'editor_dtech_2027', mimeType: FOLDER });
+  f.add('editor_dtech_2027', { id: 'editor_article_shortcut', mimeType: SHORTCUT, shortcutDetails: { targetId: articleId } });
+  let audit = await f.service.refresh(f.hola, 2027);
+  row = audit.rows.find(row => row.id === id);
+  assert.equal(row.editorPresence.sent, true);
+  assert.equal(row.review, 'ready');
+  assert.equal(row.editorCheck.status, 'Missing image files', 'filing an article does not file its photos');
+  assert.ok(f.writes.every(write => write.parent.startsWith('working_')));
+  row = await f.service.review(f.hola, id, { ...row, review: 'changes', notes: 'Please expand the conclusion.' });
+  row = await f.service.draft(f.staff, id, { version: row.version, title: row.title, text: 'Revised conclusion.' });
+  assert.equal(row.id, id);
+  assert.equal(row.articleId, articleId);
+  assert.equal(row.images.length, 1);
+  assert.equal((await f.service.submit(f.staff, id, row.version)).state, 'submitted');
+  await assert.rejects(f.service.draft(f.staff, id, { version: 0, title: 'Stale', text: 'Old draft' }), { status: 409 });
+  const outsider = { ...f.staff, team: { ...f.staff.team, myId: 'other-staff' } };
+  await assert.rejects(f.service.get(outsider, id), { status: 404 });
+  await assert.rejects(f.service.review(f.staff, id, { ...row, review: 'ready' }), { status: 403 });
+});
+
+test('image content, not matching counts, resolves missing photos; manual confirmations expire when the file changes', async () => {
+  const f = await fixture();
+  const embedded = await embeddedImages(await imageArticle(f.photo));
+  assert.equal(embedded.length, 1, 'repeated uses of the same embedded photo count once');
+  const unrelated = { id: 'unrelated_image', name: 'unrelated.jpg', ...await fingerprint(f.otherPhoto) };
+  const wrong = compareImages(embedded, [unrelated]);
+  assert.notEqual(wrong.status, 'Matched');
+  const correct = { id: 'correct_image', name: 'correct.jpg', ...await fingerprint(f.photo) };
+  assert.equal(compareImages(embedded, [unrelated, correct]).status, 'Matched');
+  const reencoded = { id: 'png_copy_image', name: 'same-photo.png', ...await fingerprint(await sharp(f.photo).png().toBuffer()) };
+  assert.equal(compareImages(embedded, [reencoded]).status, 'Matched', 'identical decoded pixels match across JPG/PNG encodings');
+  const ambiguous = compareImages(embedded, [{ ...unrelated, perceptual: embedded[0].perceptual }]);
+  assert.equal(ambiguous.status, 'Match needs review');
+  assert.equal(ambiguous.missing, 1, 'a visually similar but unconfirmed file does not clear an unresolved embedded photo');
+  const confirmed = { [embedded[0].sha]: { fileId: unrelated.id, sha: unrelated.sha } };
+  assert.equal(compareImages(embedded, [unrelated], confirmed).status, 'Matched');
+  assert.notEqual(compareImages(embedded, [{ ...unrelated, sha: 'changed-bytes', pixels: 'changed-pixels' }], confirmed).status, 'Matched');
+  assert.equal(compareImages(embedded, [], { [embedded[0].sha]: { exempt: true } }).status, 'Matched');
+  await assert.rejects(embeddedImages(await imageArticle(f.photo, { external: true })), /externally linked/);
+  await assert.rejects(fingerprint(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), /genuine JPG or PNG/);
+});
+
+test('HOLA email is previewed and test-gated, consolidates changed missing findings and suppresses unchanged scheduled alerts', async () => {
+  const f = await fixture();
+  let row = await f.assign();
+  row = await f.service.draft(f.staff, row.id, { version: row.version, title: 'Email <story>', text: 'Draft text.' });
+  const article = f.files.get(row.articleId);
+  article.buffer = await imageArticle(f.photo);
+  await f.settings(2027);
+  await assert.rejects(f.settings(2027, true), /successfully send a test/);
+  f.state.failMail = true;
+  await assert.rejects(f.service.testEmail(f.hola, 2027), /not delivered/);
+  await assert.rejects(f.settings(2027, true), /successfully send a test/);
+  f.state.failMail = false;
+  await f.service.testEmail(f.hola, 2027);
+  await f.settings(2027, true);
+  f.mails.length = 0;
+  row = await f.service.submit(f.staff, row.id, row.version);
+  assert.equal(row.workingCheck.missing, 1);
+  assert.equal(f.mails.length, 1);
+  assert.match(f.mails[0].text, /1 missing image/);
+  assert.match(f.mails[0].html, /Email &lt;story&gt;/);
+  assert.doesNotMatch(f.mails[0].html, /Email <story>/);
+  await f.service.scheduled();
+  assert.equal(f.mails.length, 1, 'unchanged findings do not send again');
+  f.add(row.workingFolderId, { id: 'unrelated_jpeg_file', mimeType: 'image/jpeg', name: 'Unrelated.jpg', buffer: f.otherPhoto });
+  let audit = await f.service.refresh(f.hola, 2027);
+  row = audit.rows.find(item => item.id === row.id);
+  assert.notEqual(row.workingCheck.status, 'Matched');
+  assert.equal(f.mails.length, 1, 'an unrelated image does not clear or repeat the unchanged missing finding');
+  f.add(row.workingFolderId, { id: 'correct_jpeg_file', mimeType: 'image/jpeg', name: 'Correct.jpg', buffer: f.photo });
+  audit = await f.service.refresh(f.hola, 2027);
+  row = audit.rows.find(item => item.id === row.id);
+  assert.equal(row.workingCheck.status, 'Matched');
+  assert.equal(missingFindings(audit.rows).length, 0);
+  assert.equal(f.mails.length, 1);
+  f.state.currentHola = false;
+  await assert.rejects(f.service.scheduled(), /no longer verified/);
+});
+
+test('publication Drive lists every page directly and refuses Pounamu, shortcut escapes and moved-file writes', async () => {
+  const calls = [];
+  const parent = { id: 'working_folder_id', mimeType: FOLDER, parents: [ARCHIVE], capabilities: { canAddChildren: true } };
+  const archive = { id: ARCHIVE, mimeType: FOLDER, capabilities: { canAddChildren: true } };
+  const editor = { id: POUNAMU_2026, mimeType: FOLDER, capabilities: { canAddChildren: true } };
+  const entries = new Map([[parent.id, parent], [ARCHIVE, archive], [POUNAMU_2026, editor],
+    ['folder_shortcut', { id: 'folder_shortcut', mimeType: SHORTCUT, shortcutDetails: { targetId: parent.id } }],
+    ['changed_article_id', { id: 'changed_article_id', mimeType: DOCX, version: '2', parents: [parent.id], capabilities: { canEdit: true } }],
+    ['moved_article_id', { id: 'moved_article_id', mimeType: DOCX, parents: [POUNAMU_2026], capabilities: { canEdit: true } }]]);
+  const drive = createPublicationDrive({ fetchImpl: async (input, options) => {
+    const url = new URL(input); calls.push({ url, options });
+    if (url.pathname === '/upload/drive/v3/files') {
+      assert.equal(options.method, 'POST');
+      assert.match(options.headers['Content-Type'], /^multipart\/related; boundary=publication_/);
+      assert.ok(options.body.includes(Buffer.from('"parents":["working_folder_id"]')));
+      assert.ok(options.body.includes(Buffer.from('"mimeType":"' + DOCX + '"')));
+      return Response.json({ id: 'new_working_article', mimeType: DOCX, version: '1', parents: [parent.id] });
+    }
+    if (url.pathname === '/drive/v3/files') {
+      assert.equal(url.searchParams.get('q'), `'${parent.id}' in parents and trashed=false`);
+      return Response.json(url.searchParams.get('pageToken') ? { files: [{ id: 'second_image_file', parents: [parent.id] }] } :
+        { nextPageToken: 'next-page', files: [{ id: 'first_image_file', parents: [parent.id] }] });
+    }
+    const file = entries.get(url.pathname.split('/').pop());
+    assert.ok(file, 'only configured metadata is requested');
+    return Response.json(file);
+  } });
+  assert.equal((await drive.list('token', parent.id)).length, 2);
+  assert.equal(calls.filter(call => call.url.pathname === '/drive/v3/files').length, 2);
+  await assert.rejects(drive.upload('token', POUNAMU_2026, 'Never.docx', DOCX, Buffer.from('not sent')), /only inside/);
+  await assert.rejects(drive.upload('token', 'folder_shortcut', 'Never.docx', DOCX, Buffer.from('not sent')), /only inside/);
+  await assert.rejects(drive.upload('token', parent.id, 'Moved.docx', DOCX, Buffer.from('not sent'), 'moved_article_id'), /no longer editable/);
+  await assert.rejects(drive.upload('token', parent.id, 'Changed.docx', DOCX, Buffer.from('not sent'), 'changed_article_id', '1'), { status: 409 });
+  await assert.rejects(drive.editorFolder('token', parent.id), /outside the Technology working archive/);
+  assert.ok(calls.every(call => !call.options.method || call.options.method === 'GET'), 'all prohibited writes are blocked before upload');
+  const uploaded = await drive.upload('token', parent.id, 'Working.docx', DOCX, await articleDocument('Working', 'An original draft.'));
+  assert.equal(uploaded.id, 'new_working_article');
+  assert.equal(uploaded.version, '1');
+});
+
+test('publication API rechecks HOLA/assigned identities, requires CSRF and rejects oversized uploads explicitly', async t => {
+  const f = await fixture();
+  let row = await f.assign(), identity = f.staff;
+  const session = {};
+  const app = express();
+  app.use((req, _res, next) => { req.user = identity.user; req.session = session; next(); });
+  app.use('/module', createModuleRouter({
+    loadTeam: async () => structuredClone(identity.team), publications: f.service, publicationConnection: f.connection
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}/module/api/publications/`;
+  const snapshot = await (await fetch(base + '2027')).json();
+  assert.equal(snapshot.rows.length, 1);
+  assert.equal(snapshot.settings, undefined);
+  assert.equal((await fetch(base + '2027/stories', { method: 'POST' })).status, 403);
+  assert.equal((await fetch(base + '2027/refresh', { method: 'POST', headers: { 'x-publication-csrf': snapshot.csrf } })).status, 403);
+  identity = { ...f.staff, team: { ...f.staff.team, myId: null, people: [], unmatched: true } };
+  assert.equal((await (await fetch(base + '2027')).json()).rows.length, 0);
+  assert.equal((await fetch(base + 'contributions/' + row.id)).status, 404);
+  identity = f.staff;
+  const form = new FormData();
+  form.set('version', String(row.version)); form.set('cleared', 'unknown');
+  form.set('image', new Blob([Buffer.alloc(8 * 1024 * 1024 + 1)], { type: 'image/jpeg' }), 'too-large.jpg');
+  const response = await fetch(base + 'contributions/' + row.id + '/images', {
+    method: 'POST', headers: { 'x-publication-csrf': snapshot.csrf }, body: form
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /under 8 MB/);
+});
+
+test('staff reuse existing year and discipline folders without needing to create folders at the archive root', async () => {
+  const recordId = '11111111-1111-4111-8111-111111111111';
+  const nodes = [
+    { id: ARCHIVE, name: 'School Magazine Articles', mimeType: FOLDER, capabilities: { canAddChildren: false } },
+    { id: 'existing_year_folder', name: '2027', mimeType: FOLDER, parents: [ARCHIVE], capabilities: { canAddChildren: false } },
+    { id: 'existing_dtech_folder', name: 'DTECH & COMP', mimeType: FOLDER, parents: ['existing_year_folder'], capabilities: { canAddChildren: true } },
+    { id: 'existing_contribution', name: recordId, mimeType: FOLDER, parents: ['existing_dtech_folder'], capabilities: { canAddChildren: true } }
+  ];
+  const drive = createPublicationDrive({ fetchImpl: async (input, options) => {
+    assert.ok(!options.method || options.method === 'GET', 'reusing existing folders never creates or changes permissions');
+    const url = new URL(input);
+    if (url.pathname === '/drive/v3/files') {
+      const parent = /^'([^']+)'/.exec(url.searchParams.get('q'))[1];
+      return Response.json({ files: nodes.filter(node => node.parents?.includes(parent)) });
+    }
+    return Response.json(nodes.find(node => node.id === url.pathname.split('/').pop()));
+  } });
+  assert.deepEqual(await drive.workingFolder('token', 2027, 'dtech', recordId), {
+    id: 'existing_contribution', yearId: 'existing_year_folder', disciplineId: 'existing_dtech_folder'
+  });
+});

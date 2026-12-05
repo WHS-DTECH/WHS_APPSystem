@@ -8,7 +8,7 @@ const { authorisedModuleUser } = require('../moduleIdentity');
 const { loadLearningAreaTeam } = require('../learningAreaTeam');
 const { verifiedLeadershipDepartments } = require('../assessmentModerationAccess');
 const { loadLearningAreaTimetable } = require('../learningAreaTimetable');
-const { createModuleRouter } = require('../legacy/learning-area-manager/app');
+const { createModuleRouter, canViewStaffOverview } = require('../legacy/learning-area-manager/app');
 const { pickerPolicy } = require('../legacy/assessment-manager/googleDrive');
 
 const PREFIX = '/whs-learning-area-manager';
@@ -85,7 +85,16 @@ function createLearningAreaManagerRouter({ env = process.env, dbQuery = coreQuer
     loadTeam: req => loadTeam(req.user, directoryQuery, dbQuery),
     loadLeadershipDepartments: req => verifiedLeadershipDepartments(req.user, directoryQuery, dbQuery),
     loadTimetable: (req, staffId) => loadTimetable(req.user, staffId, directoryQuery, dbQuery),
-    documentQuery: query, documentEnv: env, trelloEnv: env, montyEnv: env
+    documentQuery: query, documentEnv: env, trelloEnv: env, montyEnv: env,
+    publicationScheduledIdentity: async ownerId => {
+      await initialize();
+      const user = await authorizeUser(ownerId, MODULE_KEY, dbQuery);
+      if (!user || !user.roles?.some(role => ['ADMIN', 'Teacher'].includes(role))) return null;
+      const team = await loadTeam(user, directoryQuery, dbQuery);
+      const departments = team.access.all
+        ? await verifiedLeadershipDepartments(user, directoryQuery, dbQuery) : team.access.departments;
+      return { user, team, canViewStaffOverview: canViewStaffOverview(departments) };
+    }
   }));
   return router;
 }

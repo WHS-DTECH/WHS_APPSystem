@@ -1,7 +1,9 @@
 const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
-const { renderShell, renderCourseDevelopment, renderTechnologyPublications, renderBudgetResources } = require('./shell');
+const { renderShell, renderCourseDevelopment, renderTechnologyPublications, renderPublicationPortal, renderBudgetResources } = require('./shell');
+const { createPublications } = require('./publications');
+const { createPublicationRouter } = require('./publicationRoutes');
 const { renderPgc, renderProfile } = require('./pgc');
 const { createDocumentRouter } = require('./documentRoutes');
 const { createMontyFinance, DEPARTMENTS } = require('./montyFinance');
@@ -18,7 +20,11 @@ function canViewStaffOverview(departments) {
 function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEnv, documentDrive,
   loadLeadershipDepartments, trelloEnv = process.env, trelloFetch,
   montyEnv = process.env, montyFinance = createMontyFinance({ query: documentQuery }),
-  montyConnection = createMontyConnection({ query: documentQuery, env: montyEnv }) } = {}) {
+  montyConnection = createMontyConnection({ query: documentQuery, env: montyEnv }),
+  publicationConnection = createMontyConnection({ query: documentQuery, env: montyEnv, publications: true }),
+  publicationSendEmail = input => require('../../email').sendEmail(input), publicationScheduledIdentity,
+  publications = createPublications({ query: documentQuery, connection: publicationConnection,
+    sendEmail: publicationSendEmail, scheduledIdentity: publicationScheduledIdentity }) } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -55,6 +61,22 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       standalone
     }));
   });
+  router.get('/publication-submissions', (req, res) => {
+    const standalone = Boolean(req.moduleStandalone);
+    res.type('html').send(renderPublicationPortal({
+      baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
+      coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '', standalone
+    }));
+  });
+  router.use('/api/publications', createPublicationRouter({
+    service: publications, connection: publicationConnection, teamData, staffOverviewAccess
+  }));
+  if (publicationScheduledIdentity) {
+    const timer = setInterval(() => {
+      publications.scheduled().catch(error => console.error('Publication scheduled audit failed:', error.message));
+    }, 60 * 60 * 1000);
+    timer.unref();
+  }
   router.get('/budget-resources', (req, res) => {
     const standalone = Boolean(req.moduleStandalone);
     res.type('html').send(renderBudgetResources({
@@ -64,7 +86,11 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       activeTab: req.query.tab
     }));
   });
-  router.use('/api/budget/monty', montyConnection.router);
+  router.use('/api/budget/monty', (req, res, next) => {
+    if (req.method === 'GET' && req.path === '/callback' && typeof req.query.state === 'string' &&
+        (req.query.state.startsWith('publication_') || req.session?.publicationGoogle?.state === req.query.state)) return publicationConnection.callback(req, res);
+    next();
+  }, montyConnection.router);
   async function readMonty(req, discipline, options) {
     const { token, connectionId } = await montyConnection.access(req);
     const result = await montyFinance.read(token, req.user, discipline, options);
@@ -246,4 +272,4 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
   return router;
 }
 
-module.exports = { createModuleRouter };
+module.exports = { createModuleRouter, canViewStaffOverview };

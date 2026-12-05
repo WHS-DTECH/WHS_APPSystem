@@ -10,7 +10,7 @@ const OWNER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const SCOPE = 'openid email https://www.googleapis.com/auth/drive.readonly';
 
-async function fixture(t) {
+async function fixture(t, { publications = false } = {}) {
   const key = crypto.randomBytes(32);
   const env = { GOOGLE_DRIVE_CLIENT_ID: 'synthetic-client', GOOGLE_DRIVE_CLIENT_SECRET: 'synthetic-secret',
     GOOGLE_DRIVE_TOKEN_KEY: key.toString('base64'), APP_BASE_URL: 'https://school.example' };
@@ -19,7 +19,7 @@ async function fixture(t) {
     session: { save: callback => callback() }, rows: new Map(), exchanges: [], reads: [],
     profile: { email_verified: true, email: 'teacher@example.invalid' },
     tokenResult: { access_token: 'synthetic-access-token-at-least-20', refresh_token: 'synthetic-refresh-token',
-      expires_in: 3600, scope: SCOPE }, tokenStatus: 200
+      expires_in: 3600, scope: publications ? 'openid email https://www.googleapis.com/auth/drive' : SCOPE }, tokenStatus: 200
   };
   const query = async (sql, values) => {
     if (state.databaseFailure) throw new Error('synthetic database unavailable');
@@ -49,10 +49,18 @@ async function fixture(t) {
     assert.match(options.headers.Authorization, /^Bearer synthetic-/);
     return { ok: true, json: async () => state.profile };
   };
-  let connection = createMontyConnection({ query, env, fetchImpl });
+  let connection = createMontyConnection({ query, env, fetchImpl, publications });
   const app = express();
   app.use((req, _res, next) => { req.user = state.user; req.session = state.session; next(); });
-  app.use('/module', (req, res, next) => createModuleRouter({
+  app.use('/module', (req, res, next) => createModuleRouter(publications ? {
+    publicationConnection: connection,
+    loadTeam: async () => ({ access: { all: false, departments: [] }, departments: ['Technology'], myId: null, people: [], unmatched: true }),
+    publications: { snapshot: async req => {
+      const { token } = await connection.access(req);
+      state.reads.push({ token, owner: req.user.id });
+      return { year: 2027, rows: [] };
+    } }
+  } : {
     montyConnection: connection, montyFinance: { read: async (token, user) => {
       state.reads.push({ token, owner: user.id });
       if (state.changeDuringRead) state.rows.get(user.id).connection_id = crypto.randomUUID();
@@ -62,24 +70,52 @@ async function fixture(t) {
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const base = `http://127.0.0.1:${server.address().port}/module/api/budget/monty/`;
+  const root = `http://127.0.0.1:${server.address().port}/module/`;
+  const base = root + (publications ? 'api/publications/google/' : 'api/budget/monty/');
   const request = (path, options = {}) => fetch(base + path, { redirect: 'manual', ...options });
   async function connect(tab = 'sources', returnTo) {
     const config = await (await request('config')).json();
     const response = await request('connect', { method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-monty-csrf': config.csrf }, body: JSON.stringify({ tab, returnTo }) });
+      headers: { 'Content-Type': 'application/json', [publications ? 'x-publication-csrf' : 'x-monty-csrf']: config.csrf }, body: JSON.stringify({ tab, returnTo }) });
     assert.equal(response.status, 200);
     return new URL((await response.json()).url);
   }
-  const callback = url => request('callback?code=synthetic-code&state=' + url.searchParams.get('state'));
+  const callback = url => fetch((publications ? root + 'api/budget/monty/' : base) + 'callback?code=synthetic-code&state=' + url.searchParams.get('state'), { redirect: 'manual' });
   function expire() {
     const row = state.rows.get(OWNER);
-    const tokens = decryptTokens(row.encrypted_tokens, key, OWNER);
-    row.encrypted_tokens = encryptTokens({ ...tokens, expiresAt: 0 }, key, OWNER);
+    const context = publications ? 'publications:' + OWNER : OWNER;
+    const tokens = decryptTokens(row.encrypted_tokens, key, context);
+    row.encrypted_tokens = encryptTokens({ ...tokens, expiresAt: 0 }, key, context);
   }
   return { state, env, key, request, connect, callback, expire,
-    restart() { connection = createMontyConnection({ query, env, fetchImpl }); } };
+    restart() { connection = createMontyConnection({ query, env, fetchImpl, publications }); } };
 }
+
+test('publication consent has isolated state, CSRF, credentials and explicit write scope while reusing the registered MONTY callback', async t => {
+  const f = await fixture(t, { publications: true });
+  f.state.session.montyGoogle = { state: 'unrelated-budget-request' };
+  const url = await f.connect('2027', 'portal');
+  assert.equal(url.searchParams.get('scope'), 'openid email https://www.googleapis.com/auth/drive');
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://school.example/module/api/budget/monty/callback');
+  assert.equal(url.searchParams.get('state'), f.state.session.publicationGoogle.state);
+  assert.notEqual(f.state.session.publicationCsrf, f.state.session.montyCsrf);
+  const response = await f.callback(url);
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/module/publication-submissions?year=2027');
+  assert.equal(f.state.session.montyGoogle.state, 'unrelated-budget-request', 'publication callback never consumes a budget OAuth request');
+  assert.equal((await f.callback(url)).status, 403, 'replayed publication callbacks stay in their own namespace');
+  assert.equal(f.state.session.montyGoogle.state, 'unrelated-budget-request');
+  const encrypted = f.state.rows.get(OWNER).encrypted_tokens;
+  assert.equal(decryptTokens(encrypted, f.key, 'publications:' + OWNER).refreshToken, 'synthetic-refresh-token');
+  assert.throws(() => decryptTokens(encrypted, f.key, OWNER), 'publication credentials cannot be substituted into budget storage');
+  f.state.session = { save: callback => callback() };
+  f.restart();
+  f.expire();
+  assert.equal((await f.request('../2027')).status, 200);
+  assert.equal(f.state.reads.length, 1, 'a page/session restart renews the owner-specific publication connection');
+  f.state.tokenResult = { ...f.state.tokenResult, scope: SCOPE };
+  assert.equal((await f.callback(await f.connect('2027', 'portal'))).status, 403, 'read-only consent cannot authorize uploads');
+});
 
 test('offline Drive consent saves owner-bound encrypted tokens and restores after page/session/server reloads', async t => {
   const f = await fixture(t);
