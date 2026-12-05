@@ -361,7 +361,7 @@ test('MONTY endpoints require module teacher access, use the signed-in identity 
 });
 
 test('Strand Overview exposes only live aggregate budgets to the verified Technology department', async t => {
-  let user, department = 'Technology', adminDepartments = [], reads = 0, unavailable = false, directoryUnavailable = false;
+  let user, department = 'Technology', adminDepartments = [], reads = 0, unavailable = false, directoryUnavailable = false, publicationReads = 0, publicationUnavailable = false;
   const percentages = { text: '30', food: '97', dtech: '90', wood: '52' };
   const source = { receivedDate: '2026-10-05', year: '2026', title: 'Synthetic MONTY',
     url: 'https://drive.google.com/file/d/synthetic/view' };
@@ -386,16 +386,25 @@ test('Strand Overview exposes only live aggregate budgets to the verified Techno
       if (unavailable) throw new Error('Latest MONTY unavailable.');
       return { percentages, period: 'Synthetic period', source, rows: [['Private account row']], totals: [] };
     } },
-    trelloFetch: async () => { assert.fail('Strand Overview must not read or write Trello'); }
+    trelloFetch: async () => { assert.fail('Strand Overview must not read or write Trello'); },
+    publications: { strandSummary: async (req, year) => {
+      publicationReads++;
+      assert.equal(req.canViewStaffOverview, true);
+      if (publicationUnavailable) throw Object.assign(new Error('Publication audit unavailable.'), { status: 503 });
+      return { year: Number(year), subjects: {} };
+    } }
   }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/module/`;
   const endpoint = base + 'api/strand-overview/budgets';
+  const magazineEndpoint = base + 'api/strand-overview/publications/2026';
   assert.equal((await fetch(endpoint)).status, 401);
+  assert.equal((await fetch(magazineEndpoint)).status, 401);
   user = { roles: ['Student'] };
   assert.equal((await fetch(endpoint)).status, 403);
+  assert.equal((await fetch(magazineEndpoint)).status, 403);
   user = { id: 'teacher', email: 'teacher@example.invalid', roles: ['Teacher'] };
   const html = await (await fetch(base)).text();
   assert.deepEqual([...html.matchAll(/data-strand="([^"]+)"[^>]*>([^<]+)<\/button>/g)].map(match => [match[1], match[2]]),
@@ -405,6 +414,14 @@ test('Strand Overview exposes only live aggregate budgets to the verified Techno
   assert.doesNotMatch(panel, /checkbox|trello|la-monty-connect|la-monty-refresh|la-monty-status|la-monty-content/i);
   assert.doesNotMatch(html, /framework\/monty-finance\.js/);
   assert.match(panel, /data-api="\/module\/api\/strand-overview\/budgets"/);
+  assert.match(panel, /id="la-strand-budget"[\s\S]*id="la-strand-magazine"/);
+  assert.match(panel, /<option value="2026" selected>2026<\/option><option value="2027">2027<\/option>/);
+  const magazineResponse = await fetch(magazineEndpoint);
+  assert.equal(magazineResponse.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await magazineResponse.json(), { year: 2026, subjects: {} });
+  publicationUnavailable = true;
+  assert.equal((await fetch(magazineEndpoint)).status, 503);
+  publicationUnavailable = false;
   const response = await fetch(endpoint);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -417,19 +434,25 @@ test('Strand Overview exposes only live aggregate budgets to the verified Techno
   assert.deepEqual(await failure.json(), { error: 'Latest MONTY unavailable.' });
   unavailable = false;
   const previousReads = reads;
+  const previousPublicationReads = publicationReads;
   department = 'Science';
   assert.doesNotMatch(await (await fetch(base)).text(), /data-strand=|id="la-strand-panel"/);
   assert.equal((await fetch(endpoint)).status, 403);
+  assert.equal((await fetch(magazineEndpoint)).status, 403);
   user = { ...user, roles: ['ADMIN'] };
   assert.equal((await fetch(endpoint)).status, 403);
+  assert.equal((await fetch(magazineEndpoint)).status, 403);
   assert.equal(reads, previousReads, 'denied departments never read finance');
+  assert.equal(publicationReads, previousPublicationReads, 'denied departments never read publication records');
   adminDepartments = ['Technology'];
   assert.equal((await fetch(endpoint)).status, 200);
+  assert.equal((await fetch(magazineEndpoint)).status, 200);
   directoryUnavailable = true;
   assert.equal((await fetch(endpoint)).status, 503);
+  assert.equal((await fetch(magazineEndpoint)).status, 503);
 });
 
-test('Strand Overview silently refreshes visible budgets without Google UI or overlapping automatic reads', async () => {
+test('Strand Overview refreshes independent budgets and year-specific magazine statuses without overlapping automatic reads', async () => {
   const classes = new Set(['la-checklist-open']);
   const main = { classList: { add: name => classes.add(name), remove: name => classes.delete(name) } };
   function node() {
@@ -441,16 +464,20 @@ test('Strand Overview silently refreshes visible budgets without Google UI or ov
   }
   const elements = Object.fromEntries(['la-strand-summary', 'la-strand-status',
     'la-strand-panel', 'la-strand-budget', 'la-strand-heading', 'la-strand-close',
+    'la-strand-magazine', 'la-strand-magazine-status', 'la-strand-publication-year',
     'la-checklist-panel', 'la-checklist-close'].map(id => [id, node()]));
   elements['la-strand-panel'].hidden = true;
   elements['la-checklist-close'].listeners.click = () => {
     elements['la-checklist-panel'].hidden = true;
     classes.delete('la-checklist-open');
   };
-  elements['la-strand-summary'].dataset = { api: '/module/api/strand-overview/budgets', budgetUrl: '/module/budget-resources' };
+  elements['la-strand-summary'].dataset = { api: '/module/api/strand-overview/budgets', budgetUrl: '/module/budget-resources',
+    publicationsApi: '/module/api/strand-overview/publications/', publicationsUrl: '/module/technology-publications' };
+  elements['la-strand-publication-year'].value = '2026';
   const buttons = ['text', 'food', 'dtech', 'wood'].map(strand => Object.assign(node(), { dataset: { strand } }));
   const percentages = { text: '30', food: '97', dtech: '90', wood: '52' };
   let reads = 0, fail = false, plainFailure = false, defer = false, finish, poll;
+  let magazineReads = 0, magazineFail = false, magazineWrongYear = false, magazineDefer = false, finishMagazine;
   const listeners = {};
   const document = { getElementById: id => elements[id],
     querySelectorAll: selector => selector === '[data-strand]' ? buttons : [],
@@ -461,6 +488,21 @@ test('Strand Overview silently refreshes visible budgets without Google UI or ov
     addEventListener(event, listener) { listeners[event] = listener; },
     setInterval(callback) { poll = callback; },
     fetch: async (url, options) => {
+      if (url.startsWith('/module/api/strand-overview/publications/')) {
+        magazineReads++;
+        assert.equal(options.cache, 'no-store');
+        assert.equal(options.credentials, 'same-origin');
+        const year = Number(url.split('/').pop());
+        const result = { year: magazineWrongYear ? 2026 : year, subjects: Object.fromEntries(buttons.map(button =>
+          [button.dataset.strand, { lead: year === 2026 ? 'Current <Teacher>' : 'Future Teacher',
+            articleStatus: year === 2026 ? 'Submitted' : 'Not Submitted',
+            imageStatus: year === 2026 ? 'Not Submitted' : 'Not verified',
+            holaStatus: year === 2026 ? 'Submitted' : 'Not Submitted' }])) };
+        const response = { ok: !magazineFail, headers: { get: () => 'application/json' },
+          json: async () => magazineFail ? { error: 'Saved publication evidence unavailable.' } : result };
+        if (magazineDefer) return new Promise(resolve => { finishMagazine = () => resolve(response); });
+        return response;
+      }
       assert.equal(url, '/module/api/strand-overview/budgets');
       assert.equal(options.cache, 'no-store');
       assert.equal(options.credentials, 'same-origin');
@@ -483,6 +525,9 @@ test('Strand Overview silently refreshes visible budgets without Google UI or ov
     assert.equal(elements['la-strand-heading'].textContent, button.dataset.strand.toUpperCase() + ' Strand Overview');
     assert.equal(elements['la-strand-budget'].textContent, 'Budget - ' + percentages[button.dataset.strand] + '%');
     assert.equal(elements['la-strand-budget'].href, '/module/budget-resources?tab=' + button.dataset.strand);
+    assert.equal(elements['la-strand-magazine'].textContent,
+      `School Magazine - ${button.dataset.strand.toUpperCase()}-LEAD: Current <Teacher> - ${button.dataset.strand.toUpperCase()} Article Submitted, Images Not Submitted, HOLA Submitted`);
+    assert.equal(elements['la-strand-magazine'].href, '/module/technology-publications?year=2026');
     assert.equal(button.attributes['aria-expanded'], 'true');
   }
   assert.equal(elements['la-checklist-panel'].hidden, true);
@@ -495,6 +540,7 @@ test('Strand Overview silently refreshes visible budgets without Google UI or ov
   percentages.wood = '';
   await poll();
   assert.equal(elements['la-strand-budget'].textContent, 'Budget - % unavailable');
+  assert.match(elements['la-strand-magazine'].textContent, /WOOD Article Submitted, Images Not Submitted, HOLA Submitted/);
   assert.equal(elements['la-strand-status'].hidden, false);
   fail = true;
   await poll();
@@ -541,6 +587,42 @@ test('Strand Overview silently refreshes visible budgets without Google UI or ov
   await poll();
   assert.equal(reads, beforePending, 'closed panels do not fetch PDFs');
   assert.equal(buttons[0].attributes['aria-expanded'], 'false');
+  defer = false;
+  magazineDefer = true;
+  buttons[0].click();
+  await flush();
+  const finishOldYear = finishMagazine;
+  const pendingReads = magazineReads;
+  await poll();
+  assert.equal(magazineReads, pendingReads, 'automatic magazine refreshes do not overlap pending reads');
+  magazineDefer = false;
+  const budgetBeforeYear = elements['la-strand-budget'].textContent;
+  elements['la-strand-publication-year'].value = '2027';
+  await elements['la-strand-publication-year'].listeners.change();
+  assert.match(elements['la-strand-magazine'].textContent, /TEXT-LEAD: Future Teacher - TEXT Article Not Submitted, Images Not verified, HOLA Not Submitted/);
+  assert.equal(elements['la-strand-magazine'].href, '/module/technology-publications?year=2027');
+  assert.equal(elements['la-strand-budget'].textContent, budgetBeforeYear, 'magazine year changes do not reload or change Budget');
+  finishOldYear();
+  await flush();
+  assert.doesNotMatch(elements['la-strand-magazine'].textContent, /Current <Teacher>/, 'late 2026 responses cannot replace 2027 statuses');
+  magazineFail = true;
+  await poll();
+  assert.equal(elements['la-strand-magazine'].textContent, 'School Magazine - status unavailable');
+  assert.match(elements['la-strand-magazine-status'].textContent, /Saved publication evidence unavailable/);
+  assert.equal(elements['la-strand-budget'].textContent, budgetBeforeYear, 'publication errors do not hide a valid budget');
+  magazineFail = false;
+  magazineWrongYear = true;
+  await poll();
+  assert.match(elements['la-strand-magazine-status'].textContent, /selected year has no verified School Magazine summary/);
+  magazineWrongYear = false;
+  magazineDefer = true;
+  buttons[1].click();
+  await flush();
+  const beforeMagazineClose = elements['la-strand-magazine'].textContent;
+  elements['la-strand-close'].click();
+  finishMagazine();
+  await flush();
+  assert.equal(elements['la-strand-magazine'].textContent, beforeMagazineClose, 'late responses do not update closed panels');
 });
 
 test('budget page indexes only MONTY PDFs below the table, newest first with the latest duplicate files', () => {

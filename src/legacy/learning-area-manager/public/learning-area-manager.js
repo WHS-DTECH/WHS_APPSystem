@@ -211,11 +211,15 @@
   const heading = document.getElementById('la-strand-heading');
   const budget = document.getElementById('la-strand-budget');
   const status = document.getElementById('la-strand-status');
+  const magazine = document.getElementById('la-strand-magazine');
+  const publicationYear = document.getElementById('la-strand-publication-year');
+  const magazineStatus = document.getElementById('la-strand-magazine-status');
   const close = document.getElementById('la-strand-close');
   const buttons = document.querySelectorAll('[data-strand]');
   const main = panel.closest('main');
   const disciplines = { text: 'TEXT', food: 'FOOD', dtech: 'DTECH', wood: 'WOOD' };
   let selectedButton, selected, version = 0, loading = false;
+  let magazineVersion = 0, magazineLoading = false;
 
   async function load(force = false) {
     if (panel.hidden || document.visibilityState === 'hidden' || (loading && !force)) return;
@@ -255,6 +259,49 @@
       }
     }
   }
+  async function loadMagazine(force = false) {
+    if (!magazine || panel.hidden || document.visibilityState === 'hidden' || (magazineLoading && !force)) return;
+    const request = ++magazineVersion;
+    magazineLoading = true;
+    if (force) {
+      magazine.href = host.dataset.publicationsUrl + '?year=' + encodeURIComponent(publicationYear.value);
+      magazine.textContent = 'School Magazine - loading...';
+      magazine.setAttribute('aria-busy', 'true');
+      magazineStatus.hidden = true;
+      magazineStatus.textContent = '';
+    }
+    try {
+      const response = await fetch(host.dataset.publicationsApi + encodeURIComponent(publicationYear.value),
+        { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok && !response.headers.get('content-type')?.includes('application/json')) {
+        throw new Error('School Magazine access could not be verified. Reload the page and retry.');
+      }
+      const result = await response.json();
+      if (request !== magazineVersion) return;
+      if (!response.ok) throw new Error(result.error || 'School Magazine statuses are unavailable.');
+      const subject = result.subjects?.[selected];
+      const submitted = ['Submitted', 'Not Submitted', 'Not verified'];
+      if (result.year !== Number(publicationYear.value) || typeof subject?.lead !== 'string' || !subject.lead.trim() ||
+          !submitted.includes(subject.articleStatus) || !submitted.includes(subject.holaStatus) ||
+          ![...submitted, 'Not required', 'Submitted (needs confirmation)'].includes(subject.imageStatus)) {
+        throw new Error('The selected year has no verified School Magazine summary for ' + disciplines[selected] + '.');
+      }
+      magazine.textContent = `School Magazine - ${disciplines[selected]}-LEAD: ${subject.lead} - ${disciplines[selected]} Article ${subject.articleStatus}, Images ${subject.imageStatus}, HOLA ${subject.holaStatus}`;
+      magazineStatus.hidden = true;
+      magazineStatus.textContent = '';
+    } catch (error) {
+      if (request !== magazineVersion) return;
+      magazine.textContent = 'School Magazine - status unavailable';
+      magazineStatus.textContent = error.message + ' Open Publication Audit for the selected year to check or refresh its files.';
+      magazineStatus.hidden = false;
+    } finally {
+      if (request === magazineVersion) {
+        magazineLoading = false;
+        magazine.setAttribute('aria-busy', 'false');
+      }
+    }
+  }
+  const refresh = () => Promise.all([load(), loadMagazine()]);
   function open(button) {
     const staffPanel = document.getElementById('la-checklist-panel');
     const staffClose = document.getElementById('la-checklist-close');
@@ -269,22 +316,27 @@
     main.classList.add('la-strand-open');
     heading.focus();
     load(true);
+    loadMagazine(true);
   }
   for (const button of buttons) button.addEventListener('click', () => open(button));
   close.addEventListener('click', () => {
     ++version;
+    ++magazineVersion;
     loading = false;
+    magazineLoading = false;
     budget.setAttribute('aria-busy', 'false');
+    magazine?.setAttribute('aria-busy', 'false');
     panel.hidden = true;
     main.classList.remove('la-strand-open');
     selectedButton?.setAttribute('aria-expanded', 'false');
     selectedButton?.focus();
   });
   panel.addEventListener('keydown', event => { if (event.key === 'Escape') close.click(); });
-  globalThis.addEventListener('focus', () => load());
-  globalThis.addEventListener('pageshow', event => { if (event.persisted) load(); });
-  document.addEventListener('visibilitychange', () => load());
-  setInterval(() => load(), 5 * 60 * 1000);
+  publicationYear?.addEventListener('change', () => loadMagazine(true));
+  globalThis.addEventListener('focus', refresh);
+  globalThis.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+  document.addEventListener('visibilitychange', refresh);
+  setInterval(refresh, 5 * 60 * 1000);
   const initial = new URL(location.href).searchParams.get('strand');
   const button = [...buttons].find(row => row.dataset.strand === initial);
   if (button) open(button);

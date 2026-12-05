@@ -280,6 +280,31 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         } : {}), canSubmit: req.canViewStaffOverview || row.leadId === req.team.myId, nextAction: nextAction(row) };
       }) };
   }
+  async function strandSummary(req, year) {
+    requireHola(req);
+    const publicationYear = yearValue(year);
+    const rows = await list(publicationYear);
+    const overall = rows.find(row => row.discipline === 'overall');
+    if (!overall) throw failure('The Overall Technology article is not configured for this publication year.', 503);
+    const submitted = row => row.editorPresence?.sent === true ? 'Submitted'
+      : row.editorPresence?.sent === false ? 'Not Submitted' : 'Not verified';
+    const people = uniquePeople([...rows.flatMap(row => row.contributors || []), ...teamPeople(req)]);
+    const subjects = {};
+    for (const [strand, discipline] of Object.entries({ text: 'text', food: 'food', dtech: 'dtech', wood: 'hard' })) {
+      const row = rows.find(item => item.discipline === discipline);
+      if (!row) throw failure('The subject article is not configured for this publication year.', 503);
+      const check = row.editorCheck;
+      const imageStatus = row.photosRequired === false ? 'Not required'
+        : !check || check.countVerified === false || check.status === 'Unable to check' || !Array.isArray(check.separate) ? 'Not verified'
+          : !check.separate.length ? 'Not Submitted'
+            : check.status === 'Matched' ? 'Submitted' : 'Submitted (needs confirmation)';
+      subjects[strand] = {
+        lead: row.leadId ? people.find(person => person.id === row.leadId)?.name || 'Lead not verified' : 'Not nominated',
+        articleStatus: submitted(row), imageStatus, holaStatus: submitted(overall)
+      };
+    }
+    return { year: publicationYear, subjects };
+  }
   async function story(req, year) {
     await initialize();
     if (!req.team.myId) throw failure('Your current staff identity could not be verified.', 403);
@@ -720,7 +745,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       }
     } finally { running = false; }
   }
-  return { snapshot, get, story, draft, builderSnapshot, builderPreview, saveBuilder, configureTechEvents,
+  return { snapshot, strandSummary, get, story, draft, builderSnapshot, builderPreview, saveBuilder, configureTechEvents,
     image, imageDetails, submit, review, decide, refresh, configure, preview, testEmail, notify, scheduled };
 }
 
