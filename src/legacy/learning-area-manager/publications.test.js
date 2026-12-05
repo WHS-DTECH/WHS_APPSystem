@@ -339,6 +339,31 @@ test('selected reduced allocations are grouped separately and describe acting ro
   assert.ok(text.indexOf('Leaving staff') < text.indexOf('Reduced Time Allocation'));
 });
 
+test('reduced allocations omit role-only publication wording but preserve acknowledgements and saved inputs', () => {
+  const entries = suggestions([
+    profile('principal', 'Synthetic Acting Teacher A', 'reduced-allocation', 2026, 1,
+      { actingRole: 'Principal', publicationText: 'Acting Principal' }),
+    profile('assistant', 'Synthetic Acting Teacher B', 'reduced-allocation', 2026, 1,
+      { actingRole: 'Assistant Principal', publicationText: 'Original acknowledgement.' })
+  ], 2026);
+  const input = builderInput({
+    ...builderValues(entries.map(entry => entry.id)),
+    wording: { [entries[1].id]: '  acting   assistant principal.  ' }
+  });
+  const originalEntries = structuredClone(entries);
+  const originalInput = structuredClone(input);
+  const text = buildArticle(input, entries);
+  assert.equal((text.match(/Acting Principal/g) || []).length, 1);
+  assert.equal((text.match(/Acting Assistant Principal/gi) || []).length, 1);
+  assert.deepEqual(entries, originalEntries, 'profile publication wording remains untouched');
+  assert.deepEqual(input, originalInput, 'draft wording remains untouched');
+  input.wording[entries[0].id] = 'Thank you for supporting the team as Acting Principal.';
+  input.wording[entries[1].id] = '';
+  const edited = buildArticle(input, entries);
+  assert.match(edited, /Thank you for supporting the team as Acting Principal\./);
+  assert.doesNotMatch(edited, /Original acknowledgement/);
+});
+
 test('Top10 reads the verified preamble and ID schema, retains source order and dates, and refuses ambiguous identities', async () => {
   const values = [
     ['', '2026 Technology highlights'], ['', 'Choose candidates'],
