@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 const multer = require('multer');
 const { MAX_FILE } = require('./publicationImages');
+const { suggestions } = require('./articleBuilder');
 
 function createPublicationRouter({ service, connection, teamData, staffOverviewAccess, staffingHistory }) {
   const router = express.Router();
@@ -39,6 +40,11 @@ function createPublicationRouter({ service, connection, teamData, staffOverviewA
   router.post('/staffing/compare', wrap(async req => {
     if (!staffingHistory) throw Object.assign(new Error('Staff Profile history is not configured.'), { status: 503 });
     return staffingHistory.compare(req, req.body.year);
+  }));
+  router.post('/staffing/profiles/:id/arrival', wrap(async req => {
+    if (!staffingHistory) throw Object.assign(new Error('Staff Profile history is not configured.'), { status: 503 });
+    const person = await staffingHistory.confirmArrival(req, req.params.id, req.body);
+    return { version: person.version, suggestions: suggestions([person], req.body.year) };
   }));
   router.get('/:year/builder', wrap(async req => ({
     ...await service.builderSnapshot(req, req.params.year), csrf: req.session.publicationApiCsrf

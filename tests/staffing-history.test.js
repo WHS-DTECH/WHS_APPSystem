@@ -151,6 +151,49 @@ test('incomplete or failed historical comparisons remain explicit and cannot rec
   assert.deepEqual(f.rows, saved);
 });
 
+test('HOLA confirms one arrival or cover entry per year, preserves profile context and avoids duplicate saves', async () => {
+  const f = fixture();
+  const input = { version: 0, type: 'technology-start', year: 2026, term: 3, role: 'Textiles' };
+  let person = await f.service.confirmArrival(f.hola, '2', input);
+  const id = person.data.events[0].id;
+  assert.deepEqual(person.data.events.map(event => [event.type, event.year, event.term, event.role, event.confirmed]),
+    [['technology-start', 2026, 3, 'Textiles', true]]);
+  const repeated = await f.service.confirmArrival(f.hola, '2', { ...input, version: person.version });
+  assert.equal(repeated.version, person.version);
+  assert.equal(repeated.data.events.length, 1);
+  person = await f.service.save(f.hola, '2', { version: person.version,
+    events: person.data.events.map(event => ({ ...event, context: 'Private context', publicationText: 'Welcome wording' })), dismissAlerts: [] });
+  person = await f.service.confirmArrival(f.hola, '2', { ...input, version: person.version, type: 'cover', term: 4, role: 'Food / Hospitality' });
+  assert.equal(person.data.events[0].id, id);
+  assert.equal(person.data.events[0].context, 'Private context');
+  assert.equal(person.data.events[0].publicationText, 'Welcome wording');
+  assert.equal(person.data.events[0].source, 'HOLA corrected');
+  assert.ok(person.data.events.every(event => !event.type.startsWith('school-')), 'department confirmation never changes school employment');
+  await assert.rejects(f.service.confirmArrival(f.hola, '2', input), { status: 409 });
+  const saved = structuredClone(f.rows);
+  await assert.rejects(f.service.confirmArrival(f.staffUser, '2', input), { status: 403 });
+  await assert.rejects(f.service.confirmArrival(f.hola, '1', input), { status: 404 });
+  await assert.rejects(f.service.confirmArrival(f.hola, '2', { ...input, term: 0 }), { status: 400 });
+  await assert.rejects(f.service.confirmArrival(f.hola, '2', { ...input, role: '' }), { status: 400 });
+  assert.deepEqual(f.rows, saved);
+});
+
+test('arrival confirmation resolves its first-observed flag but refuses ambiguous multiple cover records', async () => {
+  const f = fixture(async () => ({ coveredTerms: [1, 2, 3, 4], status: 'verified', warnings: [],
+    disciplines: { text: [{ id: '2', terms: [3, 4] }] } }));
+  await f.service.compare(f.hola, 2026);
+  let person = (await f.service.list(f.hola)).find(row => row.id === '2');
+  person = await f.service.confirmArrival(f.hola, '2', { version: person.version, year: 2026, term: 3, type: 'cover', role: 'Textiles' });
+  assert.equal(person.data.alerts['timetable-first-2026'], undefined);
+  assert.equal(person.data.events[0].source, 'HOLA confirmed');
+  person = await f.service.save(f.hola, '2', { version: person.version, dismissAlerts: [],
+    events: [...person.data.events, { ...person.data.events[0], id: '11111111-1111-4111-8111-111111111111', term: 4 }] });
+  const saved = structuredClone(f.rows);
+  await assert.rejects(f.service.confirmArrival(f.hola, '2', { version: person.version, year: 2026, term: 3, type: 'cover', role: 'DTECH' }),
+    error => error.status === 409 && /multiple/.test(error.message));
+  assert.deepEqual(f.rows, saved);
+});
+
 test('missing staff and Technology classes create review flags, never departure or leave facts', async () => {
   const f = fixture();
   f.timetable(1, { AA: '10MATH-R1', BB: '10DTECH-R2' });
