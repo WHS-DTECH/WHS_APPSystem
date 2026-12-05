@@ -80,7 +80,11 @@ function buildArticle(input, entries) {
       : entry.type === 'reduced-allocation' ? `${name} had a reduced Technology teaching allocation from Term ${entry.term}${end} while serving as Acting ${entry.actingRole}.`
       : entry.type === 'school-end' ? `${name} left WHS in Term ${entry.term}.`
       : `${name} left the Technology team in Term ${entry.term}.`;
-    return wording + (entry.publicationText ? ' ' + entry.publicationText : '');
+    const publicationText = entry.publicationText || '';
+    const repeatsActingRole = entry.type === 'reduced-allocation' &&
+      publicationText.trim().replace(/[.!?]+$/, '').trim().replace(/\s+/g, ' ').toLowerCase() ===
+        `Acting ${entry.actingRole}`.toLowerCase();
+    return wording + (publicationText && !repeatsActingRole ? ' ' + publicationText : '');
   };
   for (const [heading, types] of [
     ['New to Technology', ['technology-start', 'cover']],

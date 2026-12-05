@@ -2019,6 +2019,9 @@ Reduced Time Allocation additionally requires the confirmed acting role:
 Principal, Deputy Principal, Assistant Principal or APL. Teaching area remains
 separate. These entries are grouped by term below leave/departures, and only
 ticked entries appear in their own article section before Looking Ahead.
+The generated sentence includes the acting role once. Publication wording that
+only repeats that acting-role label is not appended; fuller acknowledgements
+are retained. This does not change stored profile wording or saved article prose.
 Staff Profiles can record an optional end year/term and correct the role or period.
 Reduced allocation never records leave/departure, changes school access roles,
 or automatically resolves missing-class review flags. It is not inferred from
