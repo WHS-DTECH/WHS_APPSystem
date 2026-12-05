@@ -181,6 +181,7 @@
       highlight: { include: false, headline: '', details: '', response: '' }, team: [],
       selected: [], includeAhead: false, ahead: ''
     };
+    const yearFolderId = state.workingYearId || row.workingYearId;
     $('title').value = row.title;
     $('text').value = row.text;
     $('highlight-include').checked = data.highlight.include;
@@ -195,7 +196,8 @@
     renderSuggestions(data.selected, data.wording);
     $('links').innerHTML = `<p><a href="${e(root.dataset.base + 'technology-publications?year=' + $('year').value)}">Open Publication Audit</a>
       ${row.articleId ? ` &middot; <a href="https://drive.google.com/file/d/${e(row.articleId)}/view" target="_blank" rel="noopener noreferrer">Open saved working article</a>` : ''}
-      ${row.workingFolderId ? ` &middot; <a href="https://drive.google.com/drive/folders/${e(row.workingFolderId)}" target="_blank" rel="noopener noreferrer">Working folder</a>` : ''}</p>
+      ${yearFolderId ? ` &middot; <a href="https://drive.google.com/drive/folders/${e(yearFolderId)}" target="_blank" rel="noopener noreferrer">Working folder (${$('year').value})</a>` : ''}</p>
+      ${!yearFolderId ? `<p>The ${$('year').value} working folder is created on the first saved draft.</p>` : ''}
       ${row.archiveOriginal ? `<p>Historical 2026 original (unchanged):
         <a href="https://drive.google.com/file/d/${e(row.archiveOriginal.articleId || row.archiveOriginal.editorEntryId)}/view" target="_blank" rel="noopener noreferrer">Original article</a>.
         The new builder draft needs its own manual Pounamu handoff.</p>` : ''}
@@ -225,6 +227,16 @@
     }
     state = await request($('year').value + '/builder');
     renderBuilder();
+    try {
+      google = await request('google/config');
+      $('connect').textContent = google.connected ? 'Reconnect school Google account' : 'Connect school Google account';
+      $('google-status').textContent = google.connected
+        ? 'School Google connection saved. No need to reconnect after reloading this page.'
+        : 'Connect your school Google account before saving the draft to the working folder.';
+    } catch (error) {
+      $('google-status').textContent = 'Google: ' + error.message;
+      throw error;
+    }
     $('status').textContent = 'Saved article loaded. Build previews never overwrite this prose automatically.';
   }
   function historyRow(event) {

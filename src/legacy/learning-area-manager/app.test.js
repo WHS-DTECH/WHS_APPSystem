@@ -40,12 +40,17 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   const recordedChanges = new Map();
   const previews = [];
   const previewText = 'Technology team\n\n' + '<b>Publication wording stays plain text</b>\n'.repeat(80);
-  let refreshed = false;
+  let refreshed = false, googleReads = 0, googleUnavailable = false;
   vm.runInNewContext(fs.readFileSync(require.resolve('./public/department-work.js'), 'utf8'), {
     document: { getElementById: element }, URL, URLSearchParams,
     location: { search: '?year=2026', href: 'https://school.example/module/technology-publications/my-dept-work?year=2026' },
     history: { replaceState() {} }, window: { addEventListener() {}, confirm: () => true },
     fetch: async (input, options) => {
+      if (input.endsWith('/google/config')) {
+        googleReads++;
+        return googleUnavailable ? Response.json({ error: 'Saved Google connection unavailable.' }, { status: 503 }) :
+          Response.json({ mode: 'persistent', connected: true, csrf: 'google-test' });
+      }
       if (input.endsWith('/builder/preview')) {
         previews.push(JSON.parse(options.body));
         return Response.json({ text: previewText });
@@ -60,7 +65,8 @@ test('builder team choices label confirmed year-specific starts and cover, prese
         return Response.json({ version: 2, suggestions: [...recordedChanges.values()] });
       }
       const year = input.includes('/2027/') ? 2027 : 2026;
-      return Response.json({ row: { year, title: 'Saved article', text: 'Saved prose', review: 'Pending', version: 1 },
+      return Response.json({ row: { year, title: 'Saved article', text: 'Saved prose', review: 'Pending', version: 1,
+        workingFolderId: 'incorrect_legacy_folder' }, workingYearId: 'selected_working_year_' + year,
         people: people.map(person => ({ ...person, role: year === 2026 ? person.role : '' })),
         currentTeam: people.slice(0, 2).map(person => ({ ...person, role: year === 2026 ? person.role : '' })),
         profileVersions: { 2: 1 }, csrf: 'test', suggestions: year === 2026 ? [
@@ -72,6 +78,10 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   await settle();
+  assert.equal(element('work-connect').textContent, 'Reconnect school Google account');
+  assert.match(element('work-google-status').textContent, /connection saved/);
+  assert.match(element('work-links').innerHTML, /folders\/selected_working_year_2026/);
+  assert.doesNotMatch(element('work-links').innerHTML, /incorrect_legacy_folder/);
   assert.match(element('work-person').innerHTML, /New Teacher - New to Technology: Term 3, 2026/);
   assert.match(element('work-person').innerHTML, /Cover Teacher - Temporary cover: Term 4, 2026/);
   assert.match(element('work-person').innerHTML, /Unconfirmed Teacher - First timetable appearance: Term 4, 2026 - needs HOLA confirmation/);
@@ -205,6 +215,17 @@ test('builder team choices label confirmed year-specific starts and cover, prese
   assert.equal(new URL(element('pub-audit-tab').href).searchParams.get('year'), '2027');
   assert.equal(new URL(element('pub-sources-tab').href).searchParams.get('tab'), 'sources');
   assert.equal(new URL(element('pub-dept-work').href).searchParams.get('year'), '2027');
+  assert.equal(googleReads, 2, 'the saved Google connection is restored when loading another year');
+  assert.equal(element('work-connect').textContent, 'Reconnect school Google account');
+  assert.match(element('work-links').innerHTML, /folders\/selected_working_year_2027/);
+  assert.doesNotMatch(element('work-links').innerHTML, /selected_working_year_2026/);
+  googleUnavailable = true;
+  element('work-year').value = '2026';
+  element('work-year').listeners.change();
+  await settle();
+  assert.match(element('work-google-status').textContent, /Saved Google connection unavailable/);
+  assert.match(element('work-status').textContent, /Saved Google connection unavailable/);
+  assert.equal(element('work-text').value, 'Saved prose', 'Google status failure leaves the loaded draft available');
 });
 
 test('MONTY endpoints require module teacher access, use the signed-in identity and return explicit failures', async () => {

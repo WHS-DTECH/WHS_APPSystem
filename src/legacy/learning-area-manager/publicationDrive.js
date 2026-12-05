@@ -19,7 +19,7 @@ function createPublicationDrive({ fetchImpl = fetch } = {}) {
       ...options, headers: { Authorization: 'Bearer ' + token, ...options.headers },
       redirect: 'error', signal: AbortSignal.timeout(45000)
     });
-    if (!response.ok) throw new Error('Publication Drive request failed (HTTP ' + response.status + '). Check your school account and folder permissions.');
+    if (!response.ok) throw Object.assign(new Error('Publication Drive request failed (HTTP ' + response.status + '). Check your school account and folder permissions.'), { status: 502 });
     return json ? response.json() : response;
   }
   async function metadata(token, id) {
@@ -77,11 +77,11 @@ function createPublicationDrive({ fetchImpl = fetch } = {}) {
     const target = current;
     while (current.id !== ARCHIVE) {
       if (current.mimeType !== FOLDER || current.id === POUNAMU_2026 || seen.has(current.id) ||
-          seen.size >= 8 || current.parents?.length !== 1) throw new Error('Uploads are allowed only inside the Technology School Magazine Articles working archive. Pounamu is read-only.');
+          seen.size >= 8 || current.parents?.length !== 1) throw Object.assign(new Error('Uploads are allowed only inside the Technology School Magazine Articles working archive. Pounamu is read-only.'), { status: 403 });
       seen.add(current.id);
       current = await metadata(token, current.parents[0]);
     }
-    if (target.mimeType !== FOLDER || (requireAdd && !target.capabilities?.canAddChildren)) throw new Error('Your Google account cannot add files to this working folder.');
+    if (target.mimeType !== FOLDER || (requireAdd && !target.capabilities?.canAddChildren)) throw Object.assign(new Error('Your Google account cannot add files to this working folder.'), { status: 403 });
     return target;
   }
   async function folder(token, parent, name) {
@@ -99,6 +99,10 @@ function createPublicationDrive({ fetchImpl = fetch } = {}) {
     const names = { overall: 'Technology', dtech: 'DTECH & COMP', hard: 'WOOD & FURN', text: 'TEXT', food: 'FOOD & HOSP', story: 'Stories for later' };
     if (![2026, 2027].includes(year) || !Object.hasOwn(names, discipline) || !/^[0-9a-f-]{36}$/.test(recordId)) throw new Error('Invalid contribution folder request.');
     const yearId = year === 2026 ? WORKING_2026 : await folder(token, ARCHIVE, String(year));
+    if (discipline === 'overall') {
+      await workingTreeFolder(token, yearId);
+      return { id: yearId, yearId };
+    }
     const disciplineId = await folder(token, yearId, names[discipline]);
     return { id: await folder(token, disciplineId, recordId), yearId, disciplineId };
   }
@@ -121,7 +125,7 @@ function createPublicationDrive({ fetchImpl = fetch } = {}) {
       method: id ? 'PATCH' : 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary=' + boundary },
       body, redirect: 'error', signal: AbortSignal.timeout(60000)
     });
-    if (!response.ok) throw new Error('The publication file could not be saved to the working folder (HTTP ' + response.status + '). Your contribution was not submitted.');
+    if (!response.ok) throw Object.assign(new Error('The publication file could not be saved to the working folder (HTTP ' + response.status + '). Your contribution was not submitted.'), { status: 502 });
     const file = await response.json();
     if (!FILE_ID.test(file.id) || !file.parents?.includes(parent) || file.mimeType !== mimeType || typeof file.version !== 'string') {
       throw new Error('The uploaded file type, version or working-folder location could not be verified. Check the working folder before retrying.');

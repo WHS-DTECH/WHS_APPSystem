@@ -6,7 +6,7 @@ const JSZip = require('jszip');
 const XLSX = require('xlsx');
 const { createPublications, seeds, articleDocument, missingFindings } = require('./publications');
 const { embeddedImages, fingerprint, compareImages } = require('./publicationImages');
-const { createPublicationDrive, ARCHIVE, POUNAMU_2026, FOLDER, SHORTCUT, DOCX } = require('./publicationDrive');
+const { createPublicationDrive, ARCHIVE, WORKING_2026, POUNAMU_2026, FOLDER, SHORTCUT, DOCX } = require('./publicationDrive');
 const { createModuleRouter } = require('./app');
 const { builderInput, buildArticle, suggestions } = require('./articleBuilder');
 const { SUMMARY_2026, top10Events } = require('./techEventSummary');
@@ -108,7 +108,9 @@ async function fixture() {
     },
     identity: async (token, user) => assert.equal(token, 'token-for-' + user.id),
     editorFolder: async (_token, id) => { if (id === ARCHIVE) throw new Error('Working tree is not an editor source.'); },
-    workingFolder: async (_token, year, discipline, id) => ({ id: 'working_' + id, yearId: 'working_year_' + year, disciplineId: 'working_' + discipline }),
+    workingFolder: async (_token, year, discipline, id) => discipline === 'overall'
+      ? { id: year === 2026 ? WORKING_2026 : 'working_year_' + year, yearId: year === 2026 ? WORKING_2026 : 'working_year_' + year }
+      : { id: 'working_' + id, yearId: 'working_year_' + year, disciplineId: 'working_' + discipline },
     upload: async (token, parent, name, mimeType, buffer, id) => {
       writes.push({ token, parent, id });
       return add(parent, { id: id || 'generated_file_' + (files.size + 1), name, mimeType, buffer, version: '1' });
@@ -493,6 +495,7 @@ test('2026 builder creates a new working article on the existing Overall row and
   f.add(POUNAMU_2026, { id: original.editorEntryId, name: 'Historical article', mimeType: DOCX,
     buffer: await articleDocument('Historical article', 'Original content') });
   const current = await f.service.builderSnapshot(f.hola, 2026);
+  assert.equal(current.workingYearId, WORKING_2026);
   const row = await f.service.saveBuilder(f.hola, 2026, { version: current.row.version,
     builder: builderValues([]), title: '2026 Overall Technology', text: 'HOLA-edited prose.' });
   assert.equal(row.id, original.id);
@@ -500,7 +503,8 @@ test('2026 builder creates a new working article on the existing Overall row and
   assert.equal(row.editorEntryId, undefined);
   assert.equal(row.editorPresence.sent, false);
   assert.equal(f.writes[0].id, undefined, 'no original 2026 article is overwritten');
-  assert.equal(f.writes[0].parent, original.workingFolderId);
+  assert.equal(f.writes[0].parent, WORKING_2026, 'the inherited editor shortcut is never used as the draft destination');
+  assert.equal(row.workingFolderId, WORKING_2026);
   const submitted = await f.service.submit(f.hola, row.id, row.version);
   assert.equal(submitted.state, 'submitted');
   assert.equal(submitted.editorPresence.sent, false);
@@ -524,6 +528,7 @@ test('2027 builder returns the same saved draft, refreshes profile suggestions w
     version: current.row.version, builder, title: '2027 Technology', text: 'My carefully edited prose.'
   });
   const firstId = row.id, fileId = row.articleId;
+  assert.equal(f.writes[0].parent, 'working_year_2027', 'Overall drafts are saved directly in the selected year folder');
   f.profiles[0].data.events[0].term = 3;
   current = await f.service.builderSnapshot(f.hola, 2027);
   assert.equal(current.row.id, firstId);
@@ -538,6 +543,7 @@ test('2027 builder returns the same saved draft, refreshes profile suggestions w
   row = await f.service.saveBuilder(f.hola, 2027, { version: row.version, builder, title: row.title, text: preview.text + '\nHOLA final edits.' });
   assert.equal(row.id, firstId);
   assert.equal(row.articleId, fileId);
+  assert.equal(f.writes[1].parent, f.writes[0].parent);
   assert.match((await f.service.builderSnapshot(f.hola, 2027)).row.text, /HOLA final edits/);
   await assert.rejects(f.service.saveBuilder(f.hola, 2027, { version: 0, builder, title: row.title, text: 'Stale edits' }), { status: 409 });
   f.profiles[0].data.events[0].confirmed = false;
@@ -897,6 +903,52 @@ test('article builder pages and APIs recheck Technology leadership, reject missi
   identity = f.staff;
   assert.equal((await fetch(sourceUrl, { method: 'PUT',
     headers: { 'Content-Type': 'application/json', 'x-publication-csrf': current.csrf }, body: sourceBody })).status, 403);
+});
+
+test('Overall Drive drafts save and update directly in the verified year folder, not editor shortcuts', async () => {
+  const recordId = '11111111-1111-4111-8111-111111111111';
+  const nodes = new Map([
+    [ARCHIVE, { id: ARCHIVE, mimeType: FOLDER, capabilities: { canAddChildren: false } }],
+    [WORKING_2026, { id: WORKING_2026, name: '2026', mimeType: FOLDER, parents: [ARCHIVE], capabilities: { canAddChildren: true } }],
+    ['working_year_2027', { id: 'working_year_2027', name: '2027', mimeType: FOLDER, parents: [ARCHIVE], capabilities: { canAddChildren: true } }]
+  ]);
+  const writes = [];
+  let expectedParent, expectedFile;
+  const drive = createPublicationDrive({ fetchImpl: async (input, options) => {
+    const url = new URL(input);
+    if (url.pathname.startsWith('/upload/drive/v3/files')) {
+      writes.push(options.method);
+      if (options.method === 'POST') {
+        assert.ok(options.body.includes(Buffer.from('"parents":["' + expectedParent + '"]')));
+        nodes.set(expectedFile, { id: expectedFile, mimeType: DOCX, parents: [expectedParent], version: '1', capabilities: { canEdit: true } });
+      } else {
+        assert.equal(options.method, 'PATCH');
+        assert.equal(url.pathname.split('/').pop(), expectedFile);
+        nodes.get(expectedFile).version = '2';
+      }
+      return Response.json(nodes.get(expectedFile));
+    }
+    assert.ok(!options.method || options.method === 'GET', 'no discipline or record subfolders are created');
+    if (url.pathname === '/drive/v3/files') {
+      const parent = /^'([^']+)'/.exec(url.searchParams.get('q'))[1];
+      return Response.json({ files: [...nodes.values()].filter(node => node.parents?.includes(parent)) });
+    }
+    const node = nodes.get(url.pathname.split('/').pop());
+    assert.ok(node, 'only the real working archive and year folder are visited');
+    return Response.json(node);
+  } });
+  for (const year of [2026, 2027]) {
+    expectedParent = year === 2026 ? WORKING_2026 : 'working_year_2027';
+    expectedFile = 'overall_article_' + year;
+    assert.deepEqual(await drive.workingFolder('token', year, 'overall', recordId), { id: expectedParent, yearId: expectedParent });
+    const saved = await drive.upload('token', expectedParent, 'Overall Technology.docx', DOCX, await articleDocument('Overall Technology', 'Edited prose.'));
+    const updated = await drive.upload('token', expectedParent, 'Overall Technology.docx', DOCX, await articleDocument('Overall Technology', 'Revised prose.'), saved.id, saved.version);
+    assert.equal(updated.id, saved.id);
+    assert.equal(updated.version, '2');
+  }
+  nodes.get(WORKING_2026).capabilities.canAddChildren = false;
+  await assert.rejects(drive.workingFolder('token', 2026, 'overall', recordId), { status: 403 });
+  assert.deepEqual(writes, ['POST', 'PATCH', 'POST', 'PATCH']);
 });
 
 test('staff reuse existing year and discipline folders without needing to create folders at the archive root', async () => {
