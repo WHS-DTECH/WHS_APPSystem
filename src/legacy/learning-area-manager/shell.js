@@ -354,14 +354,11 @@ ${standalone ? `<meta name="whs-global-control" content="${escape(coreUrl)}">` :
           <button type="button" id="la-strand-close" aria-label="Close Strand Overview">Close</button>
         </div>
         <div id="la-strand-summary" data-api="${escape(baseUrl + 'api/strand-overview/budgets')}" data-budget-url="${escape(baseUrl + 'budget-resources')}"
-          data-publications-api="${escape(baseUrl + 'api/strand-overview/publications/')}" data-publications-url="${escape(baseUrl + 'technology-publications')}">
+          data-publications-api="${escape(baseUrl + 'api/strand-overview/publications')}" data-publications-url="${escape(baseUrl + 'technology-publications')}">
           <section class="la-checklist-group" aria-labelledby="la-strand-tasks-heading">
             <h4 id="la-strand-tasks-heading">Tasks</h4>
             <a class="la-checklist-item la-strand-budget" id="la-strand-budget" href="${escape(baseUrl + 'budget-resources?tab=dtech')}" aria-live="polite">Budget - % unavailable</a>
-            <a class="la-checklist-item la-strand-budget" id="la-strand-magazine" href="${escape(baseUrl + 'technology-publications?year=2026')}" aria-live="polite">School Magazine - status not yet loaded</a>
-            <label class="la-help la-strand-year">School Magazine year
-              <select id="la-strand-publication-year"><option value="2026" selected>2026</option><option value="2027">2027</option></select>
-            </label>
+            <a class="la-checklist-item la-strand-budget" id="la-strand-magazine" href="${escape(baseUrl + 'technology-publications')}" aria-live="polite">School Magazine - status not yet loaded</a>
           </section>
           <p id="la-strand-status" class="la-help" role="alert" hidden></p>
           <p id="la-strand-magazine-status" class="la-help" role="alert" hidden></p>

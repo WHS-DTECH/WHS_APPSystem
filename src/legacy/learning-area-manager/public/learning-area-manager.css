@@ -97,8 +97,6 @@
 .la-checklist-panel[hidden] { display: none; }
 .la-checklist-panel { grid-column: 1 / -1; grid-row: 2; align-self: start; }
 .la-strand-budget { color: #145e46; font-weight: 650; }
-.la-strand-year { display: flex; align-items: center; gap: 8px; }
-.la-strand-year select { padding: 4px; border: 1px solid var(--la-line); border-radius: 4px; font: inherit; }
 .la-checklist-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .la-checklist-toolbar button { padding: 7px 10px; border: 1px solid #8eaa9d; border-radius: 8px; background: #fff; color: var(--la-ink); font: inherit; cursor: pointer; }
 .la-checklist-toolbar a { color: #145e46; font-size: 13px; }

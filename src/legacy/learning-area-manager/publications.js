@@ -300,7 +300,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
             : check.status === 'Matched' ? 'Submitted' : 'Submitted (needs confirmation)';
       subjects[strand] = {
         lead: row.leadId ? people.find(person => person.id === row.leadId)?.name || 'Lead not verified' : 'Not nominated',
-        articleStatus: submitted(row), imageStatus, holaStatus: submitted(overall)
+        articleStatus: submitted(row), imageStatus,
+        ...(strand === 'dtech' ? { holaStatus: submitted(overall) } : {})
       };
     }
     return { year: publicationYear, subjects };
