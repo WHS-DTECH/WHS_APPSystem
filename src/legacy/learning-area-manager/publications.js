@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const JSZip = require('jszip');
 const { createPublicationDrive, ARCHIVE, WORKING_2026, POUNAMU_2026, FOLDER, SHORTCUT, GOOGLE_DOC, DOCX, fileUrl, folderUrl } = require('./publicationDrive');
-const { fingerprint } = require('./publicationImages');
+const { fingerprint, IMAGE_MIME_TYPES } = require('./publicationImages');
 const { builderInput, suggestions, buildArticle } = require('./articleBuilder');
 const { SUMMARY_2026, sourceInfo } = require('./techEventSummary');
 const { FILE_ID } = require('./documentDrive');
@@ -76,21 +76,23 @@ function nextAction(row) {
 
 function missingFindings(rows) {
   return rows.flatMap(row => ['working', 'editor'].flatMap(location => {
-    if (location === 'working' && row.state !== 'submitted') return [];
     const check = row[location + 'Check'];
-    if (!check || !(check.status === 'Missing image files' || check.missing > 0)) return [];
+    if (!check || check.status === 'Unable to check' || check.countVerified === false ||
+        !Array.isArray(check.checks) || !check.checks.length ||
+        !Array.isArray(check.separate) || check.separate.length) return [];
     const folderId = location === 'working' ? row.workingFolderId : row.editorPresence?.folderId;
+    if (!folderId || !check.articleId) return [];
     return [{ key: row.id + ':' + location, contribution: DISCIPLINES[row.discipline] || 'Story for later', title: check.articleTitle || row.title,
-      missing: check.missing, article: fileUrl(check.articleId || row.articleId || row.editorEntryId),
+      missing: check.checks.length, article: fileUrl(check.articleId),
       folder: folderUrl(folderId), location,
-      fingerprint: digest([check.articleTitle || row.title, check.articleId || row.articleId || row.editorEntryId, folderId, check.missing,
-        (check.checks || []).filter(item => ['Missing image files', 'Match needs review'].includes(item.status)).map(item => item.sha).sort()]) }];
+      fingerprint: digest([check.articleTitle || row.title, check.articleId, folderId, check.checks.length,
+        check.checks.map(item => item.sha).sort()]) }];
   }));
 }
 
 function emailPreview(year, findings, test = false) {
-  const text = findings.length ? findings.map(item => `${item.contribution} - ${item.title}\n${item.location === 'working' ? 'Technology working folder' : 'Pounamu handoff'}: ${item.missing === null ? 'Separate photos required; missing count not known' : item.missing + ' missing image file match(es); corresponding separate files are absent or unconfirmed'}\nArticle: ${item.article}\nFolder: ${item.folder}`).join('\n\n') :
-    'There are no verified missing-image findings. Uncertain matches and unreadable files remain visible in the Publication Audit.';
+  const text = findings.length ? findings.map(item => `${item.contribution} - ${item.title}\n${item.location === 'working' ? 'Technology working folder' : 'Pounamu handoff'}: ${item.missing} embedded image(s), but no separate JPG/PNG/TIF files in this folder.\nPlease follow up for separate image files and an image-free text version for the editor.\nArticle: ${item.article}\nFolder: ${item.folder}`).join('\n\n') :
+    'There are no verified articles with embedded images and no separate image files. Uncertain matches and unreadable files remain visible in the Publication Audit.';
   return { subject: `[Technology Publications] ${test ? 'TEST - ' : ''}${year} missing image files`, text, html: '<pre>' + escape(text) + '</pre>' };
 }
 
@@ -457,7 +459,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     return sourceInfo(year, input.spreadsheetId);
   }
   async function image(req, id, input, file) {
-    if (!file || !['image/jpeg', 'image/png'].includes(file.mimetype)) throw failure('Upload a separate JPG or PNG file.');
+    if (!file || !IMAGE_MIME_TYPES.includes(file.mimetype)) throw failure('Upload a separate JPG, PNG or TIF file.');
     const signature = await fingerprint(file.buffer);
     const caption = String(input.caption || ''), names = String(input.names || '');
     if (caption.length > 2000 || names.length > 2000 || !['unknown', 'yes', 'no'].includes(input.cleared)) throw failure('Enter a valid caption, names and publication-clearance status.');
@@ -494,7 +496,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       console.warn('Publication working image check failed:', row.id, error.name);
       return { status: 'Unable to check', error: error.message, missing: null, checks: [],
         countVerified: listed,
-        separate: files.filter(file => ['image/jpeg', 'image/png'].includes(file.mimeType)).map(({ id, name }) => ({ id, name })) };
+        separate: files.filter(file => IMAGE_MIME_TYPES.includes(file.mimeType)).map(({ id, name }) => ({ id, name })) };
     }
   }
   async function submit(req, id, version) {
@@ -655,7 +657,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
           catch (error) {
             console.warn('Publication editor image check failed:', row.id, error.name);
             editorCheck = { status: 'Unable to check', error: error.message, missing: null, checks: [],
-              separate: match.siblings.filter(file => ['image/jpeg', 'image/png'].includes(file.mimeType)).map(({ id, name }) => ({ id, name })) };
+              separate: match.siblings.filter(file => IMAGE_MIME_TYPES.includes(file.mimeType)).map(({ id, name }) => ({ id, name })) };
           }
         }
       }

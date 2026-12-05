@@ -18,7 +18,8 @@
   const articles = { awaiting: 'Awaiting contribution', draft: 'Draft', submitted: 'Submitted for review' };
   const date = value => value ? new Intl.DateTimeFormat('en-NZ', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)) + ' NZ time' : 'Not set';
   const option = (value, label, chosen) => `<option value="${e(value)}"${String(chosen ?? '') === String(value) ? ' selected' : ''}>${e(label)}</option>`;
-  const count = check => check ? `${check.countVerified === false ? 'File count unverified' : (check.separate?.length || 0) + ' files'} - ${check.status}${check.error ? ': ' + check.error : ''}` : 'Not yet checked';
+  const embeddedCount = check => check?.articleId && check.status !== 'Unable to check' && Array.isArray(check.checks) ? check.checks.length : null;
+  const count = check => check ? `Embedded: ${embeddedCount(check) === null ? 'Not verified' : embeddedCount(check) + ' images'}; Separate: ${check.countVerified === false ? 'File count unverified' : (check.separate?.length || 0) + ' files'} - ${check.status}${check.error ? ': ' + check.error : ''}` : 'Not yet checked';
   const leadName = row => state.people.find(person => person.id === row.leadId)?.name ||
     row.contributors?.find(person => person.id === row.leadId)?.name || 'Not nominated';
   const leadMarkup = row => `<strong>${e(leadLabels[row.discipline])}: ${e(leadName(row))}</strong>`;
@@ -73,7 +74,8 @@
         <p class="la-publication-contributors">${leadMarkup(row)}${consultingNames(row) ? `<br>Consult: ${e(consultingNames(row))}` : ''}</p>
         ${row.leadWarning || row.contributorEvidence?.status === 'needs-confirmation' ? '<small>Needs HOLA confirmation</small><br>' : ''}
         <small>Internal due: ${e(row.internalDue || 'Not set')}</small></th>
-        <td>${e(articles[row.state])}<br>${fileLink(row.articleId || row.editorEntryId, row.title)}</td>
+        <td>${e(articles[row.state])}<br>${fileLink(row.articleId || row.editorEntryId, row.title)}
+          ${[row.workingCheck, row.editorCheck].some(check => embeddedCount(check) > 0) ? '<p class="la-help">An audited copy contains embedded images. Prepare an image-free text version for the editor.</p>' : ''}</td>
         <td>Working: ${e(count(row.workingCheck))}<br>Pounamu: ${e(count(row.editorCheck))}</td>
         ${portal ? `<td>${e(row.state === 'submitted' && row.review === 'pending' ? 'Awaiting HOLA review (Pending)' : reviews[row.review])}</td>` : ''}
         <td>${row.editorPresence?.sent === true ? fileLink(row.editorPresence.articleId, 'Yes') || 'Yes' : row.editorPresence?.sent === false ? 'No' : 'Not verified'}${row.editorPresence?.initialInventory ? '<br><small>Initial 2026 folder inventory</small>' : ''}
@@ -160,7 +162,7 @@
         <div class="la-document-actions"><button type="submit">Save draft</button><button type="button" id="pub-submit"${row.articleId && row.canSubmit && !(row.contributors?.length > 1 && !row.leadId) ? '' : ' disabled'}>Submit saved draft for review</button></div>
         <p>All contributors edit this same draft. Only the nominated lead or HOLA submits it for review. Save changes first. Editing a submitted draft returns it to Draft.</p></form>
         <form id="pub-image-form" class="la-publication-form"><h4>Add a separate photo</h4>
-        <label>JPG or PNG (under 8 MB)<input name="image" type="file" accept="image/jpeg,image/png" required></label>
+        <label>JPG, PNG or TIF (under 8 MB)<input name="image" type="file" accept="image/jpeg,image/png,image/tiff,image/x-tiff,.tif,.tiff" required></label>
         <label>Caption<textarea name="caption" maxlength="2000" rows="2"></textarea></label>
         <label>Names, where required<input name="names" maxlength="2000"></label>
         <label>Cleared for publication<select name="cleared"><option value="unknown">Not yet confirmed</option><option value="yes">Yes</option><option value="no">No</option></select></label>

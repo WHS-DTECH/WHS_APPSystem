@@ -2130,7 +2130,7 @@ the historical original link and the year's Pounamu handoff identity.
 The annual article can remain **Sent to editor** while newer working drafts
 are still being prepared.
 
-Staff save title/text as a Word draft, then add separate JPG/PNG photos,
+Staff save title/text as a Word draft, then add separate JPG/PNG/TIF photos,
 captions, names where needed and publication-clearance status to that same
 record/folder. Text may be saved before photos; captions and clearance can be
 updated later. Submit for review runs the working-folder image check and puts
@@ -2169,10 +2169,14 @@ publication-prefixed state routing; budget consent remains read-only. Reuse
 `GOOGLE_DRIVE_TOKEN_KEY`; no Calendar credentials are changed. Current Google
 Drive permissions must allow each staff member to add/edit their contribution.
 
-The checker directly lists configured folder IDs with pagination, resolves
+**Check documents / refresh audit** directly lists configured folder IDs with pagination, resolves
 article shortcuts and scans Google Docs exports or Word files for embedded
-images. Separate files are checked beside the article/shortcut, independently
-in the working and Pounamu folders. Exact bytes or identical normalized pixels
+images. The audit shows embedded-image counts and separate-file counts for each
+current working draft and annual Pounamu copy, and warns that an image-free
+text version is needed whenever an audited copy contains images. It does not
+remove images, extract files or change original documents. Separate JPG, PNG
+and single-page TIFF (`.tif`/`.tiff`) files are checked beside the article/shortcut,
+independently in the working and Pounamu folders. Exact bytes or identical normalized pixels
 can match automatically. Similar images require HOLA confirmation; matching
 counts alone never pass. An absent or unconfirmed corresponding image remains
 an unresolved finding until actually matched, confirmed or exempted as
@@ -2181,16 +2185,22 @@ files invalidates old decisions. Unsupported/unreadable content remains
 **Unable to check**, never a success. Limits are 8 MB per uploaded/exported file,
 40 megapixels per decoded image, and 100 separate images per check.
 
-HOLA email settings offer preview and test delivery. Hourly checks and
-consolidated new/changed missing-image emails start **disabled**; save the
+HOLA email settings offer preview and test delivery. Hourly document checks and
+consolidated change-only emails start **disabled**; save the
 verified HOLA address and a test recipient, successfully send a test, then
 explicitly enable alerts. Changes to recipients, deadline or submission folder
 require another successful test. A failed/skipped delivery never counts as a
 test or marks findings notified. The running embedded web service revalidates
 current school/module/HOLA access for scheduled work and uses the HOLA's own
 saved Google connection. Unchanged issues are suppressed using stored
-fingerprints; working drafts are not emailed before submission. Uncertain
-matches and unreadable files remain visible in the audit. Email bodies are
+fingerprints. Emails report only documents containing embedded images whose
+verified folder has **zero separate JPG/PNG/TIF files**, including current
+working drafts before submission and annual Pounamu copies. An initial finding
+is emailed once; subsequent checks send only new or changed findings, not
+hourly reminder emails. If separate files appear and later disappear, the
+returning absence is a new finding. Existing-but-unconfirmed image matches
+and unreadable files remain visible in the audit rather than generating
+empty-folder emails. Email bodies are
 redacted from the shared framework email log.
 
 Contribution text, Drive IDs, captions, review decisions, year settings and

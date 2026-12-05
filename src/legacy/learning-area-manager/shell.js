@@ -140,7 +140,7 @@ function publicationContent(baseUrl, portal) {
     <div class="la-document-actions">
       <label>Contribution year <select id="pub-year"><option>2026</option><option>2027</option></select></label>
       <button type="button" id="pub-connect">Connect school Google account</button>
-      <button type="button" id="pub-refresh">${portal ? 'Reload contributions' : 'Refresh audit'}</button>
+      <button type="button" id="pub-refresh">${portal ? 'Reload contributions' : 'Check documents / refresh audit'}</button>
       ${portal ? '<button type="button" id="pub-story">Save a story for later</button>' : ''}
     </div>
     <p class="la-help">Each staff member connects their own school Google account. Google requests Drive access so this portal can save files; server-side uploads are restricted to the Technology working archive. Existing permissions are not changed.</p>
@@ -160,13 +160,13 @@ function publicationContent(baseUrl, portal) {
     </section>
     <section id="pub-detail" class="la-panel" aria-label="Contribution details" hidden></section>
     ${portal ? '' : `<details id="pub-settings" hidden><summary>School deadline and HOLA email settings</summary>
-      <p>Scheduled alerts are disabled until settings are saved, a test email is successfully delivered, and you explicitly enable them. Only new or changed missing-image findings are emailed; uncertain matches remain in the audit.</p>
+      <p>Alerts are disabled until settings are saved, a test email is successfully delivered, and you explicitly enable them. Current working drafts and Pounamu copies are checked. Email reports only new or changed findings where a document contains images but its folder has no separate JPG/PNG/TIF files. Unchanged findings never generate repeat emails; uncertain matches remain in the audit.</p>
       <form id="pub-settings-form" class="la-publication-form">
         <label>School deadline (New Zealand time)<input id="pub-school-deadline" type="datetime-local"></label>
         <label>Pounamu Technology submission folder ID (read-only audit source)<input id="pub-editor-folder" maxlength="200"></label>
         <label>Verified HOLA recipient<input id="pub-recipient" type="email" required readonly></label>
         <label>Test recipient<input id="pub-test-recipient" type="email" required></label>
-        <label><input id="pub-alerts" type="checkbox"> Enable hourly checks and consolidated HOLA alerts</label>
+        <label><input id="pub-alerts" type="checkbox"> Enable change-only HOLA alerts (documents checked hourly)</label>
         <div class="la-document-actions"><button type="submit">Save settings</button>
           <button type="button" id="pub-preview-email">Preview email</button><button type="button" id="pub-test-email">Send test email</button></div>
       </form><pre id="pub-email-preview" class="la-publication-preview" hidden></pre>

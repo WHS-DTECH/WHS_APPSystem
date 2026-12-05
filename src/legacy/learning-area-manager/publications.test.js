@@ -5,7 +5,7 @@ const sharp = require('sharp');
 const JSZip = require('jszip');
 const XLSX = require('xlsx');
 const { createPublications, seeds, articleDocument, missingFindings } = require('./publications');
-const { embeddedImages, fingerprint, compareImages } = require('./publicationImages');
+const { embeddedImages, fingerprint, compareImages, IMAGE_MIME_TYPES } = require('./publicationImages');
 const { createPublicationDrive, ARCHIVE, WORKING_2026, POUNAMU_2026, FOLDER, SHORTCUT, DOCX } = require('./publicationDrive');
 const { createModuleRouter } = require('./app');
 const { builderInput, buildArticle, suggestions } = require('./articleBuilder');
@@ -122,7 +122,7 @@ async function fixture() {
     check: async (_token, article, siblings, decisions, photosRequired) => {
       const target = article.mimeType === SHORTCUT ? files.get(article.shortcutDetails.targetId) : article;
       const separate = [];
-      for (const file of siblings.filter(file => file.mimeType === 'image/jpeg')) separate.push({ id: file.id, name: file.name, ...await fingerprint(file.buffer) });
+      for (const file of siblings.filter(file => IMAGE_MIME_TYPES.includes(file.mimeType))) separate.push({ id: file.id, name: file.name, ...await fingerprint(file.buffer) });
       return { ...compareImages(await embeddedImages(target.buffer), separate, decisions, photosRequired), articleId: target.id, articleTitle: target.name };
     }
   };
@@ -903,7 +903,50 @@ test('image content, not matching counts, resolves missing photos; manual confir
   assert.notEqual(compareImages(embedded, [{ ...unrelated, sha: 'changed-bytes', pixels: 'changed-pixels' }], confirmed).status, 'Matched');
   assert.equal(compareImages(embedded, [], { [embedded[0].sha]: { exempt: true } }).status, 'Matched');
   await assert.rejects(embeddedImages(await imageArticle(f.photo, { external: true })), /externally linked/);
-  await assert.rejects(fingerprint(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), /genuine JPG or PNG/);
+  await assert.rejects(fingerprint(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), /genuine JPG, PNG or TIF/);
+});
+
+test('TIFF files are genuine separate images for Drive matching and working-folder uploads', async () => {
+  const f = await fixture();
+  const tiff = await sharp(f.photo).tiff({ compression: 'none' }).toBuffer();
+  const article = { id: 'article_document_id', mimeType: DOCX, name: 'Article.docx', version: '1' };
+  const photo = { id: 'separate_tiff_image', mimeType: 'image/tiff', name: 'Photo.tif', version: '1' };
+  const articleBuffer = await imageArticle(f.photo);
+  const drive = createPublicationDrive({ fetchImpl: async (input, options) => {
+    assert.equal(options.method, undefined, 'document checks never write to Drive');
+    const url = new URL(input);
+    const id = url.pathname.split('/').pop();
+    assert.ok([article.id, photo.id].includes(id));
+    return url.searchParams.get('alt') === 'media' ? new Response(id === article.id ? articleBuffer : tiff)
+      : Response.json(id === article.id ? article : photo);
+  } });
+  const check = await drive.check('synthetic-token', article, [article, photo], {}, true);
+  assert.equal(check.status, 'Matched');
+  assert.equal(check.separate[0].id, photo.id);
+  assert.equal((await embeddedImages(await imageArticle(tiff))).length, 1);
+  let row = await f.assign();
+  row = await f.service.draft(f.staff, row.id, { version: row.version, title: 'TIFF contribution', text: 'Text only.' });
+  row = await f.service.image(f.staff, row.id, { version: row.version, caption: '', names: '', cleared: 'unknown' },
+    { mimetype: 'image/tiff', originalname: 'Photo.tif', buffer: tiff });
+  assert.equal(f.files.get(row.images[0].id).mimeType, 'image/tiff');
+});
+
+test('email findings require embedded images and a verified empty image folder, including drafts and Pounamu copies', () => {
+  const check = { articleId: 'checked_article', status: 'Missing image files', countVerified: true,
+    checks: [{ sha: 'embedded-photo', status: 'Missing image files' }], separate: [] };
+  const row = { id: 'current-record', discipline: 'text', title: 'Current draft', state: 'draft',
+    workingFolderId: 'working_folder', editorPresence: { folderId: 'editor_folder' },
+    workingCheck: check, editorCheck: { ...check, articleId: 'annual_article' } };
+  assert.deepEqual(missingFindings([row]).map(item => item.location), ['working', 'editor']);
+  row.editorCheck = null;
+  row.workingCheck = { ...check, checks: [], missing: 1 };
+  assert.equal(missingFindings([row]).length, 0, 'expected photos without embedded pictures do not trigger this email');
+  row.workingCheck = { ...check, separate: [{ id: 'separate_photo' }] };
+  assert.equal(missingFindings([row]).length, 0, 'an unconfirmed match remains in the audit, not an empty-folder email');
+  row.workingCheck = { ...check, countVerified: false };
+  assert.equal(missingFindings([row]).length, 0, 'an unverified folder cannot be reported empty');
+  row.workingCheck = { ...check, status: 'Unable to check' };
+  assert.equal(missingFindings([row]).length, 0);
 });
 
 test('HOLA email is previewed and test-gated, consolidates changed missing findings and suppresses unchanged scheduled alerts', async () => {
@@ -921,10 +964,14 @@ test('HOLA email is previewed and test-gated, consolidates changed missing findi
   await f.service.testEmail(f.hola, 2027);
   await f.settings(2027, true);
   f.mails.length = 0;
+  row = (await f.service.refresh(f.hola, 2027)).rows.find(item => item.id === row.id);
+  assert.equal(row.state, 'draft');
+  assert.equal(f.mails.length, 1, 'a current working draft is checked before submission');
   row = await f.service.submit(f.staff, row.id, row.version);
   assert.equal(row.workingCheck.missing, 1);
   assert.equal(f.mails.length, 1);
-  assert.match(f.mails[0].text, /1 missing image/);
+  assert.match(f.mails[0].text, /1 embedded image\(s\), but no separate JPG\/PNG\/TIF files/);
+  assert.match(f.mails[0].text, /image-free text version/);
   assert.match(f.mails[0].html, /Email &lt;story&gt;/);
   assert.doesNotMatch(f.mails[0].html, /Email <story>/);
   await f.service.scheduled();
@@ -933,13 +980,19 @@ test('HOLA email is previewed and test-gated, consolidates changed missing findi
   let audit = await f.service.refresh(f.hola, 2027);
   row = audit.rows.find(item => item.id === row.id);
   assert.notEqual(row.workingCheck.status, 'Matched');
-  assert.equal(f.mails.length, 1, 'an unrelated image does not clear or repeat the unchanged missing finding');
+  assert.equal(missingFindings(audit.rows).length, 0, 'the folder is no longer empty; correspondence still needs audit review');
+  assert.equal(f.mails.length, 1);
   f.add(row.workingFolderId, { id: 'correct_jpeg_file', mimeType: 'image/jpeg', name: 'Correct.jpg', buffer: f.photo });
   audit = await f.service.refresh(f.hola, 2027);
   row = audit.rows.find(item => item.id === row.id);
   assert.equal(row.workingCheck.status, 'Matched');
   assert.equal(missingFindings(audit.rows).length, 0);
   assert.equal(f.mails.length, 1);
+  f.folders.set(row.workingFolderId, [article]);
+  await f.service.refresh(f.hola, 2027);
+  assert.equal(f.mails.length, 2, 'the absence returning after separate files existed is a changed finding');
+  await f.service.scheduled();
+  assert.equal(f.mails.length, 2, 'hourly checks do not produce hourly repeat emails');
   f.state.currentHola = false;
   await assert.rejects(f.service.scheduled(), /no longer verified/);
 });

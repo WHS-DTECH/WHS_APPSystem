@@ -6,17 +6,19 @@ const { DOMParser } = require('@xmldom/xmldom');
 
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const MAX_FILE = 8 * 1024 * 1024;
+const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/tiff', 'image/x-tiff'];
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
 async function fingerprint(buffer) {
-  if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > MAX_FILE) throw new Error('Images must be JPG or PNG files under 8 MB.');
+  if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > MAX_FILE) throw new Error('Images must be JPG, PNG or TIF files under 8 MB.');
   if (!(buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ||
-        buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))) {
-    throw new Error('Choose a genuine JPG or PNG image.');
+        buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ||
+        ['49492a00', '4d4d002a', '49492b00', '4d4d002b'].includes(buffer.subarray(0, 4).toString('hex')))) {
+    throw new Error('Choose a genuine JPG, PNG or TIF image.');
   }
   const image = sharp(buffer, { limitInputPixels: 40000000, animated: false }).rotate();
   const metadata = await image.metadata();
-  if (!['jpeg', 'png'].includes(metadata.format) || (metadata.pages || 1) !== 1) throw new Error('Choose a single JPG or PNG image.');
+  if (!['jpeg', 'png', 'tiff'].includes(metadata.format) || (metadata.pages || 1) !== 1) throw new Error('Choose a single-page JPG, PNG or TIF image.');
   const pixels = await image.clone().flatten({ background: '#fff' }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
   const grey = await image.clone().resize(9, 8, { fit: 'fill' }).flatten({ background: '#fff' }).greyscale().raw().toBuffer();
   let perceptual = '';
@@ -85,4 +87,4 @@ function compareImages(embedded, separate, decisions = {}, photosRequired = null
     separate: separate.map(({ id, name, sha }) => ({ id, name, sha })) };
 }
 
-module.exports = { fingerprint, embeddedImages, compareImages, MAX_FILE };
+module.exports = { fingerprint, embeddedImages, compareImages, MAX_FILE, IMAGE_MIME_TYPES };

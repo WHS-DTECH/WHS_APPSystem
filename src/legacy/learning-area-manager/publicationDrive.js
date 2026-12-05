@@ -1,6 +1,6 @@
 const { FILE_ID, createDocumentDrive } = require('./documentDrive');
 const { GOOGLE_DOC, DOCX } = require('./documents');
-const { fingerprint, embeddedImages, compareImages, MAX_FILE } = require('./publicationImages');
+const { fingerprint, embeddedImages, compareImages, MAX_FILE, IMAGE_MIME_TYPES } = require('./publicationImages');
 const { readTop10 } = require('./techEventSummary');
 
 const ARCHIVE = '1fqQj8I4KK97eVbby6TgEHag6rMu43frl';
@@ -137,7 +137,7 @@ function createPublicationDrive({ fetchImpl = fetch } = {}) {
     if (![GOOGLE_DOC, DOCX].includes(resolved.mimeType)) throw new Error('Only Google Docs and Word articles can be checked.');
     const embedded = await embeddedImages(await documents.download(token, resolved));
     const separate = [];
-    const photos = siblings.filter(file => ['image/jpeg', 'image/png'].includes(file.mimeType));
+    const photos = siblings.filter(file => IMAGE_MIME_TYPES.includes(file.mimeType));
     if (photos.length > 100) throw new Error('More than 100 separate images require a manual image check.');
     for (const file of photos) {
       const signature = await fingerprint(await documents.download(token, file));
