@@ -30,6 +30,10 @@ function database() {
     if (sql.startsWith('UPDATE la_publication_contributions')) {
       const row = rows.get(id);
       if (!row) return result();
+      if (sql.includes('SET data=$2,lead_id=$3')) {
+        if (row.lease || row.version !== fourth) return result();
+        row.data = copy(value); row.lead_id = third; row.version++; return result(row);
+      }
       if (sql.includes('SET lease=$2')) {
         if (row.lease || row.version !== third) return result();
         row.lease = value; return result(row);
@@ -111,11 +115,14 @@ async function fixture() {
       return { ...compareImages(await embeddedImages(target.buffer), separate, decisions, photosRequired), articleId: target.id, articleTitle: target.name };
     }
   };
-  const state = { failMail: false, currentHola: true }, profiles = [];
+  const state = { failMail: false, currentHola: true, assignments: {} }, profiles = [];
   const staffingHistory = { list: async () => structuredClone(profiles) };
   const service = createPublications({ query: db.query, connection, drive, sendEmail: async message => {
     mails.push(message); return state.failMail ? { ok: false, skipped: true } : { ok: true, messageId: 'test-message-' + mails.length };
-  }, scheduledIdentity: async () => state.currentHola ? hola : null, staffingHistory });
+  }, scheduledIdentity: async () => state.currentHola ? hola : null, staffingHistory,
+  teachingAssignments: async year => structuredClone(state.assignments[year] || {
+    year, status: 'needs-confirmation', coveredTerms: [], warnings: ['No preserved timetable.'], people: [], disciplines: {}
+  }) });
   async function assign() {
     const row = (await service.snapshot(hola, 2027)).rows.find(row => row.discipline === 'dtech');
     return service.review(hola, row.id, { version: row.version, leadId: 'staff-teacher', internalDue: '2027-11-25',
@@ -140,6 +147,84 @@ const profile = (id, name, type, year, term, extra = {}) => ({ id, name, data: {
   id: 'event-' + id, type, year, term, role: '', publicationText: '', context: 'PRIVATE CONTEXT',
   confirmed: true, ...extra
 }] } });
+
+const contributorTeacher = { id: 'staff-teacher', name: 'Synthetic Teacher', terms: [1, 2, 3] };
+const contributorCover = { id: 'staff-cover', name: 'Synthetic Cover Teacher', terms: [4] };
+const assignments = (year, people, status = 'verified') => ({
+  year, status, coveredTerms: status === 'verified' ? [1, 2, 3, 4] : [1],
+  warnings: status === 'verified' ? [] : ['Timetable coverage is incomplete.'], people, disciplines: { text: people }
+});
+const reviewInput = (row, leadId, extra = {}) => ({ version: row.version, leadId, internalDue: '',
+  photosRequired: null, review: 'pending', notes: '', ...extra });
+const contributorRequest = (f, id) => ({ ...f.staff, team: { ...f.staff.team, myId: id } });
+
+test('year-specific contributors join the existing 2026 TEXT article without changing editor handoff', async () => {
+  const f = await fixture();
+  f.state.assignments[2026] = assignments(2026, [contributorTeacher, contributorCover]);
+  f.state.assignments[2027] = assignments(2027, [contributorCover], 'needs-confirmation');
+  const original = seeds(2026).find(row => row.discipline === 'text');
+  const text = (await f.service.snapshot(f.hola, 2026)).rows.find(row => row.discipline === 'text');
+  assert.equal(text.id, original.id);
+  assert.equal(text.editorEntryId, original.editorEntryId);
+  assert.deepEqual(text.editorPresence, original.editorPresence);
+  assert.equal(text.leadId, null);
+  assert.deepEqual(text.contributors.map(person => person.id), ['staff-teacher', 'staff-cover']);
+  for (const id of ['staff-teacher', 'staff-cover']) {
+    const portal = await f.service.snapshot(contributorRequest(f, id), 2026);
+    assert.equal(portal.rows.find(row => row.discipline === 'text').id, text.id);
+    assert.equal((await f.service.get(contributorRequest(f, id), text.id)).editorEntryId, original.editorEntryId);
+  }
+  const next = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'text');
+  assert.deepEqual(next.contributors.map(person => person.id), ['staff-cover']);
+  assert.equal(next.contributorEvidence.status, 'needs-confirmation');
+  assert.equal((await f.service.snapshot(f.staff, 2027)).rows.some(row => row.discipline === 'text'), false);
+  await assert.rejects(f.service.get(contributorRequest(f, 'unassigned-staff'), text.id), error => error.status === 404);
+  assert.equal(f.writes.length, 0, 'Assignment updates never rewrite Drive articles');
+});
+
+test('contributors edit one 2027 draft and only the HOLA-nominated lead submits it', async () => {
+  const f = await fixture();
+  f.state.assignments[2027] = assignments(2027, [contributorTeacher, contributorCover]);
+  let row = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'text');
+  row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher'));
+  const first = await f.service.draft(f.staff, row.id, { version: row.version, title: 'Shared Textiles', text: 'First contribution.' });
+  const cover = contributorRequest(f, 'staff-cover');
+  assert.equal((await f.service.get(cover, row.id)).articleId, first.articleId);
+  const edited = await f.service.draft(cover, row.id, { version: first.version, title: 'Shared Textiles', text: 'Both teachers contributed.' });
+  assert.equal(edited.articleId, first.articleId);
+  assert.equal((await f.service.get(f.staff, row.id)).text, edited.text);
+  await assert.rejects(f.service.submit(cover, row.id, edited.version), error => error.status === 403);
+  await assert.rejects(f.service.draft(f.staff, row.id, { version: first.version, title: 'Stale', text: 'Must not overwrite.' }), error => error.status === 409);
+  const submitted = await f.service.submit(f.staff, row.id, edited.version);
+  assert.equal(submitted.id, row.id);
+  assert.equal(submitted.state, 'submitted');
+  assert.equal(submitted.review, 'pending');
+  assert.notEqual(submitted.editorPresence?.sent, true);
+});
+
+test('new timetable suggestions preserve HOLA contributor/lead overrides and incomplete coverage retains saved members', async () => {
+  const f = await fixture();
+  f.state.assignments[2027] = assignments(2027, [contributorTeacher]);
+  let row = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'text');
+  row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher', {
+    contributorMode: 'manual', contributorIds: ['staff-teacher']
+  }));
+  f.state.assignments[2027] = assignments(2027, [contributorTeacher, contributorCover]);
+  row = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'text');
+  assert.deepEqual(row.contributors.map(person => person.id), ['staff-teacher']);
+  assert.equal(row.contributorEvidence.suggestions.length, 2);
+  assert.equal(row.leadId, 'staff-teacher');
+  row = await f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher', { contributorMode: 'timetable' }));
+  assert.equal(row.contributors.length, 2);
+  f.state.assignments[2027] = assignments(2027, [], 'needs-confirmation');
+  row = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'text');
+  assert.equal(row.contributors.length, 2);
+  assert.equal(row.leadId, 'staff-teacher');
+  assert.equal(row.contributorEvidence.status, 'needs-confirmation');
+  await assert.rejects(f.service.review(f.hola, row.id, reviewInput(row, 'staff-teacher', {
+    contributorMode: 'manual', contributorIds: ['unknown-staff']
+  })), /verified Staff Profiles/);
+});
 
 test('builder groups 2026 arrivals by term, describes leave accurately and includes only selected confirmed continuation plans', () => {
   const profiles = [

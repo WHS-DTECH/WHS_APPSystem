@@ -35,4 +35,26 @@ function mapStudentRow(row, headerMap) {
   for (const [index, key] of headerMap) mapped[key] = String(row[index] || '').trim();
   return mapped;
 }
-module.exports = { STUDENT_PERIOD_KEYS, STUDENT_KEYS, buildStudentHeaderMap, mapStudentRow };
+function mapTimetableRow(headers, row) {
+  const mapped = {};
+  const totals = new Map();
+  const occurrences = new Map();
+  headers.forEach((header) => {
+    const key = String(header || '').trim();
+    if (key) totals.set(key, (totals.get(key) || 0) + 1);
+  });
+  headers.forEach((header, idx) => {
+    const key = String(header || '').trim();
+    if (!key) return;
+    const occurrence = (occurrences.get(key) || 0) + 1;
+    occurrences.set(key, occurrence);
+    let uniqueKey = totals.get(key) > 1 && occurrence > 1 ? `${key}_${occurrence}` : key;
+    let suffix = occurrence;
+    while (Object.prototype.hasOwnProperty.call(mapped, uniqueKey)) {
+      uniqueKey = `${key}_${++suffix}`;
+    }
+    mapped[uniqueKey] = String(row[idx] || '').trim();
+  });
+  return mapped;
+}
+module.exports = { STUDENT_PERIOD_KEYS, STUDENT_KEYS, buildStudentHeaderMap, mapStudentRow, mapTimetableRow };

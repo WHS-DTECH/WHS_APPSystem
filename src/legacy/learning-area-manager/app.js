@@ -23,9 +23,9 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
   montyEnv = process.env, montyFinance = createMontyFinance({ query: documentQuery }),
   montyConnection = createMontyConnection({ query: documentQuery, env: montyEnv }),
   publicationConnection = createMontyConnection({ query: documentQuery, env: montyEnv, publications: true }),
-  publicationSendEmail = input => require('../../email').sendEmail(input), publicationScheduledIdentity, staffingHistory,
+  publicationSendEmail = input => require('../../email').sendEmail(input), publicationScheduledIdentity, staffingHistory, publicationAssignments,
   publications = createPublications({ query: documentQuery, connection: publicationConnection,
-    sendEmail: publicationSendEmail, scheduledIdentity: publicationScheduledIdentity, staffingHistory }) } = {}) {
+    sendEmail: publicationSendEmail, scheduledIdentity: publicationScheduledIdentity, staffingHistory, teachingAssignments: publicationAssignments }) } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');

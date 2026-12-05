@@ -2,7 +2,65 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const { loadLearningAreaTimetable, parseTimetable } = require('../src/learningAreaTimetable');
+const { loadPublicationContributors } = require('../src/learningAreaPublicationContributors');
 const { createModuleIdentityRouter } = require('../src/moduleIdentity');
+
+function publicationTimetables() {
+  const people = [
+    { id: '1', code: 'TXT', name: 'Synthetic Textiles Teacher' },
+    { id: '2', code: 'COV', name: 'Synthetic Cover Teacher' },
+    { id: '3', code: 'SNR', name: 'Synthetic Senior Teacher' }
+  ];
+  const datasets = {
+    2026: [1, 2, 3, 4].map(term => ({ term, payload: {
+      headers: ['Teacher', 'D1 P1', 'D1 P1', 'D1 I', 'D1 L'],
+      rows: [[term === 4 ? 'COV' : 'TXT', '82A-MTEXT-TT', '', '', ''],
+        ['SNR', '6-11DTECH-CW;6-11TEXT-CW;6-12DTECH-CW', '', '', '']]
+    } })),
+    2027: [{ term: 1, payload: { headers: ['Teacher', 'Mon P1', 'Mon P1'],
+      rows: [['TXT', '9MATH', '82A-MTEXT-TT'], ['SNR', '6-11DTECH-CW', '']] } }]
+  };
+  const query = async (sql, params) => {
+    assert.match(sql, /^SELECT /);
+    if (sql.includes('FROM staff_upload')) {
+      assert.doesNotMatch(sql, /status='Current'/, 'Former staff and verified cover remain eligible');
+      return { rows: people };
+    }
+    if (sql.includes('FROM kamar_datasets')) return { rows: datasets[params[0]] || [] };
+    if (sql.includes('FROM timetable_upload')) return { rows: [] };
+    if (sql.includes('FROM kamar_record_versions')) return { rows: [] };
+    throw new Error('Unexpected publication teaching query');
+  };
+  return { people, datasets, query };
+}
+
+test('publication contributors use all selected-year terms, including cover and mixed senior Textiles teaching', async () => {
+  const f = publicationTimetables();
+  const archive = await loadPublicationContributors(2026, f.query);
+  assert.equal(archive.status, 'verified');
+  assert.deepEqual(archive.coveredTerms, [1, 2, 3, 4]);
+  assert.deepEqual(archive.disciplines.text.map(person => person.id).sort(), ['1', '2', '3']);
+  assert.deepEqual(archive.disciplines.text.find(person => person.id === '1').terms, [1, 2, 3]);
+  assert.deepEqual(archive.disciplines.text.find(person => person.id === '2').terms, [4]);
+  const next = await loadPublicationContributors(2027, f.query);
+  assert.deepEqual(next.disciplines.text.map(person => person.id), ['1']);
+  assert.equal(next.status, 'needs-confirmation');
+  assert.match(next.warnings.join(' '), /2027 Term\(s\) 2, 3, 4/);
+  f.datasets[2027].push({ term: 2, payload: { headers: ['Teacher', 'Mon P1'],
+    rows: [['COV', '82B-MTEXT-TT'], ['SNR', '6-11DTECH-CW']] } });
+  assert.deepEqual((await loadPublicationContributors(2027, f.query)).disciplines.text.map(person => person.id).sort(), ['1', '2']);
+});
+
+test('ambiguous Staff Profiles and unreadable historical timetables require HOLA confirmation, never guessed contributors', async () => {
+  const f = publicationTimetables();
+  f.people.push({ id: '4', code: 'TXT', name: 'Ambiguous Profile' });
+  f.datasets[2026][3].payload.rows[0].pop();
+  const result = await loadPublicationContributors(2026, f.query);
+  assert.equal(result.status, 'needs-confirmation');
+  assert.deepEqual(result.disciplines.text.map(person => person.id), ['3']);
+  assert.match(result.warnings.join(' '), /unambiguous Staff Profile/);
+  assert.match(result.warnings.join(' '), /incomplete or unreadable/);
+});
 
 function fixture(year = 2026) {
   const staff = [
