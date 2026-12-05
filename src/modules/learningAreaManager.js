@@ -9,7 +9,7 @@ const { authorisedModuleUser } = require('../moduleIdentity');
 const { loadLearningAreaTeam } = require('../learningAreaTeam');
 const { verifiedLeadershipDepartments } = require('../assessmentModerationAccess');
 const { loadLearningAreaTimetable } = require('../learningAreaTimetable');
-const { loadPublicationContributors } = require('../learningAreaPublicationContributors');
+const { loadPublicationContributors, loadPublicationHola } = require('../learningAreaPublicationContributors');
 const { createModuleRouter, canViewStaffOverview } = require('../legacy/learning-area-manager/app');
 const { pickerPolicy } = require('../legacy/assessment-manager/googleDrive');
 
@@ -39,7 +39,8 @@ function databaseOptions(env = process.env, coreUrl = config.databaseUrl) {
 function createLearningAreaManagerRouter({ env = process.env, dbQuery = coreQuery, directoryQuery = kamarQuery,
   moduleQuery, authorizeUser = authorisedModuleUser, loadTeam = loadLearningAreaTeam,
   loadTimetable = loadLearningAreaTimetable, staffingHistory = createStaffingHistory({ pool: kamarPool }),
-  publicationAssignments = year => loadPublicationContributors(year, directoryQuery) } = {}) {
+  publicationAssignments = year => loadPublicationContributors(year, directoryQuery),
+  publicationHola = () => loadPublicationHola(directoryQuery, dbQuery) } = {}) {
   const router = express.Router();
   let database, ready;
   const query = moduleQuery || ((...args) => {
@@ -88,7 +89,7 @@ function createLearningAreaManagerRouter({ env = process.env, dbQuery = coreQuer
     loadTeam: req => loadTeam(req.user, directoryQuery, dbQuery),
     loadLeadershipDepartments: req => verifiedLeadershipDepartments(req.user, directoryQuery, dbQuery),
     loadTimetable: (req, staffId) => loadTimetable(req.user, staffId, directoryQuery, dbQuery),
-    documentQuery: query, documentEnv: env, trelloEnv: env, montyEnv: env, staffingHistory, publicationAssignments,
+    documentQuery: query, documentEnv: env, trelloEnv: env, montyEnv: env, staffingHistory, publicationAssignments, publicationHola,
     publicationScheduledIdentity: async ownerId => {
       await initialize();
       const user = await authorizeUser(ownerId, MODULE_KEY, dbQuery);

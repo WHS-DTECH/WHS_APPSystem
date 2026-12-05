@@ -67,7 +67,7 @@
       <th>Contribution, contributors and lead</th><th>Article</th><th>Separate images</th><th>HOLA review</th><th>Sent to editor</th><th>Next action</th>
       </tr></thead><tbody>${state.rows.map(row => `<tr><th scope="row"><button type="button" class="la-publication-open" data-record="${e(row.id)}">${e(labels[row.discipline])}</button>
         <p>${e(contributorNames(row))}</p>${row.contributors?.length ? `<small>Lead: ${e(leadName(row))}</small><br>` : ''}
-        ${row.contributorEvidence?.status === 'needs-confirmation' ? '<small>Needs HOLA confirmation</small><br>' : ''}
+        ${row.leadWarning || row.contributorEvidence?.status === 'needs-confirmation' ? '<small>Needs HOLA confirmation</small><br>' : ''}
         <small>Internal due: ${e(row.internalDue || 'Not set')}</small></th>
         <td>${e(articles[row.state])}<br>${fileLink(row.articleId || row.editorEntryId, row.title)}</td>
         <td>Working: ${e(count(row.workingCheck))}<br>Pounamu: ${e(count(row.editorCheck))}</td>
@@ -134,6 +134,8 @@
     panel.hidden = false;
     panel.innerHTML = `<h3 tabindex="-1">${e(labels[row.discipline])} - ${e(row.title)}</h3>
       <p>Contributors: ${e(contributorNames(row))}<br>Lead: ${e(leadName(row))}</p>
+      ${row.discipline === 'overall' ? `<p>Automatically assigned to the verified Technology HOLA. The lead cannot be changed manually.</p>
+        ${row.leadWarning ? `<p role="status">${e(row.leadWarning)}</p>` : ''}` : ''}
       ${row.contributorEvidence ? `<p>${row.contributorsOverride ? 'HOLA contributor override. ' : 'Year-specific KAMAR timetable assignments. '}
         ${row.contributorEvidence.status === 'needs-confirmation' ? 'Needs HOLA confirmation.' : 'Verified timetable coverage across all four terms.'}</p>
         <ul>${row.contributorEvidence.warnings.map(message => `<li>${e(message)}</li>`).join('')}</ul>` : ''}
@@ -167,7 +169,9 @@
           <fieldset id="pub-contributors"><legend>Contributors to this one shared article</legend>
           ${state.people.map(person => `<label><input type="checkbox" name="contributorIds" value="${e(person.id)}"${row.contributors?.some(item => item.id === person.id) ? ' checked' : ''}${row.contributorsOverride ? '' : ' disabled'}> ${e(person.name)}</label>`).join('')}
           </fieldset><p>Choose HOLA override to change contributors. The lead must be one of the selected contributors. New timetable suggestions never replace a HOLA override.</p>` : ''}
-        <label>Assigned lead<select name="leadId">${option('', 'Unassigned', row.leadId)}${state.people.map(person => option(person.id, person.name, row.leadId)).join('')}</select></label>
+        ${row.discipline === 'overall' ? `<p>Assigned lead: ${e(leadName(row))} (Technology HOLA)</p>
+          <input type="hidden" name="leadId" value="${e(row.leadId || '')}">` :
+          `<label>Assigned lead<select name="leadId">${option('', 'Unassigned', row.leadId)}${state.people.map(person => option(person.id, person.name, row.leadId)).join('')}</select></label>`}
         <label>Internal due date<input name="internalDue" type="date" value="${e(row.internalDue)}"></label>
         <label>Separate photos required<select name="photosRequired">${[['', 'To confirm'], ['true', 'Yes'], ['false', 'No']].map(([value, label]) => option(value, label, row.photosRequired)).join('')}</select></label>
         <label>Review status<select name="review">${Object.entries(reviews).map(([value, label]) => option(value, label, row.review)).join('')}</select></label>
