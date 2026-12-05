@@ -202,6 +202,20 @@ test('contributors edit one 2027 draft and only the HOLA-nominated lead submits 
   assert.notEqual(submitted.editorPresence?.sent, true);
 });
 
+test('unchanged contributor refreshes preserve versions after PostgreSQL jsonb reorders object keys', async () => {
+  const f = await fixture();
+  f.state.assignments[2027] = assignments(2027, [contributorTeacher, contributorCover]);
+  const original = (await f.service.snapshot(f.hola, 2027)).rows.find(row => row.discipline === 'text');
+  const reorder = value => Array.isArray(value) ? value.map(reorder) : value && typeof value === 'object'
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, reorder(value[key])])) : value;
+  for (const row of f.db.rows.values()) row.data = reorder(row.data);
+  const refreshed = (await f.service.snapshot(f.staff, 2027)).rows.find(row => row.discipline === 'text');
+  assert.equal(refreshed.version, original.version);
+  assert.equal((await f.service.draft(f.staff, original.id, {
+    version: original.version, title: 'Same shared draft', text: 'No false editing conflict.'
+  })).id, original.id);
+});
+
 test('new timetable suggestions preserve HOLA contributor/lead overrides and incomplete coverage retains saved members', async () => {
   const f = await fixture();
   f.state.assignments[2027] = assignments(2027, [contributorTeacher]);

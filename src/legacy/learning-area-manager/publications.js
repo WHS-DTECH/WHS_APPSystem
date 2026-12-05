@@ -172,6 +172,12 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   const teamPeople = req => req.team.people.filter(person => person.departments.some(name => name.toLowerCase() === 'technology'))
     .map(({ id, name }) => ({ id, name }));
   const uniquePeople = people => [...new Map(people.map(person => [person.id, { id: person.id, name: person.name }])).values()];
+  const assignmentState = row => [
+    row.contributors?.map(person => [person.id, person.name]),
+    row.contributorEvidence && [row.contributorEvidence.status, row.contributorEvidence.coveredTerms,
+      row.contributorEvidence.warnings, row.contributorEvidence.suggestions.map(person => [person.id, person.name, person.terms])],
+    row.leadId, row.leadSource
+  ];
   function automaticContributors(row, suggestions, status, leadId = row.leadId, people = []) {
     const saved = row.contributors || [];
     const available = uniquePeople([...saved, ...people, ...suggestions]);
@@ -202,8 +208,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         : automaticContributors(row, suggestions, source.status, row.leadId, people);
       const leadSource = row.leadSource || (row.leadId ? 'hola' : 'timetable');
       const leadId = leadSource === 'hola' ? row.leadId : contributors.length === 1 ? contributors[0].id : null;
-      if (digest([row.contributors, row.contributorEvidence, row.leadId, row.leadSource]) ===
-          digest([contributors, evidence, leadId, leadSource])) continue;
+      if (digest(assignmentState(row)) ===
+          digest(assignmentState({ ...row, contributors, contributorEvidence: evidence, leadId, leadSource }))) continue;
       const { id, year: recordYear, discipline, version, leadId: oldLead, ...data } = {
         ...row, contributors, contributorEvidence: evidence, leadSource
       };
