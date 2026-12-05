@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { renderShell, renderCourseDevelopment, renderTechnologyPublications, renderPublicationPortal, renderBudgetResources } = require('./shell');
 const { createPublications } = require('./publications');
 const { createPublicationRouter } = require('./publicationRoutes');
+const { renderDepartmentWork, renderStaffingHistory } = require('./departmentWork');
 const { renderPgc, renderProfile } = require('./pgc');
 const { createDocumentRouter } = require('./documentRoutes');
 const { createMontyFinance, DEPARTMENTS } = require('./montyFinance');
@@ -22,9 +23,9 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
   montyEnv = process.env, montyFinance = createMontyFinance({ query: documentQuery }),
   montyConnection = createMontyConnection({ query: documentQuery, env: montyEnv }),
   publicationConnection = createMontyConnection({ query: documentQuery, env: montyEnv, publications: true }),
-  publicationSendEmail = input => require('../../email').sendEmail(input), publicationScheduledIdentity,
+  publicationSendEmail = input => require('../../email').sendEmail(input), publicationScheduledIdentity, staffingHistory,
   publications = createPublications({ query: documentQuery, connection: publicationConnection,
-    sendEmail: publicationSendEmail, scheduledIdentity: publicationScheduledIdentity }) } = {}) {
+    sendEmail: publicationSendEmail, scheduledIdentity: publicationScheduledIdentity, staffingHistory }) } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -68,8 +69,19 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '', standalone
     }));
   });
+  const pageOptions = req => ({ baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
+    coreUrl: req.moduleStandalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
+    standalone: Boolean(req.moduleStandalone) });
+  router.get('/technology-publications/my-dept-work', teamData, staffOverviewAccess, (req, res) => {
+    if (!req.canViewStaffOverview) return res.status(403).type('text').send('Verified Technology HOLA access required.');
+    res.type('html').send(renderDepartmentWork(pageOptions(req)));
+  });
+  router.get('/staff-development/staffing-history', teamData, staffOverviewAccess, (req, res) => {
+    if (!req.canViewStaffOverview && !req.team.myId) return res.status(403).type('text').send('Your Staff Profile could not be verified.');
+    res.type('html').send(renderStaffingHistory(pageOptions(req)));
+  });
   router.use('/api/publications', createPublicationRouter({
-    service: publications, connection: publicationConnection, teamData, staffOverviewAccess
+    service: publications, connection: publicationConnection, teamData, staffOverviewAccess, staffingHistory
   }));
   if (publicationScheduledIdentity) {
     const timer = setInterval(() => {
@@ -233,7 +245,7 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       res.type('html').send(renderPgc({
         baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
         coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
-        standalone, team, canViewDepartment, requestedDepartment: req.query.department,
+        standalone, team, canViewDepartment, requestedDepartment: req.query.department, staffingHistoryAvailable: Boolean(staffingHistory),
         activeView: canViewDepartment && req.query.view !== 'my-work' ? 'department' : 'my-work'
       }));
   });
@@ -265,7 +277,7 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
         coreUrl: standalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
         standalone, person, timetable, timetableError, team: req.team, requestedDepartment: req.query.department,
         documentTab: req.query.document === 'observation' ? 'observation' : 'pgc',
-        documentsAvailable: Boolean(documentQuery)
+        documentsAvailable: Boolean(documentQuery), staffingHistoryAvailable: Boolean(staffingHistory)
       }));
     } catch (error) { next(error); }
   });

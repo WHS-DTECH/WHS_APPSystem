@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const JSZip = require('jszip');
 const { createPublicationDrive, ARCHIVE, WORKING_2026, POUNAMU_2026, FOLDER, SHORTCUT, GOOGLE_DOC, DOCX, fileUrl, folderUrl } = require('./publicationDrive');
 const { fingerprint } = require('./publicationImages');
+const { builderInput, suggestions, buildArticle } = require('./articleBuilder');
 
 const DISCIPLINES = {
   overall: 'Overall Technology', dtech: 'DTECH / COMP',
@@ -87,7 +88,7 @@ function emailPreview(year, findings, test = false) {
   return { subject: `[Technology Publications] ${test ? 'TEST - ' : ''}${year} missing image files`, text, html: '<pre>' + escape(text) + '</pre>' };
 }
 
-function createPublications({ query, drive = createPublicationDrive(), connection, sendEmail,
+function createPublications({ query, drive = createPublicationDrive(), connection, sendEmail, staffingHistory,
   scheduledIdentity, baseUrl = '/whs-learning-area-manager/api/publications/google' } = {}) {
   let ready;
   async function initialize() {
@@ -184,15 +185,28 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
     await query('INSERT INTO la_publication_contributions(id,year,discipline,lead_id,data) VALUES($1,$2,$3,$4,$5)', [id, recordYear, discipline, leadId, data]);
     return row;
   }
-  async function draft(req, id, input) {
+  async function draft(req, id, input, builder) {
     if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > 200 ||
         typeof input.text !== 'string' || input.text.length > 100000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(input.title + input.text)) {
       throw failure('Enter a title (up to 200 characters) and article text (up to 100,000 characters), without control characters.');
     }
     return mutate(req, id, input.version, async (row, save) => {
-      if (row.year === 2026) throw failure('Original 2026 articles are read-only in the portal. Use the original Drive links for historical review.', 403);
+      if (builder) {
+        requireHola(req);
+        if (row.discipline !== 'overall') throw failure('Use the Overall Technology contribution for the article builder.');
+      }
+      if (row.year === 2026 && !builder) throw failure('Original 2026 articles are read-only in the portal. Use the original Drive links for historical review.', 403);
       if (row.review === 'ready') throw failure('Ask the HOLA to request changes before revising an approved article.', 409);
       const { token, connectionId } = await access(req);
+      if (builder && row.year === 2026 && !row.builder) {
+        row.archiveOriginal = { articleId: row.articleId, editorEntryId: row.editorEntryId, title: row.title };
+        delete row.articleId;
+        delete row.articleVersion;
+        delete row.editorEntryId;
+        row.editorPresence = { sent: false };
+        row.editorCheck = null;
+        row.decisions = {};
+      }
       if (!row.workingFolderId) {
         const lease = crypto.randomUUID();
         const locked = await query(`UPDATE la_publication_years SET folder_lease=$2,folder_until=now()+interval '20 minutes'
@@ -210,12 +224,34 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       try {
         await connection.unchanged(req, connectionId);
         return await save({ ...row, articleId: file.id, articleVersion: file.version, title: input.title.trim(), text: input.text,
-          state: 'draft', review: row.review === 'changes' ? 'changes' : 'pending', workingCheck: null });
+          state: 'draft', review: row.review === 'changes' ? 'changes' : 'pending', workingCheck: null,
+          ...(builder ? { builder } : {}) });
       } catch (error) {
         console.error('Publication article is in Drive but record save failed:', file.id, error.name);
         throw failure('Article saved to Drive, but its record could not be updated. Keep this recovery link and refresh before retrying: ' + fileUrl(file.id), 503);
       }
     });
+  }
+  async function builderSnapshot(req, year) {
+    requireHola(req);
+    if (!staffingHistory) throw failure('Staff Profile history is not configured.', 503);
+    const profiles = await staffingHistory.list(req);
+    const snapshotData = await snapshot(req, year);
+    return { row: snapshotData.rows.find(row => row.discipline === 'overall'),
+      suggestions: suggestions(profiles, yearValue(year)), people: snapshotData.people, deadline: snapshotData.deadline };
+  }
+  async function builderPreview(req, year, input) {
+    const current = await builderSnapshot(req, year);
+    if (input.version !== current.row.version) throw failure('This article changed. Reload before rebuilding.', 409);
+    const text = buildArticle(builderInput(input.builder), current.suggestions);
+    if (!text) throw failure('Select at least one section or staffing entry for publication.');
+    return { text };
+  }
+  async function saveBuilder(req, year, input) {
+    requireHola(req);
+    const builder = builderInput(input.builder);
+    const row = (await list(year)).find(row => row.discipline === 'overall');
+    return draft(req, row.id, input, builder);
   }
   async function image(req, id, input, file) {
     if (!file || !['image/jpeg', 'image/png'].includes(file.mimetype)) throw failure('Upload a separate JPG or PNG file.');
@@ -260,7 +296,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
   }
   async function submit(req, id, version) {
     const result = await mutate(req, id, version, async (row, save) => {
-      if (row.year !== 2027 || !row.articleId || !row.text.trim()) throw failure('Save the 2027 article text before submitting.');
+      if ((row.year !== 2027 && !(req.canViewStaffOverview && row.discipline === 'overall' && row.builder)) ||
+          !row.articleId || !row.text.trim()) throw failure('Save the article text before submitting. Original 2026 articles remain read-only.');
       if (row.review === 'ready') throw failure('This article is already approved.', 409);
       const { token, connectionId } = await access(req);
       const workingCheck = await scanWorking(token, row);
@@ -445,7 +482,8 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       }
     } finally { running = false; }
   }
-  return { snapshot, get, story, draft, image, imageDetails, submit, review, decide, refresh, configure, preview, testEmail, notify, scheduled };
+  return { snapshot, get, story, draft, builderSnapshot, builderPreview, saveBuilder,
+    image, imageDetails, submit, review, decide, refresh, configure, preview, testEmail, notify, scheduled };
 }
 
 module.exports = { createPublications, DISCIPLINES, seeds, articleDocument, nextAction, missingFindings, emailPreview, ARCHIVE, WORKING_2026 };

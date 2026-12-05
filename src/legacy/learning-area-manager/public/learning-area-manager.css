@@ -225,6 +225,18 @@
 .la-publication-form input:not([type="checkbox"]), .la-publication-form textarea, .la-publication-form select,
 #la-publications > .la-document-actions select { box-sizing: border-box; width: 100%; padding: 9px; border: 1px solid #8eaa9d; border-radius: 6px; font: inherit; }
 .la-publication-form textarea { resize: vertical; }
+.la-work-editor fieldset { min-width: 0; border: 0; padding: 0; margin: 16px 0; }
+.la-work-editor label { display: block; min-width: 0; margin: 12px 0; font-weight: 700; }
+.la-work-editor input:not([type="checkbox"]), .la-work-editor select, .la-work-editor textarea {
+  display: block; box-sizing: border-box; max-width: 100%; width: 100%; padding: 9px;
+  border: 1px solid #8eaa9d; border-radius: 6px; font: inherit;
+}
+.la-work-editor textarea { resize: vertical; }
+.la-work-editor :focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
+.la-work-editor .la-work-row { padding: 12px; border: 1px solid #a8c0b3; border-radius: 6px; }
+.la-work-editor .la-work-selection { padding: 8px; background: #edf2ef; font-weight: 400; }
+.la-work-selection span { display: block; margin-top: 6px; }
+#work-preview-panel { border-top: 2px solid #8eaa9d; margin-top: 24px; padding-top: 12px; }
 .la-publication-form :focus-visible, .la-publication-open:focus-visible { outline: 3px solid #2e74a2; outline-offset: 3px; }
 .la-publication-open { border: 0; padding: 0; background: none; color: #145e46; text-align: left; text-decoration: underline; font: inherit; font-weight: 700; cursor: pointer; }
 #pub-table .la-publication-table { min-width: 900px; }

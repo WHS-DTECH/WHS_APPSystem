@@ -117,6 +117,14 @@ test('publication consent has isolated state, CSRF, credentials and explicit wri
   assert.equal((await f.callback(await f.connect('2027', 'portal'))).status, 403, 'read-only consent cannot authorize uploads');
 });
 
+test('publication Google consent can return to the same annual HOLA article builder', async t => {
+  const f = await fixture(t, { publications: true });
+  const url = await f.connect('2026', 'builder');
+  const response = await f.callback(url);
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/module/technology-publications/my-dept-work?year=2026');
+});
+
 test('offline Drive consent saves owner-bound encrypted tokens and restores after page/session/server reloads', async t => {
   const f = await fixture(t);
   assert.equal((await (await f.request('config')).json()).connected, false);

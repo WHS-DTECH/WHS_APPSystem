@@ -122,7 +122,7 @@ function createMontyConnection({ query, env = process.env, fetchImpl = fetch, dr
       throw new MontyConnectionError(publications ? 'Choose a publication year before connecting Google.' : 'Choose a valid budget tab before connecting Google.', 400);
     }
     const returnTo = req.body.returnTo === undefined ? (publications ? 'audit' : 'budget') : req.body.returnTo;
-    if (!(publications ? ['audit', 'portal'] : ['budget', 'strands']).includes(returnTo) || (returnTo === 'strands' && tab === 'sources')) {
+    if (!(publications ? ['audit', 'portal', 'builder'] : ['budget', 'strands']).includes(returnTo) || (returnTo === 'strands' && tab === 'sources')) {
       throw new MontyConnectionError('Choose a valid Google connection return page.', 400);
     }
     const config = connectionConfiguration(req.baseUrl);
@@ -173,7 +173,8 @@ function createMontyConnection({ query, env = process.env, fetchImpl = fetch, dr
     }, config.key, ownerContext(req.user.id))]);
     if (publications) {
       const base = req.baseUrl.replace(/\/api\/(?:publications\/google|budget\/monty)$/, '');
-      return res.redirect(base + (pending.returnTo === 'portal' ? '/publication-submissions' : '/technology-publications') + '?year=' + pending.tab);
+      return res.redirect(base + (pending.returnTo === 'portal' ? '/publication-submissions' :
+        pending.returnTo === 'builder' ? '/technology-publications/my-dept-work' : '/technology-publications') + '?year=' + pending.tab);
     }
     const baseUrl = req.baseUrl.replace(/\/api\/budget\/monty$/, '');
     res.redirect(baseUrl + (pending.returnTo === 'strands' ? '/?strand=' : '/budget-resources?tab=') + pending.tab);

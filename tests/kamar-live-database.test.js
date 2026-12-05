@@ -132,12 +132,19 @@ const uploads = [
 
 test('all original upload endpoints accept Terms 1-4, preserve IDs and report rolled-back failures', async () => {
   const pool = syntheticPool();
+  const staffingSyncs = [];
+  let staffingFailure = false;
   const router = loadWithDependencies('routes.js', {
     './db': { pool }, './store': { init: async () => {} },
     '../../db': { query: async () => assert.fail('Upload data must never query Core') },
     './departments': require('../src/legacy/kamar-uploader/departments'),
     './staffDepartments': require('../src/legacy/kamar-uploader/staffDepartments'),
     './history': require('../src/legacy/kamar-uploader/history'),
+    './staffingHistory': { syncStaffingHistory: async (client, coordinates, options) => {
+      staffingSyncs.push({ coordinates, options });
+      assert.equal(typeof client.query, 'function');
+      if (staffingFailure) throw new Error('Staff Profile history unavailable');
+    } },
     './assessment': require('../src/legacy/kamar-uploader/assessment'),
     '../../config': { appBaseUrl: 'https://school.example.test' },
     './studentTimetable': require('../src/legacy/kamar-uploader/studentTimetable')
@@ -196,9 +203,21 @@ test('all original upload endpoints accept Terms 1-4, preserve IDs and report ro
     });
     assert.ok(pool.calls.some(call => call.sql.includes('UPDATE timetable_upload') &&
       call.sql.includes("status = 'Not Current'")), 'full staff uploads still retire omitted teachers');
+    assert.equal(staffingSyncs.length, 9);
+    assert.deepEqual(staffingSyncs[0], { coordinates: { year: 2026, term: 1 },
+      options: { staffImport: true, fullTimetable: false } });
+    assert.deepEqual(staffingSyncs.at(-1), { coordinates: { year: 2026, term: 4 },
+      options: { staffImport: false, fullTimetable: true } });
     const health = await fetch(base + '/api/feed/health');
     assert.deepEqual(await health.json(), { success: true, database: 'existing-kamar', importsEnabled: false });
     const before = structuredClone(pool.records);
+    staffingFailure = true;
+    const failedHistory = await fetch(base + uploads[0].route, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...uploads[0].payload, staff: [['TST', 'Changed', 'Synthetic', 'teacher@school.test']],
+        uploadYear: 2027, uploadTerm: 'Term 1', uploadDate: '2027-02-01' }) });
+    assert.equal(failedHistory.status, 500);
+    assert.deepEqual(pool.records, before, 'a staffing-history failure rolls back the directory upload too');
+    staffingFailure = false;
     pool.fail();
     for (const upload of uploads) {
       const response = await fetch(base + upload.route, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -206,7 +225,7 @@ test('all original upload endpoints accept Terms 1-4, preserve IDs and report ro
       assert.equal(response.status, 500);
       assert.deepEqual(pool.records, before, 'failed uploads must preserve the last successful data');
     }
-    assert.equal(pool.calls.filter(call => call.sql.trim() === 'ROLLBACK').length, 4);
+    assert.equal(pool.calls.filter(call => call.sql.trim() === 'ROLLBACK').length, 5);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
@@ -220,6 +239,7 @@ test('legacy connection failure is explicit and does not execute upload SQL or r
     './departments': require('../src/legacy/kamar-uploader/departments'),
     './staffDepartments': require('../src/legacy/kamar-uploader/staffDepartments'),
     './history': require('../src/legacy/kamar-uploader/history'),
+    './staffingHistory': { syncStaffingHistory: async () => assert.fail('No history fallback') },
     './assessment': require('../src/legacy/kamar-uploader/assessment'),
     '../../config': { appBaseUrl: 'https://school.example.test' },
     './studentTimetable': require('../src/legacy/kamar-uploader/studentTimetable')

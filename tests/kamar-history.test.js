@@ -78,6 +78,7 @@ test('history APIs remain admin-only, validate filters and IDs, and missing migr
     writes.push(sql); throw new Error('Unexpected query');
   }, connect: async () => assert.fail('No current-data writes expected') };
   const dependencies = { './db': { pool }, './store': { init: async () => {} }, './history': history,
+    './staffingHistory': require('../src/legacy/kamar-uploader/staffingHistory'),
     './departments': require('../src/legacy/kamar-uploader/departments'),
     './staffDepartments': require('../src/legacy/kamar-uploader/staffDepartments'),
     './studentTimetable': require('../src/legacy/kamar-uploader/studentTimetable'),
@@ -198,6 +199,7 @@ test('PostgreSQL preserves baselines, statuses, snapshots, rollback and immutabi
   const dependencies = { './db': { pool: { query: (...args) => client.query(...args),
     connect: async () => ({ query: (...args) => client.query(...args), release() {} }) } },
     './store': { init: async () => {} }, './history': history,
+    './staffingHistory': require('../src/legacy/kamar-uploader/staffingHistory'),
     './departments': require('../src/legacy/kamar-uploader/departments'),
     './staffDepartments': require('../src/legacy/kamar-uploader/staffDepartments'),
     './studentTimetable': require('../src/legacy/kamar-uploader/studentTimetable'),

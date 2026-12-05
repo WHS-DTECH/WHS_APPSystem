@@ -7,6 +7,7 @@ const { createPublications, seeds, articleDocument, missingFindings } = require(
 const { embeddedImages, fingerprint, compareImages } = require('./publicationImages');
 const { createPublicationDrive, ARCHIVE, POUNAMU_2026, FOLDER, SHORTCUT, DOCX } = require('./publicationDrive');
 const { createModuleRouter } = require('./app');
+const { builderInput, buildArticle, suggestions } = require('./articleBuilder');
 
 function database() {
   const years = new Map(), rows = new Map();
@@ -110,10 +111,11 @@ async function fixture() {
       return { ...compareImages(await embeddedImages(target.buffer), separate, decisions, photosRequired), articleId: target.id, articleTitle: target.name };
     }
   };
-  const state = { failMail: false, currentHola: true };
+  const state = { failMail: false, currentHola: true }, profiles = [];
+  const staffingHistory = { list: async () => structuredClone(profiles) };
   const service = createPublications({ query: db.query, connection, drive, sendEmail: async message => {
     mails.push(message); return state.failMail ? { ok: false, skipped: true } : { ok: true, messageId: 'test-message-' + mails.length };
-  }, scheduledIdentity: async () => state.currentHola ? hola : null });
+  }, scheduledIdentity: async () => state.currentHola ? hola : null, staffingHistory });
   async function assign() {
     const row = (await service.snapshot(hola, 2027)).rows.find(row => row.discipline === 'dtech');
     return service.review(hola, row.id, { version: row.version, leadId: 'staff-teacher', internalDue: '2027-11-25',
@@ -124,8 +126,100 @@ async function fixture() {
     return service.configure(hola, year, { version: current.version, recipient: hola.user.email,
       testRecipient: 'test@example.invalid', deadline: current.deadline, editorFolderId: year === 2026 ? POUNAMU_2026 : 'editor_year_2027', enabled });
   }
-  return { db, folders, files, add, connection, drive, state, photo, otherPhoto, writes, mails, hola, staff, service, assign, settings };
+  return { db, folders, files, add, connection, drive, state, profiles, staffingHistory,
+    photo, otherPhoto, writes, mails, hola, staff, service, assign, settings };
 }
+
+const builderValues = selected => ({
+  highlight: { include: true, headline: 'A department highlight', details: 'Confirmed supporting figures.', response: 'Our response.' },
+  team: [{ include: true, name: 'Public Team Name', role: 'DTECH', order: 2 },
+    { include: false, name: 'NOT SELECTED', role: 'Not public', order: 1 }],
+  selected, includeAhead: false, ahead: 'NOT CONFIRMED FOR PUBLICATION'
+});
+const profile = (id, name, type, year, term, extra = {}) => ({ id, name, data: { events: [{
+  id: 'event-' + id, type, year, term, role: '', publicationText: '', context: 'PRIVATE CONTEXT',
+  confirmed: true, ...extra
+}] } });
+
+test('builder groups 2026 arrivals by term, describes leave accurately and includes only selected confirmed continuation plans', () => {
+  const profiles = [
+    profile('arrival3', 'Synthetic Arrival A', 'technology-start', 2026, 3),
+    profile('arrival4', 'Synthetic Arrival B', 'technology-start', 2026, 4),
+    profile('leave3', 'Holly', 'leave', 2026, 3),
+    profile('next1', 'Neve', 'continuation', 2027, 1, { plan: 'continuing' }),
+    profile('next2', 'Ema', 'continuation', 2027, 1, { plan: 'continuing' }),
+    profile('unconfirmed', 'UNCONFIRMED', 'technology-end', 2026, 4, { confirmed: false })
+  ];
+  const entries = suggestions(profiles, 2026), data = builderInput(builderValues(entries.map(entry => entry.id)));
+  const text = buildArticle(data, entries);
+  assert.match(text, /New to Technology\n\nTerm 3\n\nSynthetic Arrival A joined Technology in Term 3\.\n\nTerm 4\n\nSynthetic Arrival B/);
+  assert.match(text, /Holly began a period of leave in Term 3\./);
+  assert.doesNotMatch(text, /Holly left|PRIVATE|NOT SELECTED|NOT CONFIRMED|UNCONFIRMED/);
+  const closing = text.slice(text.indexOf('Looking ahead'));
+  assert.match(closing, /Neve is confirmed to continue with the Technology team in 2027\./);
+  assert.match(closing, /Ema is confirmed to continue with the Technology team in 2027\./);
+  assert.ok(text.indexOf('A department highlight') < text.indexOf('Technology team'));
+  assert.ok(text.indexOf('Technology team') < text.indexOf('New to Technology'));
+  assert.ok(text.indexOf('Leaving staff') < text.indexOf('Looking ahead'));
+});
+
+test('2026 builder creates a new working article on the existing Overall row and never counts the old editor copy as its handoff', async () => {
+  const f = await fixture();
+  const original = seeds(2026).find(row => row.discipline === 'overall');
+  f.add(POUNAMU_2026, { id: original.editorEntryId, name: 'Historical article', mimeType: DOCX,
+    buffer: await articleDocument('Historical article', 'Original content') });
+  const current = await f.service.builderSnapshot(f.hola, 2026);
+  const row = await f.service.saveBuilder(f.hola, 2026, { version: current.row.version,
+    builder: builderValues([]), title: '2026 Overall Technology', text: 'HOLA-edited prose.' });
+  assert.equal(row.id, original.id);
+  assert.equal(row.archiveOriginal.editorEntryId, original.editorEntryId);
+  assert.equal(row.editorEntryId, undefined);
+  assert.equal(row.editorPresence.sent, false);
+  assert.equal(f.writes[0].id, undefined, 'no original 2026 article is overwritten');
+  assert.equal(f.writes[0].parent, original.workingFolderId);
+  const submitted = await f.service.submit(f.hola, row.id, row.version);
+  assert.equal(submitted.state, 'submitted');
+  assert.equal(submitted.editorPresence.sent, false);
+  let audit = await f.service.refresh(f.hola, 2026);
+  assert.equal(audit.rows.find(item => item.id === row.id).editorPresence.sent, false);
+  f.add(POUNAMU_2026, { id: 'new_builder_shortcut', name: 'Overall Technology', mimeType: SHORTCUT,
+    shortcutDetails: { targetId: row.articleId, targetMimeType: DOCX } });
+  audit = await f.service.refresh(f.hola, 2026);
+  assert.equal(audit.rows.find(item => item.id === row.id).editorPresence.sent, true);
+  assert.equal(f.writes.length, 1);
+});
+
+test('2027 builder returns the same saved draft, refreshes profile suggestions without overwriting edits and previews rebuilds without saving', async () => {
+  const f = await fixture();
+  f.profiles.push(profile('arrival', 'Synthetic Teacher', 'technology-start', 2027, 2));
+  f.profiles.push(profile('departure', 'Synthetic Leaving Teacher', 'technology-end', 2027, 4));
+  let current = await f.service.builderSnapshot(f.hola, 2027);
+  const builder = builderValues(current.suggestions.map(entry => entry.id));
+  builder.wording = { [current.suggestions[0].id]: 'A publication-specific welcome.' };
+  let row = await f.service.saveBuilder(f.hola, 2027, {
+    version: current.row.version, builder, title: '2027 Technology', text: 'My carefully edited prose.'
+  });
+  const firstId = row.id, fileId = row.articleId;
+  f.profiles[0].data.events[0].term = 3;
+  current = await f.service.builderSnapshot(f.hola, 2027);
+  assert.equal(current.row.id, firstId);
+  assert.equal(current.row.text, 'My carefully edited prose.');
+  assert.equal(current.suggestions[0].term, 3);
+  const preview = await f.service.builderPreview(f.hola, 2027, { version: row.version, builder });
+  assert.match(preview.text, /joined Technology in Term 3/);
+  assert.match(preview.text, /A publication-specific welcome/);
+  assert.equal(f.profiles[0].data.events[0].publicationText, '', 'publication wording does not duplicate or change profile facts');
+  assert.match(preview.text, /Synthetic Leaving Teacher left the Technology team in Term 4/);
+  assert.equal((await f.service.builderSnapshot(f.hola, 2027)).row.text, 'My carefully edited prose.');
+  row = await f.service.saveBuilder(f.hola, 2027, { version: row.version, builder, title: row.title, text: preview.text + '\nHOLA final edits.' });
+  assert.equal(row.id, firstId);
+  assert.equal(row.articleId, fileId);
+  assert.match((await f.service.builderSnapshot(f.hola, 2027)).row.text, /HOLA final edits/);
+  await assert.rejects(f.service.saveBuilder(f.hola, 2027, { version: 0, builder, title: row.title, text: 'Stale edits' }), { status: 409 });
+  f.profiles[0].data.events[0].confirmed = false;
+  await assert.rejects(f.service.builderPreview(f.hola, 2027, { version: row.version, builder }), { status: 409 });
+  await assert.rejects(f.service.builderSnapshot(f.staff, 2027), { status: 403 });
+});
 
 test('2026 audit seeds all five verified handoffs, independent pending reviews, DTECH missing photos and six Hard Materials JPGs', async () => {
   const f = await fixture();
@@ -328,6 +422,36 @@ test('publication API rechecks HOLA/assigned identities, requires CSRF and rejec
   });
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /under 8 MB/);
+});
+
+test('article builder pages and APIs recheck Technology leadership, reject missing CSRF and preserve preview-only semantics', async t => {
+  const f = await fixture(), session = {};
+  let identity = f.staff;
+  const app = express();
+  app.use((req, _res, next) => { req.user = identity.user; req.session = session; next(); });
+  app.use('/module', createModuleRouter({
+    loadTeam: async () => structuredClone(identity.team), publications: f.service,
+    loadLeadershipDepartments: async () => [], publicationConnection: f.connection
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}/module/`;
+  assert.equal((await fetch(base + 'technology-publications/my-dept-work')).status, 403);
+  assert.equal((await fetch(base + 'api/publications/2027/builder')).status, 403);
+  identity = { ...f.hola, team: { ...f.hola.team, access: { all: true, departments: ['Technology'] } } };
+  assert.equal((await fetch(base + 'api/publications/2027/builder')).status, 403, 'broad administrator grants do not establish leadership');
+  identity = f.hola;
+  assert.equal((await fetch(base + 'technology-publications/my-dept-work')).status, 200);
+  const current = await (await fetch(base + 'api/publications/2027/builder')).json();
+  const body = JSON.stringify({ version: current.row.version, builder: builderValues([]) });
+  const url = base + 'api/publications/2027/builder/preview';
+  assert.equal((await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, 403);
+  const preview = await fetch(url, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-publication-csrf': current.csrf }, body });
+  assert.equal(preview.status, 200);
+  assert.match((await preview.json()).text, /A department highlight/);
+  assert.equal((await (await fetch(base + 'api/publications/2027/builder')).json()).row.text, '');
 });
 
 test('staff reuse existing year and discipline folders without needing to create folders at the archive root', async () => {

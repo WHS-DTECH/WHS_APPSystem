@@ -1,0 +1,86 @@
+const { renderPage, renderTeamHero } = require('./shell');
+const escape = value => String(value).replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
+
+function renderDepartmentWork(options) {
+  const { baseUrl, coreUrl } = options;
+  const body = `<a class="la-back-link" href="${escape(baseUrl + 'technology-publications')}">&larr; Technology Publications</a>
+    ${renderTeamHero({ baseUrl, coreUrl, heading: 'My DEPT Work',
+      description: 'Prepare department publications from confirmed Staff Profile history.' })}
+    <section class="la-panel la-publications-panel la-work-editor" id="la-article-builder" data-base="${escape(baseUrl)}">
+      <h2>Overall Technology Article Builder</h2>
+      <p>One editable draft per publication year. Profile changes refresh suggestions, never your saved prose.
+      Connect Google before writing if this is your first visit. Files stay in the Technology working folder; Pounamu handoff is a separate HOLA step.</p>
+      <div class="la-document-actions">
+        <label>Publication year <select id="work-year"><option>2026</option><option>2027</option></select></label>
+        <button type="button" id="work-connect">Connect school Google account</button>
+        <button type="button" id="work-refresh">Refresh profile suggestions</button>
+        <a href="${escape(baseUrl + 'staff-development/staffing-history')}">Staff Profiles: staffing history</a>
+      </div>
+      <p id="work-status" role="status" aria-live="polite">Loading saved article...</p>
+      <div id="work-links"></div>
+      <form id="work-form">
+        <fieldset id="work-fields" disabled>
+          <label>Article title<input id="work-title" maxlength="200" required></label>
+          <h3>Department highlight</h3>
+          <label><input id="work-highlight-include" type="checkbox"> Include this highlight for publication</label>
+          <label>Headline example<textarea id="work-headline" maxlength="2000"></textarea></label>
+          <label>Supporting figures or details<textarea id="work-details" maxlength="4000"></textarea></label>
+          <label>Department response<textarea id="work-response" maxlength="4000"></textarea></label>
+          <h3>Technology team</h3>
+          <p>Choose public display names, teaching areas or roles, and article order. Only ticked entries are built.</p>
+          <div class="la-document-actions"><label>Learning Area Team<select id="work-person"></select></label>
+            <button type="button" id="work-add-person">Add selected team member</button>
+            <button type="button" id="work-add-manual">Add someone manually</button></div>
+          <div id="work-team"></div>
+          <h3>New staff</h3>
+          <p>Confirmed arrivals and cover periods, grouped by term. Correct history once in Staff Profiles.
+          Add publication-specific wording below any selected entry; private profile context is never built.</p>
+          <div id="work-arrivals"></div>
+          <h3>Leaving staff and staff going on leave</h3>
+          <p>Leave is described as leave, not as a departure.</p><div id="work-departures"></div>
+          <h3>Looking ahead (optional)</h3><div id="work-plans"></div>
+          <label><input id="work-ahead-include" type="checkbox"> Include these confirmed next-year plans</label>
+          <label>Confirmed plans<textarea id="work-ahead" maxlength="4000"></textarea></label>
+          <div id="work-unavailable"></div>
+          <h3>Editable article draft</h3>
+          <p>Build article opens a preview. Nothing replaces this prose until you apply the preview.
+          Save draft writes your edited text and selections to this year's Overall Technology audit row and working file.</p>
+          <label>Article prose<textarea id="work-text" rows="18" maxlength="100000"></textarea></label>
+          <div class="la-document-actions"><button type="submit">Save draft</button>
+            <button type="button" id="work-build">Build article</button>
+            <button type="button" id="work-submit">Submit saved draft for HOLA review</button></div>
+        </fieldset>
+      </form>
+      <section id="work-preview-panel" hidden><h3>Revised wording preview</h3>
+        <label>Preview (not yet applied)<textarea id="work-preview" rows="16" readonly></textarea></label>
+        <div class="la-document-actions"><button type="button" id="work-apply">Replace editable prose with this preview</button>
+          <button type="button" id="work-cancel-preview">Keep my existing prose</button></div>
+      </section>
+    </section>`;
+  return renderPage({ ...options, title: 'My DEPT Work', heading: 'Technology Publications', body, workScript: true, wide: true });
+}
+
+function renderStaffingHistory(options) {
+  const body = `<a class="la-back-link" href="${escape(options.baseUrl + 'staff-development')}">&larr; Staff Profiles</a>
+    <section class="la-panel la-publications-panel la-work-editor" id="la-staffing-history" data-base="${escape(options.baseUrl)}">
+      <h2>Staff Profiles: staffing history</h2>
+      <p>School employment and Technology membership are separate. Initial uploads establish a baseline with unknown start terms.
+      Missing staff or classes require review; they never confirm a departure.</p>
+      <label>Staff Profile<select id="history-person"></select></label>
+      <p id="history-status" role="status" aria-live="polite">Loading staffing history...</p>
+      <form id="history-form"><fieldset id="history-fields" disabled>
+        <h3 id="history-name"></h3><div id="history-alerts"></div>
+        <p>Record confirmed dates and correct missing earlier history here. A continuation/return plan uses its future effective year.
+        Private context stays in the profile. Public wording can contain a welcome, acknowledgement or confirmed plan;
+        the HOLA still chooses whether to include each entry in the article builder.</p>
+        <div id="history-events"></div>
+        <div class="la-document-actions"><button type="button" id="history-add">Add confirmed history entry</button>
+          <button type="submit">Save staffing history</button></div>
+      </fieldset></form>
+    </section>`;
+  return renderPage({ ...options, title: 'Staff Profile staffing history', body, workScript: true, wide: true });
+}
+
+module.exports = { renderDepartmentWork, renderStaffingHistory };

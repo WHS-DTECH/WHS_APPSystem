@@ -42,7 +42,7 @@ function renderSubjects(label = 'Filter by subject') {
     </div>`;
 }
 
-function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, subjectScript = false, budgetScript = false, publicationScript = false, wide = false }) {
+function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, subjectScript = false, budgetScript = false, publicationScript = false, workScript = false, wide = false }) {
   const asset = file => escape(baseUrl + 'framework/' + file);
   const date = new Intl.DateTimeFormat('en-NZ', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
@@ -76,6 +76,7 @@ ${documentScript ? `<script src="${asset('pgc-documents.js')}" defer></script>` 
 ${subjectScript ? `<script src="${asset('learning-area-manager.js')}" defer></script>` : ''}
 ${budgetScript ? `<script src="${asset('monty-finance.js')}" defer></script>` : ''}
 ${publicationScript ? `<script src="${asset('publications.js')}" defer></script>` : ''}
+${workScript ? `<script src="${asset('department-work.js')}" defer></script>` : ''}
 ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
@@ -139,6 +140,7 @@ function publicationContent(baseUrl, portal) {
     <p id="pub-deadline"></p>
     ${portal ? '' : `<nav class="la-budget-tabs" aria-label="School magazine views">
       <a id="pub-audit-tab" href="?tab=audit">Publication Audit</a><a id="pub-sources-tab" href="?tab=sources">Source Links</a>
+      <a id="pub-dept-work" href="${escape(baseUrl + 'technology-publications/my-dept-work')}" hidden>My DEPT Work</a>
     </nav>`}
     <section id="pub-audit"><h3>${portal ? 'Your assigned contributions and saved stories' : 'Publication Audit'}</h3>
       <p id="pub-summary"></p><div id="pub-table" class="la-budget-scroll"></div>
