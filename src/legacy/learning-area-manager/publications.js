@@ -284,6 +284,9 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
         delete row.articleId;
         delete row.articleVersion;
         delete row.editorEntryId;
+        delete row.workingFolderId;
+        delete row.workingYearId;
+        delete row.workingDisciplineId;
         row.editorPresence = { sent: false };
         row.editorCheck = null;
         row.decisions = {};
@@ -334,7 +337,7 @@ function createPublications({ query, drive = createPublicationDrive(), connectio
       people,
       currentTeam: teamPeople(req).map(person => ({ ...person, role: people.find(entry => entry.id === person.id)?.role || '' })),
       currentTeamWarning: req.team.unmatched ? 'Some Learning Area Team memberships could not be verified. Check the team directory before finalising the article.' : '',
-      deadline: snapshotData.deadline };
+      workingYearId: snapshotData.workingYearId, deadline: snapshotData.deadline };
   }
   async function builderPreview(req, year, input) {
     const current = await builderSnapshot(req, year);

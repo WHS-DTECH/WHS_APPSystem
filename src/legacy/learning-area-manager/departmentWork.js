@@ -19,6 +19,7 @@ function renderDepartmentWork(options) {
         <button type="button" id="work-refresh">Refresh profile suggestions</button>
         <a id="work-profiles" href="${escape(baseUrl + 'staff-development/staffing-history')}">Staff Profiles: staffing history</a>
       </div>
+      <p id="work-google-status" role="status" aria-live="polite">Checking saved school Google connection...</p>
       <p id="work-status" role="status" aria-live="polite">Loading saved article...</p>
       <div id="work-links"></div>
       <form id="work-form">

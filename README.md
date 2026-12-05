@@ -1945,6 +1945,13 @@ or manual entries), term-grouped arrivals, departures/leave, and optional
 confirmed next-year plans. Publication-specific wording can be added to each
 staffing selection without changing its profile history. Build article produces a preview; applying that
 preview is explicit, and Save draft persists the edited prose and selections.
+The builder displays the saved school Publication Google connection after reload
+or OAuth return; reconnecting is not needed for each visit. Its Working folder
+link opens **Tech Administration > School Magazine Articles > [Year]**, and new
+Overall drafts are saved directly in that year folder. The first 2026 builder
+save discards the inherited editor-folder shortcut as a write destination while
+retaining the historical article reference. Existing saved builder files retain
+their IDs and locations; Pounamu remains read-only and requires a separate handoff.
 The read-only preview expands to show the full article without an internal scrollbar.
 **Department Highlight** also offers **Top 10 Events - choose up to 2** above
 the manual highlight. **Source Links** configures a Tech Event Summary spreadsheet
@@ -2086,8 +2093,9 @@ Not set and is configurable by the HOLA.
 Staff drafts and submitted articles are saved **only** below Technology's
 School Magazine Articles working archive
 `1fqQj8I4KK97eVbby6TgEHag6rMu43frl`. The original 2026 working year is
-`1p3r34FyglWqbfAXMZlY27Emoe7kBzmVH`. The 2027 year, discipline and
-contribution folders are reused or created as needed. Folder shortcuts cannot
+`1p3r34FyglWqbfAXMZlY27Emoe7kBzmVH`. The 2027 year is reused or created as
+needed. New Overall drafts use the year folder directly; other disciplines'
+contribution subfolders are reused or created as needed. Folder shortcuts cannot
 be upload destinations or escape the working archive; original sharing is never
 changed. Existing 2026 originals are read-only in the portal.
 The 2026 Overall builder instead creates a **new** working article, preserving
