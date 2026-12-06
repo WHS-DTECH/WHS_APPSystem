@@ -1890,7 +1890,8 @@ Manager, not staff-development or PGC document content.
 Health & Safety opens `/health-safety` with the shared department menu. GoNoGo
 remains the school-wide incident and hazard register; the page links to its
 incident form and admin login and does not copy reports. The strand guidance and
-unconnected school resource areas are starting points, not approved procedures.
+unconnected school resource areas appear beside team tracking on wide screens
+and stack above it on smaller screens. They are starting points, not approved procedures.
 The department tracking section stores procedure reviews, equipment checks and
 staff training actions in `la_health_safety_actions` in the separate LA Manager
 database. Verified Technology staff, Technology department leaders and global
