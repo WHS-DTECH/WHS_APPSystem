@@ -7,6 +7,7 @@ const { createPublicationRouter } = require('./publicationRoutes');
 const { renderDepartmentWork, renderStaffingHistory } = require('./departmentWork');
 const { renderPgc, renderProfile } = require('./pgc');
 const { createDocumentRouter } = require('./documentRoutes');
+const { createHealthSafetyRouter } = require('./healthSafety');
 const { createMontyFinance, DEPARTMENTS } = require('./montyFinance');
 const { createMontyConnection, MontyConnectionError } = require('./montyConnection');
 const { readStaffOverviewCards, readStaffOverviewChecklists, updateStaffOverviewItem } = require('./staffOverviewTrello');
@@ -190,6 +191,14 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
       res.status(503).type('text').send('Department leadership could not be verified. Please retry.');
     }
   }
+  router.use('/api/health-safety/actions', teamData, (req, res, next) => {
+    const own = req.team.people.find(person => person.id === req.team.myId && person.own);
+    if (!req.team.access.all && !canViewStaffOverview(req.team.access.departments) &&
+        !own?.departments.some(name => normalise(name) === normalise(STAFF_OVERVIEW_DEPARTMENT))) {
+      return res.status(403).json({ error: 'Technology department access could not be verified.' });
+    }
+    next();
+  }, createHealthSafetyRouter({ query: documentQuery }));
   router.get('/api/staff-overview', teamData, staffOverviewAccess, async (req, res) => {
     if (!req.canViewStaffOverview) {
       return res.status(403).json({ error: 'Staff Overview is not available for this department.' });

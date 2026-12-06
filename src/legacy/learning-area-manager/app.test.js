@@ -876,7 +876,9 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.equal(safetyResponse.status, 200);
     const safety = await safetyResponse.text();
     assert.match(safety, /<h1>Health &amp; Safety<\/h1>/);
-    assert.match(safety, /Health &amp; Safety resources have not been added yet/);
+    assert.match(safety, /School resources not connected/);
+    assert.match(safety, /Report an incident in GoNoGo/);
+    assert.match(safety, /id="safety-tracking"/);
     assert.match(safety, /href="\/module\/\?view=department">Department Overview<\/a>/);
     assert.match(safety, /href="\/module\/health-safety">Health &amp; Safety<\/a>/);
     const budgetResponse = await fetch(url + 'budget-resources?tab=sources');
