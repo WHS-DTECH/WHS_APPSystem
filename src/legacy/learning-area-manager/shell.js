@@ -43,7 +43,7 @@ function renderSubjects(label = 'Filter by subject') {
     </div>`;
 }
 
-function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, subjectScript = false, budgetScript = false, publicationScript = false, workScript = false, wide = false }) {
+function renderPage({ baseUrl, coreUrl, standalone, title, body, heading = 'Staff development and PGC', script = false, documentScript = false, subjectScript = false, budgetScript = false, publicationScript = false, workScript = false, safetyScript = false, wide = false }) {
   const asset = file => escape(baseUrl + 'framework/' + file);
   const date = new Intl.DateTimeFormat('en-NZ', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Pacific/Auckland'
@@ -78,6 +78,7 @@ ${subjectScript ? `<script src="${asset('learning-area-manager.js')}" defer></sc
 ${budgetScript ? `<script src="${asset('monty-finance.js')}" defer></script>` : ''}
 ${publicationScript ? `<script src="${asset('publications.js')}" defer></script>` : ''}
 ${workScript ? `<script src="${asset('department-work.js')}" defer></script>` : ''}
+${safetyScript ? `<script src="${asset('health-safety.js')}" defer></script>` : ''}
 ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
@@ -114,11 +115,66 @@ function renderHealthSafety({ baseUrl, coreUrl, standalone }) {
     viewLabel: 'Work view',
     viewLinks: `<a class="la-view-link" href="${escape(baseUrl + '?view=department')}">Department Overview</a>`
   })}
-  <section class="la-panel" aria-labelledby="health-safety-heading">
-    <h2 id="health-safety-heading">Health &amp; Safety</h2>
-    <p class="la-empty">Health &amp; Safety resources have not been added yet.</p>
+  <section class="la-safety-intro" aria-labelledby="health-safety-heading">
+    <div><p class="la-eyebrow">Technology team</p><h2 id="health-safety-heading">A safer space to learn and create</h2>
+      <p>Find the right starting point, plan your checks and keep safety work visible across the team.</p></div>
+    <nav class="la-safety-jumps" aria-label="Health and Safety sections">
+      <a href="#safety-report">Report or respond</a><a href="#safety-strands">Safety by strand</a>
+      <a href="#safety-resources">Resources</a><a href="#safety-tracking">Team tracking</a>
+    </nav>
+  </section>
+  <section class="la-safety-report" id="safety-report" aria-labelledby="safety-report-heading">
+    <div><p class="la-safety-kicker">First things first</p><h2 id="safety-report-heading">Report or respond</h2>
+      <p>For immediate danger, make the area safe if you can and follow the school emergency procedure. Call 111 in an emergency.</p>
+      <p>Report incidents, near misses and hazards using GoNoGo. Urgent notification to school leadership and any required regulator notification must not wait for a GoNoGo entry.</p></div>
+    <div class="la-safety-report-links">
+      <a class="la-safety-primary" href="https://gonogo.knack.com/westland-high-school#7yfnas6s/" target="_blank" rel="noopener noreferrer">Report an incident in GoNoGo</a>
+      <a href="https://gonogo.knack.com/westland-high-school#incident-register" target="_blank" rel="noopener noreferrer">GoNoGo admin login</a>
+      <small>GoNoGo is the school-wide register. This page does not copy its reports.</small>
+    </div>
+  </section>
+  <section class="la-safety-section" id="safety-strands" aria-labelledby="safety-strands-heading">
+    <p class="la-eyebrow">Choose your area</p><h2 id="safety-strands-heading">Safety by strand</h2>
+    <p>Use your school-approved procedures for the equipment and activities actually in use.</p>
+    <div class="la-safety-grid">
+      <article class="la-safety-card"><span class="la-safety-tag">WOOD / DVC</span><h3>Workshop</h3><p>Machines and guards, tools, dust extraction and protective equipment.</p></article>
+      <article class="la-safety-card"><span class="la-safety-tag">FOOD</span><h3>Food spaces</h3><p>Food hygiene, allergens, knives, heat and cleaning chemicals.</p></article>
+      <article class="la-safety-card"><span class="la-safety-tag">TEXT</span><h3>Textiles</h3><p>Sewing machines, irons, needles and cutting tools.</p></article>
+      <article class="la-safety-card"><span class="la-safety-tag">DTECH / COMP</span><h3>Digital technology</h3><p>Electrical equipment and, where used, soldering, 3D printers and laser cutters.</p></article>
+    </div>
+  </section>
+  <section class="la-safety-section" id="safety-resources" aria-labelledby="safety-resources-heading">
+    <p class="la-eyebrow">Find what you need</p><h2 id="safety-resources-heading">Safety resources</h2>
+    <p>School-approved resource links have not been supplied yet. Follow existing school procedures in the meantime.</p>
+    <div class="la-safety-grid">
+      <article class="la-safety-card"><h3>Safe operating procedures</h3><p>Current procedures for machines, rooms and activities, including owners and review dates.</p><span class="la-safety-unavailable">School resources not connected</span></article>
+      <article class="la-safety-card"><h3>Student instruction &amp; competency</h3><p>Induction, supervision expectations and existing competency records. Keep student information in its authorised system.</p><span class="la-safety-unavailable">School resources not connected</span></article>
+      <article class="la-safety-card"><h3>Equipment &amp; room checks</h3><p>Pre-use checks, maintenance records and out-of-service procedures. Report hazards in GoNoGo.</p><span class="la-safety-unavailable">School resources not connected</span></article>
+      <article class="la-safety-card"><h3>Substances &amp; emergencies</h3><p>Safety data sheets, storage, first aid, fire and evacuation procedures.</p><span class="la-safety-unavailable">School resources not connected</span></article>
+    </div>
+    <p class="la-safety-reference">Reference: <a href="https://www.legislation.govt.nz/act/public/2015/70/en/latest/" target="_blank" rel="noopener noreferrer">Health and Safety at Work Act 2015</a>. Have the school health and safety lead review local procedures; this page does not establish compliance.</p>
+  </section>
+  <section class="la-safety-section" id="safety-tracking" aria-labelledby="safety-tracking-heading" data-api="${escape(baseUrl + 'api/health-safety/actions')}">
+    <p class="la-eyebrow">Department overview</p><h2 id="safety-tracking-heading">Team safety tracking</h2>
+    <p>Track procedure reviews, equipment checks and staff training. Technology staff can add and update these actions. Do not enter incident reports or student details here.</p>
+    <p id="safety-status" class="la-safety-status" role="status" aria-live="polite">Loading team tracking...</p>
+    <button type="button" class="la-safety-reload" id="safety-reload">Reload tracking</button>
+    <div id="safety-dashboard" class="la-safety-dashboard" hidden></div>
+    <div id="safety-records"></div>
+    <form id="safety-form" class="la-safety-form" hidden>
+      <h3 id="safety-form-heading">Add an action</h3>
+      <div class="la-safety-fields">
+        <label>Category<select name="category" required><option value="procedure">Procedure review</option><option value="equipment">Equipment check</option><option value="training">Staff training</option></select></label>
+        <label>Action<input name="title" maxlength="160" required></label>
+        <label>Owner<input name="owner" maxlength="120" required></label>
+        <label>Due date<input name="due" type="date" required></label>
+        <label>Status<select name="status"><option value="open">Open</option><option value="completed">Completed</option></select></label>
+        <label class="la-safety-notes">Notes (optional)<input name="notes" maxlength="500"></label>
+      </div>
+      <div class="la-safety-form-actions"><button type="submit">Save action</button><button type="button" id="safety-cancel" hidden>Cancel edit</button></div>
+    </form>
   </section>`;
-  return renderPage({ baseUrl, coreUrl, standalone, title: 'Health & Safety', heading: 'Health & Safety', body, wide: true });
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Health & Safety', heading: 'Health & Safety', body, safetyScript: true, wide: true });
 }
 
 function renderTechnologyPublications({ baseUrl, coreUrl, standalone }) {
