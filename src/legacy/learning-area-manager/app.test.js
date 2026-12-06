@@ -855,10 +855,12 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.equal((await fetch(url)).status, 401);
     assert.equal((await fetch(url + 'course-development')).status, 401);
     assert.equal((await fetch(url + 'budget-resources')).status, 401);
+    assert.equal((await fetch(url + 'health-safety')).status, 401);
     user = { roles: ['Student'] };
     assert.equal((await fetch(url)).status, 403);
     assert.equal((await fetch(url + 'course-development')).status, 403);
     assert.equal((await fetch(url + 'budget-resources')).status, 403);
+    assert.equal((await fetch(url + 'health-safety')).status, 403);
     user = { roles: ['Teacher'] };
     const response = await fetch(url + '?view=my-work');
     assert.equal(response.status, 200);
@@ -869,6 +871,14 @@ test('module denies anonymous/student access and accepts a supplied teacher iden
     assert.match(html, /class="la-team-hero"/);
     assert.match(html, /href="\/module\/course-development">Disciplines &amp; Strands<\/a>/);
     assert.match(html, /href="\/module\/budget-resources">Budget &amp; Resources<\/a>/);
+    assert.match(html, /href="\/module\/health-safety">Health &amp; Safety<\/a>/);
+    const safetyResponse = await fetch(url + 'health-safety');
+    assert.equal(safetyResponse.status, 200);
+    const safety = await safetyResponse.text();
+    assert.match(safety, /<h1>Health &amp; Safety<\/h1>/);
+    assert.match(safety, /Health &amp; Safety resources have not been added yet/);
+    assert.match(safety, /href="\/module\/\?view=department">Department Overview<\/a>/);
+    assert.match(safety, /href="\/module\/health-safety">Health &amp; Safety<\/a>/);
     const budgetResponse = await fetch(url + 'budget-resources?tab=sources');
     assert.equal(budgetResponse.status, 200);
     const budgetHtml = await budgetResponse.text();
