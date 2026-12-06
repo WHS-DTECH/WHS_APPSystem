@@ -159,6 +159,13 @@
 .la-safety-section { margin-top: 28px; }
 .la-safety-section > h2 { margin-bottom: 8px; }
 .la-safety-section > p:not(.la-eyebrow) { color: var(--la-muted); }
+.la-safety-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.la-safety-tabs button { padding: 9px 12px; border: 1px solid #a8c0b3; border-radius: 8px; background: #e8f3ec; color: #245c43; font: inherit; font-weight: 700; cursor: pointer; }
+.la-safety-tabs button[aria-selected="true"] { border-color: #145e46; background: #145e46; color: #fff; }
+.la-safety-tab-panel { padding: 18px; border: 1px solid var(--la-line); border-radius: 12px; background: #f8fbf9; }
+.la-safety-tab-panel[hidden] { display: none; }
+.la-safety-tab-panel > h3 { margin-bottom: 8px; }
+.la-safety-tab-panel > p { color: var(--la-muted); font-size: 14px; }
 .la-safety-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .la-safety-card { padding: 18px; border: 1px solid var(--la-line); border-radius: 12px; background: #fff; }
 .la-safety-card h3 { margin: 10px 0 8px; font-size: 16px; }

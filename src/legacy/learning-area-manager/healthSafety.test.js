@@ -1,7 +1,45 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const express = require('express');
 const { createModuleRouter } = require('./app');
+const { renderHealthSafety } = require('./shell');
+
+test('strand tabs show the selected resource panel and support keyboard navigation independently of tracking', () => {
+  const html = renderHealthSafety({ baseUrl: '/module/', coreUrl: '', standalone: false });
+  assert.equal((html.match(/role="tab" data-safety-tab/g) || []).length, 4);
+  assert.equal((html.match(/role="tabpanel"/g) || []).length, 4);
+  assert.equal((html.match(/<h3>Safe operating procedures<\/h3>/g) || []).length, 4);
+  assert.equal((html.match(/<h3>Substances &amp; emergencies<\/h3>/g) || []).length, 4);
+  const panels = {}, tabs = ['wood', 'food', 'text', 'dtech'].map((name, index) => {
+    const id = 'safety-panel-' + name;
+    panels[id] = { hidden: index !== 0 };
+    return { attributes: { 'aria-controls': id, 'aria-selected': String(index === 0) },
+      tabIndex: index ? -1 : 0, listeners: {}, focused: false,
+      getAttribute(key) { return this.attributes[key]; },
+      setAttribute(key, value) { this.attributes[key] = value; },
+      addEventListener(event, callback) { this.listeners[event] = callback; },
+      focus() { this.focused = true; } };
+  });
+  vm.runInNewContext(fs.readFileSync(require.resolve('./public/health-safety.js'), 'utf8'), {
+    document: { querySelectorAll: () => tabs, getElementById: id => panels[id] || null }
+  });
+  tabs[1].listeners.click();
+  assert.equal(panels['safety-panel-wood'].hidden, true);
+  assert.equal(panels['safety-panel-food'].hidden, false);
+  assert.equal(tabs[1].attributes['aria-selected'], 'true');
+  assert.equal(tabs[0].tabIndex, -1);
+  let prevented = false;
+  tabs[1].listeners.keydown({ key: 'End', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(panels['safety-panel-food'].hidden, true);
+  assert.equal(panels['safety-panel-dtech'].hidden, false);
+  assert.equal(tabs[3].focused, true);
+  tabs[3].listeners.keydown({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(panels['safety-panel-wood'].hidden, false);
+  assert.equal(tabs[0].tabIndex, 0);
+});
 
 test('Technology staff manage versioned safety actions without exposing them to other departments', async () => {
   const rows = new Map();

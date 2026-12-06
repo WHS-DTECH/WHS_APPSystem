@@ -107,6 +107,18 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
 }
 
 function renderHealthSafety({ baseUrl, coreUrl, standalone }) {
+  const strands = [
+    { id: 'wood', label: 'WOOD / DVC', description: 'Machines and guards, tools, dust extraction and protective equipment.' },
+    { id: 'food', label: 'FOOD', description: 'Food hygiene, allergens, knives, heat and cleaning chemicals.' },
+    { id: 'text', label: 'TEXT', description: 'Sewing machines, irons, needles and cutting tools.' },
+    { id: 'dtech', label: 'DTECH / COMP', description: 'Electrical equipment and, where used, soldering, 3D printers and laser cutters.' }
+  ];
+  const resources = `<div class="la-safety-grid">
+      <article class="la-safety-card"><h3>Safe operating procedures</h3><p>Current procedures for machines, rooms and activities, including owners and review dates.</p><span class="la-safety-unavailable">School resources not connected</span></article>
+      <article class="la-safety-card"><h3>Student instruction &amp; competency</h3><p>Induction, supervision expectations and existing competency records. Keep student information in its authorised system.</p><span class="la-safety-unavailable">School resources not connected</span></article>
+      <article class="la-safety-card"><h3>Equipment &amp; room checks</h3><p>Pre-use checks, maintenance records and out-of-service procedures. Report hazards in GoNoGo.</p><span class="la-safety-unavailable">School resources not connected</span></article>
+      <article class="la-safety-card"><h3>Substances &amp; emergencies</h3><p>Safety data sheets, storage, first aid, fire and evacuation procedures.</p><span class="la-safety-unavailable">School resources not connected</span></article>
+    </div>`;
   const body = `
   <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
   ${renderTeamHero({
@@ -138,21 +150,16 @@ function renderHealthSafety({ baseUrl, coreUrl, standalone }) {
   <section class="la-safety-section" id="safety-strands" aria-labelledby="safety-strands-heading">
     <p class="la-eyebrow">Choose your area</p><h2 id="safety-strands-heading">Safety by strand</h2>
     <p>Use your school-approved procedures for the equipment and activities actually in use.</p>
-    <div class="la-safety-grid">
-      <article class="la-safety-card"><span class="la-safety-tag">WOOD / DVC</span><h3>Workshop</h3><p>Machines and guards, tools, dust extraction and protective equipment.</p></article>
-      <article class="la-safety-card"><span class="la-safety-tag">FOOD</span><h3>Food spaces</h3><p>Food hygiene, allergens, knives, heat and cleaning chemicals.</p></article>
-      <article class="la-safety-card"><span class="la-safety-tag">TEXT</span><h3>Textiles</h3><p>Sewing machines, irons, needles and cutting tools.</p></article>
-      <article class="la-safety-card"><span class="la-safety-tag">DTECH / COMP</span><h3>Digital technology</h3><p>Electrical equipment and, where used, soldering, 3D printers and laser cutters.</p></article>
+    <div class="la-safety-tabs" role="tablist" aria-label="Technology safety strands">
+      ${strands.map((strand, index) => `<button type="button" id="safety-tab-${strand.id}" role="tab" data-safety-tab aria-controls="safety-panel-${strand.id}" aria-selected="${index === 0}"${index ? ' tabindex="-1"' : ''}>${strand.label}</button>`).join('\n      ')}
     </div>
-  </section>
-  <section class="la-safety-section" id="safety-resources" aria-labelledby="safety-resources-heading">
-    <p class="la-eyebrow">Find what you need</p><h2 id="safety-resources-heading">Safety resources</h2>
-    <p>School-approved resource links have not been supplied yet. Follow existing school procedures in the meantime.</p>
-    <div class="la-safety-grid">
-      <article class="la-safety-card"><h3>Safe operating procedures</h3><p>Current procedures for machines, rooms and activities, including owners and review dates.</p><span class="la-safety-unavailable">School resources not connected</span></article>
-      <article class="la-safety-card"><h3>Student instruction &amp; competency</h3><p>Induction, supervision expectations and existing competency records. Keep student information in its authorised system.</p><span class="la-safety-unavailable">School resources not connected</span></article>
-      <article class="la-safety-card"><h3>Equipment &amp; room checks</h3><p>Pre-use checks, maintenance records and out-of-service procedures. Report hazards in GoNoGo.</p><span class="la-safety-unavailable">School resources not connected</span></article>
-      <article class="la-safety-card"><h3>Substances &amp; emergencies</h3><p>Safety data sheets, storage, first aid, fire and evacuation procedures.</p><span class="la-safety-unavailable">School resources not connected</span></article>
+    <div id="safety-resources">
+      ${strands.map((strand, index) => `<section class="la-safety-tab-panel" id="safety-panel-${strand.id}" role="tabpanel" aria-labelledby="safety-tab-${strand.id}" tabindex="0"${index ? ' hidden' : ''}>
+        <p class="la-safety-strand-description">${strand.description}</p>
+        <h3>Safety resources</h3>
+        <p>School-approved resource links have not been supplied yet. Follow existing school procedures in the meantime.</p>
+        ${resources}
+      </section>`).join('\n      ')}
     </div>
     <p class="la-safety-reference">Reference: <a href="https://www.legislation.govt.nz/act/public/2015/70/en/latest/" target="_blank" rel="noopener noreferrer">Health and Safety at Work Act 2015</a>. Have the school health and safety lead review local procedures; this page does not establish compliance.</p>
   </section>
