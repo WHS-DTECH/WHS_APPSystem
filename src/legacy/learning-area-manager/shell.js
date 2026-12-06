@@ -133,6 +133,8 @@ function renderHealthSafety({ baseUrl, coreUrl, standalone }) {
       <small>GoNoGo is the school-wide register. This page does not copy its reports.</small>
     </div>
   </section>
+  <div class="la-safety-columns">
+  <div class="la-safety-information">
   <section class="la-safety-section" id="safety-strands" aria-labelledby="safety-strands-heading">
     <p class="la-eyebrow">Choose your area</p><h2 id="safety-strands-heading">Safety by strand</h2>
     <p>Use your school-approved procedures for the equipment and activities actually in use.</p>
@@ -154,6 +156,7 @@ function renderHealthSafety({ baseUrl, coreUrl, standalone }) {
     </div>
     <p class="la-safety-reference">Reference: <a href="https://www.legislation.govt.nz/act/public/2015/70/en/latest/" target="_blank" rel="noopener noreferrer">Health and Safety at Work Act 2015</a>. Have the school health and safety lead review local procedures; this page does not establish compliance.</p>
   </section>
+  </div>
   <section class="la-safety-section" id="safety-tracking" aria-labelledby="safety-tracking-heading" data-api="${escape(baseUrl + 'api/health-safety/actions')}">
     <p class="la-eyebrow">Department overview</p><h2 id="safety-tracking-heading">Team safety tracking</h2>
     <p>Track procedure reviews, equipment checks and staff training. Technology staff can add and update these actions. Do not enter incident reports or student details here.</p>
@@ -173,7 +176,8 @@ function renderHealthSafety({ baseUrl, coreUrl, standalone }) {
       </div>
       <div class="la-safety-form-actions"><button type="submit">Save action</button><button type="button" id="safety-cancel" hidden>Cancel edit</button></div>
     </form>
-  </section>`;
+  </section>
+  </div>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Health & Safety', heading: 'Health & Safety', body, safetyScript: true, wide: true });
 }
 
