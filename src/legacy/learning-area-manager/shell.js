@@ -27,6 +27,7 @@ function renderTeamHero({ baseUrl, coreUrl, heading, description, viewLabel, vie
         <a href="${escape(baseUrl + 'course-development')}">Disciplines &amp; Strands</a>
         <a href="${escape(baseUrl + 'budget-resources')}">Budget &amp; Resources</a>
         <a href="${escape(baseUrl + 'technology-publications')}">Tech Publications</a>
+        <a href="${escape(baseUrl + 'health-safety')}">Health &amp; Safety</a>
       </nav>
     </div>
     ${homeLink}
@@ -102,6 +103,22 @@ function renderCourseDevelopment({ baseUrl, coreUrl, standalone }) {
     </ul>
   </section>`;
   return renderPage({ baseUrl, coreUrl, standalone, title: 'Disciplines & Strands', heading: 'Disciplines & Strands', body, subjectScript: true });
+}
+
+function renderHealthSafety({ baseUrl, coreUrl, standalone }) {
+  const body = `
+  <a class="la-back-link" href="${escape(baseUrl)}">&larr; Learning Area Manager</a>
+  ${renderTeamHero({
+    baseUrl, coreUrl, heading: 'Your team, in one place.',
+    description: 'Find your department work and access the tools that support your team.',
+    viewLabel: 'Work view',
+    viewLinks: `<a class="la-view-link" href="${escape(baseUrl + '?view=department')}">Department Overview</a>`
+  })}
+  <section class="la-panel" aria-labelledby="health-safety-heading">
+    <h2 id="health-safety-heading">Health &amp; Safety</h2>
+    <p class="la-empty">Health &amp; Safety resources have not been added yet.</p>
+  </section>`;
+  return renderPage({ baseUrl, coreUrl, standalone, title: 'Health & Safety', heading: 'Health & Safety', body, wide: true });
 }
 
 function renderTechnologyPublications({ baseUrl, coreUrl, standalone }) {
@@ -430,4 +447,4 @@ ${standalone ? `<script src="${asset('global-nav.js')}" defer></script>` : ''}
 </body></html>`;
 }
 
-module.exports = { renderShell, renderPage, renderCourseDevelopment, renderTechnologyPublications, renderPublicationPortal, renderBudgetResources, departmentTasks, renderTeamHero, renderPublicationTabs, UPDATED_AT };
+module.exports = { renderShell, renderPage, renderCourseDevelopment, renderHealthSafety, renderTechnologyPublications, renderPublicationPortal, renderBudgetResources, departmentTasks, renderTeamHero, renderPublicationTabs, UPDATED_AT };

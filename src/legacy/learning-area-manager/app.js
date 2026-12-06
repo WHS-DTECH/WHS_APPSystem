@@ -1,7 +1,7 @@
 const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
-const { renderShell, renderCourseDevelopment, renderTechnologyPublications, renderPublicationPortal, renderBudgetResources } = require('./shell');
+const { renderShell, renderCourseDevelopment, renderHealthSafety, renderTechnologyPublications, renderPublicationPortal, renderBudgetResources } = require('./shell');
 const { createPublications } = require('./publications');
 const { createPublicationRouter } = require('./publicationRoutes');
 const { renderDepartmentWork, renderStaffingHistory } = require('./departmentWork');
@@ -73,6 +73,9 @@ function createModuleRouter({ loadTeam, loadTimetable, documentQuery, documentEn
   const pageOptions = req => ({ baseUrl: req.baseUrl.replace(/\/$/, '') + '/',
     coreUrl: req.moduleStandalone ? new URL(process.env.GLOBAL_CONTROL_URL).origin : '',
     standalone: Boolean(req.moduleStandalone) });
+  router.get('/health-safety', (req, res) => {
+    res.type('html').send(renderHealthSafety(pageOptions(req)));
+  });
   router.get('/technology-publications/my-dept-work', teamData, staffOverviewAccess, (req, res) => {
     if (!req.canViewStaffOverview) return res.status(403).type('text').send('Verified Technology HOLA access required.');
     res.type('html').send(renderDepartmentWork(pageOptions(req)));

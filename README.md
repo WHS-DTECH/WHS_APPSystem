@@ -1879,7 +1879,7 @@ settings. If the Picker API key is invalid, paste a Google Docs or Drive file
 link instead; Google still checks the signed-in viewer's access.
 The app creates `la_pgc_documents` in the existing separate LA Manager database
 when the document feature is first used; no other database is modified.
-The home and staff-development banners link to Disciplines & Strands, Budget & Resources, Tech Publications and four department
+The home and staff-development banners link to Disciplines & Strands, Budget & Resources, Tech Publications, Health & Safety and four department
 task areas; the My Dept Work examples are not assigned tasks. The home page defaults
 to Department Overview, with Learning Area Team and Disciplines/Strands columns. Disciplines & Strands
 offers a subject selector and lists Learning Site, Practical HUB, Workbook,
@@ -1887,6 +1887,8 @@ Textbook, Newsletter, School magazine, Budgets and Health & Safety, but its
 resources are not connected or filtered yet. Global Control's
 navigation search uses the same Core Administration scope as Assessment
 Manager, not staff-development or PGC document content.
+Health & Safety opens `/health-safety` with the shared department menu; its
+resources have not yet been added.
 Tech Publications opens `/technology-publications`, titled Technology
 Publications, with the shared department menu banner above separate Newsletters
 and School Magazine preparation sections and a return link to Learning Area
