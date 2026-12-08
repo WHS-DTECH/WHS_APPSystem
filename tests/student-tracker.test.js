@@ -538,6 +538,10 @@ test('real teacher cells retain online and hospitality cooking classes while exc
   const parsed = teacherClassCodes('3-13HOSP-F;-HOSPCOOK-;81A-MFOOD-F;2-DTOnline-CW;9WHAU-WHANAU-CW;HAPU',
     [], [{ course_code: '13HOSP' }, { course_code: 'MFOOD-S1' }]);
   assert.deepEqual(parsed.codes, ['3-13HOSP', 'HOSPCOOK', '81A-MFOOD', '2-DTONLINE']);
+  assert.deepEqual(parsed.assignments, [
+    { code: '3-13HOSP', room: 'F' }, { code: 'HOSPCOOK', room: null },
+    { code: '81A-MFOOD', room: 'F' }, { code: '2-DTONLINE', room: 'CW' }
+  ]);
   assert.equal(parsed.excluded.length, 2);
   assert.equal(subjectFamily('HOSPCOOK'), 'FOOD');
   assert.equal(subjectFamily('2-DTONLINE'), 'DTONLINE');
@@ -551,6 +555,11 @@ test('real teacher cells retain online and hospitality cooking classes while exc
   assert.deepEqual(matchingCourses('81A-MFOOD', [{ course_code: 'MFOOD-S1' }, { course_code: 'MDTECH-S1' }])
     .map(course => course.course_code), ['MFOOD-S1']);
   assert.deepEqual(teacherClassCodes('TST/PEER-3-13HOSP-F', [{ code: 'TST' }, { code: 'PEER' }], []).codes, ['3-13HOSP']);
+  assert.deepEqual(teacherClassCodes('TST/PEER-3-13HOSP-F;3-13HOSP;MDTECH-S1;100-HOSPCOOK-05',
+    [{ code: 'TST' }, { code: 'PEER' }], [{ course_code: 'MDTECH-S1' }]).assignments, [
+    { code: '3-13HOSP', room: 'F' }, { code: '3-13HOSP', room: null },
+    { code: 'MDTECH-S1', room: null }, { code: 'HOSPCOOK', room: '05' }
+  ]);
 });
 test('junior timetable aliases match their own DTECH, FOOD or WOOD Learning Sites', () => {
   const courses = [{ course_code: 'JDTECH' }, { course_code: 'JFOOD' }, { course_code: 'JWOOD' }];
@@ -1126,13 +1135,22 @@ test('Learning Area Profiles expose only approved class teaching slots for each 
     .find(item => item.name === 'Technology');
   const teacherClass = technology.classes.find(item => item.staffCode === 'TST');
   assert.deepEqual(teacherClass.timetableSlots, [
-    { term: null, slot: 'mon_p1_1' }, { term: null, slot: 'mon_p1_2' },
-    { term: null, slot: 'tue_p2' }, { term: 1, slot: 'thu_p4' }
+    { term: null, slot: 'mon_p1_1', rooms: ['CW'], roomUnconfirmed: false },
+    { term: null, slot: 'mon_p1_2', rooms: ['CW'], roomUnconfirmed: false },
+    { term: null, slot: 'tue_p2', rooms: ['CW'], roomUnconfirmed: false },
+    { term: 1, slot: 'thu_p4', rooms: ['CW'], roomUnconfirmed: false }
   ]);
   assert.deepEqual(technology.classes.find(item => item.staffCode === 'PEER').timetableSlots, [
-    { term: null, slot: 'fri_p3' }, { term: 1, slot: 'fri_p5' }
+    { term: null, slot: 'fri_p3', rooms: ['05'], roomUnconfirmed: false },
+    { term: 1, slot: 'fri_p5', rooms: ['05'], roomUnconfirmed: false }
   ]);
   assert.doesNotMatch(JSON.stringify(technology), /studentIds|student_name|@/);
+  state.teacherRows[0].data.Mon_P1 = 'PIDTECH-CW;PIDTECH-05;PIDTECH';
+  const mixed = (await service.learningAreas(teacher, { year: 2026 })).departments
+    .find(item => item.name === 'Technology').classes.find(item => item.staffCode === 'TST')
+    .timetableSlots.find(item => item.term === null && item.slot === 'mon_p1_1');
+  assert.deepEqual(mixed.rooms, ['CW', '05']);
+  assert.equal(mixed.roomUnconfirmed, true);
 });
 
 test('Learning Area year groups use linked timetable evidence without exposing student records or guessing senior lines', async () => {
