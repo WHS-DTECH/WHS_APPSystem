@@ -3735,7 +3735,10 @@ warnings, while upstream failures fail explicitly.
 For the Library's Year Group filter, the same bridge accepts
 `includeYearGroups: true` and returns only year levels matched to approved
 teacher/class links, plus whether the evidence is from the current KAMAR student
-timetable or the latest preserved term. Matching reuses Tracker's teacher,
+timetable and which preserved terms are available. All available terms for the
+selected school year contribute evidence, matched only against teacher sources
+from the same term. Year levels are also grouped by source term so the Library
+can distinguish a class taught in different parts of the year. Matching reuses Tracker's teacher,
 period and class checks; ambiguous links and conflicting student year levels
 are excluded. No student names, IDs, counts or other student records are
 returned. Timetable evidence is not proof of enrolment, and missing evidence is

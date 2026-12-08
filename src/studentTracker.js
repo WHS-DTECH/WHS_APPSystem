@@ -474,45 +474,52 @@ function createStudentTrackerService({ dbQuery, directoryQuery, plannerQuery, en
       };
     });
     if (includeYearGroups) {
-      const tables = await timetables(year);
-      const table = tables.find(item => item.term === null && item.rows.length) ||
-        tables.filter(item => item.term !== null && item.rows.length).sort((a, b) => b.term - a.term)[0];
-      if (!table) throw error('No KAMAR student timetable is available for this school year.', 409);
-      const yearsByStudent = new Map();
-      for (const row of table.rows) {
-        const id = String(row.id_number || '').trim();
-        const level = String(row.year_level || '').trim();
-        if (!id) continue;
-        if (!yearsByStudent.has(id)) yearsByStudent.set(id, new Set());
-        yearsByStudent.get(id).add(level);
-      }
+      const tables = (await timetables(year)).filter(item => item.rows.length);
+      if (!tables.length) throw error('No KAMAR student timetable is available for this school year.', 409);
       const linkIndex = new Map();
       for (const group of groups) {
         for (const link of group.classLinks) {
           link.yearLevels = new Set();
+          link.termYearLevels = new Map();
           if (!linkIndex.has(link.staffCode)) linkIndex.set(link.staffCode, []);
           linkIndex.get(link.staffCode).push({ group, link });
         }
       }
-      for (const row of table.rows) {
-        const levels = yearsByStudent.get(String(row.id_number || '').trim());
-        const level = String(row.year_level || '').trim();
-        if (levels?.size !== 1 || !/^(?:7|8|9|10|11|12|13)$/.test(level)) continue;
-        for (const lesson of lessons(row)) {
-          for (const staffCode of lesson.staffCodes) {
-            for (const { group, link } of linkIndex.get(staffCode) || []) {
-              if (linkedLessonMatch(group, link, lesson, table.term) === 'matched' &&
-                  classLessonMatch(group, lesson, table.term, link.code) === 'matched') {
-                link.yearLevels.add(Number(level));
+      for (const table of tables) {
+        const yearsByStudent = new Map();
+        for (const row of table.rows) {
+          const id = String(row.id_number || '').trim();
+          const level = String(row.year_level || '').trim();
+          if (!id) continue;
+          if (!yearsByStudent.has(id)) yearsByStudent.set(id, new Set());
+          yearsByStudent.get(id).add(level);
+        }
+        for (const row of table.rows) {
+          const levels = yearsByStudent.get(String(row.id_number || '').trim());
+          const level = String(row.year_level || '').trim();
+          if (levels?.size !== 1 || !/^(?:7|8|9|10|11|12|13)$/.test(level)) continue;
+          for (const lesson of lessons(row)) {
+            for (const staffCode of lesson.staffCodes) {
+              for (const { group, link } of linkIndex.get(staffCode) || []) {
+                if (linkedLessonMatch(group, link, lesson, table.term) === 'matched' &&
+                    classLessonMatch(group, lesson, table.term, link.code) === 'matched') {
+                  link.yearLevels.add(Number(level));
+                  if (!link.termYearLevels.has(table.term)) link.termYearLevels.set(table.term, new Set());
+                  link.termYearLevels.get(table.term).add(Number(level));
+                }
               }
             }
           }
         }
       }
-      return { year, timetableTerm: table.term, departments: groups.map(group => ({
+      const timetableTerms = tables.map(table => table.term).sort((a, b) => a === null ? -1 : b === null ? 1 : a - b);
+      return { year, timetableTerm: timetableTerms.includes(null) ? null : timetableTerms[timetableTerms.length - 1],
+        timetableTerms, departments: groups.map(group => ({
         id: group.id,
         classes: group.classLinks.map(link => ({
-          staffCode: link.staffCode, classCode: link.code, yearLevels: [...link.yearLevels].sort((a, b) => a - b)
+          staffCode: link.staffCode, classCode: link.code, yearLevels: [...link.yearLevels].sort((a, b) => a - b),
+          termYearLevels: [...link.termYearLevels].map(([term, levels]) =>
+            ({ term, yearLevels: [...levels].sort((a, b) => a - b) }))
         }))
       })) };
     }
