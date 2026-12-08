@@ -1457,7 +1457,9 @@ test('Learning Area Profile bridge permits only a live Unit Library grant and no
         ...(includeYearGroups === undefined ? {} : { includeYearGroups }) })
     });
   assert.equal((await post('whs-unit-library')).status, 401);
+  assert.equal((await post('whs-unit-library', undefined, 'unit-library-course-evidence')).status, 401);
   assert.equal((await post('teacher-planner', 'A'.repeat(43))).status, 403);
+  assert.equal((await post('teacher-planner', 'A'.repeat(43), 'unit-library-course-evidence')).status, 403);
   assert.equal((await post('whs-unit-library', 'A'.repeat(43), 'student-tracker')).status, 403);
   assert.equal(calls, 0);
   const response = await post('whs-unit-library', 'A'.repeat(43));
