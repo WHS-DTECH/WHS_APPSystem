@@ -1136,6 +1136,7 @@ test('Learning Area year groups use linked timetable evidence without exposing s
   const data = await service.learningAreas(teacher, { year: 2026, includeYearGroups: true });
   const classes = data.departments.find(item => item.id === 'technology').classes;
   assert.equal(data.timetableTerm, null);
+  assert.deepEqual(data.timetableTerms, [null, 4]);
   assert.deepEqual(classes.find(item => item.classCode === '3-11DTECH').yearLevels, [11, 12]);
   assert.deepEqual(classes.find(item => item.classCode === '6-11DTECH').yearLevels, []);
   assert.doesNotMatch(JSON.stringify(data), /Synthetic|id_number|studentIds|student_name|@|600/);
@@ -1151,10 +1152,50 @@ test('Learning Area year groups use linked timetable evidence without exposing s
   } }];
   const historical = await service.learningAreas(teacher, { year: 2026, includeYearGroups: true });
   assert.equal(historical.timetableTerm, 4);
+  assert.deepEqual(historical.timetableTerms, [4]);
   assert.deepEqual(historical.departments.find(item => item.id === 'technology').classes
     .find(item => item.classCode === '3-11DTECH').yearLevels, [12]);
   state.studentHistory = [];
   await assert.rejects(service.learningAreas(teacher, { year: 2026, includeYearGroups: true }), /No KAMAR student timetable/);
+});
+
+test('Learning Area year groups include each preserved term without matching classes across terms', async () => {
+  const { service, state } = fixture();
+  const codes = ['SRDTECH', 'MDTECH', 'PIDTECH', 'MPROG', 'MMDTECH', 'VEDTECH', 'WRONGDTECH'];
+  state.department.class_links['2026'] = codes.map(code => ({ teacherEmail: teacher.email, code }));
+  state.teacherRows = [{ teacher: 'TST', data: { Teacher: 'TST', Mon_P1: 'SRDTECH-05', Tue_P2: 'MDTECH-05' } }];
+  const teacherSnapshot = (term, first, second) => ({ term, payload: { headers: ['Teacher', 'Mon P1', 'Tue P2'],
+    rows: [['TST', first, second], ['PEER', '', '']] } });
+  state.teacherHistory = [
+    teacherSnapshot(1, 'PIDTECH-05', 'MPROG-05'),
+    teacherSnapshot(2, 'MMDTECH-05', ''),
+    teacherSnapshot(3, 'VEDTECH-05', ''),
+    teacherSnapshot(4, 'WRONGDTECH-05', '')
+  ];
+  state.row.year_level = '8'; state.row.mon_p1_1 = 'TST-SRDTECH-05'; state.row.fri_p3 = ''; state.row.tue_p2 = '';
+  state.extraStudents = [{ id_number: '201', student_name: 'Synthetic Middle', year_level: '10', tue_p2: 'TST-MDTECH-05' }];
+  const studentSnapshot = (term, first, firstYear, second, secondYear) => ({ term, payload: {
+    headers: ['Student Name', 'ID Number', 'Year Level', 'Mon P1', 'Tue P2'],
+    rows: [['Synthetic First', '301', firstYear, 'TST-' + first + '-05', ''],
+      ['Synthetic Second', '302', secondYear, '', second ? 'TST-' + second + '-05' : '']]
+  } });
+  state.studentHistory = [
+    studentSnapshot(1, 'PIDTECH', '7', 'MPROG', '9'),
+    studentSnapshot(2, 'MMDTECH', '8', '', '8'),
+    studentSnapshot(3, 'VEDTECH', '7', '', '7'),
+    studentSnapshot(4, 'PIDTECH', '8', '', '8')
+  ];
+  const data = await service.learningAreas(teacher, { year: 2026, includeYearGroups: true });
+  assert.deepEqual(data.timetableTerms, [null, 1, 2, 3, 4]);
+  const classes = data.departments.find(item => item.id === 'technology').classes;
+  for (const [code, years] of [
+    ['SRDTECH', [8]], ['MDTECH', [10]], ['PIDTECH', [7]], ['MPROG', [9]],
+    ['MMDTECH', [8]], ['VEDTECH', [7]], ['WRONGDTECH', []]
+  ]) assert.deepEqual(classes.find(item => item.classCode === code).yearLevels, years, code);
+  assert.deepEqual(classes.find(item => item.classCode === 'PIDTECH').termYearLevels,
+    [{ term: 1, yearLevels: [7] }]);
+  assert.deepEqual(classes.find(item => item.classCode === 'WRONGDTECH').termYearLevels, []);
+  assert.doesNotMatch(JSON.stringify(data), /Synthetic|id_number|studentIds|student_name|@/);
 });
 
 test('teaching subjects list only the signed-in teacher’s confirmed subject and course pairs', async () => {
