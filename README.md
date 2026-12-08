@@ -3732,6 +3732,16 @@ records, email addresses, private Planner records or database credentials are
 returned. Unconfigured departments and unconfirmed class links produce visible
 warnings, while upstream failures fail explicitly.
 
+For the Library's Year Group filter, the same bridge accepts
+`includeYearGroups: true` and returns only year levels matched to approved
+teacher/class links, plus whether the evidence is from the current KAMAR student
+timetable or the latest preserved term. Matching reuses Tracker's teacher,
+period and class checks; ambiguous links and conflicting student year levels
+are excluded. No student names, IDs, counts or other student records are
+returned. Timetable evidence is not proof of enrolment, and missing evidence is
+not proof that no students belong to a class. A missing timetable returns an
+explicit error without preventing the ordinary profile from loading.
+
 The registered `whs-assessment-manager` client can call
 `POST /module-auth/teaching-subjects` with a school year. It returns only the
 signed-in teacher's own subject/course pairs (for example `DTECH` / `13DTECH`)
