@@ -3752,9 +3752,10 @@ year band against the approved profile. Senior standards come from the separate
 Assessment Manager database's saved Enrolment Summary for the exact course;
 current Assessment Manager and department access are rechecked before and
 after the read. The query projects standard type, number, version and
-external marker only, including external standards; an absent external marker
-does not prove a standard is internal. The query
-does not read private assessments or return student counts. Titles and credits are
+external marker only, including external standards. At the owner's request, the
+Library groups standards without an external marker under Internals; this is
+an assumption, not verified internal classification. The query does not read
+private assessments or return student counts. Titles and credits are
 not supplied by this summary.
 
 Junior/Middle SLO headings come from Student Tracker's saved reporting audit,
@@ -3763,7 +3764,7 @@ department Awards Audit management. Core rechecks access and class links before
 and after an authenticated server-to-server read. The separate SLO projection
 uses the existing `STUDENT_TRACKER_MCP_APP_URL` and
 `STUDENT_TRACKER_MCP_BRIDGE_KEY`; the public MCP remains aggregate-only.
-Snapshots can be stale or incomplete and the matching audit time and warnings
+Snapshots can be stale or incomplete; the SLO audit time and source warnings
 are shown. No student details, grades, counts or review notes reach the Library,
 and no source records or databases are merged or changed.
 

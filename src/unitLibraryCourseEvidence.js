@@ -118,8 +118,6 @@ function createUnitLibraryCourseEvidence({ tracker, dbQuery, env = process.env, 
       const standards = z.array(standardSchema).max(500).parse(saved ? saved.standards : []);
       return { kind: 'standards', available: Boolean(saved), syncedAt: saved ? new Date(saved.completed_at).toISOString() : null,
         standards, warnings: [
-          'Saved Enrolment Summary evidence may be incomplete or out of date; it is not confirmation of course delivery.',
-          'Not marked external does not confirm that a standard is internal.',
           ...(!saved ? ['No Enrolment Summary has been synced for this department and year.'] : []),
           ...(department.unavailableClassCount ? ['Some department class links are unavailable.'] : []),
           ...(standards.some(item => item.external === null) ? ['Some assessment types have not been verified; refresh the source audit.'] : [])
