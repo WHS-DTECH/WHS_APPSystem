@@ -49,6 +49,7 @@ test('senior standards are filtered by authorised exact course and never query c
   assert.equal(result.kind, 'standards');
   assert.deepEqual(result.standards, [{ number: '91901', version: '2', kind: 'achievement', external: true }]);
   assert.equal(state.rosterCalls, 2);
+  assert.deepEqual(result.warnings, []);
   assert.deepEqual(state.queries[0].params, [2026, departmentId, '11DTECH']);
   assert.doesNotMatch(state.queries[0].sql, /assessment_records|entry->'students'|entry->'enrolled'|entry->'published'/i);
 });
