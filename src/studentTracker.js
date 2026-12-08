@@ -65,16 +65,17 @@ function departmentDisciplineGroups(subjects) {
   return disciplineGroups.filter(group => group.subjects.some(subject => subjects.has(subject)));
 }
 function teacherClassCodes(value, staff, courses) {
-  const codes = [], excluded = [];
+  const codes = [], excluded = [], assignments = [];
   const hospCook = { studentIds: [], unrestricted: false };
   for (const cell of String(value || '').toUpperCase().split(/[;\r\n]+/)) {
     let code = cell.trim();
     if (!code) continue;
     const prefix = code.slice(0, code.indexOf('-'));
     if (prefix && prefix.split('/').every(part => staff.some(person => person.code === part.trim()))) code = code.slice(code.indexOf('-') + 1);
-    const cooking = /^(?:(\d+)-)?HOSPCOOK(?:-[A-Z0-9]*)?$/.exec(code.replace(/^-+/, ''));
+    const cooking = /^(?:(\d+)-)?HOSPCOOK(?:-([A-Z0-9]*))?$/.exec(code.replace(/^-+/, ''));
     if (cooking) {
       codes.push('HOSPCOOK');
+      assignments.push({ code: 'HOSPCOOK', room: cooking[2] || null });
       if (cooking[1]) hospCook.studentIds.push(cooking[1]);
       else hospCook.unrestricted = true;
       continue;
@@ -83,15 +84,20 @@ function teacherClassCodes(value, staff, courses) {
     if (emptyGroup && courses.some(course => course.course_code.toUpperCase() === emptyGroup[1])) code = code.slice(1);
     const parts = code.split('-');
     const exact = courses.some(course => course.course_code.toUpperCase() === code);
+    let room = null;
     if (!exact && (parts.length > 2 || (parts.length === 2 &&
-        (!classGroup.test(parts[0]) || !/[A-Z]/.test(parts[1]))))) code = parts.slice(0, -1).join('-');
+        (!classGroup.test(parts[0]) || !/[A-Z]/.test(parts[1]))))) {
+      code = parts.slice(0, -1).join('-');
+      room = /^[A-Z0-9]+$/.test(parts[parts.length - 1]) ? parts[parts.length - 1] : null;
+    }
     if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(code) || !/[A-Z]/.test(code) ||
         /(?:^|-)(?:WHANAU|HAPU|ASSEMBLY|HUI|FREE|DUTY|(?:\d+)?STUDY[A-Z0-9]*)(?:-|$)/.test(code)) {
       excluded.push(cell.trim()); continue;
     }
     codes.push(code);
+    assignments.push({ code, room });
   }
-  return { codes, excluded, hospCook };
+  return { codes, excluded, hospCook, assignments };
 }
 function savedClassLinks(department, year) {
   const stored = department.class_links || {};
@@ -362,7 +368,7 @@ function createStudentTrackerService({ dbQuery, directoryQuery, plannerQuery, en
           const expandP1 = /_p1$/.test(slot) ||
             (/_p1_1$/.test(slot) && !explicitlyNumberedP1 && !pairedP1.has(weekdayP1 + 'p1'));
           const slots = expandP1 ? [slot.slice(0, 3) + '_p1_1', slot.slice(0, 3) + '_p1_2'] : [slot];
-          for (const code of parsed.codes) {
+          for (const { code, room } of parsed.assignments) {
             if (!classes.has(code)) {
               const matches = matchingCourses(code, courses);
               classes.set(code, { code, subject: subjectCode(code), family: subjectFamily(code),
@@ -376,9 +382,11 @@ function createStudentTrackerService({ dbQuery, directoryQuery, plannerQuery, en
             slots.forEach(slot => {
               let source = item.sources.find(source => source.term === row.term && source.slot === slot);
               if (!source) {
-                source = { term: row.term, slot };
+                source = { term: row.term, slot, rooms: [], roomUnconfirmed: false };
                 item.sources.push(source);
               }
+              if (room && !source.rooms.includes(room)) source.rooms.push(room);
+              if (!room) source.roomUnconfirmed = true;
               if (code === 'HOSPCOOK') {
                 if (!source.studentIds) source.studentIds = [];
                 source.unrestricted = source.unrestricted || parsed.hospCook.unrestricted;
@@ -466,7 +474,7 @@ function createStudentTrackerService({ dbQuery, directoryQuery, plannerQuery, en
             learningSiteCodes: link.courses,
             sources: [...new Set(link.sources.map(source => source.term))],
             timetableSlots: link.sources.filter(source => /^(?:mon|tue|wed|thu|fri)_p(?:1_[12]|[2-5])$/.test(source.slot))
-              .map(({ term, slot }) => ({ term, slot })) };
+              .map(({ term, slot, rooms, roomUnconfirmed }) => ({ term, slot, rooms, roomUnconfirmed })) };
         }),
         warnings: [
           ...(!department ? ['This department has not been configured in Student Tracker; teaching assignments are unavailable.'] : []),
