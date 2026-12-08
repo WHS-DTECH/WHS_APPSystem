@@ -3727,7 +3727,8 @@ callers. It accepts a school year, not arbitrary Tracker actions.
 Profiles reuse the reviewed Kamar Uploader department/acting-leadership directory
 and that year's explicitly approved Student Tracker teacher/class links. They
 project only department, confirmed leader, teacher name/code, discipline,
-subject, course, raw class code, Learning Site mappings and current/preserved term provenance. No student
+subject, course, raw class code, Learning Site mappings, and current/preserved
+term provenance with the approved class's teaching day and period slots. No student
 records, email addresses, private Planner records or database credentials are
 returned. Unconfigured departments and unconfirmed class links produce visible
 warnings, while upstream failures fail explicitly.

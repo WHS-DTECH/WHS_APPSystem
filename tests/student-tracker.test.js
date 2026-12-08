@@ -1116,6 +1116,25 @@ test('Learning Area Profiles reuse confirmed department links without reading or
   await assert.rejects(service.learningAreas(teacher, { year: 2026 }), /directory unavailable/);
 });
 
+test('Learning Area Profiles expose only approved class teaching slots for each timetable term', async () => {
+  const { service, state } = fixture();
+  state.teacherRows[0].data = { Teacher: 'TST', Mon_P1: 'PIDTECH-CW', Tue_P2: 'PIDTECH-CW',
+    Wed_Interval: 'PIDTECH-CW', Fri_P3: 'OTHER-A' };
+  state.teacherHistory = [{ term: 1, payload: { headers: ['Teacher', 'Thu P4', 'Fri P5'],
+    rows: [['TST', 'PIDTECH-CW', 'OTHER-A'], ['PEER', 'OTHER-A', 'PIDTECH-05']] } }];
+  const technology = (await service.learningAreas(teacher, { year: 2026 })).departments
+    .find(item => item.name === 'Technology');
+  const teacherClass = technology.classes.find(item => item.staffCode === 'TST');
+  assert.deepEqual(teacherClass.timetableSlots, [
+    { term: null, slot: 'mon_p1_1' }, { term: null, slot: 'mon_p1_2' },
+    { term: null, slot: 'tue_p2' }, { term: 1, slot: 'thu_p4' }
+  ]);
+  assert.deepEqual(technology.classes.find(item => item.staffCode === 'PEER').timetableSlots, [
+    { term: null, slot: 'fri_p3' }, { term: 1, slot: 'fri_p5' }
+  ]);
+  assert.doesNotMatch(JSON.stringify(technology), /studentIds|student_name|@/);
+});
+
 test('Learning Area year groups use linked timetable evidence without exposing student records or guessing senior lines', async () => {
   const { service, state } = fixture();
   state.department.class_links['2026'] = [

@@ -464,7 +464,9 @@ function createStudentTrackerService({ dbQuery, directoryQuery, plannerQuery, en
           return { disciplineId: group?.id || 'subject_' + subject, discipline: group?.label || subject,
             subject, course: link.subject, classCode: link.code, teacher: link.teacherName, staffCode: link.staffCode,
             learningSiteCodes: link.courses,
-            sources: [...new Set(link.sources.map(source => source.term))] };
+            sources: [...new Set(link.sources.map(source => source.term))],
+            timetableSlots: link.sources.filter(source => /^(?:mon|tue|wed|thu|fri)_p(?:1_[12]|[2-5])$/.test(source.slot))
+              .map(({ term, slot }) => ({ term, slot })) };
         }),
         warnings: [
           ...(!department ? ['This department has not been configured in Student Tracker; teaching assignments are unavailable.'] : []),
