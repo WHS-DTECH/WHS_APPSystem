@@ -84,7 +84,7 @@ function fixture() {
       if (sql.includes('SELECT id_number,email_school FROM student_details_upload')) return { rows: state.currentDetails || [] };
       if (sql.includes('FROM student_details_upload WHERE')) return { rows: (state.currentDetails || [])
         .filter(row => params[1].includes(row.id_number)) };
-      if (sql.includes('FROM student_upload')) return { rows: [row,
+      if (sql.includes('FROM student_upload')) return { rows: state.currentStudents || [row,
         { id_number: '200', student_name: 'Unlinked Student', year_level: '8', mon_p1_1: 'OTHER-MATH-A' }, ...state.extraStudents] };
       if (sql.includes('FROM staff_upload')) return { rows: staff };
       if (sql.includes('FROM timetable_upload')) {
@@ -1116,6 +1116,47 @@ test('Learning Area Profiles reuse confirmed department links without reading or
   await assert.rejects(service.learningAreas(teacher, { year: 2026 }), /directory unavailable/);
 });
 
+test('Learning Area year groups use linked timetable evidence without exposing student records or guessing senior lines', async () => {
+  const { service, state } = fixture();
+  state.department.class_links['2026'] = [
+    { teacherEmail: teacher.email, code: '3-11DTECH' },
+    { teacherEmail: teacher.email, code: '6-11DTECH' }
+  ];
+  state.teacherRows[0].data = { Teacher: 'TST', Mon_P1: '3-11DTECH-05;6-11DTECH-05' };
+  state.row.year_level = '11';
+  state.row.mon_p1_1 = 'TST-3-11DTECH-05';
+  state.row.fri_p3 = '';
+  state.extraStudents = [
+    { id_number: '300', student_name: 'Synthetic Twelve', year_level: '12', mon_p1_1: 'TST-3-12COMP-05' },
+    { id_number: '400', student_name: 'Synthetic Ambiguous', year_level: '13', mon_p1_1: 'TST-13DTECH-05' },
+    { id_number: '500', student_name: 'Synthetic Unlinked', year_level: '7', mon_p1_1: 'OTHER-MATH-05' },
+    { id_number: '600', student_name: 'Synthetic Conflict', year_level: '7', mon_p1_1: 'TST-3-11DTECH-05' },
+    { id_number: '600', student_name: 'Synthetic Conflict', year_level: '8', mon_p1_1: 'TST-3-11DTECH-05' }
+  ];
+  const data = await service.learningAreas(teacher, { year: 2026, includeYearGroups: true });
+  const classes = data.departments.find(item => item.id === 'technology').classes;
+  assert.equal(data.timetableTerm, null);
+  assert.deepEqual(classes.find(item => item.classCode === '3-11DTECH').yearLevels, [11, 12]);
+  assert.deepEqual(classes.find(item => item.classCode === '6-11DTECH').yearLevels, []);
+  assert.doesNotMatch(JSON.stringify(data), /Synthetic|id_number|studentIds|student_name|@|600/);
+  assert.equal(state.plannerCalls.length, 0);
+  assert.equal(state.writes.length, 0);
+  await assert.rejects(service.learningAreas(teacher, { year: 2026, includeYearGroups: 'true' }), { status: 400 });
+  state.currentStudents = [];
+  state.teacherHistory = [{ term: 4, payload: { headers: ['Teacher', 'Mon P1'],
+    rows: [['TST', '3-11DTECH-05;6-11DTECH-05']] } }];
+  state.studentHistory = [{ term: 4, payload: {
+    headers: ['Student Name', 'ID Number', 'Year Level', 'Mon P1'],
+    rows: [['Synthetic Twelve', '300', '12', 'TST-3-12COMP-05']]
+  } }];
+  const historical = await service.learningAreas(teacher, { year: 2026, includeYearGroups: true });
+  assert.equal(historical.timetableTerm, 4);
+  assert.deepEqual(historical.departments.find(item => item.id === 'technology').classes
+    .find(item => item.classCode === '3-11DTECH').yearLevels, [12]);
+  state.studentHistory = [];
+  await assert.rejects(service.learningAreas(teacher, { year: 2026, includeYearGroups: true }), /No KAMAR student timetable/);
+});
+
 test('teaching subjects list only the signed-in teacher’s confirmed subject and course pairs', async () => {
   const { service, state } = fixture();
   state.courses.push({ course_code: '11DTECH', subject_code: 'DTECH' }, { course_code: '12DTECH', subject_code: 'DTECH' });
@@ -1320,7 +1361,8 @@ test('Learning Area Profile bridge permits only a live Unit Library grant and no
       throw new Error('Unexpected query');
     },
     trackerService: { learningAreas: async (user, input) => {
-      calls++; assert.equal(user.id, teacherId); assert.deepEqual(input, { year: 2026 });
+      calls++; assert.equal(user.id, teacherId);
+      assert.deepEqual(input, calls === 1 ? { year: 2026 } : { year: 2026, includeYearGroups: true });
       return { year: 2026, departments: [] };
     }, teachingSubjects: async user => { subjectCalls++; assert.equal(user.id, teacherId); return { year: 2026, classes: [] }; },
     courseSize: async user => { sizeCalls++; assert.equal(user.id, teacherId); return { students: 0 }; },
@@ -1330,10 +1372,11 @@ test('Learning Area Profile bridge permits only a live Unit Library grant and no
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const post = (client, token, route = 'learning-area-profiles') => fetch(
+  const post = (client, token, route = 'learning-area-profiles', includeYearGroups) => fetch(
     `http://127.0.0.1:${server.address().port}/module-auth/${route}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-      body: JSON.stringify({ client_id: client + ':development', year: 2026, action: 'profile', studentId: 'k:100' })
+      body: JSON.stringify({ client_id: client + ':development', year: 2026, action: 'profile', studentId: 'k:100',
+        ...(includeYearGroups === undefined ? {} : { includeYearGroups }) })
     });
   assert.equal((await post('whs-unit-library')).status, 401);
   assert.equal((await post('teacher-planner', 'A'.repeat(43))).status, 403);
@@ -1342,9 +1385,10 @@ test('Learning Area Profile bridge permits only a live Unit Library grant and no
   const response = await post('whs-unit-library', 'A'.repeat(43));
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal((await post('whs-unit-library', 'A'.repeat(43), 'learning-area-profiles', true)).status, 200);
   allowed = false;
   assert.equal((await post('whs-unit-library', 'A'.repeat(43))).status, 401);
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   allowed = true;
   assert.equal((await post('whs-unit-library', 'A'.repeat(43), 'teaching-subjects')).status, 403);
   assert.equal((await post('whs-assessment-manager', 'A'.repeat(43), 'teaching-subjects')).status, 200);

@@ -426,9 +426,10 @@ function createStudentTrackerService({ dbQuery, directoryQuery, plannerQuery, en
       throw error('Choose current staff from the teacher list. Students and ambiguous staff records cannot be authorised.');
     }
   }
-  async function learningAreas(user, { year } = {}) {
+  async function learningAreas(user, { year, includeYearGroups = false } = {}) {
     if (!user?.roles?.some(role => ['ADMIN', 'Teacher'].includes(role))) throw error('Staff access is required.', 403);
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw error('Choose a year from 2000 to 2100.');
+    if (typeof includeYearGroups !== 'boolean') throw error('Invalid year-group request.');
     const [departments, staff] = await Promise.all([
       dbQuery('SELECT id,name,manager_ids,subjects,revision,teacher_emails,class_links FROM student_tracker_departments ORDER BY name'),
       staffRows()
@@ -438,6 +439,7 @@ function createStudentTrackerService({ dbQuery, directoryQuery, plannerQuery, en
       throw error('Learning Area Profiles are staff-only. Your account must match one current KAMAR staff record and must not be a student account.', 403);
     }
     const candidates = await teacherLinks(leaders.candidates, year);
+    const groups = [];
     const profiles = leaders.departmentOptions.map(choice => {
       const configured = departments.rows.filter(item => normaliseDirectoryName(item.name) === normaliseDirectoryName(choice.name));
       if (configured.length > 1) throw error('Duplicate Tracker department setup. Ask an administrator to review ' + choice.name + '.', 409);
@@ -447,6 +449,7 @@ function createStudentTrackerService({ dbQuery, directoryQuery, plannerQuery, en
       ])].filter(email => candidates.some(person => person.email === email)) : [];
       const saved = department ? savedClassLinks(department, year) : [];
       const links = availableLinks(candidates, emails, saved);
+      if (includeYearGroups) groups.push({ id: normaliseDirectoryName(choice.name), name: choice.name, classLinks: links });
       const leader = choice.leaders.find(item => item.name === choice.teacher && !item.onLeave &&
         ['HOL', 'HOLA'].includes(item.role) && item.source && item.reviewedOn && item.staffCode);
       return {
@@ -470,6 +473,49 @@ function createStudentTrackerService({ dbQuery, directoryQuery, plannerQuery, en
         ]
       };
     });
+    if (includeYearGroups) {
+      const tables = await timetables(year);
+      const table = tables.find(item => item.term === null && item.rows.length) ||
+        tables.filter(item => item.term !== null && item.rows.length).sort((a, b) => b.term - a.term)[0];
+      if (!table) throw error('No KAMAR student timetable is available for this school year.', 409);
+      const yearsByStudent = new Map();
+      for (const row of table.rows) {
+        const id = String(row.id_number || '').trim();
+        const level = String(row.year_level || '').trim();
+        if (!id) continue;
+        if (!yearsByStudent.has(id)) yearsByStudent.set(id, new Set());
+        yearsByStudent.get(id).add(level);
+      }
+      const linkIndex = new Map();
+      for (const group of groups) {
+        for (const link of group.classLinks) {
+          link.yearLevels = new Set();
+          if (!linkIndex.has(link.staffCode)) linkIndex.set(link.staffCode, []);
+          linkIndex.get(link.staffCode).push({ group, link });
+        }
+      }
+      for (const row of table.rows) {
+        const levels = yearsByStudent.get(String(row.id_number || '').trim());
+        const level = String(row.year_level || '').trim();
+        if (levels?.size !== 1 || !/^(?:7|8|9|10|11|12|13)$/.test(level)) continue;
+        for (const lesson of lessons(row)) {
+          for (const staffCode of lesson.staffCodes) {
+            for (const { group, link } of linkIndex.get(staffCode) || []) {
+              if (linkedLessonMatch(group, link, lesson, table.term) === 'matched' &&
+                  classLessonMatch(group, lesson, table.term, link.code) === 'matched') {
+                link.yearLevels.add(Number(level));
+              }
+            }
+          }
+        }
+      }
+      return { year, timetableTerm: table.term, departments: groups.map(group => ({
+        id: group.id,
+        classes: group.classLinks.map(link => ({
+          staffCode: link.staffCode, classCode: link.code, yearLevels: [...link.yearLevels].sort((a, b) => a - b)
+        }))
+      })) };
+    }
     const learningSites = await loadLearningSiteUnits(profiles.flatMap(profile =>
       profile.classes.flatMap(item => item.learningSiteCodes)), { dbQuery });
     return { year, departments: profiles, learningSites,

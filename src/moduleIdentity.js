@@ -263,7 +263,8 @@ function createModuleIdentityRouter({
     if (req.body.client_id?.split(':')[0] !== 'whs-unit-library') {
       return deny(res, 'Learning Area Profiles are restricted to the registered WHS Unit Library app.');
     }
-    try { res.json(await tracker.learningAreas(user, { year: req.body.year })); }
+    try { res.json(await tracker.learningAreas(user, { year: req.body.year,
+      ...(req.body.includeYearGroups === undefined ? {} : { includeYearGroups: req.body.includeYearGroups }) })); }
     catch (error) {
       console.error('Learning Area Profiles request failed:', error.status ? error.message : 'Data source unavailable.');
       res.status(error.status || 502).json({ error: error.status ? error.message :
