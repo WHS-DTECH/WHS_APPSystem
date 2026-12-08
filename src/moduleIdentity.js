@@ -53,6 +53,7 @@ function createModuleIdentityRouter({
 } = {}) {
   const router = express.Router();
   const tracker = trackerService || require('./studentTracker').createStudentTrackerService({ dbQuery, directoryQuery });
+  let courseEvidence;
   const search = createModuleSearch({ dbQuery });
   router.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
@@ -269,6 +270,23 @@ function createModuleIdentityRouter({
       console.error('Learning Area Profiles request failed:', error.status ? error.message : 'Data source unavailable.');
       res.status(error.status || 502).json({ error: error.status ? error.message :
         'Learning Area Profiles could not be loaded. Check the department directory, KAMAR staff timetables, Student Tracker setup and Learning Sites content, then retry.' });
+    }
+  }));
+  router.post('/unit-library-course-evidence', wrap(async (req, res) => {
+    const user = await identity(req, res);
+    if (!user) return;
+    if (req.body.client_id?.split(':')[0] !== 'whs-unit-library') {
+      return deny(res, 'Course evidence is restricted to the registered WHS Unit Library app.');
+    }
+    try {
+      const { createUnitLibraryCourseEvidence } = require('./unitLibraryCourseEvidence');
+      if (!courseEvidence) courseEvidence = createUnitLibraryCourseEvidence({ tracker, dbQuery });
+      const { year, area, course, classCode, terms, band } = req.body;
+      res.json(await courseEvidence.read(user, { year, area, course, classCode, terms, band }));
+    } catch (error) {
+      console.error('Unit Library course evidence request failed:', error.status ? error.message : 'Source unavailable.');
+      res.status(error.status || 502).json({ error: error.status ? error.message :
+        'Course evidence could not be loaded from its source. Retry or check the source system.' });
     }
   }));
   router.post('/senior-audit', wrap(async (req, res) => {

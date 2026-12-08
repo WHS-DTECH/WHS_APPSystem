@@ -3746,6 +3746,27 @@ returned. Timetable evidence is not proof of enrolment, and missing evidence is
 not proof that no students belong to a class. A missing timetable returns an
 explicit error without preventing the ordinary profile from loading.
 
+`POST /module-auth/unit-library-course-evidence` is restricted to a current
+Library grant and verifies the selected department, course, class, period and
+year band against the approved profile. Senior standards come from the separate
+Assessment Manager database's saved Enrolment Summary for the exact course;
+current Assessment Manager and department access are rechecked before and
+after the read. The query projects standard type, number, version and
+external marker only, including external standards; an absent external marker
+does not prove a standard is internal. The query
+does not read private assessments or return student counts. Titles and credits are
+not supplied by this summary.
+
+Junior/Middle SLO headings come from Student Tracker's saved reporting audit,
+not Planner drafts. The user must have current Tracker access and verified
+department Awards Audit management. Core rechecks access and class links before
+and after an authenticated server-to-server read. The separate SLO projection
+uses the existing `STUDENT_TRACKER_MCP_APP_URL` and
+`STUDENT_TRACKER_MCP_BRIDGE_KEY`; the public MCP remains aggregate-only.
+Snapshots can be stale or incomplete and the matching audit time and warnings
+are shown. No student details, grades, counts or review notes reach the Library,
+and no source records or databases are merged or changed.
+
 The registered `whs-assessment-manager` client can call
 `POST /module-auth/teaching-subjects` with a school year. It returns only the
 signed-in teacher's own subject/course pairs (for example `DTECH` / `13DTECH`)
