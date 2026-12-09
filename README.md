@@ -3764,8 +3764,8 @@ department Awards Audit management. Core rechecks access and class links before
 and after an authenticated server-to-server read. The separate SLO projection
 uses the existing `STUDENT_TRACKER_MCP_APP_URL` and
 `STUDENT_TRACKER_MCP_BRIDGE_KEY`; the public MCP remains aggregate-only.
-Snapshots can be stale or incomplete; the SLO audit time and source warnings
-are shown. No student details, grades, counts or review notes reach the Library,
+Snapshots can be stale or incomplete; SLO source warnings remain available for
+review in the Library. No student details, grades, counts or review notes reach the Library,
 and no source records or databases are merged or changed.
 
 The registered `whs-assessment-manager` client can call
