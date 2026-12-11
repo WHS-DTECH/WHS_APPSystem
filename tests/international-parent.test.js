@@ -3,8 +3,9 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
+const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
+const { createInternationalStudentRouter } = require('../src/internationalStudent');
 
 async function withRouter(options, run) {
   const app = express();
@@ -24,6 +25,144 @@ async function withRouter(options, run) {
 const parent = { uid: 'parent-1', email: 'parent@example.org', email_verified: true };
 const enabled = { INTERNATIONAL_PARENT_API_ENABLED: 'true' };
 const get = (url, token) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('student report transactions enforce both indexes, active identity and reporting window', async () => {
+  const core = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const records = new Map([
+    [`international_student_links_by_core/${core}`, { studentUid: 'student-a', active: true }],
+    ['international_student_links_by_student/student-a', { coreUserId: core, active: true }],
+    ['users/student-a', { name: 'Test Student', role: 'student', isActive: true }],
+    ['system_settings/reports_config', { reports_active: true, active_month: 'March', active_year: '2026' }],
+    ['reports/rep_March_2026_student-a', { studentId: 'student-a', monat: 'March', jahr: '2026', abgegeben: false }],
+    ['reports/old-a', { studentId: 'student-a', report: 'My history', abgegeben: true }],
+    ['reports/draft-a', { studentId: 'student-a', report: 'Draft', abgegeben: false }],
+    ['reports/old-b', { studentId: 'student-b', report: 'Other student', abgegeben: true }]
+  ]);
+  const snapshot = (key) => ({ id: key.split('/')[1], exists: records.has(key), data: () => records.get(key) });
+  const db = {
+    collection: (collection) => ({
+      doc: (id) => ({ key: `${collection}/${id}` }),
+      where: (field, op, value) => ({ collection, field, op, value })
+    }),
+    runTransaction: async (run) => {
+      const writes = [];
+      const result = await run({
+        get: async (ref) => ref.key ? snapshot(ref.key) : {
+          docs: [...records.keys()].filter((key) => key.startsWith(`${ref.collection}/`) &&
+            records.get(key)[ref.field] === ref.value).map(snapshot)
+        },
+        set: (ref, value) => writes.push([ref.key, value])
+      });
+      for (const [key, value] of writes) records.set(key, { ...records.get(key), ...value });
+      return result;
+    }
+  };
+  const period = { month: 'March', year: '2026' };
+  let state = await readOwnStudentReports(db, core);
+  assert.deepEqual(state.period, period);
+  assert.equal(state.submitted, false);
+  assert.deepEqual(state.reports.map((report) => report.report), ['My history']);
+  await assert.rejects(submitOwnStudentReport(db, core, { month: 'April', year: '2026' }, 'Text'), { code: 'link-review-conflict' });
+  assert.deepEqual(await submitOwnStudentReport(db, core, period, 'New report'), { submitted: true });
+  state = await readOwnStudentReports(db, core);
+  assert.equal(state.submitted, true);
+  assert.deepEqual(state.reports.map((report) => report.report), ['New report', 'My history']);
+  await assert.rejects(submitOwnStudentReport(db, core, period, 'Overwrite'), { code: 'link-review-conflict' });
+  assert.equal(records.get('reports/rep_March_2026_student-a').report, 'New report');
+  records.set('international_student_links_by_student/student-a', { coreUserId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', active: true });
+  assert.equal(await readOwnStudentReports(db, core), null);
+  assert.equal(await submitOwnStudentReport(db, core, period, 'Text'), null);
+  records.set('international_student_links_by_student/student-a', { coreUserId: core, active: true });
+  records.get('users/student-a').isActive = false;
+  assert.equal(await readOwnStudentReports(db, core), null);
+  records.get('users/student-a').isActive = true;
+  records.get('system_settings/reports_config').reports_active = false;
+  assert.equal((await readOwnStudentReports(db, core)).period, null);
+  await assert.rejects(submitOwnStudentReport(db, core, period, 'Text'), { code: 'link-review-conflict' });
+  records.get('system_settings/reports_config').reports_active = true;
+  records.get('system_settings/reports_config').active_month = '../invalid';
+  await assert.rejects(readOwnStudentReports(db, core), /Invalid International reporting configuration/);
+  records.get('system_settings/reports_config').active_month = 'March';
+  records.set('reports/rep_March_2026_student-a', { studentId: 'student-b', monat: 'March', jahr: '2026', abgegeben: false });
+  await assert.rejects(submitOwnStudentReport(db, core, period, 'Text'), { code: 'link-review-conflict' });
+  assert.equal(records.get('reports/rep_March_2026_student-a').studentId, 'student-b');
+});
+
+test('student report routes require current Core student eligibility and separate test-only flags', async () => {
+  const env = {
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test',
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_STUDENT_REPORTS_ENABLED: 'true',
+    INTERNATIONAL_STUDENT_REPORT_WRITE_ENABLED: 'true'
+  };
+  const core = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  let user = { id: core, is_active: true };
+  let eligible = true;
+  let linked = true;
+  let submitted;
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-student', createInternationalStudentRouter({
+    env, dbQuery: async (sql, params) => {
+      assert.match(sql, /r.name='Student'/);
+      assert.deepEqual(params, [core]);
+      return { rows: eligible ? [{ id: core }] : [] };
+    },
+    service: {
+      studentReports: async (id) => { assert.equal(id, core); return linked ? { period: null, submitted: false, reports: [] } : null; },
+      submitStudentReport: async (id, period, report) => {
+        assert.equal(id, core); submitted = { period, report }; return linked ? { submitted: true } : null;
+      }
+    }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const url = `http://127.0.0.1:${server.address().port}/international-student/reports`;
+  const body = { month: 'March', year: '2026', hostFamily: 'Good', hostSiblings: "Don't have host siblings",
+    happiness: 'Happy', school: 'School', activities: 'Activities', friends: 'Friends', concerns: 'None', studentId: 'other' };
+  const post = (value) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+  try {
+    const root = url.replace(/\/reports$/, '');
+    const page = await fetch(`${root}/`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Test project only/);
+    assert.equal((await fetch(`${root}/reports.js`)).status, 200);
+    assert.equal((await fetch(url)).status, 200);
+    assert.equal((await post(body)).status, 200);
+    assert.deepEqual(submitted.period, { month: 'March', year: '2026' });
+    assert.match(submitted.report, /\*\*School work:\*\*\nSchool/);
+    assert.doesNotMatch(submitted.report, /other/);
+    assert.equal((await post({ ...body, concerns: ' ' })).status, 400);
+    assert.equal((await post({ ...body, school: 'x'.repeat(4001) })).status, 400);
+    linked = false;
+    assert.equal((await fetch(url)).status, 403);
+    assert.equal((await post(body)).status, 403);
+    linked = true;
+    eligible = false;
+    assert.equal((await fetch(url)).status, 403);
+    assert.equal((await post(body)).status, 403);
+    assert.equal((await fetch(`${root}/`)).status, 403);
+    eligible = true;
+    user = null;
+    assert.equal((await fetch(url)).status, 401);
+    user = { id: core, is_active: true };
+    env.INTERNATIONAL_STUDENT_REPORT_WRITE_ENABLED = 'false';
+    assert.equal((await post(body)).status, 503);
+    assert.equal((await fetch(url)).status, 200);
+    for (const field of ['INTERNATIONAL_STUDENT_REPORTS_ENABLED', 'INTERNATIONAL_SCHOOL_API_ENABLED', 'INTERNATIONAL_FIREBASE_PROJECT_ID']) {
+      const original = env[field];
+      env[field] = 'invalid';
+      assert.equal((await fetch(url)).status, 503);
+      assert.equal((await fetch(`${root}/reports.js`)).status, 503);
+      env[field] = original;
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
 
 test('parent test sign-in requires both flags, the test project and the pinned test key', async () => {
   const key = 'synthetic-test-key';

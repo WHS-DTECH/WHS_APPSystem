@@ -1,0 +1,52 @@
+<%- include('partials/header') %>
+
+<section class="page-title">
+  <p class="eyebrow">International &middot; Test project only</p>
+  <h1>My reports</h1>
+  <p>This page uses test data only. It does not connect to the live International database.</p>
+  <p><a href="/">Return to Global Control</a></p>
+</section>
+
+<section class="panel">
+  <button class="button button-primary" type="button" id="load-reports">Load my test reports</button>
+  <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load reports.</p>
+  <form id="report-form" hidden>
+    <h2 id="report-period"></h2>
+    <p>Please answer in English. Complete every field; write "None" if you have no concerns.</p>
+    <p><label for="hostFamily">Relationship to host family</label>
+      <select id="hostFamily" required>
+        <option value="">Choose an answer</option>
+        <option>Excellent</option><option>Good</option><option>Okay</option><option>Bad</option><option>Really bad</option>
+      </select>
+    </p>
+    <p><label for="hostSiblings">Relationship to host siblings</label>
+      <select id="hostSiblings" required>
+        <option value="">Choose an answer</option>
+        <option>Excellent</option><option>Good</option><option>Okay</option><option>Bad</option><option>Really bad</option>
+        <option value="Don't have host siblings">Don't have host siblings</option>
+      </select>
+    </p>
+    <p><label for="happiness">Overall happiness</label>
+      <select id="happiness" required>
+        <option value="">Choose an answer</option>
+        <option>Really happy</option><option>Happy</option><option>Mostly happy</option><option>Okay</option><option>Really bad</option>
+      </select>
+    </p>
+    <p><label for="school">School work</label><textarea id="school" rows="3" maxlength="4000" required></textarea></p>
+    <p><label for="activities">After school activities</label><textarea id="activities" rows="3" maxlength="4000" required></textarea></p>
+    <p><label for="friends">Friends</label><textarea id="friends" rows="3" maxlength="4000" required></textarea></p>
+    <p><label for="concerns">Concerns</label><textarea id="concerns" rows="3" maxlength="4000" required></textarea></p>
+    <button class="button button-primary" type="submit" id="submit-report">Submit test report</button>
+  </form>
+  <h2>My submitted reports</h2>
+  <div id="reports-list"></div>
+</section>
+
+<style>
+  #report-form label { display: block; font-weight: 600; }
+  #report-form textarea { width: 100%; }
+  #reports-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
+  #reports-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+</style>
+<script src="/international-student/reports.js" defer></script>
+<%- include('partials/footer') %>

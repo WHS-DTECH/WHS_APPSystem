@@ -31,6 +31,9 @@ function createFirebaseService(env) {
     staffReports: () => readStaffReports(getFirestore(app)),
     studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
     studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
+    studentReports: (coreUserId) => readOwnStudentReports(getFirestore(app), coreUserId),
+    submitStudentReport: (coreUserId, period, report) =>
+      submitOwnStudentReport(getFirestore(app), coreUserId, period, report),
     changeStudentIdentityLink: (review, action, actorId, auditId) =>
       changeStudentIdentityLink(getFirestore(app), review, action, actorId, auditId),
     reviewParentLink: (parentUid, studentUid) => reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid),
@@ -168,6 +171,80 @@ async function readStudentIdentityLinks(db, coreUserId, studentUid) {
     ? studentIdentityLink(await db.collection('international_student_links_by_core').doc(resolvedCoreId).get(), 'studentUid')
     : null;
   return { coreUserId: resolvedCoreId, schoolLink, studentLink };
+}
+
+const reportMonths = new Set([
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+]);
+
+function reportingPeriod(snapshot) {
+  if (!snapshot.exists || snapshot.data().reports_active === false) return null;
+  const config = snapshot.data();
+  const year = String(config.active_year ?? '');
+  if (config.reports_active !== true || !reportMonths.has(config.active_month) || !/^\d{4}$/.test(year)) {
+    throw new Error('Invalid International reporting configuration.');
+  }
+  return { month: config.active_month, year };
+}
+
+async function studentAccess(transaction, db, coreUserId) {
+  if (!validCoreId(coreUserId)) throw new Error('Invalid International school account ID.');
+  const core = studentIdentityLink(
+    await transaction.get(db.collection('international_student_links_by_core').doc(coreUserId)), 'studentUid');
+  if (!core) return null;
+  const [reverseDoc, studentDoc] = await Promise.all([
+    transaction.get(db.collection('international_student_links_by_student').doc(core.studentUid)),
+    transaction.get(db.collection('users').doc(core.studentUid))
+  ]);
+  const reverse = studentIdentityLink(reverseDoc, 'coreUserId');
+  const student = studentFields(studentDoc, core.studentUid);
+  if (!reverse || reverse.coreUserId !== coreUserId ||
+      !student || student.role !== 'student' || student.isActive !== true) return null;
+  return student;
+}
+
+async function readOwnStudentReports(db, coreUserId) {
+  return db.runTransaction(async (transaction) => {
+    const student = await studentAccess(transaction, db, coreUserId);
+    if (!student) return null;
+    const [config, reports] = await Promise.all([
+      transaction.get(db.collection('system_settings').doc('reports_config')),
+      transaction.get(db.collection('reports').where('studentId', '==', student.uid))
+    ]);
+    const period = reportingPeriod(config);
+    const history = reports.docs.map((doc) => doc.data())
+      .filter((report) => report.studentId === student.uid && report.abgegeben === true)
+      .sort((a, b) => (Number.isFinite(b.timestamp) ? b.timestamp : 0) -
+        (Number.isFinite(a.timestamp) ? a.timestamp : 0))
+      .map(reportFields);
+    const currentId = period && `rep_${period.month}_${period.year}_${student.uid}`;
+    const submitted = Boolean(currentId && reports.docs.some((doc) =>
+      doc.id === currentId && doc.data().studentId === student.uid && doc.data().abgegeben === true));
+    return { period, submitted, reports: history };
+  });
+}
+
+async function submitOwnStudentReport(db, coreUserId, requestedPeriod, report) {
+  return db.runTransaction(async (transaction) => {
+    const student = await studentAccess(transaction, db, coreUserId);
+    if (!student) return null;
+    const config = await transaction.get(db.collection('system_settings').doc('reports_config'));
+    const period = reportingPeriod(config);
+    if (!period || period.month !== requestedPeriod.month || period.year !== requestedPeriod.year) throw linkConflict();
+    const ref = db.collection('reports').doc(`rep_${period.month}_${period.year}_${student.uid}`);
+    const previous = await transaction.get(ref);
+    if (previous.exists) {
+      const data = previous.data();
+      if (data.studentId !== student.uid || data.monat !== period.month ||
+          String(data.jahr) !== period.year || data.abgegeben !== false) throw linkConflict();
+    }
+    transaction.set(ref, {
+      studentId: student.uid, schuelerName: student.name || 'Student', monat: period.month,
+      jahr: period.year, report, abgegeben: true, timestamp: Date.now()
+    }, { merge: true });
+    return { submitted: true };
+  });
 }
 
 async function changeStudentIdentityLink(db, review, action, actorId, auditId) {
@@ -311,4 +388,4 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
