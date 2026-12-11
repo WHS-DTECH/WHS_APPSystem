@@ -4293,6 +4293,19 @@ reports, including drafts. It does not yet provide student access or report
 editing. The read-only `/international-school/reports-view` page uses the
 same test-project and staff-role checks and loads reports only when requested.
 
+For the same authorised staff, the independently disabled
+`INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED` flag enables the read-only
+`/international-school/student-identity` test page and
+`POST /international-school/student-identity-review`. They compare an exact
+school email with an exact historical Firebase student UID. Ambiguous school
+emails are rejected; neither names nor emails create matches automatically.
+Historical records and recorded roles are not proof of identity. This review
+does not create links, grant access, or implement student report submission.
+Global ADMIN, International Lead Teachers and International Teachers are the
+approved future student-identity link approvers. Students are intended to
+submit their own reports and view their own submitted history after explicitly
+reviewed linking and further security testing.
+
 For synthetic test-project review only, the independently disabled
 `INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only
 `POST /international-school/parent-link-review`. It requires the school API

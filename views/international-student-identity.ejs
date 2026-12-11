@@ -1,0 +1,34 @@
+<%- include('partials/header') %>
+
+<section class="page-title">
+  <p class="eyebrow">International &middot; Test project only</p>
+  <h1>Review student identity</h1>
+  <p>This read-only page compares two exact test records. It does not connect to the live International database or create a link.</p>
+  <p>Historical details and recorded roles do not prove identity. Verify the match independently before any future approval.</p>
+  <p><a href="/">Return to Global Control</a></p>
+</section>
+
+<section class="panel">
+  <form id="student-identity-form">
+    <p><label for="school-email">Exact school email</label><br>
+      <input id="school-email" type="email" maxlength="254" autocomplete="off" required></p>
+    <p><label for="student-uid">Original International student Firebase UID</label><br>
+      <input id="student-uid" type="text" maxlength="128" autocomplete="off" required></p>
+    <button class="button button-primary" type="submit">Review test records</button>
+  </form>
+  <p id="identity-status" role="status" aria-live="polite"></p>
+</section>
+
+<section class="panel" id="identity-review" hidden>
+  <h2>Check these exact records</h2>
+  <p><strong>School account:</strong> <span id="identity-school"></span></p>
+  <p><strong>Historical International record:</strong> <span id="identity-international"></span></p>
+  <p>No identity link or access has been created.</p>
+</section>
+
+<style>
+  #student-identity-form input { max-width: 100%; }
+  #identity-review span { overflow-wrap: anywhere; }
+</style>
+<script src="/international-school/student-identity.js" defer></script>
+<%- include('partials/footer') %>

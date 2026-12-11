@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
+const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 
 async function withRouter(options, run) {
@@ -607,6 +607,121 @@ test('test staff report page and script require an approved active school accoun
     env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
     assert.equal((await fetch(`${base}/reports-view`)).status, 503);
     assert.equal((await fetch(`${base}/reports-view.js`)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('student identity lookup projects only selected historical fields', async () => {
+  let exists = true;
+  const db = { collection: (name) => {
+    assert.equal(name, 'users');
+    return { doc: (id) => {
+      assert.equal(id, 'original-uid');
+      return { get: async () => ({ exists, data: () => ({
+        name: 'Test Student', email: 'historical@example.test', role: 'student', isActive: true, password: 'secret'
+      }) }) };
+    } };
+  } };
+  assert.deepEqual(await readStudentRecord(db, 'original-uid'), {
+    uid: 'original-uid', name: 'Test Student', email: 'historical@example.test', role: 'student', isActive: true
+  });
+  exists = false;
+  assert.equal(await readStudentRecord(db, 'original-uid'), null);
+});
+
+test('test student identity review is read-only, exact and restricted to approved staff', async () => {
+  const env = {
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
+  };
+  let user = { id: 'staff-1' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let rows = [{ id: 'core-id', email: 'student@westlandhigh.school.nz', display_name: 'Test Student',
+    is_active: true, has_student_role: true, secret: 'not returned' }];
+  let record = { uid: 'original-uid', name: 'Test Student', email: null, role: 'student', isActive: true };
+  let failed = false;
+  let lookups = 0;
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env, authorise: async () => roles,
+    dbQuery: async (sql, params) => {
+      lookups += 1;
+      assert.match(sql, /LOWER\(TRIM\(u\.email\)\)=LOWER\(\$1\)/);
+      assert.deepEqual(params, ['Student@westlandhigh.school.nz']);
+      if (failed) throw new Error('sensitive database failure');
+      return { rows };
+    },
+    service: { studentRecord: async (uid) => { assert.equal(uid, 'original-uid'); return record; } }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const body = { schoolEmail: ' Student@westlandhigh.school.nz ', studentUid: 'original-uid' };
+  const post = (value) => fetch(`${base}/student-identity-review`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value)
+  });
+  try {
+    for (const approved of [
+      { roles: [], module_roles: ['teacher'] }, { roles: [], module_roles: ['lead-teacher'] },
+      { roles: ['ADMIN'], module_roles: [] }
+    ]) {
+      roles = approved;
+      assert.equal((await fetch(`${base}/student-identity`)).status, 200);
+      assert.equal((await fetch(`${base}/student-identity.js`)).status, 200);
+      const response = await post(body);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await response.json(), {
+        schoolAccount: { id: 'core-id', email: 'student@westlandhigh.school.nz', displayName: 'Test Student',
+          isActive: true, hasStudentRole: true },
+        student: record
+      });
+    }
+    const beforeInvalid = lookups;
+    for (const invalid of [
+      { ...body, schoolEmail: 'parent@example.org' },
+      { ...body, studentUid: '../other' }, { ...body, studentUid: '__reserved__' }
+    ]) assert.equal((await post(invalid)).status, 400);
+    assert.equal(lookups, beforeInvalid);
+    rows = [];
+    record = null;
+    assert.deepEqual(await (await post(body)).json(), { schoolAccount: null, student: null });
+    rows = [{ id: 'one' }, { id: 'two' }];
+    assert.equal((await post(body)).status, 409);
+    failed = true;
+    const failure = await post(body);
+    assert.equal(failure.status, 503);
+    assert.doesNotMatch(await failure.text(), /sensitive database failure/);
+    failed = false;
+    for (const denied of [['technician'], ['student'], []]) {
+      roles = { roles: [], module_roles: denied };
+      assert.equal((await post(body)).status, 403);
+      assert.equal((await fetch(`${base}/student-identity`)).status, 403);
+      assert.equal((await fetch(`${base}/student-identity.js`)).status, 403);
+    }
+    user = null;
+    assert.equal((await fetch(`${base}/student-identity`, { redirect: 'manual' })).status, 302);
+    assert.equal((await post(body)).status, 401);
+    user = { id: 'staff-1', is_active: false };
+    assert.equal((await post(body)).status, 401);
+    user = { id: 'staff-1' };
+    roles = { roles: [], module_roles: ['teacher'] };
+    env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED = 'false';
+    assert.equal((await post(body)).status, 503);
+    assert.equal((await fetch(`${base}/student-identity.js`)).status, 503);
+    env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED = 'true';
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'live-project';
+    assert.equal((await post(body)).status, 503);
+    assert.equal((await fetch(`${base}/student-identity`)).status, 503);
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whs-international-test';
+    env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
+    assert.equal((await post(body)).status, 503);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

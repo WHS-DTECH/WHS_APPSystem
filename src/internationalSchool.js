@@ -2,9 +2,13 @@ const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
 const { authorisedModuleUser } = require('./moduleIdentity');
+const { query } = require('./db');
 const { createFirebaseService, reviewDigest } = require('./internationalParent');
 
-function createInternationalSchoolRouter({ env = process.env, authorise = authorisedModuleUser, service } = {}) {
+const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
+  !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
+
+function createInternationalSchoolRouter({ env = process.env, authorise = authorisedModuleUser, service, dbQuery = query } = {}) {
   const router = express.Router();
   let firebase = service;
   router.use(async (req, res, next) => {
@@ -13,7 +17,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International school access is not available.' });
     }
     if (!req.user?.id || req.user.is_active === false) {
-      if (!req.user && req.method === 'GET' && ['/parent-links', '/reports-view'].includes(req.path)) {
+      if (!req.user && req.method === 'GET' && ['/parent-links', '/reports-view', '/student-identity'].includes(req.path)) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -44,6 +48,54 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
   }));
   router.get('/reports-view.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
+  router.get('/student-identity', (req, res) => {
+    if (env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International student identity review is not available.' });
+    }
+    return res.render('international-student-identity', {
+      title: 'International student identity review (test)', activeRole: 'Teacher'
+    });
+  });
+  router.get('/student-identity.js', (req, res) => {
+    if (env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International student identity review is not available.' });
+    }
+    return res.sendFile(path.join(__dirname, '..', 'public', 'international-student-identity.js'));
+  });
+  router.post('/student-identity-review', async (req, res) => {
+    if (env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International student identity review is not available.' });
+    }
+    const email = typeof req.body?.schoolEmail === 'string' ? req.body.schoolEmail.trim() : '';
+    if (!req.is('application/json') || email.length > 254 ||
+        !/^[^\s@]+@westlandhigh\.school\.nz$/i.test(email) || !validUid(req.body?.studentUid)) {
+      return res.status(400).json({ error: 'Provide an exact school email and original student ID as JSON.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      const [accounts, student] = await Promise.all([
+        dbQuery(`SELECT u.id, u.email, u.display_name, u.is_active,
+          EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+            WHERE ur.user_id=u.id AND r.name='Student') AS has_student_role
+          FROM users u WHERE LOWER(TRIM(u.email))=LOWER($1) LIMIT 2`, [email]),
+        firebase.studentRecord(req.body.studentUid)
+      ]);
+      if (accounts.rows.length > 1) {
+        return res.status(409).json({ error: 'The school email matches more than one account. Resolve the ambiguity before review.' });
+      }
+      const account = accounts.rows[0];
+      return res.json({
+        schoolAccount: account ? {
+          id: account.id, email: account.email, displayName: account.display_name,
+          isActive: account.is_active === true, hasStudentRole: account.has_student_role === true
+        } : null,
+        student
+      });
+    } catch (error) {
+      console.error('[international-school] Unable to review student identity.');
+      return res.status(503).json({ error: 'International student identity review is temporarily unavailable.' });
+    }
+  });
   router.get('/parent-links', (req, res) => {
     if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International link review is not available.' });
@@ -62,8 +114,6 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International link review is not available.' });
     }
-    const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
-      !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
     if (!req.is('application/json') || !validUid(req.body?.parentUid) || !validUid(req.body?.studentUid)) {
       return res.status(400).json({ error: 'Provide exact parent and student IDs as JSON.' });
     }
