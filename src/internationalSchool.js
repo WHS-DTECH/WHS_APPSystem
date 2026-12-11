@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const path = require('path');
 const { authorisedModuleUser } = require('./moduleIdentity');
 const { createFirebaseService, reviewDigest } = require('./internationalParent');
 
@@ -12,6 +13,9 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International school access is not available.' });
     }
     if (!req.user?.id || req.user.is_active === false) {
+      if (!req.user && req.method === 'GET' && req.path === '/parent-links') {
+        return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
+      }
       return res.status(401).json({ error: 'Active school sign-in required.' });
     }
     try {
@@ -35,6 +39,20 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International reports are temporarily unavailable.' });
     }
   });
+  router.get('/parent-links', (req, res) => {
+    if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International link review is not available.' });
+    }
+    return res.render('international-parent-links', {
+      title: 'International parent link review (test)', activeRole: 'Teacher'
+    });
+  });
+  router.get('/parent-links.js', (req, res) => {
+    if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International link review is not available.' });
+    }
+    return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-links.js'));
+  });
   router.post('/parent-link-review', async (req, res) => {
     if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International link review is not available.' });
@@ -52,7 +70,8 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
         const token = crypto.randomBytes(32).toString('hex');
         req.session.internationalLinkReview = {
           token, actorId: req.user.id, parentUid: req.body.parentUid, studentUid: req.body.studentUid,
-          parentHash: reviewDigest(review.parent), studentHash: reviewDigest(review.student),
+          parentHash: reviewDigest(review.parent), parentRecordHash: reviewDigest(review.parentRecord),
+          studentHash: reviewDigest(review.student),
           linkHash: reviewDigest(review.currentLink), expiresAt: Date.now() + 10 * 60 * 1000
         };
         return res.json({ ...review, reviewToken: token });
