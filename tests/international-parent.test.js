@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
+const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 
 async function withRouter(options, run) {
@@ -656,7 +656,10 @@ test('test student identity review is read-only, exact and restricted to approve
       if (failed) throw new Error('sensitive database failure');
       return { rows };
     },
-    service: { studentRecord: async (uid) => { assert.equal(uid, 'original-uid'); return record; } }
+    service: {
+      studentRecord: async (uid) => { assert.equal(uid, 'original-uid'); return record; },
+      studentIdentityLinks: async (id) => ({ coreUserId: id, schoolLink: null, studentLink: null })
+    }
   }));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
@@ -680,7 +683,7 @@ test('test student identity review is read-only, exact and restricted to approve
       assert.deepEqual(await response.json(), {
         schoolAccount: { id: 'core-id', email: 'student@westlandhigh.school.nz', displayName: 'Test Student',
           isActive: true, hasStudentRole: true },
-        student: record
+        student: record, links: { coreUserId: 'core-id', schoolLink: null, studentLink: null }
       });
     }
     const beforeInvalid = lookups;
@@ -691,7 +694,9 @@ test('test student identity review is read-only, exact and restricted to approve
     assert.equal(lookups, beforeInvalid);
     rows = [];
     record = null;
-    assert.deepEqual(await (await post(body)).json(), { schoolAccount: null, student: null });
+    assert.deepEqual(await (await post(body)).json(), {
+      schoolAccount: null, student: null, links: { coreUserId: null, schoolLink: null, studentLink: null }
+    });
     rows = [{ id: 'one' }, { id: 'two' }];
     assert.equal((await post(body)).status, 409);
     failed = true;
@@ -722,6 +727,160 @@ test('test student identity review is read-only, exact and restricted to approve
     env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whs-international-test';
     env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
     assert.equal((await post(body)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('student identity links enforce one-to-one mappings and atomically audit changes', async () => {
+  const coreA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const coreB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const records = new Map([
+    ['users/student-a', { name: 'Student A', role: 'student', isActive: true }],
+    ['users/student-b', { name: 'Student B', role: 'student', isActive: true }]
+  ]);
+  let auditFails = false;
+  const db = {
+    collection: (name) => ({ doc: (id) => ({
+      key: `${name}/${id}`, get: async () => ({
+        exists: records.has(`${name}/${id}`), data: () => records.get(`${name}/${id}`)
+      })
+    }) }),
+    runTransaction: async (run) => {
+      const writes = [];
+      const tx = {
+        get: async (ref) => ({ exists: records.has(ref.key), data: () => records.get(ref.key) }),
+        set: (ref, value) => writes.push(['set', ref.key, value]),
+        delete: (ref) => writes.push(['delete', ref.key]),
+        create: (ref, value) => {
+          if (auditFails) throw new Error('audit unavailable');
+          writes.push(['set', ref.key, value]);
+        }
+      };
+      const result = await run(tx);
+      for (const [action, key, value] of writes) {
+        if (action === 'delete') records.delete(key); else records.set(key, value);
+      }
+      return result;
+    }
+  };
+  const review = async (coreUserId, studentUid) => {
+    const links = await readStudentIdentityLinks(db, coreUserId, studentUid);
+    const student = await readStudentRecord(db, studentUid);
+    return {
+      coreUserId, studentUid, schoolLinkHash: reviewDigest(links.schoolLink),
+      studentLinkHash: reviewDigest(links.studentLink), studentHash: reviewDigest(student)
+    };
+  };
+  const initial = await review(coreA, 'student-a');
+  auditFails = true;
+  await assert.rejects(changeStudentIdentityLink(db, initial, 'approve', 'staff-1', 'event-1'), /audit unavailable/);
+  assert.equal(records.has(`international_student_links_by_core/${coreA}`), false);
+  assert.equal(records.has('international_student_links_by_student/student-a'), false);
+  auditFails = false;
+  assert.deepEqual(await changeStudentIdentityLink(db, initial, 'approve', 'staff-1', 'event-1'), { active: true });
+  assert.deepEqual(await readStudentIdentityLinks(db, coreA, 'student-a'), {
+    coreUserId: coreA, schoolLink: { studentUid: 'student-a', active: true },
+    studentLink: { coreUserId: coreA, active: true }
+  });
+  const audit = records.get('international_student_link_audit/event-1');
+  assert.deepEqual({ actorId: audit.actorId, coreUserId: audit.coreUserId, studentUid: audit.studentUid,
+    action: audit.action, reviewConfirmed: audit.reviewConfirmed, identityVerified: audit.identityVerified },
+  { actorId: 'staff-1', coreUserId: coreA, studentUid: 'student-a', action: 'approve', reviewConfirmed: true, identityVerified: true });
+  await assert.rejects(changeStudentIdentityLink(db, initial, 'approve', 'staff-1', 'event-2'), { code: 'link-review-conflict' });
+  await assert.rejects(changeStudentIdentityLink(db, await review(coreB, 'student-a'), 'approve', 'staff-1', 'event-3'), { code: 'link-review-conflict' });
+  await assert.rejects(changeStudentIdentityLink(db, await review(coreA, 'student-b'), 'approve', 'staff-1', 'event-4'), { code: 'link-review-conflict' });
+  await assert.rejects(changeStudentIdentityLink(db, await review(coreB, 'student-a'), 'revoke', 'staff-1', 'event-5'), { code: 'link-review-conflict' });
+  const orphanReview = await review(coreA, 'student-a');
+  records.delete('users/student-a');
+  assert.equal((await readStudentIdentityLinks(db, null, 'student-a')).coreUserId, coreA);
+  assert.deepEqual(await changeStudentIdentityLink(db, orphanReview, 'revoke', 'staff-1', 'event-6'), { active: false });
+  assert.equal(records.has(`international_student_links_by_core/${coreA}`), false);
+  assert.equal(records.has('international_student_links_by_student/student-a'), false);
+  assert.equal(records.get('international_student_link_audit/event-6').identityVerified, false);
+  const inactive = await review(coreB, 'student-b');
+  records.set('users/student-b', { name: 'Student B', role: 'student', isActive: false });
+  await assert.rejects(changeStudentIdentityLink(db, inactive, 'approve', 'staff-1', 'event-7'), { code: 'link-review-conflict' });
+  records.set('users/student-b', { name: 'Student B', role: 'student', isActive: true });
+  await assert.rejects(changeStudentIdentityLink(db, await review(coreB, 'student-b'), 'approve', 'staff-1', 'event-1'),
+    { code: 'link-review-conflict' });
+  assert.equal(records.has(`international_student_links_by_core/${coreB}`), false);
+});
+
+test('student identity changes require fresh reviewed confirmation and recheck the school account', async () => {
+  const coreId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const env = {
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED: 'true',
+    INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_ENABLED: 'true', INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
+  };
+  let user = { id: 'staff-1' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let account = { id: coreId, email: 'student@westlandhigh.school.nz', display_name: 'Student',
+    is_active: true, has_student_role: true };
+  let links = { coreUserId: coreId, schoolLink: null, studentLink: null };
+  const session = {};
+  const calls = [];
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; req.session = session; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env, authorise: async () => roles, dbQuery: async () => ({ rows: account ? [account] : [] }),
+    service: {
+      studentRecord: async () => ({ uid: 'student-a', name: 'Student', email: null, role: 'student', isActive: true }),
+      studentIdentityLinks: async () => links,
+      changeStudentIdentityLink: async (pending, action, actor, auditId) => {
+        calls.push({ pending, action, actor, auditId });
+        return { active: action === 'approve' };
+      }
+    }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const post = (route, body) => fetch(base + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const review = async () => (await (await post('/student-identity-review', {
+    schoolEmail: 'student@westlandhigh.school.nz', studentUid: 'student-a'
+  })).json()).reviewToken;
+  const change = (token, extra = {}) => post('/student-identity-change', {
+    reviewToken: token, action: 'approve', confirmed: true, identityVerified: true, ...extra
+  });
+  try {
+    let token = await review();
+    assert.equal((await change(token, { identityVerified: false })).status, 403);
+    assert.equal((await change(token, { confirmed: false })).status, 403);
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await change(token)).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    user = { id: 'other-staff' };
+    assert.equal((await change(token)).status, 403);
+    user = { id: 'staff-1' };
+    env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_ENABLED = 'false';
+    assert.equal((await change(token)).status, 503);
+    env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_ENABLED = 'true';
+    account = { ...account, has_student_role: false };
+    assert.equal((await change(token)).status, 409);
+    assert.equal(calls.length, 0);
+    account = { ...account, has_student_role: true };
+    token = await review();
+    assert.equal((await post('/student-identity-review', { schoolEmail: 'invalid', studentUid: 'student-a' })).status, 400);
+    assert.equal((await change(token)).status, 403);
+    token = await review();
+    assert.equal((await change(token)).status, 200);
+    assert.equal(calls[0].actor, 'staff-1');
+    assert.match(calls[0].auditId, /^[0-9a-f]{64}$/);
+    assert.equal((await change(token)).status, 403);
+    token = await review();
+    session.internationalStudentIdentityReview.expiresAt = Date.now() - 1;
+    assert.equal((await change(token)).status, 403);
+    links = { coreUserId: coreId, schoolLink: { studentUid: 'student-a', active: true },
+      studentLink: { coreUserId: coreId, active: true } };
+    account = null;
+    token = await review();
+    assert.equal((await change(token, { action: 'revoke', identityVerified: false })).status, 200);
+    assert.equal(calls[1].action, 'revoke');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

@@ -30,6 +30,9 @@ function createFirebaseService(env) {
     reports: (uid) => readParentReports(getFirestore(app), uid),
     staffReports: () => readStaffReports(getFirestore(app)),
     studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
+    studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
+    changeStudentIdentityLink: (review, action, actorId, auditId) =>
+      changeStudentIdentityLink(getFirestore(app), review, action, actorId, auditId),
     reviewParentLink: (parentUid, studentUid) => reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid),
     changeParentLink: (review, action, actorId, auditId) =>
       changeParentLink(getAuth(app), getFirestore(app), review, action, actorId, auditId)
@@ -143,6 +146,67 @@ function reviewDigest(value) {
   return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
+const validCoreId = (id) => typeof id === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
+const validStudentId = (id) => typeof id === 'string' && id.length > 0 && id.length <= 128 &&
+  !/[\/\x00-\x1f\x7f]/.test(id) && id !== '.' && id !== '..' && !/^__.*__$/.test(id);
+
+function studentIdentityLink(snapshot, field) {
+  if (!snapshot.exists) return null;
+  const data = snapshot.data();
+  const valid = field === 'coreUserId' ? validCoreId(data?.[field]) : validStudentId(data?.[field]);
+  if (!data || data.active !== true || !valid) throw new Error('Invalid International student identity link.');
+  return { [field]: data[field], active: true };
+}
+
+async function readStudentIdentityLinks(db, coreUserId, studentUid) {
+  const studentDoc = await db.collection('international_student_links_by_student').doc(studentUid).get();
+  const studentLink = studentIdentityLink(studentDoc, 'coreUserId');
+  const resolvedCoreId = coreUserId || studentLink?.coreUserId || null;
+  if (resolvedCoreId && !validCoreId(resolvedCoreId)) throw new Error('Invalid International school account ID.');
+  const schoolLink = resolvedCoreId
+    ? studentIdentityLink(await db.collection('international_student_links_by_core').doc(resolvedCoreId).get(), 'studentUid')
+    : null;
+  return { coreUserId: resolvedCoreId, schoolLink, studentLink };
+}
+
+async function changeStudentIdentityLink(db, review, action, actorId, auditId) {
+  const { coreUserId, studentUid, schoolLinkHash, studentLinkHash, studentHash } = review;
+  if (!validCoreId(coreUserId) || !validStudentId(studentUid) || !['approve', 'revoke'].includes(action)) {
+    throw new Error('Invalid International student link change.');
+  }
+  const coreRef = db.collection('international_student_links_by_core').doc(coreUserId);
+  const studentLinkRef = db.collection('international_student_links_by_student').doc(studentUid);
+  const studentRef = db.collection('users').doc(studentUid);
+  const auditRef = db.collection('international_student_link_audit').doc(auditId);
+  return db.runTransaction(async (transaction) => {
+    const [coreDoc, studentLinkDoc, studentDoc, auditDoc] = await Promise.all([
+      transaction.get(coreRef), transaction.get(studentLinkRef), transaction.get(studentRef), transaction.get(auditRef)
+    ]);
+    const schoolLink = studentIdentityLink(coreDoc, 'studentUid');
+    const studentLink = studentIdentityLink(studentLinkDoc, 'coreUserId');
+    if (auditDoc.exists || reviewDigest(schoolLink) !== schoolLinkHash ||
+        reviewDigest(studentLink) !== studentLinkHash) throw linkConflict();
+    if (action === 'approve') {
+      const currentStudent = studentFields(studentDoc, studentUid);
+      if (schoolLink || studentLink || !currentStudent || reviewDigest(currentStudent) !== studentHash ||
+          currentStudent.role !== 'student' || currentStudent.isActive !== true) throw linkConflict();
+      transaction.set(coreRef, { studentUid, active: true });
+      transaction.set(studentLinkRef, { coreUserId, active: true });
+    } else {
+      if (!schoolLink || !studentLink || schoolLink.studentUid !== studentUid ||
+          studentLink.coreUserId !== coreUserId) throw linkConflict();
+      transaction.delete(coreRef);
+      transaction.delete(studentLinkRef);
+    }
+    transaction.create(auditRef, {
+      actorId, coreUserId, studentUid, action, reviewConfirmed: true,
+      identityVerified: action === 'approve', createdAt: FieldValue.serverTimestamp()
+    });
+    return { active: action === 'approve' };
+  });
+}
+
 async function changeParentLink(auth, db, review, action, actorId, auditId) {
   const { parentUid, studentUid, parentHash, parentRecordHash, studentHash, linkHash } = review;
   if (action !== 'approve' && action !== 'revoke') throw new Error('Invalid International link action.');
@@ -247,4 +311,4 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

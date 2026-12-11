@@ -11,6 +11,14 @@ const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.lengt
 function createInternationalSchoolRouter({ env = process.env, authorise = authorisedModuleUser, service, dbQuery = query } = {}) {
   const router = express.Router();
   let firebase = service;
+  const schoolAccounts = (email) => dbQuery(`SELECT u.id, u.email, u.display_name, u.is_active,
+    EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+      WHERE ur.user_id=u.id AND r.name='Student') AS has_student_role
+    FROM users u WHERE LOWER(TRIM(u.email))=LOWER($1) LIMIT 2`, [email]);
+  const schoolAccountFields = (account) => account ? {
+    id: account.id, email: account.email, displayName: account.display_name,
+    isActive: account.is_active === true, hasStudentRole: account.has_student_role === true
+  } : null;
   router.use(async (req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     if (env.INTERNATIONAL_SCHOOL_API_ENABLED !== 'true' || env.INTERNATIONAL_FIREBASE_PROJECT_ID !== 'whs-international-test') {
@@ -63,6 +71,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     return res.sendFile(path.join(__dirname, '..', 'public', 'international-student-identity.js'));
   });
   router.post('/student-identity-review', async (req, res) => {
+    if (req.session) delete req.session.internationalStudentIdentityReview;
     if (env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International student identity review is not available.' });
     }
@@ -74,26 +83,68 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     try {
       if (!firebase) firebase = createFirebaseService(env);
       const [accounts, student] = await Promise.all([
-        dbQuery(`SELECT u.id, u.email, u.display_name, u.is_active,
-          EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-            WHERE ur.user_id=u.id AND r.name='Student') AS has_student_role
-          FROM users u WHERE LOWER(TRIM(u.email))=LOWER($1) LIMIT 2`, [email]),
+        schoolAccounts(email),
         firebase.studentRecord(req.body.studentUid)
       ]);
       if (accounts.rows.length > 1) {
         return res.status(409).json({ error: 'The school email matches more than one account. Resolve the ambiguity before review.' });
       }
-      const account = accounts.rows[0];
-      return res.json({
-        schoolAccount: account ? {
-          id: account.id, email: account.email, displayName: account.display_name,
-          isActive: account.is_active === true, hasStudentRole: account.has_student_role === true
-        } : null,
-        student
-      });
+      const schoolAccount = schoolAccountFields(accounts.rows[0]);
+      const links = await firebase.studentIdentityLinks(schoolAccount?.id || null, req.body.studentUid);
+      const result = { schoolAccount, student, links };
+      if (env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_ENABLED === 'true' && links.coreUserId) {
+        if (!req.session) return res.status(503).json({ error: 'International student identity review is temporarily unavailable.' });
+        const token = crypto.randomBytes(32).toString('hex');
+        req.session.internationalStudentIdentityReview = {
+          token, actorId: req.user.id, email, coreUserId: links.coreUserId, studentUid: req.body.studentUid,
+          schoolAccountHash: reviewDigest(schoolAccount), studentHash: reviewDigest(student),
+          schoolLinkHash: reviewDigest(links.schoolLink), studentLinkHash: reviewDigest(links.studentLink),
+          expiresAt: Date.now() + 10 * 60 * 1000
+        };
+        result.reviewToken = token;
+      }
+      return res.json(result);
     } catch (error) {
       console.error('[international-school] Unable to review student identity.');
       return res.status(503).json({ error: 'International student identity review is temporarily unavailable.' });
+    }
+  });
+  router.post('/student-identity-change', async (req, res) => {
+    if (env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED !== 'true' ||
+        env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International student identity changes are not available.' });
+    }
+    const pending = req.session?.internationalStudentIdentityReview;
+    const token = typeof req.body?.reviewToken === 'string' ? req.body.reviewToken : '';
+    const supplied = Buffer.from(token);
+    const expected = Buffer.from(pending?.token || '');
+    if (!req.is('application/json') || !pending || pending.actorId !== req.user.id ||
+        pending.expiresAt <= Date.now() || !expected.length || supplied.length !== expected.length ||
+        !crypto.timingSafeEqual(supplied, expected) || req.body.confirmed !== true ||
+        !['approve', 'revoke'].includes(req.body.action) ||
+        (req.body.action === 'approve' && req.body.identityVerified !== true)) {
+      return res.status(403).json({ error: 'Review and explicitly confirm this student identity change again.' });
+    }
+    delete req.session.internationalStudentIdentityReview;
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      if (req.body.action === 'approve') {
+        const accounts = await schoolAccounts(pending.email);
+        const account = accounts.rows.length === 1 ? schoolAccountFields(accounts.rows[0]) : null;
+        if (!account || !account.isActive || !account.hasStudentRole ||
+            account.id !== pending.coreUserId || reviewDigest(account) !== pending.schoolAccountHash) {
+          return res.status(409).json({ error: 'The school account changed or is not eligible. Review it again.' });
+        }
+      }
+      const auditId = crypto.createHash('sha256').update(token).digest('hex');
+      const link = await firebase.changeStudentIdentityLink(pending, req.body.action, req.user.id, auditId);
+      return res.json({ link });
+    } catch (error) {
+      if (error.code === 'link-review-conflict') {
+        return res.status(409).json({ error: 'The student record or identity link changed, or this action is not allowed. Review it again.' });
+      }
+      console.error('[international-school] Unable to change student identity link.');
+      return res.status(503).json({ error: 'International student identity changes are temporarily unavailable.' });
     }
   });
   router.get('/parent-links', (req, res) => {
