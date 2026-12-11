@@ -3,9 +3,33 @@
 <section class="page-title">
   <p class="eyebrow">International &middot; Test project only</p>
   <h1>Review reports</h1>
-  <p>This read-only page shows test reports, including drafts. It does not connect to the live International database.</p>
+  <p>This page shows test reports, including drafts. It does not connect to the live International database.</p>
   <p><a href="/">Return to Global Control</a></p>
 </section>
+
+<% if (periodManagementEnabled) { %>
+<section class="panel">
+  <h2>Test reporting period</h2>
+  <p>Opening a period does not create empty reports or notify students.</p>
+  <button class="button" type="button" id="load-period">Load reporting period</button>
+  <p id="period-status" role="status" aria-live="polite">Load the current test period before making changes.</p>
+  <form id="open-period" hidden>
+    <p><label for="period-month">Month</label>
+      <select id="period-month" required>
+        <option value="">Choose a month</option>
+        <option>January</option><option>February</option><option>March</option><option>April</option>
+        <option>May</option><option>June</option><option>July</option><option>August</option>
+        <option>September</option><option>October</option><option>November</option><option>December</option>
+      </select>
+    </p>
+    <p><label for="period-year">Year</label>
+      <input id="period-year" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required>
+    </p>
+    <button class="button button-primary" type="submit">Open test period</button>
+  </form>
+  <button class="button" type="button" id="close-period" hidden>Close test period</button>
+</section>
+<% } %>
 
 <section class="panel">
   <button class="button button-primary" type="button" id="load-reports">Load test reports</button>
@@ -14,6 +38,7 @@
 </section>
 
 <style>
+  #open-period[hidden], #close-period[hidden] { display: none; }
   #reports-list article { overflow-wrap: anywhere; }
   #reports-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
   #reports-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
