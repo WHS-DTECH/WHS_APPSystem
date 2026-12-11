@@ -13,7 +13,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International school access is not available.' });
     }
     if (!req.user?.id || req.user.is_active === false) {
-      if (!req.user && req.method === 'GET' && req.path === '/parent-links') {
+      if (!req.user && req.method === 'GET' && ['/parent-links', '/reports-view'].includes(req.path)) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -39,6 +39,11 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International reports are temporarily unavailable.' });
     }
   });
+  router.get('/reports-view', (req, res) => res.render('international-school-reports', {
+    title: 'International reports (test)', activeRole: 'Teacher'
+  }));
+  router.get('/reports-view.js', (req, res) =>
+    res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
   router.get('/parent-links', (req, res) => {
     if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International link review is not available.' });

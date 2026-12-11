@@ -1,0 +1,22 @@
+<%- include('partials/header') %>
+
+<section class="page-title">
+  <p class="eyebrow">International &middot; Test project only</p>
+  <h1>Review reports</h1>
+  <p>This read-only page shows test reports, including drafts. It does not connect to the live International database.</p>
+  <p><a href="/">Return to Global Control</a></p>
+</section>
+
+<section class="panel">
+  <button class="button button-primary" type="button" id="load-reports">Load test reports</button>
+  <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load test reports.</p>
+  <div id="reports-list"></div>
+</section>
+
+<style>
+  #reports-list article { overflow-wrap: anywhere; }
+  #reports-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
+  #reports-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+</style>
+<script src="/international-school/reports-view.js" defer></script>
+<%- include('partials/footer') %>

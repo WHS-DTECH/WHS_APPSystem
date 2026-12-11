@@ -4290,7 +4290,8 @@ default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABL
 set to `true`, it rechecks the signed-in school account and permits only Global
 ADMIN, International Lead Teachers and International Teachers to read test
 reports, including drafts. It does not yet provide student access or report
-editing.
+editing. The read-only `/international-school/reports-view` page uses the
+same test-project and staff-role checks and loads reports only when requested.
 
 For synthetic test-project review only, the independently disabled
 `INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only
