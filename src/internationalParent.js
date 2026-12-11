@@ -81,6 +81,11 @@ function studentFields(snapshot, uid) {
   };
 }
 
+function parentRecordFields(snapshot) {
+  if (!snapshot.exists) return null;
+  return { role: typeof snapshot.data().role === 'string' ? snapshot.data().role : null };
+}
+
 function linkFields(snapshot) {
   if (!snapshot.exists) return null;
   const link = snapshot.data();
@@ -107,13 +112,15 @@ async function parentFields(auth, uid) {
 }
 
 async function reviewParentLink(auth, db, parentUid, studentUid) {
-  const [parent, studentDoc, linkDoc] = await Promise.all([
+  const [parent, parentDoc, studentDoc, linkDoc] = await Promise.all([
     parentFields(auth, parentUid),
+    db.collection('users').doc(parentUid).get(),
     db.collection('users').doc(studentUid).get(),
     db.collection('international_parent_links').doc(parentUid).get()
   ]);
   return {
     parent,
+    parentRecord: parentRecordFields(parentDoc),
     student: studentFields(studentDoc, studentUid),
     currentLink: linkFields(linkDoc)
   };
@@ -128,7 +135,7 @@ function reviewDigest(value) {
 }
 
 async function changeParentLink(auth, db, review, action, actorId, auditId) {
-  const { parentUid, studentUid, parentHash, studentHash, linkHash } = review;
+  const { parentUid, studentUid, parentHash, parentRecordHash, studentHash, linkHash } = review;
   if (action !== 'approve' && action !== 'revoke') throw new Error('Invalid International link action.');
   if (action === 'approve') {
     const currentParent = await parentFields(auth, parentUid);
@@ -152,8 +159,10 @@ async function changeParentLink(auth, db, review, action, actorId, auditId) {
     let next;
     if (action === 'approve') {
       const currentStudent = studentFields(studentDoc, studentUid);
+      const currentParentRecord = parentRecordFields(parentDoc);
       if (!currentStudent || reviewDigest(currentStudent) !== studentHash ||
-          (parentDoc.exists && parentDoc.data().role !== 'parent') ||
+          reviewDigest(currentParentRecord) !== parentRecordHash ||
+          (currentParentRecord && currentParentRecord.role !== 'parent') ||
           currentStudent.role !== 'student' || currentStudent.isActive !== true ||
           (previous?.active && ids.includes(studentUid)) ||
           (previous && !previous.active && ids.some((id) => id !== studentUid))) throw linkConflict();

@@ -1,0 +1,46 @@
+<%- include('partials/header') %>
+
+<section class="page-title">
+  <p class="eyebrow">International &middot; Test project only</p>
+  <h1>Review parent links</h1>
+  <p>This test page does not connect to the live International database.</p>
+  <p><a href="/">Return to Global Control</a></p>
+</section>
+
+<section class="panel">
+  <h2>Find the exact accounts</h2>
+  <p>Enter the Firebase parent UID and the original student UID. No matches are suggested.
+    Historical student details are not proof of a relationship. Verify the relationship independently before approving.</p>
+  <form id="link-review-form">
+    <p><label for="parent-uid">Parent Firebase UID</label><br>
+      <input id="parent-uid" name="parentUid" type="text" maxlength="128" autocomplete="off" required></p>
+    <p><label for="student-uid">Original student Firebase UID</label><br>
+      <input id="student-uid" name="studentUid" type="text" maxlength="128" autocomplete="off" required></p>
+    <button class="button button-primary" type="submit">Review these accounts</button>
+  </form>
+  <p id="link-status" role="status" aria-live="polite"></p>
+</section>
+
+<section class="panel" id="link-review" hidden>
+  <h2>Check these exact accounts</h2>
+  <p><strong>Parent UID:</strong> <span id="review-parent-uid"></span></p>
+  <p><strong>Parent account:</strong> <span id="review-parent"></span></p>
+  <p><strong>Parent historical record:</strong> <span id="review-parent-record"></span></p>
+  <p><strong>Student UID:</strong> <span id="review-student-uid"></span></p>
+  <p><strong>Student historical record:</strong> <span id="review-student"></span></p>
+  <p><strong>Current link:</strong> <span id="review-link"></span></p>
+  <p id="link-actions-note"></p>
+  <div id="link-actions" hidden>
+    <p><label><input id="relationship-verified" type="checkbox">
+      I have independently verified that this parent is authorised to access this student's reports.</label></p>
+    <button class="button button-primary" id="approve-link" type="button" disabled>Approve this student</button>
+    <button class="button" id="revoke-link" type="button" disabled>Revoke this student</button>
+  </div>
+</section>
+
+<style>
+  #link-review span { overflow-wrap: anywhere; }
+  #link-review-form input { max-width: 100%; }
+</style>
+<script src="/international-school/parent-links.js" defer></script>
+<%- include('partials/footer') %>

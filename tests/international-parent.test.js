@@ -211,6 +211,7 @@ test('school report endpoint rechecks staff roles and stays restricted to the te
 
 test('link review reads exact accounts without exposing stored passwords or other fields', async () => {
   let student = { name: 'Student One', email: 'student@example.org', role: 'student', isActive: true, password: 'secret' };
+  let parentRecord = { role: 'parent', password: 'secret' };
   let link = { active: true, studentIds: ['student-1', 'student-2'], secret: 'private' };
   const calls = [];
   const auth = { getUser: async (uid) => {
@@ -219,19 +220,21 @@ test('link review reads exact accounts without exposing stored passwords or othe
   } };
   const db = { collection: (name) => ({ doc: (uid) => ({ get: async () => {
     calls.push([name, uid]);
-    const data = name === 'users' ? student : link;
+    const data = name === 'users' ? (uid === 'student-1' ? student : parentRecord) : link;
     return { exists: Boolean(data), data: () => data };
   } }) }) };
   const result = await reviewParentLink(auth, db, 'parent-1', 'student-1');
   assert.deepEqual(calls, [
-    ['auth', 'parent-1'], ['users', 'student-1'], ['international_parent_links', 'parent-1']
+    ['auth', 'parent-1'], ['users', 'parent-1'], ['users', 'student-1'], ['international_parent_links', 'parent-1']
   ]);
   assert.deepEqual(result, {
     parent: { uid: 'parent-1', email: 'parent@example.org', emailVerified: true, disabled: false },
+    parentRecord: { role: 'parent' },
     student: { uid: 'student-1', name: 'Student One', email: 'student@example.org', role: 'student', isActive: true },
     currentLink: { active: true, studentIds: ['student-1', 'student-2'] }
   });
   student = null;
+  parentRecord = null;
   link = null;
   const missing = await reviewParentLink(auth, db, 'parent-1', 'student-1');
   assert.equal(missing.student, null);
@@ -258,7 +261,7 @@ test('link review requires approved school roles, both test-only flags and exact
     service: { reviewParentLink: async (parentUid, studentUid) => {
       calls += 1;
       if (failure) throw failure;
-      return { parent: { uid: parentUid }, student: { uid: studentUid }, currentLink: null };
+      return { parent: { uid: parentUid }, parentRecord: null, student: { uid: studentUid }, currentLink: null };
     } }
   }));
   const server = await new Promise((resolve) => {
@@ -275,7 +278,7 @@ test('link review requires approved school roles, both test-only flags and exact
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('cache-control'), 'no-store');
       assert.deepEqual(await response.json(), {
-        parent: { uid: 'parent-1' }, student: { uid: 'student-1' }, currentLink: null
+        parent: { uid: 'parent-1' }, parentRecord: null, student: { uid: 'student-1' }, currentLink: null
       });
     }
     roles = { roles: [], module_roles: ['technician'] };
@@ -316,7 +319,7 @@ test('reviewing a deleted Firebase parent still permits staff to inspect existin
     data: () => ({ active: true, studentIds: ['student-1'] })
   }) }) }) };
   assert.deepEqual(await reviewParentLink(auth, db, 'deleted-parent', 'student-1'), {
-    parent: null, student: null, currentLink: { active: true, studentIds: ['student-1'] }
+    parent: null, parentRecord: null, student: null, currentLink: { active: true, studentIds: ['student-1'] }
   });
 });
 
@@ -358,7 +361,7 @@ test('link changes atomically audit one reviewed child without reactivating othe
   const student = { uid: 'student-1', name: 'Student', email: null, role: 'student', isActive: true };
   const review = (link) => ({
     parentUid: 'parent-1', studentUid: 'student-1', parentHash: reviewDigest(parent),
-    studentHash: reviewDigest(student), linkHash: reviewDigest(link)
+    parentRecordHash: reviewDigest(null), studentHash: reviewDigest(student), linkHash: reviewDigest(link)
   });
   const previous = { active: true, studentIds: ['student-2'] };
   const next = { active: true, studentIds: ['student-2', 'student-1'] };
@@ -399,6 +402,15 @@ test('link changes atomically audit one reviewed child without reactivating othe
   assert.equal(visible[0].report, 'Allowed');
   await changeParentLink(auth, db, review(first), 'revoke', 'staff-1', 'event-8');
   assert.equal(await readParentReports(db, 'parent-1'), null);
+  const empty = { active: false, studentIds: [] };
+  records.set('users/parent-1', { role: 'student' });
+  const reviewedStudentParent = { ...review(empty), parentRecordHash: reviewDigest({ role: 'student' }) };
+  await assert.rejects(changeParentLink(auth, db, reviewedStudentParent, 'approve', 'staff-1', 'event-9'), { code: 'link-review-conflict' });
+  records.set('users/parent-1', { role: 'parent' });
+  await assert.rejects(changeParentLink(auth, db, reviewedStudentParent, 'approve', 'staff-1', 'event-10'), { code: 'link-review-conflict' });
+  const reviewedParent = { ...review(empty), parentRecordHash: reviewDigest({ role: 'parent' }) };
+  assert.deepEqual(await changeParentLink(auth, db, reviewedParent, 'approve', 'staff-1', 'event-11'),
+    { active: true, studentIds: ['student-1'] });
 });
 
 test('link change requires a fresh session-bound review, role, explicit confirmation and test-only flags', async () => {
@@ -416,7 +428,7 @@ test('link change requires a fresh session-bound review, role, explicit confirma
   app.use('/international-school', createInternationalSchoolRouter({
     env, authorise: async () => roles,
     service: {
-      reviewParentLink: async () => ({ parent: null, student: null, currentLink: null }),
+      reviewParentLink: async () => ({ parent: null, parentRecord: null, student: null, currentLink: null }),
       changeParentLink: async (review, action, actor, auditId) => {
         calls.push({ review, action, actor, auditId });
         return { active: true, studentIds: ['student-1'] };
@@ -426,6 +438,7 @@ test('link change requires a fresh session-bound review, role, explicit confirma
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
+
   const base = `http://127.0.0.1:${server.address().port}/international-school`;
   const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const review = async () => (await (await post('/parent-link-review', { parentUid: 'parent-1', studentUid: 'student-1' })).json()).reviewToken;
@@ -455,6 +468,47 @@ test('link change requires a fresh session-bound review, role, explicit confirma
     session.internationalLinkReview.expiresAt = Date.now() - 1;
     assert.equal((await post('/parent-link-change', { action: 'revoke', confirmed: true, reviewToken: expired })).status, 403);
     assert.equal(calls.length, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('test review page requires approved staff, review flag and test project', async () => {
+  const env = {
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_LINK_REVIEW_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
+  };
+  let user = { id: 'staff-1' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', require('path').join(__dirname, '..', 'views'));
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({ env, authorise: async () => roles }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  try {
+    const page = await fetch(`${base}/parent-links`);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('cache-control'), 'no-store');
+    assert.match(await page.text(), /independently verified/);
+    assert.equal((await fetch(`${base}/parent-links.js`)).status, 200);
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await fetch(`${base}/parent-links`)).status, 403);
+    assert.equal((await fetch(`${base}/parent-links.js`)).status, 403);
+    user = null;
+    const signIn = await fetch(`${base}/parent-links`, { redirect: 'manual' });
+    assert.equal(signIn.status, 302);
+    assert.match(signIn.headers.get('location'), /^\/auth\/google\?next=/);
+    user = { id: 'staff-1' };
+    roles = { roles: [], module_roles: ['teacher'] };
+    env.INTERNATIONAL_LINK_REVIEW_ENABLED = 'false';
+    assert.equal((await fetch(`${base}/parent-links`)).status, 503);
+    env.INTERNATIONAL_LINK_REVIEW_ENABLED = 'true';
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'live-project';
+    assert.equal((await fetch(`${base}/parent-links`)).status, 503);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

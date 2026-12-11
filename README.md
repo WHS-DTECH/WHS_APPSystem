@@ -4269,14 +4269,14 @@ The experimental `/international-school/reports` endpoint is also disabled by
 default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABLED`
 set to `true`, it rechecks the signed-in school account and permits only Global
 ADMIN, International Lead Teachers and International Teachers to read test
-reports, including drafts. It does not yet provide student access, report
-editing or a usable identity-link interface.
+reports, including drafts. It does not yet provide student access or report
+editing.
 
 For synthetic test-project review only, the independently disabled
 `INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only
 `POST /international-school/parent-link-review`. It requires the school API
 flag and exact parent and student Firebase IDs in JSON. It returns the parent
-Firebase account status, selected student identity fields and current link,
+Firebase account status, historical parent role, selected student identity fields and current link,
 without returning passwords or changing any records. Existing student fields
 are unverified historical data, not proof of a relationship. Staff must verify
 the relationship independently; this endpoint does not suggest matches or change
@@ -4301,11 +4301,14 @@ Each successful change and its audit entry in `international_parent_link_audit`
 are committed together in one Firestore transaction. Audit entries contain the
 staff user ID, parent and student IDs, action, previous and new link state,
 confirmation and server timestamp. The service account can modify Firestore,
-so this is not a tamper-proof audit log. The review and write APIs have no
-interface or live Firebase end-to-end test yet. They require appropriately
-scoped Firebase Authentication user-read and Firestore permissions. Keep all
-three flags off outside isolated synthetic testing; do not enable production
-data or relax the live deny-all rules.
+so this is not a tamper-proof audit log. A test-only interface is available at
+`/international-school/parent-links` when the school and review flags are
+enabled; writing additionally requires the write flag. Sign in with an
+authorised school account first. The interface and APIs have not yet been
+tested end-to-end against Firebase. They require appropriately scoped Firebase
+Authentication user-read and Firestore permissions. Keep all three flags off
+outside isolated synthetic testing; do not enable production data or relax the
+live deny-all rules.
 
 ## Workshop module
 
