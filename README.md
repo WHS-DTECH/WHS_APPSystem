@@ -4273,6 +4273,18 @@ reports, including drafts. It does not yet provide student access, report
 editing or identity-link management. The same three roles may approve or revoke
 identity links once that reviewed workflow has been implemented.
 
+For synthetic test-project review only, the independently disabled
+`INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only
+`POST /international-school/parent-link-review`. It requires the school API
+flag and exact parent and student Firebase IDs in JSON. It returns the parent
+Firebase account status, selected student identity fields and current link,
+without returning passwords or changing any records. Existing student fields
+are unverified historical data, not proof of a relationship. Staff must verify
+the relationship independently; this endpoint neither suggests matches nor
+approves links. There is no review interface yet. It requires Firebase
+Authentication user-read permission in addition to Firestore read access. Do
+not enable it for production data.
+
 ## Workshop module
 
 The Workshop is the legacy Workshop site (public/workshop, legacy API in src/legacy/workshop) under /workshop, using the Google login. Admins and users given the Workshop Lead Teacher hub role (assign at /admin/users) can upload worksheets, lesson notes and planners; signed-in users can upload activities. Existing data is copied once from INTEGRATION_WORKSHOP_DATABASE_URL (guarded by workshop_legacy_import); new data goes to DATABASE_URL. Suggestion notification emails are sent through the framework's Google Gmail API (GOOGLE_GMAIL_* variables) to Admins and Workshop Lead Teachers; SITE_URL is used in the email links.
