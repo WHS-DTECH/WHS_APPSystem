@@ -22,7 +22,19 @@ function createFirebaseService(env) {
     || initializeApp({ credential: cert(account), projectId }, appName);
   return {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
-    reports: (uid) => readParentReports(getFirestore(app), uid)
+    reports: (uid) => readParentReports(getFirestore(app), uid),
+    staffReports: () => readStaffReports(getFirestore(app))
+  };
+}
+
+function reportFields(report) {
+  return {
+    studentId: report.studentId,
+    studentName: report.schuelerName,
+    month: report.monat,
+    year: report.jahr,
+    report: report.report,
+    timestamp: report.timestamp
   };
 }
 
@@ -39,17 +51,18 @@ async function readParentReports(db, uid) {
     for (const item of snapshot.docs) {
       const report = item.data();
       if (report.studentId !== studentId || report.abgegeben !== true) continue;
-      reports.push({
-        studentId,
-        studentName: report.schuelerName,
-        month: report.monat,
-        year: report.jahr,
-        report: report.report,
-        timestamp: report.timestamp
-      });
+      reports.push(reportFields(report));
     }
   }
   return reports;
+}
+
+async function readStaffReports(db) {
+  const snapshot = await db.collection('reports').get();
+  return snapshot.docs.map((item) => {
+    const report = item.data();
+    return { ...reportFields(report), submitted: report.abgegeben === true };
+  });
 }
 
 function createInternationalParentRouter({ env = process.env, service } = {}) {
@@ -87,4 +100,4 @@ function createInternationalParentRouter({ env = process.env, service } = {}) {
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports };
