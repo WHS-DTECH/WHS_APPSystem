@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, reviewParentLink } = require('../src/internationalParent');
+const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 
 async function withRouter(options, run) {
@@ -299,11 +299,162 @@ test('link review requires approved school roles, both test-only flags and exact
     assert.equal(calls, 3);
     env.INTERNATIONAL_SCHOOL_API_ENABLED = 'true';
     failure = Object.assign(new Error('private details'), { code: 'auth/user-not-found' });
-    assert.equal((await post(valid)).status, 404);
+    assert.equal((await post(valid)).status, 503);
     failure = new Error('private details');
     const failed = await post(valid);
     assert.equal(failed.status, 503);
     assert.doesNotMatch(await failed.text(), /private details/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('reviewing a deleted Firebase parent still permits staff to inspect existing links', async () => {
+  const auth = { getUser: async () => { throw Object.assign(new Error('missing'), { code: 'auth/user-not-found' }); } };
+  const db = { collection: (name) => ({ doc: () => ({ get: async () => ({
+    exists: name === 'international_parent_links',
+    data: () => ({ active: true, studentIds: ['student-1'] })
+  }) }) }) };
+  assert.deepEqual(await reviewParentLink(auth, db, 'deleted-parent', 'student-1'), {
+    parent: null, student: null, currentLink: { active: true, studentIds: ['student-1'] }
+  });
+});
+
+test('link changes atomically audit one reviewed child without reactivating other links', async () => {
+  const records = new Map([
+    ['users/student-1', { name: 'Student', role: 'student', isActive: true }],
+    ['international_parent_links/parent-1', { active: true, studentIds: ['student-2'] }]
+  ]);
+  let failAudit = false;
+  const db = {
+    collection: (name) => ({
+      doc: (id) => ({
+        key: `${name}/${id}`,
+        get: async () => ({ exists: records.has(`${name}/${id}`), data: () => records.get(`${name}/${id}`) })
+      }),
+      where: (field, operator, value) => ({ get: async () => ({ docs: [
+        { data: () => ({ studentId: value, report: 'Allowed', abgegeben: true }) },
+        { data: () => ({ studentId: 'student-2', report: 'Other', abgegeben: true }) }
+      ] }) })
+    }),
+    runTransaction: async (run) => {
+      const writes = [];
+      const transaction = {
+        get: async (ref) => ({ exists: records.has(ref.key), data: () => records.get(ref.key) }),
+        set: (ref, value) => writes.push([ref.key, value]),
+        create: (ref, value) => {
+          if (failAudit) throw new Error('audit unavailable');
+          writes.push([ref.key, value]);
+        }
+      };
+      const result = await run(transaction);
+      for (const [ref, value] of writes) records.set(ref, value);
+      return result;
+    }
+  };
+  let account = { uid: 'parent-1', email: 'parent@example.org', emailVerified: true, disabled: false };
+  const auth = { getUser: async () => account };
+  const parent = { ...account };
+  const student = { uid: 'student-1', name: 'Student', email: null, role: 'student', isActive: true };
+  const review = (link) => ({
+    parentUid: 'parent-1', studentUid: 'student-1', parentHash: reviewDigest(parent),
+    studentHash: reviewDigest(student), linkHash: reviewDigest(link)
+  });
+  const previous = { active: true, studentIds: ['student-2'] };
+  const next = { active: true, studentIds: ['student-2', 'student-1'] };
+  failAudit = true;
+  await assert.rejects(changeParentLink(auth, db, review(previous), 'approve', 'staff-1', 'event-1'), /audit unavailable/);
+  assert.deepEqual(records.get('international_parent_links/parent-1'), previous);
+  assert.equal(records.has('international_parent_link_audit/event-1'), false);
+  failAudit = false;
+  assert.deepEqual(await changeParentLink(auth, db, review(previous), 'approve', 'staff-1', 'event-1'), next);
+  const audit = records.get('international_parent_link_audit/event-1');
+  assert.deepEqual({ actorId: audit.actorId, action: audit.action, parentUid: audit.parentUid,
+    studentUid: audit.studentUid, previous: audit.previous, next: audit.next, reviewConfirmed: audit.reviewConfirmed,
+    relationshipVerified: audit.relationshipVerified },
+  { actorId: 'staff-1', action: 'approve', parentUid: 'parent-1', studentUid: 'student-1',
+    previous, next, reviewConfirmed: true, relationshipVerified: true });
+  await assert.rejects(changeParentLink(auth, db, review(previous), 'approve', 'staff-1', 'event-2'), { code: 'link-review-conflict' });
+  await assert.rejects(changeParentLink(auth, db, review(next), 'revoke', 'staff-1', 'event-1'), { code: 'link-review-conflict' });
+  account = null;
+  assert.deepEqual(await changeParentLink(auth, db, review(next), 'revoke', 'staff-1', 'event-2'), previous);
+  const inactive = { active: false, studentIds: ['student-2'] };
+  records.set('international_parent_links/parent-1', inactive);
+  account = parent;
+  await assert.rejects(changeParentLink(auth, db, review(inactive), 'approve', 'staff-1', 'event-3'), { code: 'link-review-conflict' });
+  assert.deepEqual(records.get('international_parent_links/parent-1'), inactive);
+  account = { ...parent, disabled: true };
+  await assert.rejects(changeParentLink(auth, db, review(inactive), 'approve', 'staff-1', 'event-4'), { code: 'link-review-conflict' });
+  records.delete('international_parent_links/parent-1');
+  records.set('users/parent-1', { role: 'student' });
+  account = parent;
+  await assert.rejects(changeParentLink(auth, db, review(null), 'approve', 'staff-1', 'event-5'), { code: 'link-review-conflict' });
+  records.delete('users/parent-1');
+  records.set('users/student-1', { name: 'Student', role: 'student', isActive: false });
+  await assert.rejects(changeParentLink(auth, db, review(null), 'approve', 'staff-1', 'event-6'), { code: 'link-review-conflict' });
+  records.set('users/student-1', { name: 'Student', role: 'student', isActive: true });
+  const first = await changeParentLink(auth, db, review(null), 'approve', 'staff-1', 'event-7');
+  const visible = await readParentReports(db, 'parent-1');
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].report, 'Allowed');
+  await changeParentLink(auth, db, review(first), 'revoke', 'staff-1', 'event-8');
+  assert.equal(await readParentReports(db, 'parent-1'), null);
+});
+
+test('link change requires a fresh session-bound review, role, explicit confirmation and test-only flags', async () => {
+  const env = {
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_LINK_REVIEW_ENABLED: 'true',
+    INTERNATIONAL_LINK_WRITE_ENABLED: 'true', INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
+  };
+  let user = { id: 'staff-1' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  const session = {};
+  const calls = [];
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; req.session = session; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env, authorise: async () => roles,
+    service: {
+      reviewParentLink: async () => ({ parent: null, student: null, currentLink: null }),
+      changeParentLink: async (review, action, actor, auditId) => {
+        calls.push({ review, action, actor, auditId });
+        return { active: true, studentIds: ['student-1'] };
+      }
+    }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const review = async () => (await (await post('/parent-link-review', { parentUid: 'parent-1', studentUid: 'student-1' })).json()).reviewToken;
+  try {
+    assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, reviewToken: 'invalid' })).status, 403);
+    const token = await review();
+    assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: false, reviewToken: token })).status, 403);
+    assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, reviewToken: 'invalid' })).status, 403);
+    assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, reviewToken: token })).status, 403);
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, relationshipVerified: true, reviewToken: token })).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    user = { id: 'different-staff' };
+    assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, relationshipVerified: true, reviewToken: token })).status, 403);
+    user = { id: 'staff-1' };
+    env.INTERNATIONAL_LINK_WRITE_ENABLED = 'false';
+    assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, relationshipVerified: true, reviewToken: token })).status, 503);
+    env.INTERNATIONAL_LINK_WRITE_ENABLED = 'true';
+    const result = await post('/parent-link-change', { action: 'approve', confirmed: true, relationshipVerified: true, reviewToken: token });
+    assert.equal(result.status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].actor, 'staff-1');
+    assert.equal(calls[0].review.studentUid, 'student-1');
+    assert.match(calls[0].auditId, /^[0-9a-f]{64}$/);
+    assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, reviewToken: token })).status, 403);
+    const expired = await review();
+    session.internationalLinkReview.expiresAt = Date.now() - 1;
+    assert.equal((await post('/parent-link-change', { action: 'revoke', confirmed: true, reviewToken: expired })).status, 403);
+    assert.equal(calls.length, 1);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

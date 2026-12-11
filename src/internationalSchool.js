@@ -1,6 +1,7 @@
 const express = require('express');
+const crypto = require('crypto');
 const { authorisedModuleUser } = require('./moduleIdentity');
-const { createFirebaseService } = require('./internationalParent');
+const { createFirebaseService, reviewDigest } = require('./internationalParent');
 
 function createInternationalSchoolRouter({ env = process.env, authorise = authorisedModuleUser, service } = {}) {
   const router = express.Router();
@@ -46,11 +47,48 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     try {
       if (!firebase) firebase = createFirebaseService(env);
       const review = await firebase.reviewParentLink(req.body.parentUid, req.body.studentUid);
+      if (env.INTERNATIONAL_LINK_WRITE_ENABLED === 'true') {
+        if (!req.session) return res.status(503).json({ error: 'International link review is temporarily unavailable.' });
+        const token = crypto.randomBytes(32).toString('hex');
+        req.session.internationalLinkReview = {
+          token, actorId: req.user.id, parentUid: req.body.parentUid, studentUid: req.body.studentUid,
+          parentHash: reviewDigest(review.parent), studentHash: reviewDigest(review.student),
+          linkHash: reviewDigest(review.currentLink), expiresAt: Date.now() + 10 * 60 * 1000
+        };
+        return res.json({ ...review, reviewToken: token });
+      }
       return res.json(review);
     } catch (error) {
-      if (error.code === 'auth/user-not-found') return res.status(404).json({ error: 'Parent account not found.' });
       console.error('[international-school] Unable to load link review.');
       return res.status(503).json({ error: 'International link review is temporarily unavailable.' });
+    }
+  });
+  router.post('/parent-link-change', async (req, res) => {
+    if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true' || env.INTERNATIONAL_LINK_WRITE_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International link changes are not available.' });
+    }
+    const pending = req.session?.internationalLinkReview;
+    const token = typeof req.body?.reviewToken === 'string' ? req.body.reviewToken : '';
+    const supplied = Buffer.from(token);
+    const expected = Buffer.from(pending?.token || '');
+    if (!req.is('application/json') || !pending || pending.actorId !== req.user.id || pending.expiresAt <= Date.now() ||
+        !expected.length || supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected) ||
+        req.body.confirmed !== true || !['approve', 'revoke'].includes(req.body.action) ||
+        (req.body.action === 'approve' && req.body.relationshipVerified !== true)) {
+      return res.status(403).json({ error: 'Review and explicitly confirm this link change again.' });
+    }
+    delete req.session.internationalLinkReview;
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      const auditId = crypto.createHash('sha256').update(token).digest('hex');
+      const link = await firebase.changeParentLink(pending, req.body.action, req.user.id, auditId);
+      return res.json({ currentLink: link });
+    } catch (error) {
+      if (error.code === 'link-review-conflict') {
+        return res.status(409).json({ error: 'The link or account changed, or this action is not allowed. Review it again.' });
+      }
+      console.error('[international-school] Unable to change parent link.');
+      return res.status(503).json({ error: 'International link change is temporarily unavailable.' });
     }
   });
   return router;

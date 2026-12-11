@@ -4270,8 +4270,7 @@ default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABL
 set to `true`, it rechecks the signed-in school account and permits only Global
 ADMIN, International Lead Teachers and International Teachers to read test
 reports, including drafts. It does not yet provide student access, report
-editing or identity-link management. The same three roles may approve or revoke
-identity links once that reviewed workflow has been implemented.
+editing or a usable identity-link interface.
 
 For synthetic test-project review only, the independently disabled
 `INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only
@@ -4280,10 +4279,33 @@ flag and exact parent and student Firebase IDs in JSON. It returns the parent
 Firebase account status, selected student identity fields and current link,
 without returning passwords or changing any records. Existing student fields
 are unverified historical data, not proof of a relationship. Staff must verify
-the relationship independently; this endpoint neither suggests matches nor
-approves links. There is no review interface yet. It requires Firebase
-Authentication user-read permission in addition to Firestore read access. Do
-not enable it for production data.
+the relationship independently; this endpoint does not suggest matches or change
+links. A deleted parent account is shown as null so existing links can still be
+reviewed for revocation.
+
+The separately disabled `INTERNATIONAL_LINK_WRITE_ENABLED` flag adds a
+10-minute, session-bound `reviewToken` to the review response. A school
+administrator, International Lead Teacher or International Teacher may then
+send JSON to `POST /international-school/parent-link-change` with that token,
+`action` of `approve` or `revoke`, and `confirmed: true`. Approval additionally
+requires `relationshipVerified: true`: this is the staff member's explicit
+attestation of independent verification, not an automatic identity match.
+Approval requires a verified, enabled non-school parent account and an active
+student record. An existing parent user document must have role `parent`.
+Revocation works even if the parent account was deleted. A link that no longer
+matches the review, an expired token or a changed staff role prevents a change.
+Approval also rechecks the parent and student details; approving an inactive
+link cannot reactivate other children.
+
+Each successful change and its audit entry in `international_parent_link_audit`
+are committed together in one Firestore transaction. Audit entries contain the
+staff user ID, parent and student IDs, action, previous and new link state,
+confirmation and server timestamp. The service account can modify Firestore,
+so this is not a tamper-proof audit log. The review and write APIs have no
+interface or live Firebase end-to-end test yet. They require appropriately
+scoped Firebase Authentication user-read and Firestore permissions. Keep all
+three flags off outside isolated synthetic testing; do not enable production
+data or relax the live deny-all rules.
 
 ## Workshop module
 
