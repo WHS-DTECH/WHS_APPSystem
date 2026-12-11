@@ -4262,8 +4262,7 @@ revoked and disabled Firebase accounts. A separate synthetic test used real
 Firestore records to check two-child isolation, reviewed link approval and
 revocation, and corresponding audit entries. That test simulated the school
 session and parent token verification. This does not establish production
-readiness: the complete sign-in and email-verification workflows still need
-end-to-end testing.
+readiness: the complete integration still needs end-to-end testing.
 The separately disabled test parent page at `/international-parent/signin`
 requires `INTERNATIONAL_PARENT_API_ENABLED=true`,
 `INTERNATIONAL_PARENT_WEB_ENABLED=true`,
@@ -4274,8 +4273,13 @@ and a fingerprint update. Firebase web API keys are client-visible, not
 service-account credentials. Do not configure the live project's key.
 The browser sends the password directly to Firebase, keeps sign-in in memory,
 offers verification email and refresh, and requests reports only after email
-verification. This page is for synthetic accounts only; it has not been
-validated with a real verification email or approved for production.
+verification. This page is for test accounts only; it has not been
+approved for production. A temporary test-project account received and completed
+a real verification email; the page refreshed its verified state, and an
+unlinked account was denied reports. This local test verified the Firebase
+token signature but simulated the unlinked report lookup and did not check
+revocation. The temporary account was deleted afterwards. It does not replace
+an end-to-end test of the deployed service and real reviewed links.
 
 The existing passwords stored in the live database, account resets, reviewed
 identity links, staff access, and a complete International integration remain
