@@ -1,7 +1,8 @@
 const express = require('express');
+const crypto = require('crypto');
 const { cert, getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { getFirestore } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const AUTH_FAILURES = new Set([
   'auth/argument-error', 'auth/id-token-expired', 'auth/id-token-revoked',
@@ -24,7 +25,9 @@ function createFirebaseService(env) {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
     reports: (uid) => readParentReports(getFirestore(app), uid),
     staffReports: () => readStaffReports(getFirestore(app)),
-    reviewParentLink: (parentUid, studentUid) => reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid)
+    reviewParentLink: (parentUid, studentUid) => reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid),
+    changeParentLink: (review, action, actorId, auditId) =>
+      changeParentLink(getAuth(app), getFirestore(app), review, action, actorId, auditId)
   };
 }
 
@@ -66,34 +69,107 @@ async function readStaffReports(db) {
   });
 }
 
+function studentFields(snapshot, uid) {
+  if (!snapshot.exists) return null;
+  const student = snapshot.data();
+  return {
+    uid,
+    name: typeof student.name === 'string' ? student.name : null,
+    email: typeof student.email === 'string' ? student.email : null,
+    role: typeof student.role === 'string' ? student.role : null,
+    isActive: typeof student.isActive === 'boolean' ? student.isActive : null
+  };
+}
+
+function linkFields(snapshot) {
+  if (!snapshot.exists) return null;
+  const link = snapshot.data();
+  if (!link || typeof link.active !== 'boolean' || !Array.isArray(link.studentIds) ||
+      !link.studentIds.every((id) => typeof id === 'string' && id.length > 0)) {
+    throw new Error('Invalid International parent link.');
+  }
+  return { active: link.active, studentIds: link.studentIds };
+}
+
+async function parentFields(auth, uid) {
+  let parent;
+  try { parent = await auth.getUser(uid); }
+  catch (error) {
+    if (error.code === 'auth/user-not-found') return null;
+    throw error;
+  }
+  return {
+    uid: parent.uid,
+    email: typeof parent.email === 'string' ? parent.email : null,
+    emailVerified: parent.emailVerified === true,
+    disabled: parent.disabled === true
+  };
+}
+
 async function reviewParentLink(auth, db, parentUid, studentUid) {
   const [parent, studentDoc, linkDoc] = await Promise.all([
-    auth.getUser(parentUid),
+    parentFields(auth, parentUid),
     db.collection('users').doc(studentUid).get(),
     db.collection('international_parent_links').doc(parentUid).get()
   ]);
-  const student = studentDoc.exists ? studentDoc.data() : null;
-  const link = linkDoc.exists ? linkDoc.data() : null;
-  if (link && (typeof link.active !== 'boolean' || !Array.isArray(link.studentIds) ||
-      !link.studentIds.every((id) => typeof id === 'string' && id.length > 0))) {
-    throw new Error('Invalid International parent link.');
-  }
   return {
-    parent: {
-      uid: parent.uid,
-      email: typeof parent.email === 'string' ? parent.email : null,
-      emailVerified: parent.emailVerified === true,
-      disabled: parent.disabled === true
-    },
-    student: student ? {
-      uid: studentUid,
-      name: typeof student.name === 'string' ? student.name : null,
-      email: typeof student.email === 'string' ? student.email : null,
-      role: typeof student.role === 'string' ? student.role : null,
-      isActive: typeof student.isActive === 'boolean' ? student.isActive : null
-    } : null,
-    currentLink: link ? { active: link.active, studentIds: link.studentIds } : null
+    parent,
+    student: studentFields(studentDoc, studentUid),
+    currentLink: linkFields(linkDoc)
   };
+}
+
+function linkConflict() {
+  return Object.assign(new Error('International link review is no longer current.'), { code: 'link-review-conflict' });
+}
+
+function reviewDigest(value) {
+  return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+async function changeParentLink(auth, db, review, action, actorId, auditId) {
+  const { parentUid, studentUid, parentHash, studentHash, linkHash } = review;
+  if (action !== 'approve' && action !== 'revoke') throw new Error('Invalid International link action.');
+  if (action === 'approve') {
+    const currentParent = await parentFields(auth, parentUid);
+    const email = currentParent?.email?.trim().toLowerCase();
+    if (parentUid === studentUid || !currentParent || reviewDigest(currentParent) !== parentHash ||
+        !currentParent.emailVerified || currentParent.disabled || !email || email.endsWith('@westlandhigh.school.nz')) {
+      throw linkConflict();
+    }
+  }
+  const linkRef = db.collection('international_parent_links').doc(parentUid);
+  const studentRef = db.collection('users').doc(studentUid);
+  const parentRef = db.collection('users').doc(parentUid);
+  const auditRef = db.collection('international_parent_link_audit').doc(auditId);
+  return db.runTransaction(async (transaction) => {
+    const [linkDoc, studentDoc, parentDoc, auditDoc] = await Promise.all([
+      transaction.get(linkRef), transaction.get(studentRef), transaction.get(parentRef), transaction.get(auditRef)
+    ]);
+    const previous = linkFields(linkDoc);
+    if (auditDoc.exists || reviewDigest(previous) !== linkHash) throw linkConflict();
+    const ids = previous?.studentIds || [];
+    let next;
+    if (action === 'approve') {
+      const currentStudent = studentFields(studentDoc, studentUid);
+      if (!currentStudent || reviewDigest(currentStudent) !== studentHash ||
+          (parentDoc.exists && parentDoc.data().role !== 'parent') ||
+          currentStudent.role !== 'student' || currentStudent.isActive !== true ||
+          (previous?.active && ids.includes(studentUid)) ||
+          (previous && !previous.active && ids.some((id) => id !== studentUid))) throw linkConflict();
+      next = { active: true, studentIds: ids.includes(studentUid) ? ids : [...ids, studentUid] };
+    } else {
+      if (!previous || !ids.includes(studentUid)) throw linkConflict();
+      const remaining = ids.filter((id) => id !== studentUid);
+      next = { active: previous.active && remaining.length > 0, studentIds: remaining };
+    }
+    transaction.set(linkRef, next, { merge: true });
+    transaction.create(auditRef, {
+      actorId, parentUid, studentUid, action, previous, next,
+      reviewConfirmed: true, relationshipVerified: action === 'approve', createdAt: FieldValue.serverTimestamp()
+    });
+    return next;
+  });
 }
 
 function createInternationalParentRouter({ env = process.env, service } = {}) {
@@ -131,4 +207,4 @@ function createInternationalParentRouter({ env = process.env, service } = {}) {
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, reviewParentLink };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, reviewParentLink, changeParentLink, reviewDigest };
