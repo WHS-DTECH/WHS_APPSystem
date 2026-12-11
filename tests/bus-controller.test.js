@@ -297,6 +297,9 @@ test('Running Firebase page shows the off-site user steps to ADMIN only', async 
     assert.match(html, /<code>role<\/code>: <code>westroad<\/code>/);
     assert.match(html, /console\.firebase\.google\.com\/project\/whsbuscontroller\/authentication\/users/);
     assert.match(html, /console\.firebase\.google\.com\/project\/whsbuscontroller\/database\/whsbuscontroller-default-rtdb\/data/);
+    assert.match(html, /console\.firebase\.google\.com\/project\/whsinternational\/authentication\/users/);
+    assert.match(html, /console\.firebase\.google\.com\/project\/whsinternational\/firestore\/data/);
+    assert.match(html, /existing International service has not yet been integrated/);
     assert.notEqual((await fetch(url, { redirect: 'manual', headers: { 'x-user': 'lead' } })).status, 200);
   } finally {
     await new Promise((resolve) => listener.close(resolve));
