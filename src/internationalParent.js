@@ -29,6 +29,7 @@ function createFirebaseService(env) {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
     reports: (uid) => readParentReports(getFirestore(app), uid),
     staffReports: () => readStaffReports(getFirestore(app)),
+    studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
     reviewParentLink: (parentUid, studentUid) => reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid),
     changeParentLink: (review, action, actorId, auditId) =>
       changeParentLink(getAuth(app), getFirestore(app), review, action, actorId, auditId)
@@ -83,6 +84,10 @@ function studentFields(snapshot, uid) {
     role: typeof student.role === 'string' ? student.role : null,
     isActive: typeof student.isActive === 'boolean' ? student.isActive : null
   };
+}
+
+async function readStudentRecord(db, uid) {
+  return studentFields(await db.collection('users').doc(uid).get(), uid);
 }
 
 function parentRecordFields(snapshot) {
@@ -242,4 +247,4 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, reviewParentLink, changeParentLink, reviewDigest };
