@@ -4289,8 +4289,8 @@ The experimental `/international-school/reports` endpoint is also disabled by
 default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABLED`
 set to `true`, it rechecks the signed-in school account and permits only Global
 ADMIN, International Lead Teachers and International Teachers to read test
-reports, including drafts. It does not yet provide student access or report
-editing. The read-only `/international-school/reports-view` page uses the
+reports, including drafts. This staff endpoint does not provide report editing.
+The read-only `/international-school/reports-view` page uses the
 same test-project and staff-role checks and loads reports only when requested.
 
 For the same authorised staff, the independently disabled
@@ -4322,9 +4322,23 @@ revocation, inactive students and concurrent competing approvals. The
 synthetic records were removed afterwards. These tests called the transaction
 functions directly; they did not test a real school session or the deployed
 interface.
-These test links do not grant student access. Students are intended to submit
-their own reports and view their own submitted history after further security
-and end-to-end testing.
+The separately disabled `/international-student/` test page lets an active
+Global Control student with an approved test identity link view their own
+submitted history. It requires `INTERNATIONAL_SCHOOL_API_ENABLED=true` and
+`INTERNATIONAL_STUDENT_REPORTS_ENABLED=true`, as well as the test project.
+Every request rechecks the Core Student role and active account; report reads
+and writes also check both Firestore link indexes and the active historical
+student record. Core and Firestore checks cannot be atomic.
+
+`INTERNATIONAL_STUDENT_REPORT_WRITE_ENABLED=true` separately enables test
+submissions. The server checks the existing staff-controlled reporting window,
+preserves the original Firebase student ID, and atomically rejects closed or
+changed periods, conflicting records and duplicate submissions. Submitted
+reports remain visible to explicitly linked parents through the parent test
+endpoint. This student flow has only been checked with mocks and a synthetic
+browser session, not real Firestore, a real Global Control student session or
+the deployed service. Both student flags default off; do not enable live access
+before the outstanding privacy remediation and end-to-end review.
 
 For synthetic test-project review only, the independently disabled
 `INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only

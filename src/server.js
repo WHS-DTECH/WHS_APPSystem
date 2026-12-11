@@ -48,6 +48,7 @@ const { createTypingAttendanceRouter } = require('./modules/typingAttendance');
 const { createBusControllerRouter, renderFirebaseUsers } = require('./busController');
 const { createInternationalParentRouter } = require('./internationalParent');
 const { createInternationalSchoolRouter } = require('./internationalSchool');
+const { createInternationalStudentRouter } = require('./internationalStudent');
 const { createTeacherPlannerMcpRouter } = require('./teacherPlannerMcp');
 const { createStudentTrackerMcpRouter } = require('./studentTrackerMcp');
 const { createTechnologyHubMcpRouter } = require('./technologyHubMcp');
@@ -104,6 +105,7 @@ app.use(createAssessmentManagerMcpRouter());
 app.use(createLearningAreaManagerMcpRouter());
 app.use('/international-parent', createInternationalParentRouter());
 app.use('/international-school', createInternationalSchoolRouter());
+app.use('/international-student', createInternationalStudentRouter());
 // Must come after the session middleware so it sees the response before the session writes the headers.
 app.use(injectGlobalNav);
 
