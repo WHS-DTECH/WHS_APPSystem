@@ -4258,9 +4258,12 @@ Links must be managed by trusted administrators, never by Firebase clients.
 Firestore client rules must remain deny-all; the server's Firebase service
 account bypasses those rules and must have only the permissions it needs.
 The test-project endpoint has been exercised with synthetic verified, unlinked,
-revoked and disabled Firebase accounts. This does not establish production
-readiness: cross-child isolation and the email-verification and link-management
-workflows still need end-to-end testing.
+revoked and disabled Firebase accounts. A separate synthetic test used real
+Firestore records to check two-child isolation, reviewed link approval and
+revocation, and corresponding audit entries. That test simulated the school
+session and parent token verification. This does not establish production
+readiness: the complete sign-in and email-verification workflows still need
+end-to-end testing.
 The existing passwords stored in the live database, account resets, reviewed
 identity links, staff access, and a complete International integration remain
 required before any cutover.
@@ -4304,11 +4307,14 @@ confirmation and server timestamp. The service account can modify Firestore,
 so this is not a tamper-proof audit log. A test-only interface is available at
 `/international-school/parent-links` when the school and review flags are
 enabled; writing additionally requires the write flag. Sign in with an
-authorised school account first. The interface and APIs have not yet been
-tested end-to-end against Firebase. They require appropriately scoped Firebase
-Authentication user-read and Firestore permissions. Keep all three flags off
-outside isolated synthetic testing; do not enable production data or relax the
-live deny-all rules.
+authorised school account first. The API link workflow has been tested with
+synthetic accounts and real Firebase Auth lookups and Firestore transactions;
+the school session and parent token verification were simulated, and no
+verification email was sent. The interface was separately tested in a browser
+with synthetic data. Full end-to-end testing remains outstanding. The APIs
+require appropriately scoped Firebase Authentication user-read and Firestore
+permissions. Keep all three flags off outside isolated synthetic testing; do
+not enable production data or relax the live deny-all rules.
 
 ## Workshop module
 
