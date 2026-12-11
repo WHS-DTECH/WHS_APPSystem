@@ -4248,6 +4248,23 @@ Firestore consoles. International remains a separate service until its
 integration and identity mapping are complete; the links do not change accounts
 or data. Access to the International project requires Firebase permissions.
 
+The experimental `/international-parent/reports` endpoint is disabled by
+default and supports only the isolated `whs-international-test` project. It is
+not the International integration and must not be used to restore live access.
+When enabled for synthetic testing, it checks a verified, non-school Firebase
+account and an active `international_parent_links/<Firebase UID>` document.
+Only submitted reports for its explicitly listed `studentIds` are returned.
+Links must be managed by trusted administrators, never by Firebase clients.
+Firestore client rules must remain deny-all; the server's Firebase service
+account bypasses those rules and must have only the permissions it needs.
+The test-project endpoint has been exercised with synthetic verified, unlinked,
+revoked and disabled Firebase accounts. This does not establish production
+readiness: cross-child isolation and the email-verification and link-management
+workflows still need end-to-end testing.
+The existing passwords stored in the live database, account resets, reviewed
+identity links, staff access, and a complete International integration remain
+required before any cutover.
+
 ## Workshop module
 
 The Workshop is the legacy Workshop site (public/workshop, legacy API in src/legacy/workshop) under /workshop, using the Google login. Admins and users given the Workshop Lead Teacher hub role (assign at /admin/users) can upload worksheets, lesson notes and planners; signed-in users can upload activities. Existing data is copied once from INTEGRATION_WORKSHOP_DATABASE_URL (guarded by workshop_legacy_import); new data goes to DATABASE_URL. Suggestion notification emails are sent through the framework's Google Gmail API (GOOGLE_GMAIL_* variables) to Admins and Workshop Lead Teachers; SITE_URL is used in the email links.
