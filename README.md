@@ -4264,6 +4264,19 @@ revocation, and corresponding audit entries. That test simulated the school
 session and parent token verification. This does not establish production
 readiness: the complete sign-in and email-verification workflows still need
 end-to-end testing.
+The separately disabled test parent page at `/international-parent/signin`
+requires `INTERNATIONAL_PARENT_API_ENABLED=true`,
+`INTERNATIONAL_PARENT_WEB_ENABLED=true`,
+`INTERNATIONAL_FIREBASE_PROJECT_ID=whs-international-test`, and the test web
+API key in `INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY`. The key must match the
+verified test-key fingerprint in the server; a rotated key requires review
+and a fingerprint update. Firebase web API keys are client-visible, not
+service-account credentials. Do not configure the live project's key.
+The browser sends the password directly to Firebase, keeps sign-in in memory,
+offers verification email and refresh, and requests reports only after email
+verification. This page is for synthetic accounts only; it has not been
+validated with a real verification email or approved for production.
+
 The existing passwords stored in the live database, account resets, reviewed
 identity links, staff access, and a complete International integration remain
 required before any cutover.

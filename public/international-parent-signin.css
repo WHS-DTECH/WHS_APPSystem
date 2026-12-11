@@ -1,0 +1,5 @@
+#parent-signin input { max-width: 100%; }
+#parent-account [hidden] { display: none !important; }
+#parent-account, #parent-reports { overflow-wrap: anywhere; }
+#parent-report-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+#parent-report-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }

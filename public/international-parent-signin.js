@@ -1,0 +1,163 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import {
+  getAuth, setPersistence, inMemoryPersistence, signInWithEmailAndPassword,
+  sendEmailVerification, reload, signOut
+} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+
+const emailInput = document.getElementById('parent-email');
+const passwordInput = document.getElementById('parent-password');
+const login = document.getElementById('parent-login');
+const signinPanel = document.getElementById('parent-signin');
+const accountPanel = document.getElementById('parent-account');
+const emailDisplay = document.getElementById('parent-email-display');
+const verification = document.getElementById('parent-verification');
+const sendVerification = document.getElementById('parent-send-verification');
+const checkVerification = document.getElementById('parent-check-verification');
+const loadReports = document.getElementById('parent-load-reports');
+const logout = document.getElementById('parent-signout');
+const status = document.getElementById('parent-status');
+const reportsPanel = document.getElementById('parent-reports');
+const reportList = document.getElementById('parent-report-list');
+let auth;
+let user = null;
+let busy = false;
+
+function controls() {
+  login.disabled = !auth || busy;
+  emailInput.disabled = busy || Boolean(user);
+  passwordInput.disabled = busy || Boolean(user);
+  for (const button of [sendVerification, checkVerification, loadReports, logout]) button.disabled = busy;
+}
+
+function clearReports() {
+  reportList.replaceChildren();
+  reportsPanel.hidden = true;
+}
+
+function showAccount() {
+  signinPanel.hidden = Boolean(user);
+  accountPanel.hidden = !user;
+  verification.hidden = !user || user.emailVerified === true;
+  loadReports.hidden = !user || user.emailVerified !== true;
+  emailDisplay.textContent = user ? `Signed in: ${user.email}` : '';
+  controls();
+}
+
+async function run(action, failure) {
+  if (busy) return;
+  busy = true;
+  controls();
+  try { await action(); }
+  catch (error) {
+    status.textContent = error.code === 'auth/too-many-requests'
+      ? 'Too many attempts. Please wait and try again.' : failure;
+  } finally {
+    busy = false;
+    controls();
+  }
+}
+
+login.addEventListener('click', () => run(async () => {
+  const email = emailInput.value.trim();
+  if (!email || !emailInput.checkValidity() || !passwordInput.value) {
+    status.textContent = 'Enter a valid email address and password.';
+    return;
+  }
+  if (email.toLowerCase().endsWith('@westlandhigh.school.nz')) {
+    status.textContent = 'School accounts must use Global Control.';
+    return;
+  }
+  const password = passwordInput.value;
+  passwordInput.value = '';
+  status.textContent = 'Signing in to the test project...';
+  const credential = await signInWithEmailAndPassword(auth, email, password);
+  user = credential.user;
+  const actualEmail = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+  if (!actualEmail || actualEmail.endsWith('@westlandhigh.school.nz')) {
+    await signOut(auth);
+    user = null;
+    showAccount();
+    status.textContent = 'This account cannot use parent sign-in.';
+    return;
+  }
+  clearReports();
+  showAccount();
+  status.textContent = user.emailVerified
+    ? 'Your email is verified. Load submitted reports when ready.'
+    : 'Your email is not verified yet.';
+}, 'Sign-in failed. Check your details or try again later.'));
+
+for (const input of [emailInput, passwordInput]) {
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !login.disabled) { event.preventDefault(); login.click(); }
+  });
+}
+
+sendVerification.addEventListener('click', () => run(async () => {
+  if (!user || user.emailVerified) return;
+  await sendEmailVerification(user);
+  status.textContent = 'Verification email sent. Open it, then return and check your email.';
+}, 'The verification email could not be sent. Please try again later.'));
+
+checkVerification.addEventListener('click', () => run(async () => {
+  if (!user) return;
+  await reload(user);
+  if (user.emailVerified) await user.getIdToken(true);
+  clearReports();
+  showAccount();
+  status.textContent = user.emailVerified
+    ? 'Your email is verified. Load submitted reports when ready.'
+    : 'Your email is not verified yet. Open the verification message and try again.';
+}, 'Verification status could not be checked. Please try again.'));
+
+loadReports.addEventListener('click', () => run(async () => {
+  if (!user || !user.emailVerified) return;
+  clearReports();
+  const token = await user.getIdToken(true);
+  const response = await fetch('/international-parent/reports', {
+    headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit'
+  });
+  if (response.status === 403) {
+    status.textContent = 'This account does not currently have access to reports. Contact International staff.';
+    return;
+  }
+  if (!response.ok) throw new Error('Reports unavailable');
+  const result = await response.json();
+  if (!Array.isArray(result.reports)) throw new Error('Invalid reports response');
+  for (const report of result.reports) {
+    const article = document.createElement('article');
+    const heading = document.createElement('h3');
+    const content = document.createElement('pre');
+    const name = typeof report.studentName === 'string' && report.studentName ? report.studentName : 'Student';
+    const month = typeof report.month === 'string' || typeof report.month === 'number' ? report.month : '';
+    const year = typeof report.year === 'string' || typeof report.year === 'number' ? report.year : '';
+    heading.textContent = [name, month, year].filter(Boolean).join(' - ');
+    content.textContent = typeof report.report === 'string' ? report.report : 'Report content is unavailable.';
+    article.append(heading, content);
+    reportList.append(article);
+  }
+  reportsPanel.hidden = false;
+  status.textContent = result.reports.length ? 'Submitted reports loaded.' : 'No submitted reports are available.';
+}, 'Reports could not be loaded. Please try again.'));
+
+logout.addEventListener('click', () => run(async () => {
+  await signOut(auth);
+  user = null;
+  passwordInput.value = '';
+  clearReports();
+  showAccount();
+  status.textContent = 'Signed out of the test parent account.';
+}, 'Sign-out failed. Close this browser tab and try again.'));
+
+try {
+  const response = await fetch('/international-parent/web-config', { cache: 'no-store', credentials: 'omit' });
+  if (!response.ok) throw new Error('Test configuration unavailable');
+  auth = getAuth(initializeApp(await response.json(), 'international-parent-test'));
+  await setPersistence(auth, inMemoryPersistence);
+  status.textContent = 'Sign in with a test parent account.';
+  controls();
+} catch (error) {
+  auth = null;
+  status.textContent = 'Test parent sign-in is unavailable. Please try again later.';
+  controls();
+}
