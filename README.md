@@ -4290,8 +4290,20 @@ default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABL
 set to `true`, it rechecks the signed-in school account and permits only Global
 ADMIN, International Lead Teachers and International Teachers to read test
 reports, including drafts. This staff endpoint does not provide report editing.
-The read-only `/international-school/reports-view` page uses the
-same test-project and staff-role checks and loads reports only when requested.
+The `/international-school/reports-view` page uses the same test-project and
+staff-role checks and loads reports only when requested.
+
+The separately disabled `INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED`
+flag adds test reporting-period controls to that page. Global ADMIN,
+International Lead Teachers and International Teachers can explicitly confirm
+opening or closing a period. A change rechecks the reviewed Firestore document
+version and atomically records an audit entry; an already-open period must be
+closed before another is opened. Opening does not create empty reports or
+notify students. The audit is not tamper-proof against privileged Firebase
+administrators. Test changes require Firestore write permissions for the test
+service account; do not grant them to the live project for this test feature.
+This control has been tested with transaction mocks and a synthetic browser
+session, not real Firestore or a real school session.
 
 For the same authorised staff, the independently disabled
 `INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED` flag enables the

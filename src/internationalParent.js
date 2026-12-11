@@ -34,6 +34,9 @@ function createFirebaseService(env) {
     studentReports: (coreUserId) => readOwnStudentReports(getFirestore(app), coreUserId),
     submitStudentReport: (coreUserId, period, report) =>
       submitOwnStudentReport(getFirestore(app), coreUserId, period, report),
+    reportingPeriod: () => readReportingPeriod(getFirestore(app)),
+    changeReportingPeriod: (action, period, revision, actorId) =>
+      changeReportingPeriod(getFirestore(app), action, period, revision, actorId),
     changeStudentIdentityLink: (review, action, actorId, auditId) =>
       changeStudentIdentityLink(getFirestore(app), review, action, actorId, auditId),
     reviewParentLink: (parentUid, studentUid) => reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid),
@@ -177,6 +180,8 @@ const reportMonths = new Set([
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
 ]);
+const validReportingPeriod = (period) => period && reportMonths.has(period.month) &&
+  typeof period.year === 'string' && /^\d{4}$/.test(period.year);
 
 function reportingPeriod(snapshot) {
   if (!snapshot.exists || snapshot.data().reports_active === false) return null;
@@ -186,6 +191,45 @@ function reportingPeriod(snapshot) {
     throw new Error('Invalid International reporting configuration.');
   }
   return { month: config.active_month, year };
+}
+
+function reportingState(snapshot) {
+  const period = reportingPeriod(snapshot);
+  const updated = snapshot.exists ? snapshot.updateTime : null;
+  if (snapshot.exists && (!updated || !Number.isInteger(updated.seconds) || !Number.isInteger(updated.nanoseconds))) {
+    throw new Error('Invalid International reporting configuration version.');
+  }
+  return {
+    period,
+    revision: reviewDigest({ period, updated: updated && { seconds: updated.seconds, nanoseconds: updated.nanoseconds } })
+  };
+}
+
+async function readReportingPeriod(db) {
+  return reportingState(await db.collection('system_settings').doc('reports_config').get());
+}
+
+async function changeReportingPeriod(db, action, period, revision, actorId) {
+  if (!['open', 'close'].includes(action) || typeof revision !== 'string' || !/^[0-9a-f]{64}$/.test(revision) ||
+      (action === 'open' && !validReportingPeriod(period))) {
+    throw new Error('Invalid International reporting period change.');
+  }
+  const configRef = db.collection('system_settings').doc('reports_config');
+  const auditRef = db.collection('international_reporting_period_audit').doc();
+  await db.runTransaction(async (transaction) => {
+    const state = reportingState(await transaction.get(configRef));
+    if (state.revision !== revision || (action === 'open' ? !!state.period : !state.period)) throw linkConflict();
+    const target = action === 'open' ? period : state.period;
+    transaction.set(configRef, {
+      reports_active: action === 'open',
+      active_month: action === 'open' ? target.month : '',
+      active_year: action === 'open' ? target.year : ''
+    }, { merge: true });
+    transaction.create(auditRef, {
+      actorId, action, month: target.month, year: target.year,
+      confirmed: true, createdAt: FieldValue.serverTimestamp()
+    });
+  });
 }
 
 async function studentAccess(transaction, db, coreUserId) {
@@ -388,4 +432,4 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

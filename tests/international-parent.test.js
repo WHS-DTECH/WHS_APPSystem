@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
+const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
 
@@ -25,6 +25,119 @@ async function withRouter(options, run) {
 const parent = { uid: 'parent-1', email: 'parent@example.org', email_verified: true };
 const enabled = { INTERNATIONAL_PARENT_API_ENABLED: 'true' };
 const get = (url, token) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('reporting period changes reject stale state and atomically audit without creating drafts', async () => {
+  let config = null;
+  let version = 0;
+  let failAudit = false;
+  const audits = [];
+  const snapshot = () => ({
+    exists: config !== null, data: () => config, updateTime: config && { seconds: version, nanoseconds: 0 }
+  });
+  const configRef = { get: async () => snapshot() };
+  const db = {
+    collection(name) {
+      if (name === 'system_settings') return { doc: (id) => { assert.equal(id, 'reports_config'); return configRef; } };
+      assert.equal(name, 'international_reporting_period_audit');
+      return { doc: () => ({ audit: true }) };
+    },
+    runTransaction: async (run) => {
+      let nextConfig;
+      let nextAudit;
+      await run({
+        get: async (ref) => { assert.equal(ref, configRef); return snapshot(); },
+        set: (ref, value, options) => {
+          assert.equal(ref, configRef);
+          assert.deepEqual(options, { merge: true });
+          nextConfig = { ...config, ...value };
+        },
+        create: (ref, value) => {
+          assert.equal(ref.audit, true);
+          if (failAudit) throw new Error('Synthetic audit failure');
+          nextAudit = value;
+        }
+      });
+      config = nextConfig;
+      version += 1;
+      audits.push(nextAudit);
+    }
+  };
+  const first = await readReportingPeriod(db);
+  assert.equal(first.period, null);
+  failAudit = true;
+  await assert.rejects(changeReportingPeriod(db, 'open', { month: 'March', year: '2026' }, first.revision, 'staff'), /audit failure/);
+  assert.equal(config, null);
+  failAudit = false;
+  await changeReportingPeriod(db, 'open', { month: 'March', year: '2026' }, first.revision, 'staff');
+  let state = await readReportingPeriod(db);
+  assert.deepEqual(state.period, { month: 'March', year: '2026' });
+  assert.equal(audits[0].actorId, 'staff');
+  assert.equal(audits[0].confirmed, true);
+  assert.equal(audits[0].action, 'open');
+  await assert.rejects(changeReportingPeriod(db, 'close', null, first.revision, 'staff'), { code: 'link-review-conflict' });
+  await assert.rejects(changeReportingPeriod(db, 'open', { month: 'April', year: '2026' }, state.revision, 'staff'), { code: 'link-review-conflict' });
+  config.other = 'preserved';
+  await changeReportingPeriod(db, 'close', null, state.revision, 'staff');
+  state = await readReportingPeriod(db);
+  assert.equal(state.period, null);
+  assert.equal(config.other, 'preserved');
+  assert.deepEqual({ action: audits[1].action, month: audits[1].month, year: audits[1].year },
+    { action: 'close', month: 'March', year: '2026' });
+  await assert.rejects(changeReportingPeriod(db, 'close', null, state.revision, 'staff'), { code: 'link-review-conflict' });
+  await assert.rejects(changeReportingPeriod(db, 'open', { month: '../bad', year: '2026' }, state.revision, 'staff'), /Invalid International/);
+});
+
+test('reporting period routes require authorised staff, confirmation and test-only flags', async () => {
+  const env = { INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test',
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED: 'true' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let changed;
+  let conflict = false;
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: 'staff-1', is_active: true }; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env, authorise: async () => roles,
+    service: {
+      reportingPeriod: async () => ({ period: null, revision: 'a'.repeat(64) }),
+      changeReportingPeriod: async (...args) => {
+        if (conflict) throw Object.assign(new Error('stale'), { code: 'link-review-conflict' });
+        changed = args;
+      }
+    }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const url = `http://127.0.0.1:${server.address().port}/international-school/reporting-period`;
+  const body = { action: 'open', period: { month: 'March', year: '2026' }, revision: 'a'.repeat(64), confirmed: true };
+  const post = (value) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+  try {
+    for (const role of [{ roles: [], module_roles: ['teacher'] }, { roles: [], module_roles: ['lead-teacher'] }, { roles: ['ADMIN'], module_roles: [] }]) {
+      roles = role;
+      assert.equal((await fetch(url)).status, 200);
+      assert.equal((await post(body)).status, 200);
+    }
+    assert.deepEqual(changed, ['open', body.period, body.revision, 'staff-1']);
+    assert.equal((await post({ ...body, confirmed: false })).status, 400);
+    assert.equal((await post({ ...body, period: { month: '../bad', year: '2026' } })).status, 400);
+    conflict = true;
+    assert.equal((await post(body)).status, 409);
+    conflict = false;
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await fetch(url)).status, 403);
+    assert.equal((await post(body)).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED = 'false';
+    assert.equal((await fetch(url)).status, 503);
+    assert.equal((await post(body)).status, 503);
+    env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED = 'true';
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'live-project';
+    assert.equal((await post(body)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
 
 test('student report transactions enforce both indexes, active identity and reporting window', async () => {
   const core = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -722,9 +835,13 @@ test('test staff report page and script require an approved active school accoun
       const page = await fetch(`${base}/reports-view`);
       assert.equal(page.status, 200);
       assert.equal(page.headers.get('cache-control'), 'no-store');
-      assert.match(await page.text(), /including drafts/);
+      const html = await page.text();
+      assert.match(html, /including drafts/);
+      assert.doesNotMatch(html, /id="open-period"/);
       assert.equal((await fetch(`${base}/reports-view.js`)).status, 200);
     }
+    env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED = 'true';
+    assert.match(await (await fetch(`${base}/reports-view`)).text(), /id="open-period"/);
     for (const denied of [['technician'], ['student'], []]) {
       roles = { roles: [], module_roles: denied };
       assert.equal((await fetch(`${base}/reports-view`)).status, 403);

@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { authorisedModuleUser } = require('./moduleIdentity');
 const { query } = require('./db');
-const { createFirebaseService, reviewDigest } = require('./internationalParent');
+const { createFirebaseService, reviewDigest, validReportingPeriod } = require('./internationalParent');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
@@ -52,10 +52,45 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     }
   });
   router.get('/reports-view', (req, res) => res.render('international-school-reports', {
-    title: 'International reports (test)', activeRole: 'Teacher'
+    title: 'International reports (test)', activeRole: 'Teacher',
+    periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED === 'true'
   }));
   router.get('/reports-view.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
+  router.get('/reporting-period', async (req, res) => {
+    if (env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International reporting period management is not available.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      return res.json(await firebase.reportingPeriod());
+    } catch (error) {
+      console.error('[international-school] Unable to load reporting period.');
+      return res.status(503).json({ error: 'International reporting period is temporarily unavailable.' });
+    }
+  });
+  router.post('/reporting-period', async (req, res) => {
+    if (env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International reporting period management is not available.' });
+    }
+    const body = req.body || {};
+    if (!req.is('application/json') || !['open', 'close'].includes(body.action) ||
+        body.confirmed !== true || typeof body.revision !== 'string' || !/^[0-9a-f]{64}$/.test(body.revision) ||
+        (body.action === 'open' && !validReportingPeriod(body.period))) {
+      return res.status(400).json({ error: 'Review and confirm a valid reporting period change.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      await firebase.changeReportingPeriod(body.action, body.period, body.revision, req.user.id);
+      return res.json({ changed: true });
+    } catch (error) {
+      if (error.code === 'link-review-conflict') {
+        return res.status(409).json({ error: 'The reporting period changed. Reload it before trying again.' });
+      }
+      console.error('[international-school] Unable to change reporting period.');
+      return res.status(503).json({ error: 'International reporting period is temporarily unavailable.' });
+    }
+  });
   router.get('/student-identity', (req, res) => {
     if (env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International student identity review is not available.' });
