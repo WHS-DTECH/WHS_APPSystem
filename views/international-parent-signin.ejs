@@ -1,0 +1,39 @@
+<%- include('partials/header') %>
+
+<section class="page-title">
+  <p class="eyebrow">International &middot; Test project only</p>
+  <h1>Parent sign-in</h1>
+  <p>This page is for synthetic testing only. It does not connect to the live International service.</p>
+  <p>School account holders should use <a href="/">Global Control</a>.</p>
+</section>
+
+<section class="panel" id="parent-signin">
+  <h2>Sign in with a test parent account</h2>
+  <p><label for="parent-email">Email</label><br>
+    <input id="parent-email" type="email" autocomplete="username" maxlength="254"></p>
+  <p><label for="parent-password">Password</label><br>
+    <input id="parent-password" type="password" autocomplete="current-password"></p>
+  <button class="button button-primary" type="button" id="parent-login" disabled>Sign in</button>
+</section>
+
+<section class="panel" id="parent-account" hidden>
+  <h2>Test parent account</h2>
+  <p id="parent-email-display"></p>
+  <div id="parent-verification" hidden>
+    <p>Verify this email before viewing reports. Open the verification message, then return here and check again.</p>
+    <button class="button" id="parent-send-verification" type="button">Send verification email</button>
+    <button class="button" id="parent-check-verification" type="button">I've verified my email</button>
+  </div>
+  <button class="button" id="parent-load-reports" type="button" hidden>Load submitted reports</button>
+  <button class="button" id="parent-signout" type="button">Sign out</button>
+</section>
+
+<p class="panel" id="parent-status" role="status" aria-live="polite">Loading test sign-in. If it does not load, check your connection and try again.</p>
+<section class="panel" id="parent-reports" hidden>
+  <h2>Submitted reports</h2>
+  <div id="parent-report-list"></div>
+</section>
+
+<link rel="stylesheet" href="/international-parent/signin.css">
+<script type="module" src="/international-parent/signin.js"></script>
+<%- include('partials/footer') %>

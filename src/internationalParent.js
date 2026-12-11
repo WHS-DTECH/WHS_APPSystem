@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const path = require('path');
 const { cert, getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
@@ -8,6 +9,9 @@ const AUTH_FAILURES = new Set([
   'auth/argument-error', 'auth/id-token-expired', 'auth/id-token-revoked',
   'auth/invalid-id-token', 'auth/user-disabled', 'auth/user-not-found'
 ]);
+
+// Pin the test web API key fingerprint so a misconfigured key cannot target the live Firebase project.
+const TEST_WEB_KEY_SHA256 = 'fed27ded8dc2b4c17a3be0e78a8a3a2fb35be7cf0f48bb9042d4697668241c1b';
 
 function createFirebaseService(env) {
   const projectId = env.INTERNATIONAL_FIREBASE_PROJECT_ID;
@@ -181,9 +185,31 @@ async function changeParentLink(auth, db, review, action, actorId, auditId) {
   });
 }
 
-function createInternationalParentRouter({ env = process.env, service } = {}) {
+function createInternationalParentRouter({ env = process.env, service, webKeyHash = TEST_WEB_KEY_SHA256 } = {}) {
   const router = express.Router();
   let firebase = service;
+  const webConfig = () => {
+    const apiKey = typeof env.INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY === 'string'
+      ? env.INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY.trim() : '';
+    if (env.INTERNATIONAL_PARENT_API_ENABLED !== 'true' || env.INTERNATIONAL_PARENT_WEB_ENABLED !== 'true' ||
+        env.INTERNATIONAL_FIREBASE_PROJECT_ID !== 'whs-international-test' || !apiKey ||
+        crypto.createHash('sha256').update(apiKey).digest('hex') !== webKeyHash) return null;
+    return {
+      apiKey,
+      authDomain: 'whs-international-test.firebaseapp.com',
+      projectId: 'whs-international-test'
+    };
+  };
+  router.get(['/signin', '/signin.js', '/signin.css', '/web-config'], (req, res) => {
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    const config = webConfig();
+    if (!config) return res.status(503).json({ error: 'International test sign-in is not available.' });
+    if (req.path === '/web-config') return res.json(config);
+    if (req.path === '/signin.js') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.js'));
+    if (req.path === '/signin.css') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.css'));
+    res.set('Content-Security-Policy', "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    return res.render('international-parent-signin', { title: 'International parent sign-in (test)', activeRole: null });
+  });
   router.get('/reports', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (env.INTERNATIONAL_PARENT_API_ENABLED !== 'true') {

@@ -1,11 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const path = require('node:path');
 const express = require('express');
 const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 
 async function withRouter(options, run) {
   const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
   app.use('/international-parent', createInternationalParentRouter(options));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
@@ -20,6 +24,45 @@ async function withRouter(options, run) {
 const parent = { uid: 'parent-1', email: 'parent@example.org', email_verified: true };
 const enabled = { INTERNATIONAL_PARENT_API_ENABLED: 'true' };
 const get = (url, token) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('parent test sign-in requires both flags, the test project and the pinned test key', async () => {
+  const key = 'synthetic-test-key';
+  const webKeyHash = crypto.createHash('sha256').update(key).digest('hex');
+  const env = {
+    INTERNATIONAL_PARENT_API_ENABLED: 'true',
+    INTERNATIONAL_PARENT_WEB_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test',
+    INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY: key
+  };
+  await withRouter({ env, service: {}, webKeyHash }, async (url) => {
+    const root = url.replace(/\/reports$/, '');
+    const page = await fetch(`${root}/signin`);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('cache-control'), 'no-store');
+    assert.match(page.headers.get('content-security-policy'), /form-action 'none'/);
+    assert.match(await page.text(), /Test project only/);
+    assert.deepEqual(await (await fetch(`${root}/web-config`)).json(), {
+      apiKey: key, authDomain: 'whs-international-test.firebaseapp.com', projectId: 'whs-international-test'
+    });
+    for (const asset of ['signin.js', 'signin.css']) assert.equal((await fetch(`${root}/${asset}`)).status, 200);
+    for (const [field, invalid] of [
+      ['INTERNATIONAL_PARENT_API_ENABLED', 'false'],
+      ['INTERNATIONAL_PARENT_WEB_ENABLED', 'false'],
+      ['INTERNATIONAL_FIREBASE_PROJECT_ID', 'whsinternational'],
+      ['INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY', 'different-key']
+    ]) {
+      const original = env[field];
+      env[field] = invalid;
+      for (const route of ['signin', 'signin.js', 'signin.css', 'web-config']) {
+        assert.equal((await fetch(`${root}/${route}`)).status, 503, `${field} ${route}`);
+      }
+      env[field] = original;
+    }
+  });
+  await withRouter({ env, service: {} }, async (url) => {
+    assert.equal((await fetch(url.replace(/\/reports$/, '/signin'))).status, 503);
+  });
+});
 
 test('parent endpoint is disabled by default and requires a Firebase token', async () => {
   await withRouter({ env: {}, service: {} }, async (url) => {
