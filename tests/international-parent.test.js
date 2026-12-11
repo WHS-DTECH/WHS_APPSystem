@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports } = require('../src/internationalParent');
+const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, reviewParentLink } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 
 async function withRouter(options, run) {
@@ -204,6 +204,106 @@ test('school report endpoint rechecks staff roles and stays restricted to the te
     env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
     assert.equal((await fetch(url)).status, 503);
     assert.equal(lookups, previousLookups);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('link review reads exact accounts without exposing stored passwords or other fields', async () => {
+  let student = { name: 'Student One', email: 'student@example.org', role: 'student', isActive: true, password: 'secret' };
+  let link = { active: true, studentIds: ['student-1', 'student-2'], secret: 'private' };
+  const calls = [];
+  const auth = { getUser: async (uid) => {
+    calls.push(['auth', uid]);
+    return { uid, email: 'parent@example.org', emailVerified: true, disabled: false, passwordHash: 'secret' };
+  } };
+  const db = { collection: (name) => ({ doc: (uid) => ({ get: async () => {
+    calls.push([name, uid]);
+    const data = name === 'users' ? student : link;
+    return { exists: Boolean(data), data: () => data };
+  } }) }) };
+  const result = await reviewParentLink(auth, db, 'parent-1', 'student-1');
+  assert.deepEqual(calls, [
+    ['auth', 'parent-1'], ['users', 'student-1'], ['international_parent_links', 'parent-1']
+  ]);
+  assert.deepEqual(result, {
+    parent: { uid: 'parent-1', email: 'parent@example.org', emailVerified: true, disabled: false },
+    student: { uid: 'student-1', name: 'Student One', email: 'student@example.org', role: 'student', isActive: true },
+    currentLink: { active: true, studentIds: ['student-1', 'student-2'] }
+  });
+  student = null;
+  link = null;
+  const missing = await reviewParentLink(auth, db, 'parent-1', 'student-1');
+  assert.equal(missing.student, null);
+  assert.equal(missing.currentLink, null);
+  link = { active: true, studentIds: 'invalid' };
+  await assert.rejects(reviewParentLink(auth, db, 'parent-1', 'student-1'), /Invalid International parent link/);
+});
+
+test('link review requires approved school roles, both test-only flags and exact valid IDs', async () => {
+  const env = {
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_LINK_REVIEW_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
+  };
+  let schoolUser = { id: 'staff-1' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let calls = 0;
+  let failure;
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = schoolUser; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env,
+    authorise: async () => roles,
+    service: { reviewParentLink: async (parentUid, studentUid) => {
+      calls += 1;
+      if (failure) throw failure;
+      return { parent: { uid: parentUid }, student: { uid: studentUid }, currentLink: null };
+    } }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const url = `http://127.0.0.1:${server.address().port}/international-school/parent-link-review`;
+  const post = (body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const valid = { parentUid: 'parent-1', studentUid: 'student-1' };
+  try {
+    for (const role of [{ roles: [], module_roles: ['teacher'] }, { roles: [], module_roles: ['lead-teacher'] },
+      { roles: ['ADMIN'], module_roles: [] }]) {
+      roles = role;
+      const response = await post(valid);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await response.json(), {
+        parent: { uid: 'parent-1' }, student: { uid: 'student-1' }, currentLink: null
+      });
+    }
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await post(valid)).status, 403);
+    schoolUser = null;
+    assert.equal((await post(valid)).status, 401);
+    schoolUser = { id: 'staff-1' };
+    roles = { roles: [], module_roles: ['teacher'] };
+    for (const id of ['', '../student', '.', '__reserved__', 'x'.repeat(129), 'a\u0000b']) {
+      assert.equal((await post({ ...valid, studentUid: id })).status, 400);
+    }
+    assert.equal((await fetch(url, { method: 'POST', body: 'parentUid=parent-1' })).status, 400);
+    env.INTERNATIONAL_LINK_REVIEW_ENABLED = 'false';
+    assert.equal((await post(valid)).status, 503);
+    env.INTERNATIONAL_LINK_REVIEW_ENABLED = 'true';
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'live-project';
+    assert.equal((await post(valid)).status, 503);
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whs-international-test';
+    env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
+    assert.equal((await post(valid)).status, 503);
+    assert.equal(calls, 3);
+    env.INTERNATIONAL_SCHOOL_API_ENABLED = 'true';
+    failure = Object.assign(new Error('private details'), { code: 'auth/user-not-found' });
+    assert.equal((await post(valid)).status, 404);
+    failure = new Error('private details');
+    const failed = await post(valid);
+    assert.equal(failed.status, 503);
+    assert.doesNotMatch(await failed.text(), /private details/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

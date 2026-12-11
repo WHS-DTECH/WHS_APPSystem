@@ -23,7 +23,8 @@ function createFirebaseService(env) {
   return {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
     reports: (uid) => readParentReports(getFirestore(app), uid),
-    staffReports: () => readStaffReports(getFirestore(app))
+    staffReports: () => readStaffReports(getFirestore(app)),
+    reviewParentLink: (parentUid, studentUid) => reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid)
   };
 }
 
@@ -65,6 +66,36 @@ async function readStaffReports(db) {
   });
 }
 
+async function reviewParentLink(auth, db, parentUid, studentUid) {
+  const [parent, studentDoc, linkDoc] = await Promise.all([
+    auth.getUser(parentUid),
+    db.collection('users').doc(studentUid).get(),
+    db.collection('international_parent_links').doc(parentUid).get()
+  ]);
+  const student = studentDoc.exists ? studentDoc.data() : null;
+  const link = linkDoc.exists ? linkDoc.data() : null;
+  if (link && (typeof link.active !== 'boolean' || !Array.isArray(link.studentIds) ||
+      !link.studentIds.every((id) => typeof id === 'string' && id.length > 0))) {
+    throw new Error('Invalid International parent link.');
+  }
+  return {
+    parent: {
+      uid: parent.uid,
+      email: typeof parent.email === 'string' ? parent.email : null,
+      emailVerified: parent.emailVerified === true,
+      disabled: parent.disabled === true
+    },
+    student: student ? {
+      uid: studentUid,
+      name: typeof student.name === 'string' ? student.name : null,
+      email: typeof student.email === 'string' ? student.email : null,
+      role: typeof student.role === 'string' ? student.role : null,
+      isActive: typeof student.isActive === 'boolean' ? student.isActive : null
+    } : null,
+    currentLink: link ? { active: link.active, studentIds: link.studentIds } : null
+  };
+}
+
 function createInternationalParentRouter({ env = process.env, service } = {}) {
   const router = express.Router();
   let firebase = service;
@@ -100,4 +131,4 @@ function createInternationalParentRouter({ env = process.env, service } = {}) {
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, reviewParentLink };
