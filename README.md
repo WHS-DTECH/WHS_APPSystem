@@ -4265,6 +4265,14 @@ The existing passwords stored in the live database, account resets, reviewed
 identity links, staff access, and a complete International integration remain
 required before any cutover.
 
+The experimental `/international-school/reports` endpoint is also disabled by
+default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABLED`
+set to `true`, it rechecks the signed-in school account and permits only Global
+ADMIN, International Lead Teachers and International Teachers to read test
+reports, including drafts. It does not yet provide student access, report
+editing or identity-link management. The same three roles may approve or revoke
+identity links once that reviewed workflow has been implemented.
+
 ## Workshop module
 
 The Workshop is the legacy Workshop site (public/workshop, legacy API in src/legacy/workshop) under /workshop, using the Google login. Admins and users given the Workshop Lead Teacher hub role (assign at /admin/users) can upload worksheets, lesson notes and planners; signed-in users can upload activities. Existing data is copied once from INTEGRATION_WORKSHOP_DATABASE_URL (guarded by workshop_legacy_import); new data goes to DATABASE_URL. Suggestion notification emails are sent through the framework's Google Gmail API (GOOGLE_GMAIL_* variables) to Admins and Workshop Lead Teachers; SITE_URL is used in the email links.

@@ -1,7 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports } = require('../src/internationalParent');
+const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports } = require('../src/internationalParent');
+const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 
 async function withRouter(options, run) {
   const app = express();
@@ -121,4 +122,89 @@ test('Firebase setup does not allow the live project or a mismatched account', (
     INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test',
     INTERNATIONAL_FIREBASE_SERVICE_ACCOUNT: '{"project_id":"other","client_email":"x","private_key":"x"}'
   }), /does not match/);
+});
+
+test('staff report lookup includes drafts but excludes unrelated document fields', async () => {
+  const db = {
+    collection(name) {
+      assert.equal(name, 'reports');
+      return { get: async () => ({ docs: [
+        { data: () => ({ studentId: 'student-1', abgegeben: true, report: 'Submitted', password: 'secret' }) },
+        { data: () => ({ studentId: 'student-2', abgegeben: false, report: 'Draft', password: 'secret' }) }
+      ] }) };
+    }
+  };
+  const reports = await readStaffReports(db);
+  assert.deepEqual(reports.map(({ studentId, report, submitted }) => ({ studentId, report, submitted })), [
+    { studentId: 'student-1', report: 'Submitted', submitted: true },
+    { studentId: 'student-2', report: 'Draft', submitted: false }
+  ]);
+  assert.ok(reports.every((report) => !('password' in report)));
+});
+
+test('school report endpoint rechecks staff roles and stays restricted to the test project', async () => {
+  let user = { id: 'school-user' };
+  let authorised = { roles: [], module_roles: ['teacher'] };
+  let lookups = 0;
+  let authorizationFails = false;
+  let reportsFail = false;
+  const env = {
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
+  };
+  const app = express();
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env,
+    authorise: async (id, module) => {
+      lookups += 1;
+      assert.equal(id, 'school-user');
+      assert.equal(module, 'international-app');
+      if (authorizationFails) throw new Error('Synthetic database failure');
+      return authorised;
+    },
+    service: { staffReports: async () => {
+      if (reportsFail) throw new Error('Synthetic Firebase failure');
+      return [{ report: 'Synthetic draft', submitted: false }];
+    } }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const url = `http://127.0.0.1:${server.address().port}/international-school/reports`;
+  try {
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { reports: [{ report: 'Synthetic draft', submitted: false }] });
+    authorised = { roles: [], module_roles: ['lead-teacher'] };
+    assert.equal((await fetch(url)).status, 200);
+    authorised = { roles: ['ADMIN'], module_roles: [] };
+    assert.equal((await fetch(url)).status, 200);
+    for (const roles of [['student'], ['technician'], []]) {
+      authorised = { roles: [], module_roles: roles };
+      assert.equal((await fetch(url)).status, 403);
+    }
+    authorised = null;
+    assert.equal((await fetch(url)).status, 403);
+    authorizationFails = true;
+    assert.equal((await fetch(url)).status, 503);
+    authorizationFails = false;
+    authorised = { roles: [], module_roles: ['teacher'] };
+    reportsFail = true;
+    assert.equal((await fetch(url)).status, 503);
+    user = { id: 'school-user', is_active: false };
+    assert.equal((await fetch(url)).status, 401);
+    user = null;
+    assert.equal((await fetch(url)).status, 401);
+    const previousLookups = lookups;
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
+    assert.equal((await fetch(url)).status, 503);
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whs-international-test';
+    env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
+    assert.equal((await fetch(url)).status, 503);
+    assert.equal(lookups, previousLookups);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
