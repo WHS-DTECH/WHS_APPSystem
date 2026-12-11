@@ -4302,8 +4302,15 @@ closed before another is opened. Opening does not create empty reports or
 notify students. The audit is not tamper-proof against privileged Firebase
 administrators. Test changes require Firestore write permissions for the test
 service account; do not grant them to the live project for this test feature.
-This control has been tested with transaction mocks and a synthetic browser
-session, not real Firestore or a real school session.
+Transaction mocks, a synthetic browser session and a direct synthetic test
+against the test project's real Firestore exercised these controls. The real
+Firestore test used a separate configuration document and checked opening,
+closing, audit timestamps, stale and invalid state, competing changes, audit
+creation failure atomicity and preservation of unrelated configuration fields.
+It did not access the reports collection or change the shared reporting
+configuration. Synthetic documents and temporary test credentials and write
+permission were removed afterwards. It did not test a real school session or
+the deployed interface.
 
 For the same authorised staff, the independently disabled
 `INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED` flag enables the
