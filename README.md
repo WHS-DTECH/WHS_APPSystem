@@ -4294,17 +4294,33 @@ editing. The read-only `/international-school/reports-view` page uses the
 same test-project and staff-role checks and loads reports only when requested.
 
 For the same authorised staff, the independently disabled
-`INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED` flag enables the read-only
+`INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED` flag enables the
 `/international-school/student-identity` test page and
 `POST /international-school/student-identity-review`. They compare an exact
-school email with an exact historical Firebase student UID. Ambiguous school
-emails are rejected; neither names nor emails create matches automatically.
-Historical records and recorded roles are not proof of identity. This review
-does not create links, grant access, or implement student report submission.
-Global ADMIN, International Lead Teachers and International Teachers are the
-approved future student-identity link approvers. Students are intended to
-submit their own reports and view their own submitted history after explicitly
-reviewed linking and further security testing.
+school email with an exact historical Firebase student UID and show existing
+test link state. Ambiguous school emails are rejected; neither names nor emails
+create matches automatically. Historical records and recorded roles are not
+proof of identity.
+
+The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_ENABLED` flag
+permits Global ADMIN, International Lead Teachers and International Teachers to
+approve or revoke a link after a fresh session-bound review and confirmation.
+Approval additionally requires an explicit independent-identity-verification
+attestation, an active Core account with a recorded Student role, and an active
+historical student record. Two Firestore link indexes enforce one-to-one
+matching; both indexes and the audit entry are changed in one transaction.
+Revocation can still be reviewed if the original account or record is missing.
+The Core account is rechecked immediately before the Firestore transaction, but
+the two databases cannot be checked atomically. Future student access must
+recheck current Core eligibility and both link indexes on every request.
+The audit is not tamper-proof against privileged Firebase administrators.
+Test writes require appropriate test-project Firestore permissions for the
+service account; do not grant them to the live project for this test feature.
+The link workflow has been tested with synthetic transaction mocks, not yet
+against real Firestore.
+These test links do not grant student access. Students are intended to submit
+their own reports and view their own submitted history after further security
+and end-to-end testing.
 
 For synthetic test-project review only, the independently disabled
 `INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only

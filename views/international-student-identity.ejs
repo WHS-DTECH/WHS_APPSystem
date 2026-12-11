@@ -3,7 +3,7 @@
 <section class="page-title">
   <p class="eyebrow">International &middot; Test project only</p>
   <h1>Review student identity</h1>
-  <p>This read-only page compares two exact test records. It does not connect to the live International database or create a link.</p>
+  <p>This page compares two exact test records. It does not connect to the live International database or create links automatically.</p>
   <p>Historical details and recorded roles do not prove identity. Verify the match independently before any future approval.</p>
   <p><a href="/">Return to Global Control</a></p>
 </section>
@@ -23,7 +23,14 @@
   <h2>Check these exact records</h2>
   <p><strong>School account:</strong> <span id="identity-school"></span></p>
   <p><strong>Historical International record:</strong> <span id="identity-international"></span></p>
-  <p>No identity link or access has been created.</p>
+  <p><strong>Current test links:</strong> <span id="identity-links"></span></p>
+  <p id="identity-actions-note"></p>
+  <div id="identity-actions" hidden>
+    <p><label><input id="identity-verified" type="checkbox">
+      I have independently verified that these records belong to the same student.</label></p>
+    <button class="button button-primary" type="button" id="identity-approve" disabled>Approve test link</button>
+    <button class="button" type="button" id="identity-revoke" disabled>Revoke test link</button>
+  </div>
 </section>
 
 <style>
