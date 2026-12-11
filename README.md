@@ -4335,10 +4335,14 @@ submissions. The server checks the existing staff-controlled reporting window,
 preserves the original Firebase student ID, and atomically rejects closed or
 changed periods, conflicting records and duplicate submissions. Submitted
 reports remain visible to explicitly linked parents through the parent test
-endpoint. This student flow has only been checked with mocks and a synthetic
-browser session, not real Firestore, a real Global Control student session or
-the deployed service. Both student flags default off; do not enable live access
-before the outstanding privacy remediation and end-to-end review.
+endpoint. A synthetic test against real Firestore checked submission and
+history, student and parent report isolation, duplicate and concurrent
+submissions, changed or closed periods, revoked links and inactive students.
+The test used a separate synthetic reporting configuration and simulated the
+Core account and school session; it did not test a real Global Control student
+session, parent authentication or the deployed service. Its synthetic records
+were removed. Both student flags default off; do not enable live access before
+the outstanding privacy remediation and end-to-end review.
 
 For synthetic test-project review only, the independently disabled
 `INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only
