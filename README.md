@@ -4316,8 +4316,12 @@ recheck current Core eligibility and both link indexes on every request.
 The audit is not tamper-proof against privileged Firebase administrators.
 Test writes require appropriate test-project Firestore permissions for the
 service account; do not grant them to the live project for this test feature.
-The link workflow has been tested with synthetic transaction mocks, not yet
-against real Firestore.
+Synthetic tests against the isolated project's real Firestore exercised
+approval, both indexes and audit entries, stale and conflicting reviews,
+revocation, inactive students and concurrent competing approvals. The
+synthetic records were removed afterwards. These tests called the transaction
+functions directly; they did not test a real school session or the deployed
+interface.
 These test links do not grant student access. Students are intended to submit
 their own reports and view their own submitted history after further security
 and end-to-end testing.
