@@ -4243,6 +4243,10 @@ role for the visitor.
 Westroad (and any other off-site Firebase) accounts are added and removed by an
 ADMIN following **Administration → Running Firebase – Off-site Users**
 (`/admin/firebase-users`), which links straight to the Firebase console.
+The same ADMIN-only page links to the International Firebase Authentication and
+Firestore consoles. International remains a separate service until its
+integration and identity mapping are complete; the links do not change accounts
+or data. Access to the International project requires Firebase permissions.
 
 ## Workshop module
 
