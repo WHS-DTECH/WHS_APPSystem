@@ -556,3 +556,58 @@ test('test review page requires approved staff, review flag and test project', a
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('test staff report page and script require an approved active school account and test project', async () => {
+  const env = {
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
+  };
+  let user = { id: 'staff-1' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({ env, authorise: async () => roles }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  try {
+    for (const approved of [
+      { roles: [], module_roles: ['teacher'] },
+      { roles: [], module_roles: ['lead-teacher'] },
+      { roles: ['ADMIN'], module_roles: [] }
+    ]) {
+      roles = approved;
+      const page = await fetch(`${base}/reports-view`);
+      assert.equal(page.status, 200);
+      assert.equal(page.headers.get('cache-control'), 'no-store');
+      assert.match(await page.text(), /including drafts/);
+      assert.equal((await fetch(`${base}/reports-view.js`)).status, 200);
+    }
+    for (const denied of [['technician'], ['student'], []]) {
+      roles = { roles: [], module_roles: denied };
+      assert.equal((await fetch(`${base}/reports-view`)).status, 403);
+      assert.equal((await fetch(`${base}/reports-view.js`)).status, 403);
+    }
+    user = null;
+    const signIn = await fetch(`${base}/reports-view`, { redirect: 'manual' });
+    assert.equal(signIn.status, 302);
+    assert.match(signIn.headers.get('location'), /^\/auth\/google\?next=/);
+    assert.equal((await fetch(`${base}/reports-view.js`)).status, 401);
+    user = { id: 'staff-1', is_active: false };
+    assert.equal((await fetch(`${base}/reports-view`)).status, 401);
+    user = { id: 'staff-1' };
+    roles = { roles: [], module_roles: ['teacher'] };
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'live-project';
+    assert.equal((await fetch(`${base}/reports-view`)).status, 503);
+    assert.equal((await fetch(`${base}/reports-view.js`)).status, 503);
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whs-international-test';
+    env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
+    assert.equal((await fetch(`${base}/reports-view`)).status, 503);
+    assert.equal((await fetch(`${base}/reports-view.js`)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
