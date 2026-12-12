@@ -234,7 +234,8 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International student identity review is not available.' });
     }
     return res.render('international-student-identity', {
-      title: 'International student identity review (test)', activeRole: 'Teacher', live: false, writeEnabled: false
+      title: 'International student identity review (test)', activeRole: 'Teacher', live: false,
+      writeEnabled: false, revokeEnabled: false
     });
   });
   router.get('/student-identity.js', (req, res) => {

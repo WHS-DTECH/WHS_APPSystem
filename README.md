@@ -4390,7 +4390,7 @@ staff and keyless account. It also requires
 email and International Firebase UID with the Core account, current KAMAR
 student details, historical International record and existing identity links.
 Missing or ambiguous matches require review; the page never creates or
-changes links while the separate live approval flag below is disabled. On
+changes links while the separate live change flags below are disabled. On
 12 December 2026 this feature was enabled after approval.
 An administrator opened the live page and checked a nonexistent school email
 and UID; Core, KAMAR and International each returned no matching record.
@@ -4400,7 +4400,8 @@ student reports or external parent access.
 
 The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED`
 flag prepares live student link approvals. It requires both live review flags
-above and the same authorised staff. Approval requires a fresh, session-bound
+above, the separately disabled revocation flag below and the same authorised
+staff. Approval requires a fresh, session-bound
 review, an active Core Student account, a unique complete current KAMAR match,
 an active historical International student, no conflicting links and an
 explicit independent identity-verification attestation. KAMAR status does not
@@ -4411,11 +4412,23 @@ atomically creates both indexes and an audit entry. The existing Firebase UID
 and reports are unchanged. The audit is not tamper-proof against privileged
 Firebase administrators.
 
-This flag is not enabled. Live revocation is not provided; establish and
-approve a safe correction process before enabling approvals. Verify service
-account permissions and test the complete authorised and unauthorised flows
-before enabling, without expanding live IAM or changing production records
-without separate approval. This feature does not itself enable student or
+The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED`
+flag prepares correction of an existing link after an authorised staff member
+reviews the exact pair and explicitly confirms revocation. Both reciprocal
+indexes must agree; Firestore checks the reviewed state and atomically deletes
+both indexes and creates an audit entry. The Firebase account, historical
+record and reports are not deleted. A missing school account or International
+record does not prevent review of a matching link. Conflicting or incomplete
+indexes require separate investigation; they are not automatically repaired.
+Revocation can remain available while approvals are disabled. Revoking a link
+also stops access dependent on that link if student access is later enabled.
+
+Neither live change flag is enabled. The existing live service account was
+granted Firestore read, create and update, not delete; toggling the revocation
+flag does not itself grant or verify permissions. Before enabling either flag,
+verify the required permissions and test complete authorised and unauthorised
+flows, including correction, in isolation. Approve any live IAM changes and
+live configuration separately. This feature does not itself enable student or
 parent access.
 
 For the remaining Information, Activities and Calendar integration, the

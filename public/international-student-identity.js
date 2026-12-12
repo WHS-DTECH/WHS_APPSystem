@@ -113,7 +113,7 @@
       actions.hidden = !token;
       actionsNote.textContent = token
         ? 'Changes are audited and this review expires in 10 minutes. Conflicting links must be resolved separately.'
-        : live ? 'No approval is available: the feature is disabled or the records are not eligible.' : 'Read-only: link changes are unavailable.';
+        : live ? 'No change is available: the feature is disabled or the records are not eligible.' : 'Read-only: link changes are unavailable.';
       review.hidden = false;
       status.textContent = 'Compare the records and verify identity independently.';
       updateButtons();
