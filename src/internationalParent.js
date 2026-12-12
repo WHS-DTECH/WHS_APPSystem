@@ -440,8 +440,13 @@ function studentIdentityLink(snapshot, field) {
   if (!snapshot.exists) return null;
   const data = snapshot.data();
   const valid = field === 'coreUserId' ? validCoreId(data?.[field]) : validStudentId(data?.[field]);
-  if (!data || data.active !== true || !valid) throw new Error('Invalid International student identity link.');
-  return { [field]: data[field], active: true };
+  if (!data || typeof data.active !== 'boolean' || !valid ||
+      (data.revision !== undefined && (typeof data.revision !== 'string' || !data.revision))) {
+    throw new Error('Invalid International student identity link.');
+  }
+  const link = { [field]: data[field], active: data.active };
+  if (data.revision !== undefined) link.revision = data.revision;
+  return link;
 }
 
 async function readStudentIdentityLinks(db, coreUserId, studentUid) {
@@ -563,14 +568,14 @@ async function studentAccess(transaction, db, coreUserId) {
   if (!validCoreId(coreUserId)) throw new Error('Invalid International school account ID.');
   const core = studentIdentityLink(
     await transaction.get(db.collection('international_student_links_by_core').doc(coreUserId)), 'studentUid');
-  if (!core) return null;
+  if (!core?.active) return null;
   const [reverseDoc, studentDoc] = await Promise.all([
     transaction.get(db.collection('international_student_links_by_student').doc(core.studentUid)),
     transaction.get(db.collection('users').doc(core.studentUid))
   ]);
   const reverse = studentIdentityLink(reverseDoc, 'coreUserId');
   const student = studentFields(studentDoc, core.studentUid);
-  if (!reverse || reverse.coreUserId !== coreUserId ||
+  if (!reverse?.active || reverse.coreUserId !== coreUserId ||
       !student || student.role !== 'student' || student.isActive !== true) return null;
   return student;
 }
@@ -688,15 +693,15 @@ async function changeStudentIdentityLink(db, review, action, actorId, auditId) {
         reviewDigest(studentLink) !== studentLinkHash) throw linkConflict();
     if (action === 'approve') {
       const currentStudent = studentFields(studentDoc, studentUid);
-      if (schoolLink || studentLink || !currentStudent || reviewDigest(currentStudent) !== studentHash ||
+      if (schoolLink?.active || studentLink?.active || !currentStudent || reviewDigest(currentStudent) !== studentHash ||
           currentStudent.role !== 'student' || currentStudent.isActive !== true) throw linkConflict();
-      transaction.set(coreRef, { studentUid, active: true });
-      transaction.set(studentLinkRef, { coreUserId, active: true });
+      transaction.set(coreRef, { studentUid, active: true, revision: auditId });
+      transaction.set(studentLinkRef, { coreUserId, active: true, revision: auditId });
     } else {
-      if (!schoolLink || !studentLink || schoolLink.studentUid !== studentUid ||
+      if (!schoolLink?.active || !studentLink?.active || schoolLink.studentUid !== studentUid ||
           studentLink.coreUserId !== coreUserId) throw linkConflict();
-      transaction.delete(coreRef);
-      transaction.delete(studentLinkRef);
+      transaction.update(coreRef, { active: false, revision: auditId });
+      transaction.update(studentLinkRef, { active: false, revision: auditId });
     }
     transaction.create(auditRef, {
       actorId, coreUserId, studentUid, action, reviewConfirmed: true,

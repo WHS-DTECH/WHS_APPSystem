@@ -95,9 +95,11 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       const { schoolAccount, kamarStudent, student, links } = result;
       const approvalEligible = canApprove() &&
           schoolAccount?.isActive && schoolAccount.hasStudentRole && kamarStudent.status === 'matched' &&
-          student?.role === 'student' && student.isActive === true && !links.schoolLink && !links.studentLink;
+          student?.role === 'student' && student.isActive === true &&
+          !links.schoolLink?.active && !links.studentLink?.active;
       const revocationEligible = canRevoke() && links.coreUserId &&
-          links.schoolLink?.studentUid === req.body.studentUid && links.studentLink?.coreUserId === links.coreUserId;
+          links.schoolLink?.active && links.studentLink?.active &&
+          links.schoolLink.studentUid === req.body.studentUid && links.studentLink.coreUserId === links.coreUserId;
       if (approvalEligible || revocationEligible) {
         if (!req.session) return res.status(503).json({ error: 'International student identity review is temporarily unavailable.' });
         const token = crypto.randomBytes(32).toString('hex');

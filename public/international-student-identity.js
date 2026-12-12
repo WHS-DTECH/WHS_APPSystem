@@ -37,9 +37,11 @@
     if (!current) return;
     const { account, student, links, token, studentUid } = current;
     const canApprove = account && account.isActive && account.hasStudentRole && student &&
-      student.role === 'student' && student.isActive === true && !links.schoolLink && !links.studentLink &&
+      student.role === 'student' && student.isActive === true &&
+      !links.schoolLink?.active && !links.studentLink?.active &&
       (!live || current.kamarStudent.status === 'matched');
-    const canRevoke = links.schoolLink?.studentUid === studentUid &&
+    const canRevoke = links.schoolLink?.active && links.studentLink?.active &&
+      links.schoolLink.studentUid === studentUid &&
       links.studentLink?.coreUserId === links.coreUserId;
     approve.disabled = !token || !verified.checked || !canApprove;
     revoke.disabled = !token || !canRevoke;
@@ -78,9 +80,9 @@
              typeof kamarStudent.email !== 'string')) ||
           !links || typeof links !== 'object' ||
           !(links.coreUserId === null || typeof links.coreUserId === 'string') ||
-          (links.schoolLink !== null && (!links.schoolLink || links.schoolLink.active !== true ||
+          (links.schoolLink !== null && (!links.schoolLink || typeof links.schoolLink.active !== 'boolean' ||
             typeof links.schoolLink.studentUid !== 'string')) ||
-          (links.studentLink !== null && (!links.studentLink || links.studentLink.active !== true ||
+          (links.studentLink !== null && (!links.studentLink || typeof links.studentLink.active !== 'boolean' ||
             typeof links.studentLink.coreUserId !== 'string')) ||
           (account && links.coreUserId !== account.id) ||
           (account !== null && (typeof account !== 'object' || Array.isArray(account) ||
@@ -106,8 +108,8 @@
         ? `Name: ${shown(student.name)}; email: ${shown(student.email)}; Firebase UID: ${shown(student.uid)}; role: ${shown(student.role)}; active: ${yesNo(student.isActive)}`
         : 'No historical International student record found.';
       linksText.textContent = `School account ID: ${shown(links.coreUserId)}; ` +
-        `school link student UID: ${shown(links.schoolLink?.studentUid)}; ` +
-        `student link school account ID: ${shown(links.studentLink?.coreUserId)}.`;
+        `school link student UID: ${shown(links.schoolLink?.studentUid)} (active: ${yesNo(links.schoolLink?.active)}); ` +
+        `student link school account ID: ${shown(links.studentLink?.coreUserId)} (active: ${yesNo(links.studentLink?.active)}).`;
       const token = typeof result.reviewToken === 'string' ? result.reviewToken : null;
       current = { account, kamarStudent, student, links, token, studentUid: uid.value.trim() };
       actions.hidden = !token;
