@@ -1,0 +1,1 @@
+ALTER TABLE international_pending_students ADD COLUMN notification_sent_at timestamptz;

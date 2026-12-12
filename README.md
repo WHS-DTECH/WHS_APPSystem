@@ -4364,7 +4364,11 @@ not create a school account or grant access. Each time the overview opens, it
 checks current KAMAR records and moves a waiting student to the KAMAR list only
 when the normalized first and last names are unique in both lists. Ambiguous
 matches stay on the waiting list for staff review. Removing a waiting entry
-keeps an audit trail. On opening a profile, the app automatically
+keeps an audit trail. Active Global ADMINs are emailed the names of waiting
+students in a batch after one hour without a new addition (the scheduler checks
+every five minutes). Entries already matched or removed are excluded. Failed
+deliveries are retried; names are excluded from the central email log.
+On opening a profile, the app automatically
 links its school account only when the unchanged KAMAR school email uniquely
 matches that current KAMAR student and one active Core account. If necessary,
 it creates a Core account record for that email; Google school sign-in is still

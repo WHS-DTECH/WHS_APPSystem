@@ -653,6 +653,7 @@ async function start() {
     if (config.databaseUrl) {
       systemDiagnostics.start();
       maintenanceNotifications.startMaintenanceScheduler();
+      require('./internationalPendingNotifications').startInternationalPendingNotifications();
       console.log('Legacy Food Room import: starting in background...');
       importLegacyFoodRoom()
         .catch((error) => {
