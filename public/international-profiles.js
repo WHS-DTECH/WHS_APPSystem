@@ -44,7 +44,7 @@
         const details = document.createElement('p');
         link.href = '/international-school/profile-view?id=' + encodeURIComponent(student.id);
         heading.textContent = studentName(student);
-        details.textContent = `${student.school_email || 'School email not recorded'} - KAMAR ID: ${student.kamar_id}`;
+        details.textContent = student.school_email || 'School email not recorded';
         link.append(heading, details);
         article.append(link);
         fragment.append(article);
@@ -69,7 +69,7 @@
           const row = document.createElement('div');
           const label = document.createElement('span');
           const add = document.createElement('button');
-          label.textContent = `${studentName(student)} - ${student.email_school || 'No school email'} - ${student.id_number} - ${student.status}`;
+          label.textContent = `${studentName(student)} - ${student.email_school || 'No school email'} - ${student.status}`;
           add.type = 'button';
           add.textContent = 'Add student';
           add.className = 'international-control';
@@ -148,6 +148,10 @@
     if (!results.children.length) results.textContent = 'Loading possible historical records...';
     const data = await request(profileUrl + '/legacy-suggestions');
     renderLegacyRecords(results, data.students, suggestionInputs);
+    const notice = document.getElementById('legacy-suggestions-notice');
+    const available = data.students.filter(student => student.link_status === 'unlinked').length;
+    notice.hidden = !available;
+    notice.textContent = available ? `${available} possible historical record(s) ready to review.` : '';
     if (!data.students.length) {
       results.textContent = 'No matching historical records found. You can search below.';
     }
@@ -237,7 +241,7 @@
       ? `${student.legacy_uids.length} historical International record(s) linked.`
       : 'No historical International record linked.';
     document.getElementById('legacy-link-section').hidden = false;
-    document.getElementById('legacy-suggestions-section').hidden = !student.core_user_id;
+    document.getElementById('legacy-suggestions-section').hidden = false;
     email.value = student.personal_email || '';
     renderTimetable(student.timetable);
     const reportList = document.getElementById('profile-reports');
@@ -260,16 +264,23 @@
     if (!reports.length) reportList.textContent = 'No reports recorded.';
     details.hidden = false;
     status.textContent = '';
-    if (student.core_user_id) await loadSuggestions();
+    if (!student.core_user_id) {
+      try {
+        await request(profileUrl + '/school-account/auto', {});
+        document.getElementById('school-account-link').hidden = true;
+        status.textContent = 'School account automatically linked using the matching KAMAR email.';
+      } catch (error) {
+        status.textContent = `School account not automatically linked: ${error.message}`;
+      }
+    }
+    await loadSuggestions();
   }
   document.getElementById('personal-email-form').addEventListener('submit', async event => {
     event.preventDefault();
     try {
       await request(profileUrl + '/personal-email', { personalEmail: email.value });
-      if (!document.getElementById('legacy-suggestions-section').hidden) {
-        try { await loadSuggestions(); }
-        catch { throw new Error('Email saved, but suggestions could not refresh. Reload the page.'); }
-      }
+      try { await loadSuggestions(); }
+      catch { throw new Error('Email saved, but suggestions could not refresh. Reload the page.'); }
       status.textContent = 'Personal email saved.';
     } catch (error) { showError(error); }
   });

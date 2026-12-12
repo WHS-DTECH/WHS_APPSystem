@@ -43,6 +43,7 @@
 .profile-management[open] > summary::after { content: '−'; }
 .profile-management summary strong, .profile-management summary small { display: block; }
 .profile-management summary small { margin-top: .2rem; color: #50665a; font-size: .85rem; font-weight: 400; }
+.profile-management summary .profile-suggestions-notice { margin-top: .5rem; color: #006c50; font-weight: 700; }
 .profile-management-body { padding: 0 1.5rem 1.5rem; overflow-wrap: anywhere; }
 .profile-management-group { padding: 1.25rem 0; border-top: 1px solid #d5e2da; }
 .profile-management-group h2, .profile-management-group h3 { margin-bottom: .5rem; color: #003527; font-weight: 700; }

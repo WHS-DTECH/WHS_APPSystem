@@ -66,6 +66,7 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       ['already-linked', { role: 'student', name: 'Synthetic Student' }],
       ['other-link', { role: 'student', name: 'Synthetic Student' }],
       ['partial-name', { role: 'student', name: 'Synthetic Student Jr' }],
+      ['first-name', { role: 'student', name: 'Synthetic Different' }],
       ['wrong-role', { role: 'parent', name: 'Synthetic Student' }]
     ]) {
       await client.query(`INSERT INTO international_legacy_documents(collection,document_id,payload,source_version)
@@ -77,7 +78,8 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       id: student, first_name: 'Synthetic', last_name: 'Student', school_email: 'student@example.test'
     });
     assert.deepEqual(Object.fromEntries(matches.map(match => [match.uid, match.link_status])), {
-      'same-email': 'unlinked', 'already-linked': 'this-student', 'other-link': 'other-student', 'same-name': 'unlinked'
+      'same-email': 'unlinked', 'already-linked': 'this-student', 'other-link': 'other-student',
+      'same-name': 'unlinked', 'first-name': 'unlinked', 'partial-name': 'unlinked'
     });
     const app = express();
     app.use((req, res, next) => { req.user = { id: core, is_active: true }; next(); });

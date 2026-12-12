@@ -39,6 +39,32 @@ test('International database must be separate from Core and KAMAR', () => {
   }).connectionString, international);
 });
 
+test('Student cards hide KAMAR IDs while retaining ID filtering', async () => {
+  function element() {
+    return {
+      dataset: {}, children: [], events: {}, textContent: '', value: '',
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(name, listener) { this.events[name] = listener; }
+    };
+  }
+  const ids = ['international-profiles', 'profiles-status', 'students-list', 'student-filter',
+    'kamar-search-form', 'kamar-results'];
+  const nodes = Object.fromEntries(ids.map(id => [id, element()]));
+  const document = { getElementById: id => nodes[id], createElement: element, createDocumentFragment: element };
+  const student = { id: 'student', first_name: 'Sample', last_name: 'Student',
+    school_email: 'sample@example.test', kamar_id: '12345' };
+  const fetch = async () => ({ ok: true, json: async () => ({ students: [student] }) });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'),
+    { document, fetch, encodeURIComponent });
+  await new Promise(resolve => setImmediate(resolve));
+  nodes['student-filter'].value = '12345';
+  nodes['student-filter'].events.input();
+  const details = nodes['students-list'].children[0].children[0].children[0].children[1];
+  assert.equal(details.textContent, 'sample@example.test');
+  assert.equal(nodes['profiles-status'].textContent, '1 student(s) shown.');
+});
+
 test('Historical selections link once and preserve remaining choices after a failure', async () => {
   function element(tag = '') {
     return {
@@ -50,7 +76,7 @@ test('Historical selections link once and preserve remaining choices after a fai
   }
   const ids = ['international-profiles', 'profiles-status', 'profile-details', 'personal-email',
     'profile-name', 'profile-school-email', 'school-account-link', 'profile-legacy', 'legacy-link-section',
-    'legacy-suggestions-section', 'legacy-suggestions', 'profile-timetable', 'profile-reports',
+    'legacy-suggestions-section', 'legacy-suggestions', 'legacy-suggestions-notice', 'profile-timetable', 'profile-reports',
     'personal-email-form', 'link-school-account', 'school-account-verified', 'legacy-search-form',
     'legacy-results', 'legacy-search', 'link-legacy-records', 'refresh-kamar'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
@@ -60,10 +86,11 @@ test('Historical selections link once and preserve remaining choices after a fai
   const writes = [];
   const student = {
     id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', first_name: 'Synthetic', last_name: 'Student',
-    kamar_status: 'Current', kamar_refreshed_at: '2026-01-01', core_user_id: 'core', legacy_uids: [],
+    kamar_status: 'Current', kamar_refreshed_at: '2026-01-01', core_user_id: null, legacy_uids: [],
     timetable: { mon_p1_1: 'Example class' }
   };
   const fetch = async (url, options) => {
+    if (url.endsWith('/school-account/auto')) return { ok: false, json: async () => ({ error: 'Account unavailable.' }) };
     if (options.method === 'POST') {
       const body = JSON.parse(options.body);
       writes.push(body);
@@ -98,6 +125,9 @@ test('Historical selections link once and preserve remaining choices after a fai
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(nodes['legacy-suggestions-section'].hidden, false);
+  assert.match(nodes['profiles-status'].textContent, /Account unavailable/);
+  assert.equal(nodes['legacy-suggestions'].children.length, 2);
+  assert.match(nodes['legacy-suggestions-notice'].textContent, /2 possible historical record/);
   const linkButton = nodes['link-legacy-records'];
   await linkButton.events.click({ currentTarget: linkButton });
   assert.equal(writes.length, 0);
@@ -125,6 +155,72 @@ test('Historical selections link once and preserve remaining choices after a fai
   assert.match(report.children[1].children[2].textContent, /<script>unsafe<\/script>/);
   const monday = nodes['profile-timetable'].children[0].children[1].children[0];
   assert.equal(monday.children[1].dataset.period, 'P1');
+});
+
+test('Automatic school-account linking requires unique current KAMAR and active Core student matches', async () => {
+  const studentId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const actorId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  let matches = [{ id_number: '123' }];
+  let accounts = [{ id: actorId, is_active: true, has_student_role: true }];
+  let profileEmail = 'student@westlandhigh.school.nz';
+  const writes = [];
+  const client = {
+    async query(sql, params) {
+      writes.push({ sql, params });
+      return { rows: [{ id: studentId }], rowCount: 1 };
+    },
+    release() {}
+  };
+  const pool = {
+    async query() { return { rows: [{ kamar_id: '123', school_email: profileEmail, core_user_id: null }] }; },
+    async connect() { return client; }
+  };
+  const directoryQuery = async sql => {
+    if (sql.includes('SELECT id_number FROM')) return { rows: matches };
+    if (sql.includes('student_details_upload')) return { rows: [{
+      id_number: '123', first_name: 'Sample', last_name: 'Student',
+      email_school: 'student@westlandhigh.school.nz', status: 'Current'
+    }] };
+    return { rows: [] };
+  };
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: actorId, is_active: true }; next(); });
+  app.use('/international-school', createInternationalProfilesRouter({
+    env: { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true', APP_BASE_URL: 'https://school.example' },
+    authorise: async () => ({ module_roles: ['teacher'] }), directoryQuery,
+    dbQuery: async () => ({ rows: accounts }), pool
+  }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const url = `http://127.0.0.1:${server.address().port}/international-school/profiles/${studentId}/school-account/auto`;
+  const post = () => fetch(url, { method: 'POST', headers: {
+    'content-type': 'application/json', origin: 'https://school.example'
+  }, body: '{}' });
+  try {
+    matches = [{ id_number: '123' }, { id_number: '456' }];
+    assert.equal((await post()).status, 409);
+    matches = [{ id_number: '456' }];
+    assert.equal((await post()).status, 409);
+    matches = [{ id_number: '123' }];
+    accounts = [{ id: actorId, is_active: false, has_student_role: true }];
+    assert.equal((await post()).status, 409);
+    accounts = [{ id: actorId, is_active: true, has_student_role: false }];
+    assert.equal((await post()).status, 409);
+    accounts = [{ id: actorId, is_active: true, has_student_role: true }, { id: studentId }];
+    assert.equal((await post()).status, 409);
+    accounts = [{ id: actorId, is_active: true, has_student_role: true }];
+    profileEmail = 'other@westlandhigh.school.nz';
+    assert.equal((await post()).status, 409);
+    assert.equal(writes.length, 0);
+    profileEmail = 'student@westlandhigh.school.nz';
+    assert.equal((await post()).status, 200);
+    assert.ok(writes.some(item => /UPDATE international_students SET core_user_id/.test(item.sql)));
+    assert.ok(writes.some(item => item.params?.includes('auto-link-school-account')));
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
 });
 
 test('KAMAR refresh rejects missing and ambiguous records and permits a missing timetable', async () => {
@@ -241,7 +337,7 @@ test('Profile routes require staff access and same-origin writes', async () => {
   }, body: JSON.stringify({ personalEmail: 'personal@example.test' }) });
   try {
     assert.equal((await fetch(base)).status, 200);
-    assert.equal((await fetch(suggestions)).status, 409);
+    assert.equal((await (await fetch(suggestions)).json()).students[0].uid, 'history');
     coreUserId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     assert.equal((await (await fetch(suggestions)).json()).students[0].uid, 'history');
     roles = { roles: [], module_roles: [] };
