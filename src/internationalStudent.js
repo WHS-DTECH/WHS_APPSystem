@@ -120,7 +120,7 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
       return res.json(result);
     } catch (error) {
       if (error.code === 'link-review-conflict') {
-        return res.status(409).json({ error: 'The reporting period changed, closed, or this report was already submitted. Reload before trying again.' });
+        return res.status(409).json({ error: 'The reporting period changed or closed, or a conflicting report exists. Reload or contact International staff.' });
       }
       console.error('[international-student] Unable to submit report.');
       return res.status(503).json({ error: 'International report submission is temporarily unavailable.' });

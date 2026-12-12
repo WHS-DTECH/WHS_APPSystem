@@ -592,8 +592,17 @@ async function submitOwnStudentReport(db, coreUserId, requestedPeriod, report) {
     const config = await transaction.get(db.collection('system_settings').doc('reports_config'));
     const period = reportingPeriod(config);
     if (!period || period.month !== requestedPeriod.month || period.year !== requestedPeriod.year) throw linkConflict();
-    const ref = db.collection('reports').doc(`rep_${period.month}_${period.year}_${student.uid}`);
-    const previous = await transaction.get(ref);
+    const reportId = `rep_${period.month}_${period.year}_${student.uid}`;
+    const ref = db.collection('reports').doc(reportId);
+    const [previous, reports] = await Promise.all([
+      transaction.get(ref),
+      transaction.get(db.collection('reports').where('studentId', '==', student.uid))
+    ]);
+    if (reports.docs.some((doc) => {
+      const data = doc.data();
+      return doc.id !== reportId &&
+        data.monat === period.month && String(data.jahr) === period.year;
+    })) throw linkConflict();
     if (previous.exists) {
       const data = previous.data();
       if (data.studentId !== student.uid || data.monat !== period.month ||

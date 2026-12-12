@@ -1074,7 +1074,20 @@ test('student report transactions enforce both indexes, active identity and repo
   assert.equal(state.submitted, false);
   assert.deepEqual(state.reports.map((report) => report.report), ['My history']);
   await assert.rejects(submitOwnStudentReport(db, core, { month: 'April', year: '2026' }, 'Text'), { code: 'link-review-conflict' });
+  for (const submitted of [true, false]) {
+    records.set('reports/historical-march', { studentId: 'student-a', monat: 'March', jahr: 2026, abgegeben: submitted });
+    await assert.rejects(submitOwnStudentReport(db, core, period, 'Duplicate'), { code: 'link-review-conflict' });
+    assert.equal(records.get('reports/rep_March_2026_student-a').abgegeben, false);
+  }
+  const placeholder = records.get('reports/rep_March_2026_student-a');
+  records.delete('reports/rep_March_2026_student-a');
+  await assert.rejects(submitOwnStudentReport(db, core, period, 'Duplicate'), { code: 'link-review-conflict' });
+  assert.equal(records.has('reports/rep_March_2026_student-a'), false);
+  records.set('reports/rep_March_2026_student-a', placeholder);
+  records.delete('reports/historical-march');
+  records.set('reports/historical-other-period', { studentId: 'student-a', monat: 'March', jahr: '2025', abgegeben: true });
   assert.deepEqual(await submitOwnStudentReport(db, core, period, 'New report'), { submitted: true });
+  records.delete('reports/historical-other-period');
   state = await readOwnStudentReports(db, core);
   assert.equal(state.submitted, true);
   assert.deepEqual(state.reports.map((report) => report.report), ['New report', 'My history']);
