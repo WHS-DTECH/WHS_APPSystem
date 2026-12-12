@@ -136,7 +136,7 @@
   <% if (!history.length) { %><p>No external provisioning attempted.</p><% } %>
   <% history.forEach((operation) => { %>
   <article class="mb-operation">
-    <strong><%= actions[operation.kind] || operation.kind %> — <%= operation.status %></strong>
+    <strong><%= operation.kind === 'legacy-student-app-transition' ? 'Legacy student app transition' : (actions[operation.kind] || operation.kind) %> — <%= operation.status %></strong>
     <p><%= operation.actor_name %> · <%= new Date(operation.created_at).toLocaleString('en-NZ') %></p>
     <p><%= operation.message || 'Awaiting provider outcome. Do not submit again.' %></p>
     <% if (Object.keys(operation.result_summary || {}).length) { %><pre><%= JSON.stringify(operation.result_summary, null, 2) %></pre><% } %>
