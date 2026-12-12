@@ -11,9 +11,22 @@
 #reports-list article, #parent-report-list article, #students-list article { overflow-wrap: anywhere; background: #fff; border: 1px solid #bfc9c3; border-radius: .75rem; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 #reports-list article + article, #parent-report-list article + article, #students-list article + article { margin-top: 1rem; }
 #reports-list h2, #reports-list h3, #parent-report-list h3, #students-list h2 { font-weight: 700; color: #003527; }
+.international-profile { max-width: 76rem; }
+.profile-heading { margin-bottom: 2rem; }
+.profile-heading h1 { margin: .35rem 0; }
+.profile-heading > p:last-child { color: #50665a; overflow-wrap: anywhere; }
+.profile-eyebrow { color: #007557; font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.profile-panel { margin-bottom: 1.5rem; padding: clamp(1rem, 3vw, 2rem); background: #fff; border: 1px solid #d5e2da; border-radius: 1rem; box-shadow: 0 8px 24px rgba(0,53,39,.06); }
+.profile-panel-heading { margin-bottom: 1.25rem; }
+.profile-panel-heading h2 { margin: .25rem 0; color: #003527; font-size: 1.5rem; font-weight: 700; }
+.profile-panel-heading > div > p:last-child { color: #50665a; font-size: .9rem; }
 #profile-timetable table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-#profile-timetable th, #profile-timetable td { border: 1px solid #bfc9c3; padding: .4rem; text-align: left; overflow-wrap: anywhere; }
-#profile-timetable thead th { background: #e6f0ec; color: #003527; }
+#profile-timetable th, #profile-timetable td { border: 1px solid #d5e2da; padding: .75rem .55rem; text-align: left; overflow-wrap: anywhere; vertical-align: top; }
+#profile-timetable thead th { background: #e6f0ec; color: #003527; font-size: .85rem; }
+#profile-timetable thead th:first-child { width: 11%; }
+#profile-timetable thead th:nth-child(5), #profile-timetable thead th:nth-child(8) { width: 7%; }
+#profile-timetable tbody th { background: #f5faf7; color: #003527; font-weight: 700; }
+#profile-timetable tbody td { color: #30483d; }
 #profile-reports details { margin-top: .75rem; background: #fff; border: 1px solid #bfc9c3; border-left: 4px solid #006c50; border-radius: .75rem; overflow: hidden; box-shadow: 0 2px 6px rgba(0,53,39,.08); }
 #profile-reports summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.25rem; color: #003527; font-weight: 700; cursor: pointer; }
 #profile-reports summary::before { content: '+'; font-size: 1.25rem; }
@@ -24,6 +37,20 @@
 .profile-report-badge { border-radius: 999px; padding: .2rem .65rem; font-size: .75rem; font-weight: 700; }
 .profile-report-badge.submitted { background: #def3e8; color: #005b40; }
 .profile-report-badge.draft { background: #fff1d2; color: #704300; }
+.profile-management { margin-bottom: 1.5rem; border: 1px solid #d5e2da; border-radius: 1rem; background: #f2f7f4; }
+.profile-management > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem; color: #003527; cursor: pointer; }
+.profile-management > summary::after { content: '+'; font-size: 1.5rem; }
+.profile-management[open] > summary::after { content: '−'; }
+.profile-management summary strong, .profile-management summary small { display: block; }
+.profile-management summary small { margin-top: .2rem; color: #50665a; font-size: .85rem; font-weight: 400; }
+.profile-management-body { padding: 0 1.5rem 1.5rem; overflow-wrap: anywhere; }
+.profile-management-group { padding: 1.25rem 0; border-top: 1px solid #d5e2da; }
+.profile-management-group h2, .profile-management-group h3 { margin-bottom: .5rem; color: #003527; font-weight: 700; }
+.profile-management-group h3 { margin-top: 1rem; }
+.profile-management-group p { margin: .5rem 0; }
+.profile-inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
+.profile-inline-form input { min-width: 0; max-width: 100%; }
+.international-profile #profiles-status:not(:empty) { position: sticky; bottom: 1rem; z-index: 1; padding: .85rem 1rem; border: 1px solid #a9c5b6; border-radius: .75rem; background: #fff; color: #003527; box-shadow: 0 4px 16px rgba(0,53,39,.14); }
 @media (max-width: 640px) {
   #profile-timetable table, #profile-timetable tbody, #profile-timetable tr { display: block; }
   #profile-timetable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }

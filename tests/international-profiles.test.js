@@ -4,10 +4,27 @@ const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const ejs = require('ejs');
+const { parseDocument, DomUtils } = require('htmlparser2');
 const { databaseOptions } = require('../src/internationalDatabase');
 const { createInternationalProfilesRouter, kamarStudent } = require('../src/internationalProfiles');
 const { createInternationalReportingService, periodState } = require('../src/internationalReporting');
 const { captureSource, captureDigest } = require('../src/internationalLegacyCapture');
+
+test('Student profiles prioritize timetable and reports while keeping management accessible', () => {
+  const template = fs.readFileSync(path.join(__dirname, '..', 'views', 'international-profiles.ejs'), 'utf8');
+  const document = parseDocument(ejs.render(template, { profile: true, studentsUrl: '/students' }));
+  const findId = id => DomUtils.findOne(node => node.attribs?.id === id, document.children, true);
+  const details = findId('profile-details');
+  const sections = details.children.filter(node => node.type === 'tag');
+  assert.deepEqual(sections.map(node => node.name), ['section', 'section', 'details']);
+  assert.equal(sections[0].attribs['aria-labelledby'], 'timetable-heading');
+  assert.equal(sections[1].attribs['aria-labelledby'], 'reports-heading');
+  assert.equal(Object.hasOwn(sections[2].attribs, 'open'), false);
+  for (const id of ['link-school-account', 'link-legacy-records', 'personal-email-form', 'refresh-kamar']) {
+    assert.ok(DomUtils.findOne(node => node.attribs?.id === id, sections[2].children, true), `${id} remains available`);
+  }
+});
 
 test('International database must be separate from Core and KAMAR', () => {
   const international = 'postgresql://user:password@db.example/international';

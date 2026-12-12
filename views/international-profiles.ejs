@@ -14,7 +14,7 @@
       <%= profile ? 'Back to students' : 'Back to Dashboard' %>
     </a>
   </header>
-  <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12" id="international-profiles" data-profile="<%= profile ? 'true' : 'false' %>">
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12 <%= profile ? 'international-profile' : '' %>" id="international-profiles" data-profile="<%= profile ? 'true' : 'false' %>">
     <% if (!profile) { %>
     <h1 class="font-headline-md text-2xl md:text-3xl font-bold text-primary">Student Management</h1>
     <p>Search KAMAR to add international students, then open a student to view their profile.</p>
@@ -30,40 +30,76 @@
     </div>
     <div id="students-list" class="space-y-4"></div>
     <% } else { %>
-    <h1 id="profile-name" class="font-headline-md text-2xl md:text-3xl font-bold text-primary">Student profile</h1>
-    <div id="profile-details" hidden>
+    <div class="profile-heading">
+      <p class="profile-eyebrow">International student profile</p>
+      <h1 id="profile-name" class="font-headline-md text-2xl md:text-3xl font-bold text-primary">Student profile</h1>
       <p id="profile-school-email"></p>
-      <div id="school-account-link" hidden>
-        <p><label><input id="school-account-verified" type="checkbox">
-          I have independently verified that this is the student's school account.</label></p>
-        <button id="link-school-account" class="international-control" type="button">Link school account</button>
-      </div>
-      <p id="profile-legacy"></p>
-      <div id="legacy-link-section" hidden>
-        <div id="legacy-suggestions-section" hidden>
-          <h2 class="font-bold text-primary">Possible historical records</h2>
-          <p>These are suggested by matching name or email.</p>
-          <div id="legacy-suggestions"></div>
+    </div>
+    <div id="profile-details" hidden>
+      <section class="profile-panel" aria-labelledby="timetable-heading">
+        <div class="profile-panel-heading">
+          <div>
+            <p class="profile-eyebrow">School week</p>
+            <h2 id="timetable-heading">Timetable</h2>
+            <p>Current timetable from KAMAR</p>
+          </div>
         </div>
-        <form id="legacy-search-form">
-          <label for="legacy-search">Find a historical International record</label>
-          <input id="legacy-search" type="search" minlength="2" maxlength="100" required>
-          <button class="international-control" type="submit">Search history</button>
-        </form>
-        <div id="legacy-results"></div>
-        <p>Tick only records you have independently verified belong to this student.</p>
-        <button id="link-legacy-records" class="international-control" type="button">Link selected records</button>
-      </div>
-      <form id="personal-email-form" class="my-6">
-        <label for="personal-email">Personal email</label>
-        <input id="personal-email" type="email" maxlength="254" autocomplete="off">
-        <button class="international-control" type="submit">Save email</button>
-      </form>
-      <button id="refresh-kamar" class="international-control" type="button">Refresh from KAMAR</button>
-      <h2 class="font-bold text-primary mt-6">Timetable</h2>
-      <div id="profile-timetable"></div>
-      <h2 class="font-bold text-primary mt-6">Monthly reports</h2>
-      <div id="profile-reports"></div>
+        <div id="profile-timetable"></div>
+      </section>
+      <section class="profile-panel" aria-labelledby="reports-heading">
+        <div class="profile-panel-heading">
+          <div>
+            <p class="profile-eyebrow">Student progress</p>
+            <h2 id="reports-heading">Monthly reports</h2>
+            <p>Open a report to view its contents</p>
+          </div>
+        </div>
+        <div id="profile-reports"></div>
+      </section>
+      <details class="profile-management">
+        <summary>
+          <span><strong>Manage student details</strong><small>School account, historical records and contact information</small></span>
+        </summary>
+        <div class="profile-management-body">
+          <div id="school-account-link" class="profile-management-group" hidden>
+            <h2>School account</h2>
+            <p><label><input id="school-account-verified" type="checkbox">
+              I have independently verified that this is the student's school account.</label></p>
+            <button id="link-school-account" class="international-control" type="button">Link school account</button>
+          </div>
+          <div class="profile-management-group">
+            <h2>Historical records</h2>
+            <p id="profile-legacy"></p>
+            <div id="legacy-link-section" hidden>
+              <div id="legacy-suggestions-section" hidden>
+                <h3>Possible historical records</h3>
+                <p>These are suggested by matching name or email.</p>
+                <div id="legacy-suggestions"></div>
+              </div>
+              <form id="legacy-search-form" class="profile-inline-form">
+                <label for="legacy-search">Find a historical International record</label>
+                <input id="legacy-search" type="search" minlength="2" maxlength="100" required>
+                <button class="international-control" type="submit">Search history</button>
+              </form>
+              <div id="legacy-results"></div>
+              <p>Tick only records you have independently verified belong to this student.</p>
+              <button id="link-legacy-records" class="international-control" type="button">Link selected records</button>
+            </div>
+          </div>
+          <div class="profile-management-group">
+            <h2>Contact information</h2>
+            <form id="personal-email-form" class="profile-inline-form">
+              <label for="personal-email">Personal email</label>
+              <input id="personal-email" type="email" maxlength="254" autocomplete="off">
+              <button class="international-control" type="submit">Save email</button>
+            </form>
+          </div>
+          <div class="profile-management-group">
+            <h2>KAMAR details</h2>
+            <button id="refresh-kamar" class="international-control" type="button">Refresh from KAMAR</button>
+          </div>
+        </div>
+      </details>
     </div>
     <% } %>
     <p id="profiles-status" role="status" aria-live="polite" class="my-4"></p>
