@@ -248,7 +248,16 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.match(internationalDashboard, /href="\/international-school\/students-view"/);
     assert.match(internationalDashboard, /src="\/global-nav\.js"/);
     assert.doesNotMatch(internationalDashboard, /href="\/international-school\/parent-links"/);
-    assert.match(await (await call('/international/settings')).text(), /href="\/international-school\/parent-links"/);
+    const adminSettings = await (await call('/international/settings')).text();
+    assert.match(adminSettings, /href="\/international-school\/parent-links"/);
+    const document = require('htmlparser2').parseDocument(adminSettings);
+    const findId = (node, id) => node.attribs?.id === id ? node
+      : (node.children || []).map(child => findId(child, id)).find(Boolean);
+    const languageBox = findId(document, 'international-language-settings');
+    const parentBox = findId(document, 'international-parent-link-settings');
+    assert.ok(languageBox && parentBox);
+    assert.equal(languageBox.parent, parentBox.parent);
+    assert.ok(languageBox.parent.children.indexOf(languageBox) < languageBox.parent.children.indexOf(parentBox));
     const mapPage = await call('/international/map');
     assert.equal(mapPage.status, 200);
     assert.match(await mapPage.text(), /src="\/international-map\.js"/);

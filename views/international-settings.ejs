@@ -14,26 +14,26 @@
   </header>
   <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12">
     <h1 class="font-headline-md text-2xl md:text-3xl font-bold text-primary mb-6 md:mb-8">Settings</h1>
-    <div class="bg-white border border-outline-variant rounded-xl p-5 md:p-8 max-w-3xl flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-sm">
+    <div id="international-language-settings" class="bg-white border border-outline-variant rounded-xl p-5 md:p-8 max-w-3xl flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-sm">
       <div class="space-y-1.5">
         <span class="block text-xs font-bold uppercase">Preference</span>
         <h2 class="text-base md:text-lg font-bold text-on-surface">Change Language</h2>
         <p class="text-xs md:text-sm text-on-surface-variant max-w-md">Select your preferred language. Reviewed translations are shown where available; otherwise English is used.</p>
         <p id="language-status" role="status" aria-live="polite"></p>
       </div>
-      <% if (parentLinkAvailable) { %>
-        <div class="bg-white border border-outline-variant rounded-xl p-5 md:p-8 max-w-3xl mt-6 shadow-sm">
-          <span class="block text-xs font-bold uppercase">Admin</span>
-          <h2 class="text-base md:text-lg font-bold text-on-surface">Parent links</h2>
-          <p class="text-xs md:text-sm text-on-surface-variant">Review and manage links between parent and student accounts.</p>
-          <p class="mt-4"><a class="international-control" href="/international-school/parent-links">Review parent links</a></p>
-        </div>
-      <% } %>
       <label class="sr-only" for="languageSwitcher">Preferred language</label>
       <select id="languageSwitcher" class="bg-primary text-white px-4 py-3 rounded-lg text-sm">
         <%- include('partials/international-language-options') %>
       </select>
     </div>
+    <% if (parentLinkAvailable) { %>
+      <div id="international-parent-link-settings" class="bg-white border border-outline-variant rounded-xl p-5 md:p-8 max-w-3xl mt-4 shadow-sm">
+        <span class="block text-xs font-bold uppercase">Admin</span>
+        <h2 class="text-base md:text-lg font-bold text-on-surface">Parent links</h2>
+        <p class="text-xs md:text-sm text-on-surface-variant">Review and manage links between parent and student accounts.</p>
+        <p class="mt-4"><a class="international-control" href="/international-school/parent-links">Review parent links</a></p>
+      </div>
+    <% } %>
   </main>
   <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
   <script src="/international-language.js" defer></script>
