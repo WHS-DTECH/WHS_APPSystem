@@ -90,6 +90,17 @@ const INTERNATIONAL_CONTENT = {
   activities: { document: 'activity_page', field: 'paragraphs' },
   calendar: { document: 'calendar_page', field: 'events' }
 };
+const INTERNATIONAL_TRANSLATION_LANGUAGES = new Set([
+  'de', 'es', 'fr', 'it', 'ja', 'zh', 'pt', 'nl', 'pl', 'ru', 'ko', 'da', 'hi', 'ar'
+]);
+
+function contentSourceDigest(entry) {
+  return reviewDigest({ title: entry.title, text: entry.text, start: entry.start ?? null, end: entry.end ?? null });
+}
+
+function contentApprovalDigest(entry, translation) {
+  return reviewDigest({ source: contentSourceDigest(entry), title: translation.title, text: translation.text });
+}
 
 function internationalContentDefinition(kind) {
   const definition = Object.hasOwn(INTERNATIONAL_CONTENT, kind) && INTERNATIONAL_CONTENT[kind];
@@ -135,7 +146,38 @@ function internationalContentState(snapshot, kind) {
         };
       }
     }
+    const drafts = {};
+    if (entry.translationReviewDrafts != null) {
+      if (typeof entry.translationReviewDrafts !== 'object' || Array.isArray(entry.translationReviewDrafts)) {
+        throw new Error('Invalid International translation drafts.');
+      }
+      for (const [language, draft] of Object.entries(entry.translationReviewDrafts)) {
+        if (!INTERNATIONAL_TRANSLATION_LANGUAGES.has(language) || !draft ||
+            typeof draft !== 'object' || Array.isArray(draft) ||
+            typeof draft.title !== 'string' || !draft.title.trim() || draft.title.length > 200 ||
+            typeof draft.text !== 'string' || !draft.text.trim() || draft.text.length > 10000 ||
+            typeof draft.sourceDigest !== 'string' || !/^[0-9a-f]{64}$/.test(draft.sourceDigest) ||
+            (draft.sourceChanged != null && typeof draft.sourceChanged !== 'boolean')) {
+          throw new Error('Invalid International translation draft.');
+        }
+        drafts[language] = {
+          title: draft.title, text: draft.text,
+          stale: draft.sourceChanged === true || draft.sourceDigest !== contentSourceDigest(entry)
+        };
+      }
+    }
+    const approvals = entry.translationReviewApprovals;
+    if (approvals != null && (typeof approvals !== 'object' || Array.isArray(approvals) ||
+        Object.entries(approvals).some(([language, digest]) =>
+          !INTERNATIONAL_TRANSLATION_LANGUAGES.has(language) ||
+          typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)))) {
+      throw new Error('Invalid International translation approvals.');
+    }
+    const reviewedLanguages = Object.keys(approvals || {}).filter((language) =>
+      translations[language] && !translations[language].incomplete &&
+      approvals[language] === contentApprovalDigest(entry, translations[language]));
     const item = { id: entry.id, title: entry.title, text: entry.text, translations,
+      translationDrafts: drafts, reviewedLanguages,
       translationsStale: entry.translationsStale === true };
     if (kind === 'calendar') {
       item.start = entry.start;
@@ -158,8 +200,15 @@ async function readInternationalContent(db, kind) {
 function validContentChange(kind, change) {
   if (!Object.hasOwn(INTERNATIONAL_CONTENT, kind) || !change || typeof change !== 'object' ||
       typeof change.revision !== 'string' || !/^[0-9a-f]{64}$/.test(change.revision) ||
-      !['add', 'edit', 'delete', 'up', 'down'].includes(change.action) || change.confirmed !== true) return false;
+      !['add', 'edit', 'delete', 'up', 'down', 'translation-draft', 'translation-approve'].includes(change.action) ||
+      change.confirmed !== true) return false;
   if (change.action !== 'add' && (typeof change.id !== 'string' || !change.id || change.id.length > 128)) return false;
+  if (['translation-draft', 'translation-approve'].includes(change.action)) {
+    if (!INTERNATIONAL_TRANSLATION_LANGUAGES.has(change.language)) return false;
+    if (change.action === 'translation-approve') return true;
+    return typeof change.title === 'string' && Boolean(change.title.trim()) && change.title.length <= 200 &&
+      typeof change.text === 'string' && Boolean(change.text.trim()) && change.text.length <= 10000;
+  }
   if (kind === 'calendar' && ['up', 'down'].includes(change.action)) return false;
   if (!['add', 'edit'].includes(change.action)) return true;
   if (typeof change.title !== 'string' || !change.title.trim() || change.title.length > 200 ||
@@ -192,16 +241,38 @@ async function changeInternationalContent(db, kind, change, actorId) {
       const previous = index < 0 ? null : entries[index];
       id = previous ? previous.id : newId;
       const entry = { ...previous, id, title: change.title.trim(), text: change.text.trim() };
-      if (previous && (previous.title !== entry.title || previous.text !== entry.text)) {
-        entry.translationsStale = true;
-      }
-      if (!previous) entry.translations = {};
       if (kind === 'calendar') {
         entry.start = change.start;
         entry.end = change.end || null;
       }
+      if (previous && contentSourceDigest(previous) !== contentSourceDigest(entry)) {
+        entry.translationsStale = true;
+        if (previous.translationReviewApprovals) entry.translationReviewApprovals = {};
+        if (previous.translationReviewDrafts) {
+          entry.translationReviewDrafts = Object.fromEntries(Object.entries(previous.translationReviewDrafts)
+            .map(([language, draft]) => [language, { ...draft, sourceChanged: true }]));
+        }
+      }
+      if (!previous) entry.translations = {};
       if (previous) entries[index] = entry;
       else entries.push(entry);
+    } else if (change.action === 'translation-draft') {
+      const entry = entries[index];
+      entries[index] = { ...entry, translationReviewDrafts: {
+        ...entry.translationReviewDrafts,
+        [change.language]: { title: change.title.trim(), text: change.text.trim(), sourceDigest: contentSourceDigest(entry) }
+      } };
+    } else if (change.action === 'translation-approve') {
+      const entry = entries[index];
+      const draft = entry.translationReviewDrafts?.[change.language];
+      if (!draft || draft.sourceChanged === true || draft.sourceDigest !== contentSourceDigest(entry)) throw linkConflict();
+      const drafts = { ...entry.translationReviewDrafts };
+      delete drafts[change.language];
+      entries[index] = { ...entry,
+        translations: { ...entry.translations, [change.language]: { title: draft.title, text: draft.text } },
+        translationReviewDrafts: drafts,
+        translationReviewApprovals: { ...entry.translationReviewApprovals, [change.language]: contentApprovalDigest(entry, draft) }
+      };
     } else if (change.action === 'delete') {
       entries.splice(index, 1);
     } else {
@@ -210,10 +281,12 @@ async function changeInternationalContent(db, kind, change, actorId) {
       [entries[index], entries[target]] = [entries[target], entries[index]];
     }
     transaction.set(ref, { [definition.field]: entries }, { merge: true });
-    transaction.create(auditRef, {
+    const audit = {
       actorId, kind, action: change.action, entryId: id, confirmed: true,
       createdAt: FieldValue.serverTimestamp()
-    });
+    };
+    if (change.action.startsWith('translation-')) audit.language = change.language;
+    transaction.create(auditRef, audit);
   });
 }
 

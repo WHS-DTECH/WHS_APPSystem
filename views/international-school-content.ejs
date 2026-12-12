@@ -35,6 +35,9 @@
 </section>
 
 <% if (contentWriteEnabled) { %>
+<% if (translationReviewEnabled) { %>
+<p id="translation-tools-enabled">Translation review is available for test content. Automatic translation is not yet available.</p>
+<% } %>
 <section class="panel">
   <h2 id="editor-title">Add test content</h2>
   <p>Load a content type before editing. Changing English text marks saved translations as stale.</p>

@@ -64,7 +64,8 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     }
     return res.render('international-school-content', {
       title: 'International content review (test)', activeRole: 'Teacher',
-      contentWriteEnabled: env.INTERNATIONAL_CONTENT_WRITE_ENABLED === 'true'
+      contentWriteEnabled: env.INTERNATIONAL_CONTENT_WRITE_ENABLED === 'true',
+      translationReviewEnabled: env.INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_ENABLED === 'true'
     });
   });
   router.get('/content-view.js', (req, res) => {
@@ -82,7 +83,11 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     }
     try {
       if (!firebase) firebase = createFirebaseService(env);
-      return res.json(await firebase.content(req.params.kind));
+      const content = await firebase.content(req.params.kind);
+      if (env.INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_ENABLED !== 'true') {
+        content.entries = content.entries.map(({ translationDrafts, reviewedLanguages, ...entry }) => entry);
+      }
+      return res.json(content);
     } catch (error) {
       console.error('[international-school] Unable to load content.');
       return res.status(503).json({ error: 'International content is temporarily unavailable.' });
@@ -94,6 +99,9 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     }
     if (!req.is('application/json') || !validContentChange(req.params.kind, req.body)) {
       return res.status(400).json({ error: 'Review and confirm a valid International content change.' });
+    }
+    if (req.body.action.startsWith('translation-') && env.INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International translation review is not available.' });
     }
     try {
       if (!firebase) firebase = createFirebaseService(env);

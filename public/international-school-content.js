@@ -8,6 +8,7 @@
   const list = document.getElementById('content-list');
   const button = form.querySelector('button');
   const editor = document.getElementById('content-editor');
+  const translationTools = Boolean(document.getElementById('translation-tools-enabled'));
   let current = null;
   let editing = null;
 
@@ -29,6 +30,11 @@
   async function change(action, values = {}) {
     if (!current || current.kind !== kind.value) {
       status.textContent = 'Load the selected content before making changes.';
+      return;
+    }
+    if (action.startsWith('translation-') &&
+        (current.language !== language.value || values.language !== current.language)) {
+      status.textContent = 'Load the selected language before reviewing a translation.';
       return;
     }
     if (!window.confirm(`Confirm ${action} for test ${current.kind} content?`)) return;
@@ -86,6 +92,7 @@
           throw new Error('The test content response is invalid.');
         }
         const translation = selectedLanguage === 'en' ? null : entry.translations[selectedLanguage];
+        const reviewed = Array.isArray(entry.reviewedLanguages) && entry.reviewedLanguages.includes(selectedLanguage);
         const display = translation || entry;
         if (typeof display.title !== 'string' || typeof display.text !== 'string' ||
             (translation && typeof translation.incomplete !== 'boolean')) {
@@ -105,7 +112,7 @@
           date.textContent = entry.end ? `${entry.start} - ${entry.end}` : entry.start;
           article.append(date);
         }
-        if (selectedLanguage !== 'en' && (!translation || translation.incomplete || entry.translationsStale)) {
+        if (selectedLanguage !== 'en' && (!translation || translation.incomplete || (entry.translationsStale && !reviewed))) {
           const note = document.createElement('p');
           note.textContent = entry.translationsStale
             ? 'The saved translations are stale and must be reviewed.'
@@ -113,6 +120,51 @@
           article.append(note);
         }
         article.append(text);
+        if (translationTools && selectedLanguage !== 'en') {
+          if (!entry.translationDrafts || typeof entry.translationDrafts !== 'object' ||
+              Array.isArray(entry.translationDrafts) || !Array.isArray(entry.reviewedLanguages)) {
+            throw new Error('The translation review response is invalid.');
+          }
+          const draft = entry.translationDrafts[selectedLanguage];
+          if (draft && (typeof draft.title !== 'string' || typeof draft.text !== 'string' ||
+              typeof draft.stale !== 'boolean')) {
+            throw new Error('The translation review response is invalid.');
+          }
+          const source = document.createElement('p');
+          source.textContent = `English title: ${entry.title}`;
+          const sourceText = document.createElement('pre');
+          sourceText.textContent = entry.text;
+          const reviewStatus = document.createElement('p');
+          reviewStatus.textContent = reviewed ? 'The saved translation was reviewed for this English content.'
+            : 'The saved translation has not been reviewed for this English content.';
+          if (draft?.stale) reviewStatus.textContent += ' The draft is stale; update it against the English content before approval.';
+          const titleLabel = document.createElement('label');
+          titleLabel.textContent = 'Translation draft title';
+          const draftTitle = document.createElement('input');
+          draftTitle.type = 'text';
+          draftTitle.maxLength = 200;
+          draftTitle.value = draft ? draft.title : '';
+          titleLabel.append(draftTitle);
+          const textLabel = document.createElement('label');
+          textLabel.textContent = 'Translation draft content';
+          const draftText = document.createElement('textarea');
+          draftText.maxLength = 10000;
+          draftText.value = draft ? draft.text : '';
+          textLabel.append(draftText);
+          article.append(source, sourceText, reviewStatus, titleLabel, textLabel,
+            control('Save translation draft', () => change('translation-draft', {
+              id: entry.id, language: selectedLanguage, title: draftTitle.value, text: draftText.value
+            })));
+          if (draft && !draft.stale) {
+            article.append(control('Approve saved draft', () => {
+              if (draftTitle.value !== draft.title || draftText.value !== draft.text) {
+                status.textContent = 'Save your changes to the draft before approving it.';
+                return;
+              }
+              return change('translation-approve', { id: entry.id, language: selectedLanguage });
+            }));
+          }
+        }
         if (editor) {
           article.append(control('Edit', () => {
             editing = entry.id;
@@ -136,7 +188,7 @@
         fragment.append(article);
       }
       list.append(fragment);
-      current = { kind: selectedKind, revision: data.revision };
+      current = { kind: selectedKind, language: selectedLanguage, revision: data.revision };
       resetEditor();
       status.textContent = data.entries.length ? `Loaded ${data.entries.length} test item(s).` : 'No test content is available.';
     } catch (error) {
