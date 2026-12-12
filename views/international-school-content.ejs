@@ -3,7 +3,7 @@
 <section class="page-title">
   <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
   <h1>Review Information, Activities and Calendar</h1>
-  <p><%= live ? 'This page reviews live International content and is read-only.' : 'This page uses the isolated test database.' %> Saved translations are historical and have not necessarily been reviewed.</p>
+  <p><%= live ? (contentWriteEnabled ? 'This page edits live International content.' : 'This page reviews live International content and is read-only.') : 'This page uses the isolated test database.' %> Saved translations are historical and have not necessarily been reviewed.</p>
   <p><a href="/">Return to Global Control</a></p>
 </section>
 
@@ -36,10 +36,10 @@
 
 <% if (contentWriteEnabled) { %>
 <% if (translationReviewEnabled) { %>
-<p id="translation-tools-enabled">Translation review is available for test content. Automatic translation is not yet available.</p>
+<p id="translation-tools-enabled">Translation review is available for <%= live ? 'live' : 'test' %> content. Automatic translation is not yet available.</p>
 <% } %>
 <section class="panel">
-  <h2 id="editor-title">Add test content</h2>
+  <h2 id="editor-title">Add <%= live ? 'live' : 'test' %> content</h2>
   <p>Load a content type before editing. Changing English text marks saved translations as stale.</p>
   <form id="content-editor">
     <p><label for="entry-title">Title</label>
@@ -52,7 +52,7 @@
       <p><label for="entry-end">End date and time (optional)</label>
         <input id="entry-end" type="datetime-local"></p>
     </div>
-    <button class="button button-primary" type="submit">Save test content</button>
+    <button class="button button-primary" type="submit">Save <%= live ? 'live' : 'test' %> content</button>
     <button class="button" type="button" id="cancel-edit">Cancel edit</button>
   </form>
 </section>

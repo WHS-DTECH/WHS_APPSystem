@@ -4549,6 +4549,15 @@ requests were denied, and an authorised staff session loaded all three content
 types. No content was changed. This does not verify signed-in unauthorised
 access or resolve the incomplete organisation policy check described below.
 
+Separate default-off `INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED` and
+`INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_LIVE_ENABLED` flags prepare staff
+editing and translation review for live content. Both require the live preview;
+translation review also requires live content writing. They reuse the
+version-checked, confirmed and audited transaction described above. These
+flags do not enable audience access. They have not been activated or tested
+against live Firestore; activation requires explicit approval and verification
+of the live identity's effective Firestore permissions.
+
 The separately disabled `INTERNATIONAL_AUDIENCE_CONTENT_ENABLED=true` flag
 adds read-only Information, Activities, Calendar and the original school map to
 the existing parent and student pages. The user confirmed the original map is
