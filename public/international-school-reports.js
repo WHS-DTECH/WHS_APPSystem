@@ -70,6 +70,7 @@
       });
     });
     closeButton.addEventListener('click', () => changePeriod('close', null));
+    if (loadPeriod.dataset?.autoLoad === 'true') refreshPeriod();
   }
 
   const loadTracker = document.getElementById('load-tracker');
@@ -109,6 +110,7 @@
       loadTracker.disabled = false;
     }
   });
+  if (loadTracker.dataset?.autoLoad === 'true') loadTracker.click();
 
   const load = document.getElementById('load-reports');
   const status = document.getElementById('reports-status');
@@ -143,7 +145,8 @@
           [period(report.month), period(report.year)].filter(Boolean).join(' ') || 'Period not recorded',
           report.submitted === true ? 'Submitted' : 'Draft'
         ].join(' | ');
-        content.textContent = typeof report.report === 'string' ? report.report : 'Report content is unavailable.';
+        window.renderInternationalContentText(content,
+          typeof report.report === 'string' ? report.report : 'Report content is unavailable.', { bold: true });
         article.append(title, details, content);
         fragment.append(article);
       }
@@ -155,4 +158,5 @@
       load.disabled = false;
     }
   });
+  if (load.dataset?.autoLoad === 'true') load.click();
 })();

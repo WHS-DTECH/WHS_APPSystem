@@ -104,6 +104,8 @@ app.use(createTechnologyHubMcpRouter());
 app.use(createDtechCatalogueMcpRouter({ readCatalogue: () => dtechHub.readPublishedCatalogue() }));
 app.use(createAssessmentManagerMcpRouter());
 app.use(createLearningAreaManagerMcpRouter());
+// Must come after session middleware so it sees the response before the session writes the headers.
+app.use(injectGlobalNav);
 app.get('/international/', createInternationalHome());
 app.get('/international-home.css', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'international-home.css')));
 app.use('/international-parent',
@@ -111,8 +113,6 @@ app.use('/international-parent',
   createInternationalParentRouter());
 app.use('/international-school', createLiveAccountReviewRouter(), createInternationalSchoolRouter());
 app.use('/international-student', createInternationalStudentRouter());
-// Must come after the session middleware so it sees the response before the session writes the headers.
-app.use(injectGlobalNav);
 
 app.use((req, res, next) => {
   res.locals.currentUser = req.user;
@@ -128,6 +128,10 @@ app.post('/launchpad/visit', createLaunchpadVisit());
 app.get('/launchpad-visit.js', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'launchpad-visit.js')));
 app.get('/launchpad/apps/:moduleKey', createLaunchApp());
 app.get('/international/school', createInternationalSchoolLaunch());
+app.get('/international/dashboard', createInternationalSchoolLaunch({ page: 'dashboard' }));
+app.get('/international/settings', createInternationalSchoolLaunch({ page: 'settings' }));
+app.get('/international/map', createInternationalSchoolLaunch({ page: 'map' }));
+app.get('/international/map-image', createInternationalSchoolLaunch({ page: 'map-image' }));
 const { faults: faultReports, helpdesk } = createHelpdeskRouters();
 app.use('/faults', faultReports);
 app.use(createModuleAccessGuard());

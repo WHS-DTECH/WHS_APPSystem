@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>School Map | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+  <link rel="stylesheet" href="/international-map.css">
+</head>
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col antialiased">
+  <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant">
+    <span class="font-headline-md text-base md:text-xl font-bold text-primary">International Student App</span>
+    <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
+  </header>
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 py-6 md:py-12 flex flex-col items-center justify-center">
+    <div class="mb-6 md:mb-8 text-center px-2">
+      <h1 class="font-headline-md text-2xl md:text-3xl font-bold text-primary mb-1 md:mb-2">School Map</h1>
+      <p class="text-xs md:text-sm text-on-surface-variant">Find your way around the school grounds.</p>
+    </div>
+    <div id="international-school-map" class="w-full" data-src="/international/map-image">
+      <a href="/international/map-image">Open the school map</a>
+    </div>
+  </main>
+  <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 International Student App · Hokitika, New Zealand</footer>
+  <script src="/international-map.js" defer></script>
+</body>
+</html>

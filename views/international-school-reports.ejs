@@ -1,67 +1,63 @@
-<%- include('partials/header') %>
-
-<section class="page-title">
-  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
-  <h1>Review reports</h1>
-  <p><% if (live) { %>This <%= periodManagementEnabled ? 'page' : 'read-only page' %> shows International reports, including drafts.<% } else { %>This page shows test reports, including drafts. It does not connect to the live International database.<% } %></p>
-  <p><a href="/">Return to Global Control</a></p>
-  <% if (contentReviewEnabled) { %>
-    <p><a href="/international-school/content-view">Review <%= live ? '' : 'test ' %>Information, Activities and Calendar</a></p>
-  <% } %>
-  <% if (studentDirectoryEnabled) { %>
-    <p><a href="/international-school/students-view">View International students</a></p>
-  <% } %>
-  <% if (accountReviewEnabled) { %>
-    <p><a href="/international-school/account-reviews">Review accounts needing teacher review</a></p>
-  <% } %>
-  <% if (parentLinkReviewEnabled) { %>
-    <p><a href="/international-school/parent-links">Review parent links</a></p>
-  <% } %>
-</section>
-
-<% if (periodManagementEnabled) { %>
-<section class="panel">
-  <h2><%= live ? 'Reporting' : 'Test reporting' %> period</h2>
-  <p>Opening a period does not create empty reports or notify students.</p>
-  <button class="button" type="button" id="load-period">Load reporting period</button>
-  <p id="period-status" role="status" aria-live="polite">Load the current <%= live ? '' : 'test ' %>period before making changes.</p>
-  <form id="open-period" hidden>
-    <p><label for="period-month">Month</label>
-      <select id="period-month" required>
-        <option value="">Choose a month</option>
-        <option>January</option><option>February</option><option>March</option><option>April</option>
-        <option>May</option><option>June</option><option>July</option><option>August</option>
-        <option>September</option><option>October</option><option>November</option><option>December</option>
-      </select>
-    </p>
-    <p><label for="period-year">Year</label>
-      <input id="period-year" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required>
-    </p>
-    <button class="button button-primary" type="submit">Open <%= live ? '' : 'test ' %>period</button>
-  </form>
-  <button class="button" type="button" id="close-period" hidden>Close <%= live ? '' : 'test ' %>period</button>
-</section>
-<% } %>
-
-<section class="panel">
-  <h2>Current reporting tracker</h2>
-  <p>Shows active historical students and their current reporting status. Conflicting or invalid records need review.</p>
-  <button class="button" type="button" id="load-tracker">Load reporting tracker</button>
-  <p id="tracker-status" role="status" aria-live="polite">JavaScript is required to load the tracker.</p>
-  <ul id="tracker-list"></ul>
-</section>
-
-<section class="panel">
-  <button class="button button-primary" type="button" id="load-reports" data-live="<%= live ? 'true' : 'false' %>">Load<% if (!live) { %> test<% } %> reports</button>
-  <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load reports.</p>
-  <div id="reports-list"></div>
-</section>
-
-<style>
-  #open-period[hidden], #close-period[hidden] { display: none; }
-  #reports-list article { overflow-wrap: anywhere; }
-  #reports-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
-  #reports-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-</style>
-<script src="/international-school/reports-view.js" defer></script>
-<%- include('partials/footer') %>
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monthly Reports | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+</head>
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col">
+  <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant gap-2">
+    <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Student App</span>
+    <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
+  </header>
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 space-y-6 md:space-y-8">
+    <div class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm">
+      <h1 class="font-headline-md text-xl md:text-2xl font-bold text-primary">Monthly Reports</h1>
+      <p class="text-xs md:text-sm text-on-surface-variant mt-1"><% if (live) { %>This <%= periodManagementEnabled ? 'page' : 'read-only page' %> shows International reports, including drafts.<% } else { %>This page shows test reports, including drafts. It does not connect to the live International database.<% } %></p>
+      <% if (contentReviewEnabled) { %><p><a href="/international-school/content-view">Review <%= live ? '' : 'test ' %>Information, Activities and Calendar</a></p><% } %>
+      <% if (studentDirectoryEnabled) { %><p><a href="/international-school/students-view">View International students</a></p><% } %>
+      <% if (accountReviewEnabled) { %><p><a href="/international-school/account-reviews">Review accounts needing teacher review</a></p><% } %>
+      <% if (parentLinkReviewEnabled) { %><p><a href="/international-school/parent-links">Review parent links</a></p><% } %>
+    </div>
+    <% if (periodManagementEnabled) { %>
+      <section class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-6">
+        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary border-b border-outline-variant pb-2">Admin Control Panel</h2>
+        <p>Opening a period does not create empty reports or notify students.</p>
+        <button class="international-control" type="button" id="load-period" data-auto-load="true">Reload reporting period</button>
+        <p id="period-status" role="status" aria-live="polite">Load the current <%= live ? '' : 'test ' %>period before making changes.</p>
+        <form id="open-period" class="flex flex-col sm:flex-row gap-4" hidden>
+          <label>Month
+            <select id="period-month" required>
+              <option value="">Choose a month</option>
+              <option>January</option><option>February</option><option>March</option><option>April</option>
+              <option>May</option><option>June</option><option>July</option><option>August</option>
+              <option>September</option><option>October</option><option>November</option><option>December</option>
+            </select>
+          </label>
+          <label>Year <input id="period-year" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label>
+          <button class="international-control" type="submit">Open <%= live ? '' : 'test ' %>period</button>
+        </form>
+        <button class="international-control" type="button" id="close-period" hidden>Close <%= live ? '' : 'test ' %>period</button>
+      </section>
+    <% } %>
+    <section class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
+      <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Submission Tracker</h2>
+      <p>Shows active historical students and their current reporting status. Conflicting or invalid records need review.</p>
+      <button class="international-control" type="button" id="load-tracker" data-auto-load="true">Reload reporting tracker</button>
+      <p id="tracker-status" role="status" aria-live="polite">JavaScript is required to load the tracker.</p>
+      <ul id="tracker-list"></ul>
+    </section>
+    <section class="space-y-4">
+      <h2 class="font-headline-md text-lg md:text-xl font-bold text-primary">Report Archive</h2>
+      <button class="international-control" type="button" id="load-reports" data-auto-load="true" data-live="<%= live ? 'true' : 'false' %>">Reload<% if (!live) { %> test<% } %> reports</button>
+      <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load reports.</p>
+      <div id="reports-list"></div>
+    </section>
+  </main>
+  <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
+  <script src="/international-content-text.js" defer></script>
+  <script src="/international-school/reports-view.js" defer></script>
+</body>
+</html>

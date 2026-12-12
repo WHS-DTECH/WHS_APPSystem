@@ -148,7 +148,7 @@ function createLaunchApp({ dbQuery = query } = {}) {
   };
 }
 
-function createInternationalSchoolLaunch({ dbQuery = query } = {}) {
+function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, page = 'launch' } = {}) {
   return async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!req.user) return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
@@ -159,9 +159,29 @@ function createInternationalSchoolLaunch({ dbQuery = query } = {}) {
         return res.status(403).render('error', { title: 'App access denied', message: 'This app is inactive or has not been assigned to your active school account.' });
       }
       const internationalUser = await authorisedModuleUser(req.user.id, 'international-app', dbQuery);
-      if (canReviewAccounts(internationalUser)) return res.redirect('/international-school/reports-view');
-      if (req.user.roles?.includes('Student')) return res.redirect('/international-student/');
-      return res.status(403).render('error', { title: 'App access denied', message: 'Your school account cannot access International reports.' });
+      const staff = canReviewAccounts(internationalUser);
+      if (!staff && !req.user.roles?.includes('Student')) {
+        return res.status(403).render('error', { title: 'App access denied', message: 'Your school account cannot access the International app.' });
+      }
+      if (page === 'launch') return res.redirect('/international/dashboard');
+      if (page === 'settings') return res.render('international-settings');
+      const live = env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true';
+      if (page === 'map' || page === 'map-image') {
+        if (!staff || !live || env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED !== 'true') {
+          return res.status(403).render('error', { title: 'App access denied', message: 'The school map is not available for this account.' });
+        }
+        if (page === 'map-image') return res.sendFile(path.join(__dirname, 'international-school-map.jpg'));
+        return res.render('international-map');
+      }
+      return res.render('international-dashboard', {
+        staff,
+        contentAvailable: live && (staff ? env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true'
+          : env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true' && env.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED === 'true'),
+        reportsAvailable: live && (staff ? env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true'
+          : env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true'),
+        accountReviewAvailable: live && staff,
+        parentLinkAvailable: live && staff && env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true'
+      });
     } catch (error) { next(error); }
   };
 }

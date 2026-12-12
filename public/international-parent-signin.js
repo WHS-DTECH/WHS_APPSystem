@@ -20,6 +20,18 @@ const logout = document.getElementById('parent-signout');
 const status = document.getElementById('parent-status');
 const reportsPanel = document.getElementById('parent-reports');
 const reportList = document.getElementById('parent-report-list');
+const loginLayout = document.getElementById('international-login-layout');
+const campusBackground = document.getElementById('international-campus-background');
+const loginStatus = document.getElementById('parent-login-status');
+const dashboardStatus = document.getElementById('parent-dashboard-status');
+const dashboardTiles = document.getElementById('parent-dashboard-tiles');
+const parentSettings = document.getElementById('parent-settings');
+const openSettings = document.getElementById('parent-open-settings');
+const closeSettings = document.getElementById('parent-close-settings');
+const contentBack = document.getElementById('parent-content-back');
+const reportsBack = document.getElementById('parent-reports-back');
+const reportView = document.getElementById('parent-report-view');
+const parentContentButtons = document.querySelectorAll('[data-parent-content]');
 let auth;
 let user = null;
 let busy = false;
@@ -51,7 +63,21 @@ function showAccount() {
   accountPanel.hidden = !user;
   verification.hidden = !user || user.emailVerified === true;
   loadReports.hidden = !user || user.emailVerified !== true;
-  if (contentPanel) contentPanel.hidden = !user || user.emailVerified !== true;
+  if (contentPanel) contentPanel.hidden = !user || user.emailVerified !== true || Boolean(loginLayout);
+  if (!user && parentSettings && dashboardTiles) {
+    parentSettings.hidden = true;
+    dashboardTiles.hidden = false;
+    if (reportView) reportView.hidden = true;
+  }
+  if (loginLayout && campusBackground && loginStatus && dashboardStatus) {
+    loginLayout.hidden = Boolean(user);
+    campusBackground.hidden = Boolean(user);
+    document.body.classList.toggle('international-parent-signed-in', Boolean(user));
+    (user ? dashboardStatus : loginStatus).append(status);
+    for (const button of parentContentButtons) {
+      button.disabled = !user || user.emailVerified !== true || !contentPanel;
+    }
+  }
   emailDisplay.textContent = user ? `Signed in: ${user.email}` : '';
   controls();
 }
@@ -100,6 +126,57 @@ login.addEventListener('click', () => run(async () => {
     : 'Your email is not verified yet.';
 }, 'Sign-in failed. Check your details or try again later.'));
 
+for (const button of parentContentButtons) {
+  button.addEventListener('click', () => {
+    if (!user || !user.emailVerified || !contentPanel) return;
+    const form = document.getElementById('audience-content-form');
+    const kind = document.getElementById('audience-content-kind');
+    kind.value = button.dataset.parentContent;
+    kind.dispatchEvent(new Event('change'));
+    const heading = document.getElementById('audience-content-heading');
+    const headings = { information: 'Information', calendar: 'Event Calendar', activities: 'Activities', map: 'School Map' };
+    if (heading) heading.textContent = headings[kind.value];
+    if (dashboardTiles) dashboardTiles.hidden = true;
+    contentPanel.hidden = false;
+    form.requestSubmit();
+    contentPanel.scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
+if (contentBack && dashboardTiles && contentPanel) {
+  contentBack.addEventListener('click', () => {
+    contentPanel.hidden = true;
+    if (contentViewer) contentViewer.reset();
+    dashboardTiles.hidden = false;
+  });
+}
+if (reportsBack && dashboardTiles && reportView) {
+  reportsBack.addEventListener('click', () => {
+    reportView.hidden = true;
+    clearReports();
+    dashboardTiles.hidden = false;
+  });
+}
+if (openSettings && closeSettings && parentSettings && dashboardTiles) {
+  openSettings.addEventListener('click', () => {
+    if (!user) return;
+    if (contentPanel) contentPanel.hidden = true;
+    reportsPanel.hidden = true;
+    dashboardTiles.hidden = true;
+    parentSettings.hidden = false;
+  });
+  closeSettings.addEventListener('click', () => {
+    const language = document.getElementById('audience-content-language');
+    const preference = document.getElementById('languageSwitcher');
+    if (language && preference && contentViewer) {
+      language.value = preference.value;
+      contentViewer.reset();
+    }
+    parentSettings.hidden = true;
+    dashboardTiles.hidden = false;
+  });
+}
+
 resetPassword.addEventListener('click', () => run(async () => {
   const email = emailInput.value.trim();
   if (!email || !emailInput.checkValidity()) {
@@ -143,6 +220,10 @@ checkVerification.addEventListener('click', () => run(async () => {
 
 loadReports.addEventListener('click', () => run(async () => {
   if (!user || !user.emailVerified) return;
+  if (reportView && dashboardTiles) {
+    reportView.hidden = false;
+    dashboardTiles.hidden = true;
+  }
   clearReports();
   const token = await user.getIdToken(true);
   const response = await fetch('/international-parent/reports', {
@@ -163,7 +244,8 @@ loadReports.addEventListener('click', () => run(async () => {
     const month = typeof report.month === 'string' || typeof report.month === 'number' ? report.month : '';
     const year = typeof report.year === 'string' || typeof report.year === 'number' ? report.year : '';
     heading.textContent = [name, month, year].filter(Boolean).join(' - ');
-    content.textContent = typeof report.report === 'string' ? report.report : 'Report content is unavailable.';
+    window.renderInternationalContentText(content,
+      typeof report.report === 'string' ? report.report : 'Report content is unavailable.', { bold: true });
     article.append(heading, content);
     reportList.append(article);
   }

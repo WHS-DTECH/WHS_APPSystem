@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+</head>
+<body class="bg-background text-on-surface font-body-md min-h-screen flex flex-col">
+  <header class="w-full flex items-center px-4 md:px-margin-desktop py-4 bg-surface border-b border-outline-variant">
+    <span class="text-lg md:text-headline-md font-bold text-primary">International Students App</span>
+  </header>
+  <main class="flex-1 max-w-7xl mx-auto w-full p-4 md:p-margin-desktop">
+    <div class="mb-8 md:mb-12 text-center">
+      <h1 class="text-2xl md:text-display-lg font-bold text-primary mb-3 px-2">Dashboard</h1>
+      <p class="text-sm md:text-body-lg text-on-surface-variant max-w-2xl mx-auto px-4">Welcome to the Westland High International Students App. Access your reports and information below.</p>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
+      <% const tiles = [
+        { title: 'Information', description: 'Details and useful resources', icon: 'info', href: staff ? '/international-school/content-view?kind=information' : '/international-student/content-view?kind=information', enabled: contentAvailable },
+        { title: 'Events', description: 'Upcoming school trips and gatherings', icon: 'event', href: staff ? '/international-school/content-view?kind=calendar' : '/international-student/content-view?kind=calendar', enabled: contentAvailable },
+        { title: 'Activities', description: 'Local community and sport activities', icon: 'explore', href: staff ? '/international-school/content-view?kind=activities' : '/international-student/content-view?kind=activities', enabled: contentAvailable },
+        { title: 'Map', description: 'A map of the school grounds', icon: 'map', href: staff ? '/international/map' : '/international-student/content-view?kind=map', enabled: contentAvailable },
+        { title: 'Monthly Reports', description: staff ? 'Review monthly reports' : 'Submit and review monthly reports', icon: 'description', href: staff ? '/international-school/reports-view' : '/international-student/', enabled: reportsAvailable }
+      ]; %>
+      <% if (staff) tiles.push({ title: 'Students Overview', description: 'View International students', icon: 'group', href: '/international-school/students-view', enabled: reportsAvailable }); %>
+      <% tiles.push({ title: 'Settings', description: 'Language settings', icon: 'settings', href: '/international/settings', enabled: true }); %>
+      <% for (const tile of tiles) { %>
+        <% if (tile.enabled) { %><a href="<%= tile.href %>" class="action-tile"><% } else { %><div class="action-tile unavailable"><% } %>
+          <div class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined"><%= tile.icon %></span></div>
+          <h2 class="text-lg md:text-headline-md font-bold text-primary mb-1 md:mb-2"><%= tile.title %></h2>
+          <p class="text-on-surface-variant text-xs md:text-label-md"><%= tile.description %></p>
+          <% if (!tile.enabled) { %><p class="tile-unavailable">Currently unavailable</p><% } %>
+        <% if (tile.enabled) { %></a><% } else { %></div><% } %>
+      <% } %>
+    </div>
+    <% if (accountReviewAvailable || parentLinkAvailable) { %>
+      <div class="international-review-links">
+        <% if (accountReviewAvailable) { %><a href="/international-school/account-reviews">Review accounts needing teacher review</a><% } %>
+        <% if (parentLinkAvailable) { %><a href="/international-school/parent-links">Review parent links</a><% } %>
+      </div>
+    <% } %>
+  </main>
+  <footer class="w-full py-6 px-4 md:px-margin-desktop bg-surface-container-lowest border-t border-outline-variant text-center">
+    <span class="text-xs md:text-label-sm text-on-surface-variant">© 2026 Westland High School Hokitika, New Zealand.</span>
+  </footer>
+</body>
+</html>

@@ -7,6 +7,10 @@ window.createInternationalContentViewer = ({ baseUrl, authorization }) => {
   const status = document.getElementById('audience-content-status');
   const list = document.getElementById('audience-content-list');
   const button = form.querySelector('button');
+  if (window.internationalLanguage) {
+    try { window.internationalLanguage.apply(language); }
+    catch (error) { console.warn('[international] Could not load language preference.', error); }
+  }
   let version = 0;
   let mapUrl = null;
 
@@ -49,17 +53,8 @@ window.createInternationalContentViewer = ({ baseUrl, authorization }) => {
         if (image.type !== 'image/jpeg') throw new Error('The school map response is invalid.');
         if (request !== version) return;
         mapUrl = URL.createObjectURL(image);
-        const link = document.createElement('a');
-        const map = document.createElement('img');
-        link.href = mapUrl;
-        link.target = '_blank';
-        link.rel = 'noopener';
-        map.src = mapUrl;
-        map.alt = 'Westland High School map. Open the image to zoom in.';
-        map.className = 'international-school-map';
-        link.append(map);
-        list.replaceChildren(link);
-        status.textContent = 'School map loaded. Open the image to zoom in.';
+        list.replaceChildren(window.createInternationalMap(mapUrl));
+        status.textContent = 'School map loaded. Use the zoom buttons to view details.';
         return;
       }
       const data = await response.json();
@@ -76,10 +71,12 @@ window.createInternationalContentViewer = ({ baseUrl, authorization }) => {
         const heading = document.createElement('h3');
         const text = document.createElement('pre');
         heading.textContent = entry.title;
-        text.textContent = entry.text;
+        window.renderInternationalContentText(text, entry.text);
         article.append(heading);
         if (selectedKind === 'calendar') {
           const date = document.createElement('p');
+          article.dataset.start = entry.start.slice(0, 10);
+          article.dataset.end = (entry.end || entry.start).slice(0, 10);
           date.textContent = entry.end ? `${entry.start} - ${entry.end}` : entry.start;
           article.append(date);
         }

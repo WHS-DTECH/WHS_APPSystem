@@ -38,7 +38,8 @@
         const content = document.createElement('pre');
         heading.textContent = [report.month, report.year].filter((value) =>
           typeof value === 'string' || typeof value === 'number').join(' ') || 'Period not recorded';
-        content.textContent = typeof report.report === 'string' ? report.report : 'Report content is unavailable.';
+        window.renderInternationalContentText(content,
+          typeof report.report === 'string' ? report.report : 'Report content is unavailable.', { bold: true });
         article.append(heading, content);
         list.append(article);
       }
@@ -87,4 +88,5 @@
       load.disabled = false;
     }
   });
+  if (load.dataset?.autoLoad === 'true') loadReports();
 })();

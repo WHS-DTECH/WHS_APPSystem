@@ -9,7 +9,13 @@
   const list = document.getElementById('content-list');
   const button = form.querySelector('button');
   const editor = document.getElementById('content-editor');
+  const editorModal = document.getElementById('content-editor-modal');
+  const addContent = document.getElementById('add-content');
   const translationTools = Boolean(document.getElementById('translation-tools-enabled'));
+  if (window.internationalLanguage) {
+    try { window.internationalLanguage.apply(language); }
+    catch (error) { console.warn('[international] Could not load language preference.', error); }
+  }
   let current = null;
   let editing = null;
 
@@ -55,6 +61,7 @@
       if (!response.ok) throw new Error(data.error || 'Content could not be changed.');
       if (data.changed !== true) throw new Error('The content change response is invalid.');
       resetEditor();
+      if (editorModal) editorModal.hidden = true;
       await load();
     } catch (error) {
       status.textContent = `${error.message || 'Content could not be changed.'} Load the content again.`;
@@ -67,6 +74,12 @@
   async function load() {
     const selectedKind = kind.value;
     const selectedLanguage = language.value;
+    const heading = document.getElementById('content-heading');
+    if (heading) heading.textContent = selectedKind === 'calendar' ? 'Event Calendar' : selectedKind === 'activities' ? 'Activities' : 'Information';
+    if (addContent) {
+      addContent.disabled = true;
+      addContent.textContent = selectedKind === 'calendar' ? 'Add Event' : selectedKind === 'activities' ? 'Add Activity' : 'Add Section';
+    }
     current = null;
     resetEditor();
     button.disabled = true;
@@ -103,13 +116,16 @@
         const heading = document.createElement('h2');
         const text = document.createElement('pre');
         heading.textContent = display.title;
-        text.textContent = display.text;
+        window.renderInternationalContentText(text, display.text);
         article.append(heading);
         if (selectedKind === 'calendar') {
           if (typeof entry.start !== 'string' || (entry.end !== null && typeof entry.end !== 'string')) {
             throw new Error('The content response is invalid.');
           }
+          if (editorModal) editorModal.hidden = false;
           const date = document.createElement('p');
+          article.dataset.start = entry.start.slice(0, 10);
+          article.dataset.end = (entry.end || entry.start).slice(0, 10);
           date.textContent = entry.end ? `${entry.start} - ${entry.end}` : entry.start;
           article.append(date);
         }
@@ -191,6 +207,7 @@
       list.append(fragment);
       current = { kind: selectedKind, language: selectedLanguage, revision: data.revision };
       resetEditor();
+      if (addContent) addContent.disabled = false;
       status.textContent = data.entries.length ? `Loaded ${data.entries.length} ${contentLabel} item(s).` : `No ${contentLabel} content is available.`;
     } catch (error) {
       status.textContent = error.message || `${contentLabel === 'live' ? 'Live' : 'Test'} content could not be loaded.`;
@@ -202,8 +219,18 @@
   }
   status.textContent = `Load ${contentLabel} content when ready.`;
   form.addEventListener('submit', (event) => { event.preventDefault(); return load(); });
+  if (form.dataset?.autoLoad === 'true') load();
   if (editor) {
-    document.getElementById('cancel-edit').addEventListener('click', resetEditor);
+    if (addContent && editorModal) {
+      addContent.addEventListener('click', () => { if (current) { resetEditor(); editorModal.hidden = false; } });
+      editorModal.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') { resetEditor(); editorModal.hidden = true; }
+      });
+    }
+    document.getElementById('cancel-edit').addEventListener('click', () => {
+      resetEditor();
+      if (editorModal) editorModal.hidden = true;
+    });
     editor.addEventListener('submit', (event) => {
       event.preventDefault();
       if (!editor.reportValidity()) return;

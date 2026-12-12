@@ -59,4 +59,5 @@
     }
   });
   status.textContent = 'Load students when ready.';
+  if (load.dataset?.autoLoad === 'true') load.click();
 })();

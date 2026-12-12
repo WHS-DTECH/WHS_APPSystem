@@ -289,7 +289,9 @@ function registerContentReviewRoutes(router, { enabled, writeEnabled, translatio
     if (!enabled()) return res.status(503).json({ error: 'International content review is not available.' });
     return res.render('international-school-content', {
       title: live ? 'International content review' : 'International content review (test)', activeRole: 'Teacher',
-      live, contentWriteEnabled: writeEnabled(), translationReviewEnabled: translationReviewEnabled()
+      live, contentWriteEnabled: writeEnabled(), translationReviewEnabled: translationReviewEnabled(),
+      contentKind: ['information', 'activities', 'calendar'].includes(req.query.kind) ? req.query.kind : 'information',
+      autoLoad: ['information', 'activities', 'calendar'].includes(req.query.kind)
     });
   });
   router.get('/content-view.js', ...middleware, (req, res) => {
