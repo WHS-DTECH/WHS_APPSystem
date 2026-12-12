@@ -315,8 +315,10 @@ app.get('/dashboard', ensureAuthenticated, async (req, res, next) => {
       process.env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED === 'true';
     const internationalStaffReadAvailable = accountReviewAvailable &&
       process.env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true';
+    const internationalStudentReportsAvailable = process.env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+      process.env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true' && req.user.roles?.includes('Student');
     res.render('dashboard', { modules, accountReviewAvailable, identityReviewAvailable,
-      internationalStaffReadAvailable, title: 'Dashboard' });
+      internationalStaffReadAvailable, internationalStudentReportsAvailable, title: 'Dashboard' });
   } catch (error) {
     next(error);
   }

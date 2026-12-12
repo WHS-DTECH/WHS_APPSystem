@@ -30,6 +30,14 @@
   </section>
 <% } %>
 
+<% if (typeof internationalStudentReportsAvailable !== 'undefined' && internationalStudentReportsAvailable) { %>
+  <section class="panel">
+    <h2>International student reports</h2>
+    <p>Access your International reports using your school account.</p>
+    <a class="button" href="/international-student/">Open my reports</a>
+  </section>
+<% } %>
+
 <% if (isAdmin && activeRole === 'ADMIN') { %>
   <% const moduleByKey = Object.fromEntries(modules.map((module) => [module.module_key, module])); %>
   <section class="admin-dashboard" aria-label="Administrator controls">

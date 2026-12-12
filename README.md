@@ -4450,6 +4450,12 @@ school user confirmed that both views loaded. Signed-in unauthorised
 school-account access still needs live verification; test-project results and
 signed-out checks do not prove that flow.
 
+The separately disabled `INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED`
+flag prepares staff-controlled opening and closing of live reporting periods.
+It requires the live staff-read and account-review flags, rechecks staff roles,
+and uses the existing version-checked transaction and audit. It is not enabled;
+live write permissions and end-to-end staff access must be verified before use.
+
 On 12 December 2026 a uniquely named fictional student was used to test the
 shared link transaction against the separate test project's real Firestore.
 Approval, inactive correction, denial by the student report reader,
@@ -4657,6 +4663,15 @@ Core account and school session; it did not test a real Global Control student
 session, parent authentication or the deployed service. Its synthetic records
 were removed. Both student flags default off; do not enable live access before
 the outstanding privacy remediation and end-to-end review.
+
+The separately disabled `INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED` flag
+prepares the same student report reader for the live International database
+using the dedicated keyless identity and also requires
+`INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true`. The separately disabled
+`INTERNATIONAL_STUDENT_REPORT_WRITE_LIVE_ENABLED` flag enables submissions.
+Test flags cannot enable live content or submissions. Live use requires
+reviewed student identity links, credential remediation and end-to-end
+verification; neither live student flag is enabled.
 
 For synthetic test-project review only, the independently disabled
 `INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only

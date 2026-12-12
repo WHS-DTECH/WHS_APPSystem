@@ -14,10 +14,10 @@
       loadPeriod.disabled = true;
       hideControls();
       current = null;
-      periodStatus.textContent = 'Loading test reporting period...';
+      periodStatus.textContent = `Loading ${scope}reporting period...`;
       try {
         const response = await fetch('/international-school/reporting-period', { credentials: 'same-origin', cache: 'no-store' });
-        if (!response.ok) throw new Error('The test reporting period is unavailable. Please try again.');
+        if (!response.ok) throw new Error(`The ${scope}reporting period is unavailable. Please try again.`);
         const data = await response.json();
         if (!data || !/^[0-9a-f]{64}$/.test(data.revision) ||
             (data.period !== null && (typeof data.period?.month !== 'string' || typeof data.period?.year !== 'string'))) {
@@ -28,7 +28,7 @@
           periodStatus.textContent = `Open for ${data.period.month} ${data.period.year}.`;
           closeButton.hidden = false;
         } else {
-          periodStatus.textContent = 'No test reporting period is open.';
+          periodStatus.textContent = `No ${scope}reporting period is open.`;
           openForm.hidden = false;
         }
       } catch (error) {
@@ -39,24 +39,24 @@
     }
     async function changePeriod(action, period) {
       if (!current || !window.confirm(action === 'open'
-        ? `Open the test reporting period for ${period.month} ${period.year}?`
-        : `Close the test reporting period for ${current.period.month} ${current.period.year}?`)) return;
+        ? `Open the ${scope}reporting period for ${period.month} ${period.year}?`
+        : `Close the ${scope}reporting period for ${current.period.month} ${current.period.year}?`)) return;
       const revision = current.revision;
       current = null;
       hideControls();
       loadPeriod.disabled = true;
-      periodStatus.textContent = 'Updating test reporting period...';
+      periodStatus.textContent = `Updating ${scope}reporting period...`;
       try {
         const response = await fetch('/international-school/reporting-period', {
           method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action, period, revision, confirmed: true })
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'The test reporting period could not be changed.');
+        if (!response.ok) throw new Error(data.error || `The ${scope}reporting period could not be changed.`);
         if (data.changed !== true) throw new Error('The reporting period response is invalid.');
         await refreshPeriod();
       } catch (error) {
-        periodStatus.textContent = `${error.message || 'The test reporting period could not be changed.'} Load the period again.`;
+        periodStatus.textContent = `${error.message || `The ${scope}reporting period could not be changed.`} Load the period again.`;
       } finally {
         loadPeriod.disabled = false;
       }
