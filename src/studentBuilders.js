@@ -16,10 +16,13 @@ const text = (value, max = 200) => String(value || '').trim().slice(0, max);
 const repoPath = (url) => String(url || '').replace('https://github.com/', '');
 const projectLine = (link) => (link.project ? `${link.project} (${repoPath(link.url)})` : repoPath(link.url));
 
-// Ticked DTECH Hub apps plus one optional project typed by hand, one per line.
+// Ticked DTECH Hub apps plus additional projects typed one per line.
 function readProjects(body) {
   const ticked = [].concat(body.projects || []).map((value) => text(value, 300));
-  const lines = [...new Set([...ticked, text(body.projectsOther, 300)].filter(Boolean))];
+  const additional = [].concat(body.projectsOther || [])
+    .flatMap((value) => String(value || '').split(/\r?\n/))
+    .map((value) => text(value, 300));
+  const lines = [...new Set([...ticked, ...additional].filter(Boolean))];
   return lines.join('\n').slice(0, 2000);
 }
 

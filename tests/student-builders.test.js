@@ -168,15 +168,16 @@ test('DTECH Hub apps are listed with tick boxes, KAMAR names and saved as projec
   const html = await (await fetch(base, { headers: { cookie: form.cookie } })).text();
   assert.match(html, /name="projects" value="Bus App \(sample-dev\/bus-app\)" data-email="s_example@westlandhigh.school.nz" data-name="Sam Example"/);
   assert.match(html, /data-name="o_other"/);
-  assert.doesNotMatch(html, /<textarea name="projects"/);
+  assert.match(html, /textarea name="projectsOther"/);
 
-  await post('', { csrf: form.csrf, ...sam, projects: ['Bus App (sample-dev/bus-app)', 'Quiz (other-dev/quiz)'], projectsOther: 'Typed project' }, form.cookie);
+  await post('', { csrf: form.csrf, ...sam, projects: ['Bus App (sample-dev/bus-app)', 'Quiz (other-dev/quiz)'],
+    projectsOther: 'Typed project\nInternational App' }, form.cookie);
   const [row] = rows.values();
-  assert.equal(row.projects, 'Bus App (sample-dev/bus-app)\nQuiz (other-dev/quiz)\nTyped project');
+  assert.equal(row.projects, 'Bus App (sample-dev/bus-app)\nQuiz (other-dev/quiz)\nTyped project\nInternational App');
 
   const edit = await (await fetch(`${base}/${row.id}`, { headers: { cookie: form.cookie } })).text();
   assert.match(edit, /value="Bus App \(sample-dev\/bus-app\)"[^>]*checked/);
-  assert.match(edit, /value="Typed project" checked/);
+  assert.match(edit, /<textarea name="projectsOther"[^>]*>Typed project\nInternational App<\/textarea>/);
   assert.ok(edit.indexOf('sample-dev/bus-app') < edit.indexOf('other-dev/quiz'));
 });
 
