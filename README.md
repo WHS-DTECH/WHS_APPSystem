@@ -4368,10 +4368,12 @@ action. Review is tied to both the source and translated text. Source edits,
 including calendar date changes, invalidate approvals and mark drafts stale;
 historical translations are not automatically approved. Staff must reload
 after a conflicting document change. Test writes require appropriate
-test-project Firestore permissions. This manual review flow has automated
-tests but has not been exercised on staging. Automatic translation and
-parent/student content access are not implemented. All flags default off and
-the project guard prevents live use.
+test-project Firestore permissions. On staging, an ADMIN session saved a
+fictional French draft for one Information item; the page displayed the draft
+and continued to show the existing translation as unreviewed. Approval and
+the corresponding audit records have not been verified on staging. Automatic
+translation and parent/student content access are not implemented. All flags
+default off and the project guard prevents live use.
 
 On 12 December 2026, an isolated staging ADMIN session tested synthetic
 Information, Activities and Calendar entries against test Firestore. Content
