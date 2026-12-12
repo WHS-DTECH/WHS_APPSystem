@@ -6,7 +6,7 @@
 .tile-icon .material-symbols-outlined { font-size: 2rem; }
 .tile-unavailable { margin-top: .5rem; font-size: .75rem; color: #763300; }
 .international-review-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 2rem; color: #064e3b; text-decoration: underline; }
-.international-control { padding: .625rem 1.25rem; border: 0; border-radius: .5rem; background: #003527; color: #fff; font-weight: 600; }
+.international-control { display: inline-block; padding: .625rem 1.25rem; border: 0; border-radius: .5rem; background: #003527; color: #fff; font-weight: 600; }
 #reports-list article, #parent-report-list article, #students-list article { overflow-wrap: anywhere; background: #fff; border: 1px solid #bfc9c3; border-radius: .75rem; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 #reports-list article + article, #parent-report-list article + article, #students-list article + article { margin-top: 1rem; }
 #reports-list h2, #reports-list h3, #parent-report-list h3, #students-list h2 { font-weight: 700; color: #003527; }
