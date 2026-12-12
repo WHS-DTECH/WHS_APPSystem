@@ -4435,6 +4435,17 @@ authorised and unauthorised flows, including correction, in isolation before
 enabling; approve any live IAM changes and live configuration separately. This
 feature does not itself enable student or parent access.
 
+The separately disabled `INTERNATIONAL_STAFF_READ_LIVE_ENABLED` flag prepares
+a read-only reports and student overview for Global ADMIN and authorised
+International Lead Teachers and Teachers. It also requires
+`INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true` and reuses the dedicated
+keyless identity. It exposes students, a reporting tracker, and reports
+including drafts; it does not enable reporting-period changes, student
+submissions or parent access. Report queries select only report fields rather
+than unrelated document fields. This flag is not enabled. Before enabling,
+verify the authorised and signed-in unauthorised school-account flows and
+obtain specific approval; test-project results do not prove live access.
+
 On 12 December 2026 a uniquely named fictional student was used to test the
 shared link transaction against the separate test project's real Firestore.
 Approval, inactive correction, denial by the student report reader,

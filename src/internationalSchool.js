@@ -55,7 +55,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     }
   });
   router.get('/reports-view', (req, res) => res.render('international-school-reports', {
-    title: 'International reports (test)', activeRole: 'Teacher',
+    title: 'International reports (test)', activeRole: 'Teacher', live: false,
     periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED === 'true',
     contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_ENABLED === 'true',
     studentDirectoryEnabled: env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED === 'true',
@@ -68,7 +68,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International student overview is not available.' });
     }
     return res.render('international-school-students', {
-      title: 'International students (test)', activeRole: 'Teacher',
+      title: 'International students (test)', activeRole: 'Teacher', live: false,
       identityReviewEnabled: env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED === 'true'
     });
   });

@@ -987,6 +987,38 @@ test('reporting tracker renders statuses as text and clears them when the period
   assert.match(nodes.get('tracker-status').textContent, /No test reporting period/);
 });
 
+test('live staff report view renders drafts as text without test-project labels', async () => {
+  const nodes = new Map();
+  const element = () => ({
+    children: [], textContent: '', disabled: false,
+    addEventListener(name, listener) { this[name] = listener; },
+    replaceChildren() { this.children = []; },
+    append(...children) { this.children.push(...children.flatMap((child) => child.fragment ? child.children : [child])); }
+  });
+  const document = {
+    getElementById(id) {
+      if (id === 'load-period') return null;
+      if (!nodes.has(id)) nodes.set(id, element());
+      if (id === 'load-reports') nodes.get(id).dataset = { live: 'true' };
+      return nodes.get(id);
+    },
+    createElement: element,
+    createDocumentFragment: () => ({ ...element(), fragment: true })
+  };
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
+  vm.runInNewContext(script, {
+    document, fetch: async () => ({ ok: true, json: async () => ({
+      reports: [{ studentId: 'student-a', studentName: '<Student>', report: '<Draft>', submitted: false }]
+    }) })
+  });
+  await nodes.get('load-reports').click();
+  const report = nodes.get('reports-list').children[0];
+  assert.equal(report.children[0].textContent, '<Student>');
+  assert.equal(report.children[2].textContent, '<Draft>');
+  assert.match(report.children[1].textContent, /Draft/);
+  assert.equal(nodes.get('reports-status').textContent, 'Loaded 1 report(s).');
+});
+
 test('reporting period routes require authorised staff, confirmation and test-only flags', async () => {
   const env = { INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test',
     INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED: 'true' };
@@ -1379,10 +1411,13 @@ test('staff report lookup includes drafts but excludes unrelated document fields
   const db = {
     collection(name) {
       assert.equal(name, 'reports');
-      return { get: async () => ({ docs: [
+      return { select: (...fields) => {
+        assert.deepEqual(fields, ['studentId', 'schuelerName', 'monat', 'jahr', 'report', 'timestamp', 'abgegeben']);
+        return { get: async () => ({ docs: [
         { data: () => ({ studentId: 'student-1', abgegeben: true, report: 'Submitted', password: 'secret' }) },
         { data: () => ({ studentId: 'student-2', abgegeben: false, report: 'Draft', password: 'secret' }) }
-      ] }) };
+        ] }) };
+      } };
     }
   };
   const reports = await readStaffReports(db);
@@ -2032,9 +2067,71 @@ test('live account review service requires the dedicated keyless configuration',
     assert.equal(typeof service.studentRecord, 'function');
     assert.equal(typeof service.studentIdentityLinks, 'function');
     assert.equal(typeof service.changeStudentIdentityLink, 'function');
+    assert.equal(typeof service.staffReports, 'function');
+    assert.equal(typeof service.students, 'function');
+    assert.equal(typeof service.reportingTracker, 'function');
   } finally {
     const firebaseApp = getApps().find((item) => item.name === 'international-account-review-live');
     if (firebaseApp) await deleteApp(firebaseApp);
+  }
+});
+
+test('live International staff views are separately gated, read-only and recheck staff access', async () => {
+  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true' };
+  let user = { id: 'staff-a', is_active: true };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let fail = false;
+  const service = {
+    staffReports: async () => {
+      if (fail) throw new Error('Synthetic Firestore failure');
+      return [{ studentId: 'student-a', report: 'Draft', submitted: false }];
+    },
+    students: async () => [{ uid: 'student-a', name: 'Student', email: null, isActive: true }],
+    reportingTracker: async () => ({ period: null, students: [] })
+  };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createLiveAccountReviewRouter({ env, authorise: async () => roles, service }));
+  app.use('/international-school', (req, res) => res.status(418).end());
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  try {
+    assert.equal((await fetch(`${base}/reports`)).status, 418);
+    env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED = 'true';
+    for (const role of [{ roles: ['ADMIN'], module_roles: [] },
+      { roles: [], module_roles: ['lead-teacher'] }, { roles: [], module_roles: ['teacher'] }]) {
+      roles = role;
+      const reports = await fetch(`${base}/reports`);
+      assert.equal(reports.status, 200);
+      assert.equal(reports.headers.get('cache-control'), 'no-store');
+      assert.equal((await reports.json()).reports[0].submitted, false);
+      assert.equal((await (await fetch(`${base}/students`)).json()).students[0].uid, 'student-a');
+      assert.deepEqual(await (await fetch(`${base}/reporting-tracker`)).json(), { period: null, students: [] });
+    }
+    const page = await (await fetch(`${base}/reports-view`)).text();
+    assert.match(page, /read-only page shows International reports, including drafts/);
+    assert.doesNotMatch(page, /Test project only|id="open-period"/);
+    assert.equal((await fetch(`${base}/reports-view.js`)).status, 200);
+    assert.match(await (await fetch(`${base}/students-view`)).text(), /International students/);
+    assert.equal((await fetch(`${base}/students-view.js`)).status, 200);
+    assert.equal((await fetch(`${base}/reports`, { method: 'POST' })).status, 418);
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await fetch(`${base}/reports`)).status, 403);
+    assert.equal((await fetch(`${base}/students-view`)).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    fail = true;
+    assert.equal((await fetch(`${base}/reports`)).status, 503);
+    user = null;
+    assert.equal((await fetch(`${base}/reports`)).status, 401);
+    assert.equal((await fetch(`${base}/reports-view`, { redirect: 'manual' })).status, 302);
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
+    assert.equal((await fetch(`${base}/reports`)).status, 418);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 
@@ -2330,18 +2427,21 @@ test('live review routing preserves the separate test review and blocks live rep
   }
 });
 
-test('dashboard shows review links only when they are available to the user', async () => {
+test('dashboard shows International links only when they are available to the user', async () => {
   const render = (accountReviewAvailable, identityReviewAvailable) => require('ejs').renderFile(
     path.join(__dirname, '..', 'views', 'dashboard.ejs'), {
       title: 'Dashboard', currentUser: { display_name: 'Staff' }, activeRole: 'Teacher',
-      isAdmin: false, modules: [], accountReviewAvailable, identityReviewAvailable
+      isAdmin: false, modules: [], accountReviewAvailable, identityReviewAvailable,
+      internationalStaffReadAvailable: accountReviewAvailable
     });
   const shown = await render(true, true);
   const hidden = await render(false, false);
   assert.match(shown, /href="\/international-school\/account-reviews"/);
   assert.match(shown, /href="\/international-school\/student-identity"/);
+  assert.match(shown, /href="\/international-school\/reports-view"/);
   assert.doesNotMatch(hidden, /href="\/international-school\/account-reviews"/);
   assert.doesNotMatch(hidden, /href="\/international-school\/student-identity"/);
+  assert.doesNotMatch(hidden, /href="\/international-school\/reports-view"/);
 });
 
 test('account review page displays queued details as text and saves a selected decision', async () => {

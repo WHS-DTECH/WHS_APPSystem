@@ -1,9 +1,9 @@
 <%- include('partials/header') %>
 
 <section class="page-title">
-  <p class="eyebrow">International &middot; Test project only</p>
+  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
   <h1>Review reports</h1>
-  <p>This page shows test reports, including drafts. It does not connect to the live International database.</p>
+  <p><% if (live) { %>This read-only page shows International reports, including drafts.<% } else { %>This page shows test reports, including drafts. It does not connect to the live International database.<% } %></p>
   <p><a href="/">Return to Global Control</a></p>
   <% if (contentReviewEnabled) { %>
     <p><a href="/international-school/content-view">Review test Information, Activities and Calendar</a></p>
@@ -49,8 +49,8 @@
 </section>
 
 <section class="panel">
-  <button class="button button-primary" type="button" id="load-reports">Load test reports</button>
-  <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load test reports.</p>
+  <button class="button button-primary" type="button" id="load-reports" data-live="<%= live ? 'true' : 'false' %>">Load<% if (!live) { %> test<% } %> reports</button>
+  <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load reports.</p>
   <div id="reports-list"></div>
 </section>
 

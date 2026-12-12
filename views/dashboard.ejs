@@ -22,6 +22,14 @@
   </section>
 <% } %>
 
+<% if (typeof internationalStaffReadAvailable !== 'undefined' && internationalStaffReadAvailable) { %>
+  <section class="panel">
+    <h2>International reports</h2>
+    <p>View students, reporting status and reports, including drafts.</p>
+    <a class="button" href="/international-school/reports-view">Open International reports</a>
+  </section>
+<% } %>
+
 <% if (isAdmin && activeRole === 'ADMIN') { %>
   <% const moduleByKey = Object.fromEntries(modules.map((module) => [module.module_key, module])); %>
   <section class="admin-dashboard" aria-label="Administrator controls">

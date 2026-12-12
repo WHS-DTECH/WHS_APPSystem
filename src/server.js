@@ -313,7 +313,10 @@ app.get('/dashboard', ensureAuthenticated, async (req, res, next) => {
       canReviewAccounts(await authorisedModuleUser(req.user.id, 'international-app'));
     const identityReviewAvailable = accountReviewAvailable &&
       process.env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED === 'true';
-    res.render('dashboard', { modules, accountReviewAvailable, identityReviewAvailable, title: 'Dashboard' });
+    const internationalStaffReadAvailable = accountReviewAvailable &&
+      process.env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true';
+    res.render('dashboard', { modules, accountReviewAvailable, identityReviewAvailable,
+      internationalStaffReadAvailable, title: 'Dashboard' });
   } catch (error) {
     next(error);
   }
