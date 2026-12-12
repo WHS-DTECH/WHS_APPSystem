@@ -8,10 +8,14 @@ window.createInternationalContentViewer = ({ baseUrl, authorization }) => {
   const list = document.getElementById('audience-content-list');
   const button = form.querySelector('button');
   let version = 0;
+  let mapUrl = null;
 
   function reset() {
     version += 1;
     list.replaceChildren();
+    if (mapUrl) URL.revokeObjectURL(mapUrl);
+    mapUrl = null;
+    language.disabled = kind.value === 'map';
     status.textContent = 'Load content when ready.';
     button.disabled = false;
   }
@@ -25,16 +29,38 @@ window.createInternationalContentViewer = ({ baseUrl, authorization }) => {
     const selectedLanguage = language.value;
     button.disabled = true;
     list.replaceChildren();
+    if (mapUrl) URL.revokeObjectURL(mapUrl);
+    mapUrl = null;
     status.textContent = 'Loading content...';
     try {
       const headers = authorization ? { Authorization: `Bearer ${await authorization()}` } : {};
       if (request !== version) return;
-      const response = await fetch(`${baseUrl}/content/${encodeURIComponent(selectedKind)}?language=${encodeURIComponent(selectedLanguage)}`, {
+      const url = selectedKind === 'map' ? `${baseUrl}/map` :
+        `${baseUrl}/content/${encodeURIComponent(selectedKind)}?language=${encodeURIComponent(selectedLanguage)}`;
+      const response = await fetch(url, {
         headers, credentials: authorization ? 'omit' : 'same-origin', cache: 'no-store'
       });
       if (!response.ok) {
         const error = await response.json();
         throw new Error(error.error || 'Content is temporarily unavailable.');
+      }
+      if (selectedKind === 'map') {
+        const image = await response.blob();
+        if (image.type !== 'image/jpeg') throw new Error('The school map response is invalid.');
+        if (request !== version) return;
+        mapUrl = URL.createObjectURL(image);
+        const link = document.createElement('a');
+        const map = document.createElement('img');
+        link.href = mapUrl;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        map.src = mapUrl;
+        map.alt = 'Westland High School map. Open the image to zoom in.';
+        map.className = 'international-school-map';
+        link.append(map);
+        list.replaceChildren(link);
+        status.textContent = 'School map loaded. Open the image to zoom in.';
+        return;
       }
       const data = await response.json();
       if (!Array.isArray(data.entries)) throw new Error('The content response is invalid.');

@@ -4298,7 +4298,8 @@ required before any cutover.
 
 On 12 December 2026, the live International Firestore database was configured
 for daily backups with 30-day retention. A refresh at approximately 4:30 PM
-NZDT that day still listed no completed snapshot; verify a successful backup
+NZDT that day still listed no completed snapshot; a further refresh around
+4:45 PM also showed none. Verify a successful backup
 and its snapshot and expiration times before relying on it for recovery.
 Backups remain in the database's US location,
 include the existing plaintext passwords, and incur storage and restore charges.
@@ -4379,8 +4380,13 @@ checks one fictional Information item and does not establish production
 readiness. Automatic translation is not implemented.
 
 The separately disabled `INTERNATIONAL_AUDIENCE_CONTENT_ENABLED=true` flag
-adds read-only Information, Activities and Calendar to the existing parent and
-student pages. It also requires the respective parent or student access flags
+adds read-only Information, Activities, Calendar and the original school map to
+the existing parent and student pages. The user confirmed the original map is
+current on 12 December 2026. The app serves the map through authenticated
+routes, not its public static directory, and it can be opened for zooming.
+The map asset is also in this public Git repository, as it was in the original
+International repository, so the file itself is not confidential. This requires
+the respective parent or student access flags
 and the test project. A parent needs a verified Firebase sign-in and active
 parent link; a student needs an active Core student account and matching active
 International identity links. These checks and the content read occur on each
