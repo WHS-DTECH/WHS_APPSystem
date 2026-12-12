@@ -11,7 +11,7 @@ const { readAccountReviewQueue, changeAccountReview, readStudentRecord, readStud
   changeStudentIdentityLink, reviewDigest, readStaffReports, readInternationalStudents,
   readReportingTracker, readOwnStudentReports, submitOwnStudentReport,
   readReportingPeriod, changeReportingPeriod, validReportingPeriod, reviewParentLink, changeParentLink,
-  readParentReports, readInternationalContent } = require('./internationalParent');
+  readParentReports, readInternationalContent, readAudienceContent, readAudienceAccess } = require('./internationalParent');
 const { readStudentIdentityReview } = require('./internationalStudentIdentity');
 const { registerContentReviewRoutes, registerParentLinkRoutes } = require('./internationalSchool');
 
@@ -47,6 +47,9 @@ function createLiveAccountReviewService(env) {
     students: () => readInternationalStudents(getFirestore(app)),
     reportingTracker: () => readReportingTracker(getFirestore(app)),
     content: (kind) => readInternationalContent(getFirestore(app), kind),
+    parentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'parent', uid, kind, language),
+    studentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'student', uid, kind, language),
+    audienceAccess: (audience, uid) => readAudienceAccess(getFirestore(app), audience, uid),
     reportingPeriod: () => readReportingPeriod(getFirestore(app)),
     changeReportingPeriod: (action, period, revision, actorId) =>
       changeReportingPeriod(getFirestore(app), action, period, revision, actorId),
