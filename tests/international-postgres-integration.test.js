@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const express = require('express');
 const { Client } = require('pg');
 const { databaseOptions, requireCutover } = require('../src/internationalDatabase');
 const { createInternationalReportingService } = require('../src/internationalReporting');
@@ -10,7 +11,7 @@ const { createInternationalParentLinkService } = require('../src/internationalPa
 const { reviewDigest } = require('../src/internationalParent');
 const { captureSource, captureDigest } = require('../src/internationalLegacyCapture');
 const { prepareCutover } = require('../src/internationalCutover');
-const { legacySuggestions } = require('../src/internationalProfiles');
+const { createInternationalProfilesRouter, legacySuggestions } = require('../src/internationalProfiles');
 
 test('International PostgreSQL reporting, content and parent links use isolated transactional data', {
   skip: process.env.INTERNATIONAL_POSTGRES_TEST !== 'true'
@@ -78,6 +79,25 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     assert.deepEqual(Object.fromEntries(matches.map(match => [match.uid, match.link_status])), {
       'same-email': 'unlinked', 'already-linked': 'this-student', 'other-link': 'other-student', 'same-name': 'unlinked'
     });
+    const app = express();
+    app.use((req, res, next) => { req.user = { id: core, is_active: true }; next(); });
+    app.use('/international-school', createInternationalProfilesRouter({
+      env: { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true' },
+      authorise: async () => ({ roles: ['ADMIN'] }), pool
+    }));
+    const server = await new Promise(resolve => {
+      const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+    });
+    try {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/international-school/profiles/legacy-search?q=synthetic&profileId=${student}`);
+      assert.equal(response.status, 200);
+      const results = (await response.json()).students;
+      assert.equal(results.find(item => item.uid === 'already-linked').link_status, 'this-student');
+      assert.equal(results.find(item => item.uid === 'other-link').link_status, 'other-student');
+      assert.equal(results.find(item => item.uid === 'same-name').link_status, 'unlinked');
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
     await client.query("DELETE FROM international_student_legacy_ids WHERE legacy_uid IN ('already-linked','other-link')");
     await client.query("DELETE FROM international_legacy_documents WHERE collection='users'");
     await client.query('DELETE FROM international_students WHERE id=$1', [other]);

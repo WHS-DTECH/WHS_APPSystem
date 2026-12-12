@@ -46,7 +46,7 @@
       <div id="legacy-link-section" hidden>
         <div id="legacy-suggestions-section" hidden>
           <h2 class="font-bold text-primary">Possible historical records</h2>
-          <p>These are suggested by matching name or email. Check each identity independently before linking.</p>
+          <p>These are suggested by matching name or email.</p>
           <div id="legacy-suggestions"></div>
         </div>
         <form id="legacy-search-form">
@@ -54,9 +54,9 @@
           <input id="legacy-search" type="search" minlength="2" maxlength="100" required>
           <button class="international-control" type="submit">Search history</button>
         </form>
-        <p><label><input id="legacy-verified" type="checkbox">
-          I have independently verified the selected historical record belongs to this student.</label></p>
         <div id="legacy-results"></div>
+        <p>Tick only records you have independently verified belong to this student.</p>
+        <button id="link-legacy-records" class="international-control" type="button">Link selected records</button>
       </div>
       <form id="personal-email-form" class="my-6">
         <label for="personal-email">Personal email</label>
@@ -73,6 +73,7 @@
     <p id="profiles-status" role="status" aria-live="polite" class="my-4"></p>
   </main>
   <footer class="w-full py-6 text-center text-xs text-on-surface-variant">International Student App</footer>
+  <script src="/international-content-text.js" defer></script>
   <script src="/international-school/profiles.js" defer></script>
 </body>
 </html>

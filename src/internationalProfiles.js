@@ -158,13 +158,18 @@ function createInternationalProfilesRouter({
   }));
   router.get('/profiles/legacy-search', handle(async (req, res) => {
     const term = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const profileId = req.query.profileId;
     if (term.length < 2 || term.length > 100) throw problem('Enter at least two characters to search.', 400);
-    const result = await getPool().query(`SELECT document_id AS uid,payload->>'name' AS name,
-        payload->>'email' AS email,payload->'isActive' AS active
-      FROM international_legacy_documents
-      WHERE collection='users' AND payload->>'role'='student'
-        AND (document_id ILIKE $1 OR payload->>'name' ILIKE $1 OR payload->>'email' ILIKE $1)
-      ORDER BY lower(payload->>'name'),document_id LIMIT 30`, ['%' + term + '%']);
+    if (profileId !== undefined && !uuid(profileId)) throw problem('Invalid student profile.', 400);
+    const result = await getPool().query(`SELECT d.document_id AS uid,d.payload->>'name' AS name,
+        d.payload->>'email' AS email,d.payload->'isActive' AS active,
+        CASE WHEN l.student_id=$2 THEN 'this-student'
+          WHEN l.student_id IS NOT NULL THEN 'other-student' ELSE 'unlinked' END AS link_status
+      FROM international_legacy_documents d
+      LEFT JOIN international_student_legacy_ids l ON l.legacy_uid=d.document_id
+      WHERE d.collection='users' AND d.payload->>'role'='student'
+        AND (d.document_id ILIKE $1 OR d.payload->>'name' ILIKE $1 OR d.payload->>'email' ILIKE $1)
+      ORDER BY lower(d.payload->>'name'),d.document_id LIMIT 30`, ['%' + term + '%', profileId || null]);
     res.json({ students: result.rows });
   }));
   router.post('/profiles', handle(async (req, res) => {
