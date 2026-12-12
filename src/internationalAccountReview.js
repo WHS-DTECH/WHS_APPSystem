@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { applicationDefault, getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { getFirestore } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { authorisedModuleUser } = require('./moduleIdentity');
 const { query } = require('./db');
 const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
@@ -38,6 +38,12 @@ function createLiveAccountReviewService(env) {
     || initializeApp({ credential: applicationDefault(), projectId: 'whsinternational' }, name);
   return {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
+    parentViewAccountByEmail: (email) => getAuth(app).getUserByEmail(email),
+    parentViewAccount: (uid) => getAuth(app).getUser(uid),
+    auditParentView: (actorId, parentUid, action) =>
+      getFirestore(app).collection('international_parent_view_audit').doc().create({
+        actorId, parentUid, action, createdAt: FieldValue.serverTimestamp()
+      }),
     reports: (uid) => readParentReports(getFirestore(app), uid),
     accountReviewQueue: () => readAccountReviewQueue(getAuth(app), getFirestore(app)),
     changeAccountReview: (uid, decision, revision, actorId) =>

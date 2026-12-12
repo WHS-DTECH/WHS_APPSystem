@@ -4758,6 +4758,15 @@ created or changed as part of this preparation.
 
 Live parent sign-in and submitted-report access are enabled by approved
 production configuration.
+
+Global ADMINs can open Parent View from the shared role-view menu and select
+an exact parent email. It is read-only and does not sign in as the parent.
+Each selection and data read is recorded in the International Firestore
+`international_parent_view_audit` collection; if auditing fails, access fails
+closed. The parent account, verification, active links, content flags and
+submitted-report restrictions are checked for the selected parent. Parent
+View selections expire after 15 minutes and are tied to the administrator's
+school session.
 `INTERNATIONAL_PARENT_API_LIVE_ENABLED` independently gates the live bearer
 API and requires `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED`. The sign-in page
 also requires `INTERNATIONAL_PARENT_WEB_LIVE_ENABLED` and

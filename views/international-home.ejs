@@ -9,10 +9,22 @@
   <link rel="stylesheet" href="/international-dashboard.css">
 </head>
 <body class="academic-gradient flex flex-col min-h-screen relative">
-  <div id="international-campus-background" class="absolute inset-0 opacity-30 lg:opacity-40 mix-blend-overlay z-0 pointer-events-none">
+  <div id="international-campus-background" class="absolute inset-0 opacity-30 lg:opacity-40 mix-blend-overlay z-0 pointer-events-none" <%= parentPreview ? 'hidden' : '' %>>
     <img class="w-full h-full object-cover" src="/images/international-campus.jpg" alt="Campus">
   </div>
-  <main id="international-login-layout" class="flex-grow flex flex-col lg:flex-row min-h-screen w-full relative z-10">
+  <% if (parentPreview) { %>
+    <section id="parent-preview-select" class="bg-white border border-outline-variant rounded-xl p-6 max-w-3xl mx-auto">
+      <h1 class="text-xl font-bold text-primary">Parent View</h1>
+      <p>Read-only view. Access is recorded. Enter the exact parent email address.</p>
+      <form id="parent-preview-form">
+        <label for="parent-preview-email">Parent email address</label>
+        <input id="parent-preview-email" type="email" maxlength="254" required>
+        <button class="international-control" type="submit">Open Parent View</button>
+      </form>
+      <p id="parent-preview-status" role="status" aria-live="polite"></p>
+    </section>
+  <% } %>
+  <main id="international-login-layout" class="flex-grow flex flex-col lg:flex-row min-h-screen w-full relative z-10" <%= parentPreview ? 'hidden' : '' %>>
     <section class="hidden lg:flex lg:w-1/2 relative items-center justify-center p-margin-desktop">
       <div class="relative z-10 text-white max-w-lg">
         <h1 class="font-display-lg text-display-lg mb-6 leading-tight">Welcome to the Westland High International Student App</h1>
@@ -121,12 +133,13 @@
         </div>
       </main>
     </section>
-    <link rel="stylesheet" href="/international-parent/signin.css">
+    <% if (!parentPreview) { %><link rel="stylesheet" href="/international-parent/signin.css"><% } %>
     <script src="/international-language.js" defer></script>
     <script src="/international-settings.js" defer></script>
     <script src="/international-content-text.js" defer></script>
-    <% if (contentEnabled) { %><link rel="stylesheet" href="/international-map.css"><script src="/international-map.js" defer></script><script src="/international-parent/content.js" defer></script><script src="/international-calendar.js" defer></script><% } %>
-    <script type="module" src="/international-parent/signin.js"></script>
+    <script src="/international-parent-report-render.js" defer></script>
+    <% if (contentEnabled) { %><link rel="stylesheet" href="/international-map.css"><script src="/international-map.js" defer></script><script src="<%= parentPreview ? '/international-audience-content.js' : '/international-parent/content.js' %>" defer></script><script src="/international-calendar.js" defer></script><% } %>
+    <% if (parentPreview) { %><script src="/international-parent-view.js" defer></script><% } else { %><script type="module" src="/international-parent/signin.js"></script><% } %>
   <% } %>
 </body>
 </html>
