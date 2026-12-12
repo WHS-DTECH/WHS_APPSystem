@@ -26,7 +26,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International school access is not available.' });
     }
     if (!req.user?.id || req.user.is_active === false) {
-      if (!req.user && req.method === 'GET' && ['/parent-links', '/reports-view', '/student-identity', '/content-view', '/students-view'].includes(req.path)) {
+      if (!req.user && req.method === 'GET' && ['/parent-links', '/reports-view', '/student-identity', '/content-view', '/students-view', '/account-reviews'].includes(req.path)) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -65,7 +65,8 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     title: 'International reports (test)', activeRole: 'Teacher',
     periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED === 'true',
     contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_ENABLED === 'true',
-    studentDirectoryEnabled: env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED === 'true'
+    studentDirectoryEnabled: env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED === 'true',
+    accountReviewEnabled: env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED === 'true'
   }));
   router.get('/reports-view.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
@@ -185,6 +186,54 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       }
       console.error('[international-school] Unable to change reporting period.');
       return res.status(503).json({ error: 'International reporting period is temporarily unavailable.' });
+    }
+  });
+  router.get('/account-reviews', (req, res) => {
+    if (env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International account review is not available.' });
+    }
+    return res.render('international-account-reviews', {
+      title: 'International account review (test)', activeRole: 'Teacher'
+    });
+  });
+  router.get('/account-reviews.js', (req, res) => {
+    if (env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International account review is not available.' });
+    }
+    return res.sendFile(path.join(__dirname, '..', 'public', 'international-account-reviews.js'));
+  });
+  router.get('/account-review-queue', async (req, res) => {
+    if (env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International account review is not available.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      return res.json({ accounts: await firebase.accountReviewQueue() });
+    } catch (error) {
+      console.error('[international-school] Unable to load account reviews.');
+      return res.status(503).json({ error: 'International account review is temporarily unavailable.' });
+    }
+  });
+  router.post('/account-review-decision', async (req, res) => {
+    if (env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International account review is not available.' });
+    }
+    const body = req.body || {};
+    if (!req.is('application/json') || !validUid(body.uid) ||
+        !['current-student', 'former-student', 'parent-caregiver', 'other', 'needs-review'].includes(body.decision) ||
+        typeof body.revision !== 'string' || !/^[0-9a-f]{64}$/.test(body.revision) || body.confirmed !== true) {
+      return res.status(400).json({ error: 'Choose and confirm a valid account review decision.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      await firebase.changeAccountReview(body.uid, body.decision, body.revision, req.user.id);
+      return res.json({ changed: true });
+    } catch (error) {
+      if (error.code === 'link-review-conflict') {
+        return res.status(409).json({ error: 'The review changed. Reload it before trying again.' });
+      }
+      console.error('[international-school] Unable to save account review.');
+      return res.status(503).json({ error: 'International account review is temporarily unavailable.' });
     }
   });
   router.get('/student-identity', (req, res) => {

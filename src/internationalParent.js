@@ -37,6 +37,9 @@ function createFirebaseService(env) {
     students: () => readInternationalStudents(getFirestore(app)),
     changeContent: (kind, change, actorId) => changeInternationalContent(getFirestore(app), kind, change, actorId),
     studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
+    accountReviewQueue: () => readAccountReviewQueue(getAuth(app), getFirestore(app)),
+    changeAccountReview: (uid, decision, revision, actorId) =>
+      changeAccountReview(getFirestore(app), uid, decision, revision, actorId),
     studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
     studentReports: (coreUserId) => readOwnStudentReports(getFirestore(app), coreUserId),
     submitStudentReport: (coreUserId, period, report) =>
@@ -382,6 +385,54 @@ const validCoreId = (id) => typeof id === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
 const validStudentId = (id) => typeof id === 'string' && id.length > 0 && id.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(id) && id !== '.' && id !== '..' && !/^__.*__$/.test(id);
+
+const ACCOUNT_REVIEW_DECISIONS = new Set([
+  'current-student', 'former-student', 'parent-caregiver', 'other', 'needs-review'
+]);
+
+function accountReviewState(snapshot) {
+  if (!snapshot.exists || !validStudentId(snapshot.id)) throw new Error('Invalid International account review.');
+  const decision = snapshot.data()?.decision;
+  const updated = snapshot.updateTime;
+  if ((decision !== 'pending' && !ACCOUNT_REVIEW_DECISIONS.has(decision)) ||
+      !updated || !Number.isInteger(updated.seconds) || !Number.isInteger(updated.nanoseconds)) {
+    throw new Error('Invalid International account review state.');
+  }
+  return {
+    uid: snapshot.id, decision,
+    revision: reviewDigest({ uid: snapshot.id, decision, seconds: updated.seconds, nanoseconds: updated.nanoseconds })
+  };
+}
+
+async function readAccountReviewQueue(auth, db) {
+  const snapshot = await db.collection('international_account_reviews').get();
+  return Promise.all(snapshot.docs.map(async (doc) => {
+    const state = accountReviewState(doc);
+    const [account, historical] = await Promise.all([
+      parentFields(auth, state.uid), readStudentRecord(db, state.uid)
+    ]);
+    return { ...state, account, historical };
+  }));
+}
+
+async function changeAccountReview(db, uid, decision, revision, actorId) {
+  if (!validStudentId(uid) || !ACCOUNT_REVIEW_DECISIONS.has(decision) ||
+      typeof revision !== 'string' || !/^[0-9a-f]{64}$/.test(revision) ||
+      typeof actorId !== 'string' || !actorId) {
+    throw new Error('Invalid International account review change.');
+  }
+  const ref = db.collection('international_account_reviews').doc(uid);
+  const audit = db.collection('international_account_review_audit').doc();
+  await db.runTransaction(async (transaction) => {
+    const current = await transaction.get(ref);
+    if (!current.exists || accountReviewState(current).revision !== revision) throw linkConflict();
+    const previousDecision = current.data().decision;
+    transaction.update(ref, { decision, reviewedBy: actorId, reviewedAt: FieldValue.serverTimestamp() });
+    transaction.create(audit, {
+      uid, previousDecision, decision, actorId, timestamp: FieldValue.serverTimestamp()
+    });
+  });
+}
 
 function studentIdentityLink(snapshot, field) {
   if (!snapshot.exists) return null;
@@ -801,4 +852,4 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readAudienceAccess, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readAudienceAccess, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
