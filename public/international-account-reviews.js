@@ -103,4 +103,5 @@
     }
   }
   load.addEventListener('click', loadQueue);
+  loadQueue();
 })();
