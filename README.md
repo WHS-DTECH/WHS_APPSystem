@@ -4330,6 +4330,24 @@ model into either service without representative platform-specific resource
 tests and a safe resource plan. A smaller model or separately sized private
 worker may be needed; staff review must precede publication.
 
+A second local Windows test used the smaller q8
+[`Xenova/opus-mt-en-ROMANCE`](https://huggingface.co/Xenova/opus-mt-en-ROMANCE)
+conversion, whose [upstream model card](https://huggingface.co/Helsinki-NLP/opus-mt-en-ROMANCE)
+lists Apache 2.0 and requires target-language prefixes. With Transformers.js
+3.8.1 and one ONNX thread, a warm-cache load took 1.0 seconds; a single
+fictional sentence took 0.3-0.4 seconds each in French, Spanish, Italian and
+Portuguese. Process RSS rose from 387 MiB after loading to a 571 MiB peak.
+Those are isolated Windows measurements, not Render capacity or quality
+validation. The model covers only four configured languages, and its
+conversion's licensing still requires verification.
+
+The test emitted a Marian tokenizer support warning. With Transformers.js
+4.3.2, the same language prefixes were echoed in the output and all four
+results appeared Portuguese instead of their requested languages; 3.8.1
+produced the requested languages for this one sentence. Do not treat either
+version as validated for production: language targeting, tokenizer behaviour,
+coverage, model quality and service-wide resource limits need further testing.
+
 For isolated test-project use, `INTERNATIONAL_CONTENT_REVIEW_ENABLED=true`
 and `INTERNATIONAL_SCHOOL_API_ENABLED=true` enable the staff page
 `/international-school/content-view`. Authorised International staff can
