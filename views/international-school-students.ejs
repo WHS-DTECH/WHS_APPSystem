@@ -1,26 +1,32 @@
-<%- include('partials/header') %>
-
-<section class="page-title">
-  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
-  <h1>International students</h1>
-  <p><% if (!live) { %>This overview uses the isolated test database. <% } %>School accounts are managed through Global Control.</p>
-  <p><a href="/international-school/reports-view">Return to International reports</a></p>
-  <% if (identityReviewEnabled) { %>
-    <p><a href="/international-school/student-identity">Review a student identity link</a></p>
-  <% } %>
-</section>
-
-<section class="panel">
-  <button class="button button-primary" type="button" id="load-students">Load students</button>
-  <p><label for="student-filter">Filter by name, email or International ID</label>
-    <input id="student-filter" type="search" autocomplete="off"></p>
-  <p id="students-status" role="status" aria-live="polite">JavaScript is required to load students.</p>
-  <div id="students-list"></div>
-</section>
-
-<style>
-  #students-list article { overflow-wrap: anywhere; }
-  #students-list article + article { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
-</style>
-<script src="/international-school/students-view.js" defer></script>
-<%- include('partials/footer') %>
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Management | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+</head>
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col">
+  <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant gap-2">
+    <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Student App</span>
+    <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
+  </header>
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-10 border-b border-outline-variant pb-6">
+      <div>
+        <h1 class="font-headline-md text-2xl md:text-3xl font-bold text-primary">Student Management</h1>
+        <p class="text-xs md:text-sm mt-1"><% if (!live) { %>This overview uses the isolated test database. <% } %>International students' school accounts are managed through Global Control.</p>
+        <% if (identityReviewEnabled) { %><p><a href="/international-school/student-identity">Review a student identity link</a></p><% } %>
+      </div>
+      <button class="international-control" type="button" id="load-students" data-auto-load="true">Reload students</button>
+    </div>
+    <p><label for="student-filter">Filter by name, email or International ID</label>
+      <input id="student-filter" type="search" autocomplete="off"></p>
+    <p id="students-status" role="status" aria-live="polite">JavaScript is required to load students.</p>
+    <div id="students-list" class="space-y-4"></div>
+  </main>
+  <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
+  <script src="/international-school/students-view.js" defer></script>
+</body>
+</html>

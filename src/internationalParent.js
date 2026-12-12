@@ -775,13 +775,13 @@ function internationalParentWebConfig(env, live, webKeyHash) {
   return { apiKey, authDomain: `${projectId}.firebaseapp.com`, projectId };
 }
 
-const parentPagePolicy = "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const parentPagePolicy = "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' https://*.googleusercontent.com data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function createInternationalHome({ env = process.env, webKeyHash = LIVE_WEB_KEY_SHA256 } = {}) {
   return (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': parentPagePolicy });
-    res.render('international-parent-signin', {
-      title: 'International App', activeRole: null, live: true, home: true,
+    res.render('international-home', {
+      schoolUser: req.user || null,
       parentAvailable: Boolean(internationalParentWebConfig(env, true, webKeyHash)),
       contentEnabled: env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED === 'true'
     });

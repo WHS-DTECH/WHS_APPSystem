@@ -1,58 +1,68 @@
-<%- include('partials/header') %>
-
-<section class="page-title">
-  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
-  <h1>My reports</h1>
-  <% if (!live) { %><p>This page uses test data only. It does not connect to the live International database.</p><% } %>
-  <p><a href="/">Return to Global Control</a></p>
-</section>
-
-<section class="panel" id="student-reports" data-live="<%= live ? 'true' : 'false' %>">
-  <button class="button button-primary" type="button" id="load-reports">Load my <%= live ? '' : 'test ' %>reports</button>
-  <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load reports.</p>
-  <form id="report-form" hidden>
-    <h2 id="report-period"></h2>
-    <p>Please answer in English. Complete every field; write "None" if you have no concerns.</p>
-    <p><label for="hostFamily">Relationship to host family</label>
-      <select id="hostFamily" required>
-        <option value="">Choose an answer</option>
-        <option>Excellent</option><option>Good</option><option>Okay</option><option>Bad</option><option>Really bad</option>
-      </select>
-    </p>
-    <p><label for="hostSiblings">Relationship to host siblings</label>
-      <select id="hostSiblings" required>
-        <option value="">Choose an answer</option>
-        <option>Excellent</option><option>Good</option><option>Okay</option><option>Bad</option><option>Really bad</option>
-        <option value="Don't have host siblings">Don't have host siblings</option>
-      </select>
-    </p>
-    <p><label for="happiness">Overall happiness</label>
-      <select id="happiness" required>
-        <option value="">Choose an answer</option>
-        <option>Really happy</option><option>Happy</option><option>Mostly happy</option><option>Okay</option><option>Really bad</option>
-      </select>
-    </p>
-    <p><label for="school">School work</label><textarea id="school" rows="3" maxlength="4000" required></textarea></p>
-    <p><label for="activities">After school activities</label><textarea id="activities" rows="3" maxlength="4000" required></textarea></p>
-    <p><label for="friends">Friends</label><textarea id="friends" rows="3" maxlength="4000" required></textarea></p>
-    <p><label for="concerns">Concerns</label><textarea id="concerns" rows="3" maxlength="4000" required></textarea></p>
-    <button class="button button-primary" type="submit" id="submit-report">Submit <%= live ? '' : 'test ' %>report</button>
-  </form>
-  <h2>My submitted reports</h2>
-  <div id="reports-list"></div>
-  <% if (contentEnabled) { %>
-    <%- include('partials/international-audience-content', { initiallyHidden: false }) %>
-  <% } %>
-</section>
-
-<style>
-  #report-form label { display: block; font-weight: 600; }
-  #report-form textarea { width: 100%; }
-  #reports-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
-  #reports-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-  #audience-content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-  #audience-content-list .international-school-map { max-width: 100%; height: auto; }
-</style>
-<% if (contentEnabled) { %><script src="/international-student/content.js" defer></script><% } %>
-<script src="/international-student/reports.js" defer></script>
-<%- include('partials/footer') %>
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monthly Reports | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+  <% if (contentEnabled) { %><link rel="stylesheet" href="/international-map.css"><% } %>
+</head>
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col">
+  <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant gap-2">
+    <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Student App</span>
+    <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
+  </header>
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 space-y-6 md:space-y-8">
+    <div class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm">
+      <h1 class="font-headline-md text-xl md:text-2xl font-bold text-primary">Monthly Reports</h1>
+      <% if (!live) { %><p>Test project only. This page uses test data only. It does not connect to the live International database.</p><% } %>
+    </div>
+    <section id="student-reports" data-live="<%= live ? 'true' : 'false' %>" class="space-y-6">
+      <button class="international-control" type="button" id="load-reports" data-auto-load="true">Reload my <%= live ? '' : 'test ' %>reports</button>
+      <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load reports.</p>
+      <form id="report-form" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-6" hidden>
+        <div class="border-b border-outline-variant pb-3">
+          <h2 class="font-headline-md text-base md:text-lg font-bold text-primary" id="report-period"></h2>
+          <p>Please answer in English. Complete every field; write "None" if you have no concerns.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <label>Relationship to host family
+            <select id="hostFamily" class="w-full rounded-lg border-outline-variant" required>
+              <option value="">Choose an answer</option>
+              <option>Excellent</option><option>Good</option><option>Okay</option><option>Bad</option><option>Really bad</option>
+            </select>
+          </label>
+          <label>Relationship to host siblings
+            <select id="hostSiblings" class="w-full rounded-lg border-outline-variant" required>
+              <option value="">Choose an answer</option>
+              <option>Excellent</option><option>Good</option><option>Okay</option><option>Bad</option><option>Really bad</option>
+              <option value="Don't have host siblings">Don't have host siblings</option>
+            </select>
+          </label>
+          <label>Overall happiness
+            <select id="happiness" class="w-full rounded-lg border-outline-variant" required>
+              <option value="">Choose an answer</option>
+              <option>Really happy</option><option>Happy</option><option>Mostly happy</option><option>Okay</option><option>Really bad</option>
+            </select>
+          </label>
+        </div>
+        <div class="space-y-4">
+          <label class="block">School work<textarea id="school" class="w-full rounded-lg border-outline-variant" rows="3" maxlength="4000" required></textarea></label>
+          <label class="block">After school activities<textarea id="activities" class="w-full rounded-lg border-outline-variant" rows="3" maxlength="4000" required></textarea></label>
+          <label class="block">Friends<textarea id="friends" class="w-full rounded-lg border-outline-variant" rows="3" maxlength="4000" required></textarea></label>
+          <label class="block">Concerns<textarea id="concerns" class="w-full rounded-lg border-outline-variant" rows="3" maxlength="4000" required></textarea></label>
+        </div>
+        <button class="international-control" type="submit" id="submit-report">Submit <%= live ? '' : 'test ' %>report</button>
+      </form>
+      <h2 class="font-headline-md text-lg md:text-xl font-bold text-primary">Report Archive</h2>
+      <div id="reports-list"></div>
+      <% if (contentEnabled) { %><%- include('partials/international-audience-content', { initiallyHidden: false }) %><% } %>
+    </section>
+  </main>
+  <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
+  <script src="/international-content-text.js" defer></script>
+  <% if (contentEnabled) { %><script src="/international-language.js" defer></script><script src="/international-map.js" defer></script><script src="/international-student/content.js" defer></script><% } %>
+  <script src="/international-student/reports.js" defer></script>
+</body>
+</html>

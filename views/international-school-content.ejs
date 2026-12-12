@@ -1,68 +1,89 @@
-<%- include('partials/header') %>
-
-<section class="page-title">
-  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
-  <h1>Review Information, Activities and Calendar</h1>
-  <p><%= live ? (contentWriteEnabled ? 'This page edits live International content.' : 'This page reviews live International content and is read-only.') : 'This page uses the isolated test database.' %> Saved translations are historical and have not necessarily been reviewed.</p>
-  <p><a href="/">Return to Global Control</a></p>
-</section>
-
-<section class="panel">
-  <form id="content-form" data-live="<%= live ? 'true' : 'false' %>">
-    <p><label for="content-kind">Content</label>
-      <select id="content-kind">
-        <option value="information">Information</option>
-        <option value="activities">Activities</option>
-        <option value="calendar">Calendar</option>
-      </select>
-    </p>
-    <p><label for="content-language">Language</label>
-      <select id="content-language">
-        <option value="en">English</option><option value="de">German</option>
-        <option value="es">Spanish</option><option value="fr">French</option>
-        <option value="it">Italian</option><option value="ja">Japanese</option>
-        <option value="zh">Chinese</option><option value="pt">Portuguese</option>
-        <option value="nl">Dutch</option><option value="pl">Polish</option>
-        <option value="ru">Russian</option><option value="ko">Korean</option>
-        <option value="da">Danish</option><option value="hi">Hindi</option>
-        <option value="ar">Arabic</option>
-      </select>
-    </p>
-    <button class="button button-primary" type="submit">Load <%= live ? 'live' : 'test' %> content</button>
-  </form>
-  <p id="content-status" role="status" aria-live="polite">JavaScript is required to load content.</p>
-  <div id="content-list"></div>
-</section>
-
-<% if (contentWriteEnabled) { %>
-<% if (translationReviewEnabled) { %>
-<p id="translation-tools-enabled">Translation review is available for <%= live ? 'live' : 'test' %> content. Automatic translation is not yet available.</p>
-<% } %>
-<section class="panel">
-  <h2 id="editor-title">Add <%= live ? 'live' : 'test' %> content</h2>
-  <p>Load a content type before editing. Changing English text marks saved translations as stale.</p>
-  <form id="content-editor">
-    <p><label for="entry-title">Title</label>
-      <input id="entry-title" type="text" maxlength="200" required></p>
-    <p><label for="entry-text">Content</label>
-      <textarea id="entry-text" maxlength="10000" required></textarea></p>
-    <div id="event-dates" hidden>
-      <p><label for="entry-start">Start date and time</label>
-        <input id="entry-start" type="datetime-local"></p>
-      <p><label for="entry-end">End date and time (optional)</label>
-        <input id="entry-end" type="datetime-local"></p>
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+</head>
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col">
+  <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant">
+    <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Students App</span>
+    <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
+  </header>
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 flex flex-col lg:flex-row gap-6 md:gap-8">
+    <div class="w-full lg:w-1/4">
+      <div id="content-calendar" class="bg-white border border-outline-variant rounded-xl p-4 md:p-5 shadow-sm mb-4" <%= contentKind === 'calendar' ? '' : 'hidden' %>>
+        <div class="flex justify-between items-center mb-4">
+          <button type="button" id="calendar-prev" aria-label="Previous month">‹</button>
+          <h2 id="calendar-month" class="font-headline-md text-sm font-bold text-primary uppercase"></h2>
+          <button type="button" id="calendar-next" aria-label="Next month">›</button>
+        </div>
+        <div class="grid grid-cols-7 text-center text-xs font-bold"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+        <div id="calendar-days" class="grid grid-cols-7 text-center text-sm"></div>
+        <button type="button" id="calendar-clear" class="text-xs text-primary" hidden>Show All Events</button>
+      </div>
+      <div class="bg-white border border-outline-variant rounded-xl p-4 md:p-5 shadow-sm">
+        <h2 class="font-headline-md text-xs font-bold text-primary uppercase mb-4">Overview</h2>
+        <nav id="content-overview" aria-label="Content overview"></nav>
+        <form id="content-form" data-live="<%= live ? 'true' : 'false' %>" data-auto-load="<%= autoLoad ? 'true' : 'false' %>">
+          <label for="content-kind">Content</label>
+          <select id="content-kind" class="w-full rounded-lg border-outline-variant">
+            <option value="information" <%= contentKind === 'information' ? 'selected' : '' %>>Information</option>
+            <option value="activities" <%= contentKind === 'activities' ? 'selected' : '' %>>Activities</option>
+            <option value="calendar" <%= contentKind === 'calendar' ? 'selected' : '' %>>Calendar</option>
+          </select>
+          <label for="content-language">Language</label>
+          <select id="content-language" class="w-full rounded-lg border-outline-variant">
+            <option value="en">English</option><option value="de">German</option>
+            <option value="es">Spanish</option><option value="fr">French</option>
+            <option value="it">Italian</option><option value="ja">Japanese</option>
+            <option value="zh">Chinese</option><option value="pt">Portuguese</option>
+            <option value="nl">Dutch</option><option value="pl">Polish</option>
+            <option value="ru">Russian</option><option value="ko">Korean</option>
+            <option value="da">Danish</option><option value="hi">Hindi</option>
+            <option value="ar">Arabic</option>
+          </select>
+          <button class="international-control" type="submit">Load <%= live ? 'live' : 'test' %> content</button>
+        </form>
+      </div>
     </div>
-    <button class="button button-primary" type="submit">Save <%= live ? 'live' : 'test' %> content</button>
-    <button class="button" type="button" id="cancel-edit">Cancel edit</button>
-  </form>
-</section>
-<% } %>
-
-<style>
-  #event-dates[hidden] { display: none; }
-  #content-list article { overflow-wrap: anywhere; }
-  #content-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
-  #content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-</style>
-<script src="/international-school/content-view.js" defer></script>
-<%- include('partials/footer') %>
+    <div class="w-full lg:w-3/4 space-y-6">
+      <div class="border-b border-outline-variant pb-4 flex justify-between items-center gap-4">
+        <h1 id="content-heading" class="font-headline-md text-2xl md:text-3xl font-bold text-primary"><%= contentKind === 'calendar' ? 'Event Calendar' : contentKind === 'activities' ? 'Activities' : 'Information' %></h1>
+        <% if (contentWriteEnabled) { %><button id="add-content" type="button" class="international-control" disabled>Add Section</button><% } %>
+      </div>
+      <p><%= live ? (contentWriteEnabled ? 'This page edits live International content.' : 'This page reviews live International content and is read-only.') : 'This page uses the isolated test database.' %> Saved translations are historical and have not necessarily been reviewed.</p>
+      <p id="content-status" role="status" aria-live="polite">JavaScript is required to load content.</p>
+      <div id="content-list" class="space-y-6"></div>
+      <% if (contentWriteEnabled) { %>
+        <% if (translationReviewEnabled) { %><p id="translation-tools-enabled">Translation review is available for <%= live ? 'live' : 'test' %> content. Automatic translation is not yet available.</p><% } %>
+        <div id="content-editor-modal" class="international-editor-modal" role="dialog" aria-modal="true" aria-labelledby="editor-title" hidden>
+        <section class="international-editor-card bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
+          <h2 id="editor-title" class="font-headline-md text-lg font-bold text-primary">Add <%= live ? 'live' : 'test' %> content</h2>
+          <p>Load a content type before editing. Changing English text marks saved translations as stale.</p>
+          <form id="content-editor">
+            <p><label for="entry-title">Title</label>
+              <input id="entry-title" class="w-full rounded-lg border-outline-variant" type="text" maxlength="200" required></p>
+            <p><label for="entry-text">Content</label>
+              <textarea id="entry-text" class="w-full rounded-lg border-outline-variant" maxlength="10000" required></textarea></p>
+            <div id="event-dates" hidden>
+              <p><label for="entry-start">Start date and time</label><input id="entry-start" type="datetime-local"></p>
+              <p><label for="entry-end">End date and time (optional)</label><input id="entry-end" type="datetime-local"></p>
+            </div>
+            <button class="international-control" type="submit">Save <%= live ? 'live' : 'test' %> content</button>
+            <button type="button" id="cancel-edit">Cancel edit</button>
+          </form>
+        </section>
+        </div>
+      <% } %>
+    </div>
+  </main>
+  <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
+  <script src="/international-language.js" defer></script>
+  <script src="/international-content-text.js" defer></script>
+  <script src="/international-school/content-view.js" defer></script>
+  <script src="/international-calendar.js" defer></script>
+</body>
+</html>

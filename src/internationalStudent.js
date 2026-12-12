@@ -36,7 +36,7 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
       return res.status(503).json({ error: 'International student reports are not available.' });
     }
     if (!req.user?.id || req.user.is_active === false) {
-      if (!req.user && req.method === 'GET' && req.path === '/') {
+      if (!req.user && req.method === 'GET' && ['/', '/content-view'].includes(req.path)) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -55,8 +55,15 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
   });
   router.get('/', (req, res) => res.render('international-student-reports', {
     title: liveEnabled() ? 'International student reports' : 'International student reports (test)',
-    activeRole: 'Student', live: liveEnabled(), contentEnabled: contentEnabled()
+    activeRole: 'Student', live: liveEnabled(), contentEnabled: contentEnabled(),
+    contentKind: ['information', 'activities', 'calendar', 'map'].includes(req.query.kind) ? req.query.kind : 'information'
   }));
+  router.get('/content-view', (req, res) => {
+    if (!contentEnabled()) return res.status(503).json({ error: 'International content is not available.' });
+    const kinds = ['information', 'activities', 'calendar', 'map'];
+    if (!kinds.includes(req.query.kind)) return res.status(400).json({ error: 'Select a valid content type.' });
+    return res.render('international-student-content', { contentKind: req.query.kind });
+  });
   router.get('/reports.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-student-reports.js')));
   router.get('/content.js', (req, res) => {

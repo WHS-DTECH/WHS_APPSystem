@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+</head>
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col">
+  <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant gap-2">
+    <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Student App</span>
+    <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
+  </header>
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12">
+    <h1 class="font-headline-md text-2xl md:text-3xl font-bold text-primary mb-6 md:mb-8">Settings</h1>
+    <div class="bg-white border border-outline-variant rounded-xl p-5 md:p-8 max-w-3xl flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-sm">
+      <div class="space-y-1.5">
+        <span class="block text-xs font-bold uppercase">Preference</span>
+        <h2 class="text-base md:text-lg font-bold text-on-surface">Change Language</h2>
+        <p class="text-xs md:text-sm text-on-surface-variant max-w-md">Select your preferred language. Reviewed translations are shown where available; otherwise English is used.</p>
+        <p id="language-status" role="status" aria-live="polite"></p>
+      </div>
+      <label class="sr-only" for="languageSwitcher">Preferred language</label>
+      <select id="languageSwitcher" class="bg-primary text-white px-4 py-3 rounded-lg text-sm">
+        <%- include('partials/international-language-options') %>
+      </select>
+    </div>
+  </main>
+  <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
+  <script src="/international-language.js" defer></script>
+  <script src="/international-settings.js" defer></script>
+</body>
+</html>

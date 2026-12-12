@@ -4775,10 +4775,19 @@ outstanding. Live audience content remains disabled.
 The International App menu and Launchpad card use the existing module access
 check before opening the public `/international/` sign-in homepage. Parents
 sign in there using Firebase; students and staff choose the school account
-option, which uses Global Control and checks module access before directing
-authorised staff to staff reports or students to their own reports. Those pages
-independently enforce their own authorisation and feature flags. Parent
-sign-in can be unavailable without blocking the school account option.
+option, which uses Global Control and checks module access before opening
+the International dashboard. The dashboard links to the available existing
+reporting and review pages; those pages independently enforce their own
+authorisation and feature flags. School reports and the student overview
+load when opened, and Information, Activities, Events and the school map have
+their own dashboard views. Parents use the same dashboard within their
+in-memory Firebase session; signing out clears its report and content views.
+Parent sign-in can be unavailable without blocking the school account option.
+The layouts are adapted from the original site, but the original workflows
+are not yet fully restored. The language setting is stored in this browser and
+selects available reviewed content translations; it does not yet translate
+the whole interface. Parent and student audience content remains subject to
+its separate live feature flags.
 
 Each successful change and its audit entry in `international_parent_link_audit`
 are committed together in one Firestore transaction. Audit entries contain the

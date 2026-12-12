@@ -9,8 +9,10 @@ const { createInternationalHome, createInternationalParentRouter, createFirebase
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createLiveAccountReviewRouter, createLiveAccountReviewService } = require('../src/internationalAccountReview');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
+const { injectGlobalNav } = require('../src/globalNav');
 const { readAudienceContent, readAudienceAccess, readInternationalStudents, readReportingTracker,
   readAccountReviewQueue, changeAccountReview } = require('../src/internationalParent');
+const contentTextScript = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-content-text.js'), 'utf8');
 
 async function withRouter(options, run) {
   const app = express();
@@ -41,6 +43,7 @@ test('International homepage offers school and parent sign-in without bypassing 
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(injectGlobalNav);
   app.get('/international/', createInternationalHome({ env, webKeyHash }));
   const server = await new Promise(resolve => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
@@ -53,9 +56,19 @@ test('International homepage offers school and parent sign-in without bypassing 
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.match(response.headers.get('content-security-policy'), /form-action 'none'/);
     assert.match(html, /href="\/international\/school"/);
+    assert.match(html, /Sign in with Google/);
+    assert.match(html, /\/images\/international-campus\.jpg/);
+    assert.match(html, /src="\/global-nav\.js"/);
+    assert.match(html, /href="\/account-controls\.css"/);
     assert.match(html, /id="parent-email"/);
     assert.match(html, /id="parent-password"/);
     assert.match(html, /src="\/international-parent\/signin\.js"/);
+    assert.match(html, /id="parent-open-settings"/);
+    env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED = 'true';
+    const withContent = await (await fetch(url)).text();
+    assert.match(withContent, /id="parent-content-back"/);
+    assert.match(withContent, /src="\/international-calendar\.js"/);
+    assert.match(withContent, /src="\/international-map\.js"/);
     env.INTERNATIONAL_PARENT_WEB_LIVE_ENABLED = 'false';
     const unavailable = await (await fetch(url)).text();
     assert.match(unavailable, /href="\/international\/school"/);
@@ -66,9 +79,161 @@ test('International homepage offers school and parent sign-in without bypassing 
   }
 });
 
+test('International language preference is reused only when supported by a content selector', () => {
+  const values = new Map();
+  const window = {};
+  const localStorage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-language.js'), 'utf8'), { window, localStorage });
+  const select = { value: 'en', options: [{ value: 'en' }, { value: 'fr' }] };
+  window.internationalLanguage.save('fr');
+  window.internationalLanguage.apply(select);
+  assert.equal(select.value, 'fr');
+  window.internationalLanguage.save('unsupported');
+  window.internationalLanguage.apply(select);
+  assert.equal(select.value, 'fr');
+});
+
+test('International content turns web addresses into safe links without interpreting HTML', () => {
+  const window = {};
+  const document = {
+    createTextNode: text => ({ textContent: text }),
+    createElement: tag => ({ tag })
+  };
+  const container = {
+    children: [],
+    replaceChildren() { this.children = []; },
+    append(...children) { this.children.push(...children); }
+  };
+  vm.runInNewContext(contentTextScript, { window, document, URL });
+  window.renderInternationalContentText(container, '<script>no</script> Visit WWW.example.org, or https://example.org/a?x=1. javascript:alert(1)');
+  const links = container.children.filter(child => child.tag === 'a');
+  assert.equal(links.length, 2);
+  assert.equal(links[0].href, 'https://www.example.org/');
+  assert.equal(links[1].href, 'https://example.org/a?x=1');
+  assert.equal(links[0].rel, 'noopener noreferrer');
+  assert.equal(container.children[0].textContent, '<script>no</script> Visit ');
+  assert.match(container.children.at(-1).textContent, /javascript:alert/);
+  window.renderInternationalContentText(container, '**School work:**\n<script>unsafe</script>', { bold: true });
+  assert.equal(container.children[1].tag, 'strong');
+  assert.equal(container.children[1].textContent, 'School work:');
+  assert.equal(container.children[2].textContent, '\n<script>unsafe</script>');
+});
+
+test('International calendar filters events by selected date including multi-day events', () => {
+  const nodes = new Map();
+  function element() {
+    return {
+      hidden: false, value: '', dataset: {}, children: [], attributes: {},
+      addEventListener(name, callback) { this[name] = callback; },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      replaceChildren() { this.children = []; },
+      append(child) { this.children.push(child); }
+    };
+  }
+  const document = {
+    getElementById(id) {
+      if (!nodes.has(id)) nodes.set(id, element());
+      return nodes.get(id);
+    },
+    createElement: element
+  };
+  const month = new Date();
+  const prefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
+  const spanning = { dataset: { start: `${prefix}-14`, end: `${prefix}-16` }, hidden: false,
+    querySelector: () => ({ textContent: 'First section' }) };
+  const other = { dataset: { start: `${prefix}-17`, end: `${prefix}-17` }, hidden: false,
+    querySelector: () => ({ textContent: 'Second section' }) };
+  document.getElementById('content-list').querySelectorAll = () => [spanning, other];
+  document.getElementById('content-kind').value = 'calendar';
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-calendar.js'), 'utf8'), {
+    document, MutationObserver: class { observe() {} }
+  });
+  const selected = document.getElementById('calendar-days').children.find(child => child.attributes['aria-label'] === `${prefix}-15`);
+  selected.click();
+  assert.equal(spanning.hidden, false);
+  assert.equal(other.hidden, true);
+  document.getElementById('calendar-clear').click();
+  assert.equal(other.hidden, false);
+  document.getElementById('content-kind').value = 'information';
+  document.getElementById('content-kind').change();
+  assert.equal(document.getElementById('content-calendar').hidden, true);
+  assert.equal(document.getElementById('content-overview').children[0].textContent, 'First section');
+  assert.equal(document.getElementById('content-overview').children[0].href, '#international-entry-1');
+});
+
+test('parent dashboard requires email verification for reports and returns to sign-in on sign-out', async () => {
+  const nodes = new Map();
+  const classes = new Map();
+  const contentButton = {
+    dataset: { parentContent: 'information' },
+    addEventListener(name, callback) { this[name] = callback; }
+  };
+  const document = {
+    body: { classList: { toggle(name, value) { classes.set(name, value); } } },
+    querySelectorAll: () => [contentButton],
+    getElementById(id) {
+      if (!nodes.has(id)) nodes.set(id, {
+        value: '', hidden: false, disabled: false, textContent: '', dataset: { live: 'true' },
+        addEventListener(name, callback) { this[name] = callback; },
+        checkValidity() { return true; }, replaceChildren() {}, append(node) { this.child = node; },
+        dispatchEvent() {}, requestSubmit() { this.submitted = true; }, scrollIntoView() {}
+      });
+      return nodes.get(id);
+    }
+  };
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-signin.js'), 'utf8')
+    .replace(/import[\s\S]*?from 'https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.0\/firebase-app\.js';/, '')
+    .replace(/import[\s\S]*?from 'https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.0\/firebase-auth\.js';/, '');
+  const parentUser = { email: 'parent@example.org', emailVerified: false, getIdToken: async () => 'fixture-token' };
+  const context = {
+    document, window: { createInternationalContentViewer: () => ({ reset() {} }) },
+    Event: class {}, initializeApp: () => ({}), getAuth: () => ({}),
+    setPersistence: async () => {}, inMemoryPersistence: {},
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    signInWithEmailAndPassword: async () => ({ user: parentUser }),
+    reload: async () => { parentUser.emailVerified = true; },
+    signOut: async () => {}
+  };
+  await vm.runInNewContext(`(async () => { ${script} })()`, context);
+  nodes.get('parent-email').value = 'parent@example.org';
+  nodes.get('parent-password').value = 'fixture';
+  await nodes.get('parent-login').click();
+  assert.equal(nodes.get('parent-account').hidden, false);
+  assert.equal(nodes.get('international-login-layout').hidden, true);
+  assert.equal(nodes.get('parent-verification').hidden, false);
+  assert.equal(nodes.get('parent-load-reports').hidden, true);
+  assert.equal(contentButton.disabled, true);
+  await nodes.get('parent-check-verification').click();
+  assert.equal(nodes.get('parent-verification').hidden, true);
+  assert.equal(nodes.get('parent-load-reports').hidden, false);
+  assert.equal(classes.get('international-parent-signed-in'), true);
+  assert.equal(nodes.get('audience-content').hidden, true);
+  contentButton.click();
+  assert.equal(nodes.get('parent-dashboard-tiles').hidden, true);
+  assert.equal(nodes.get('audience-content').hidden, false);
+  assert.equal(nodes.get('audience-content-form').submitted, true);
+  nodes.get('parent-content-back').click();
+  assert.equal(nodes.get('audience-content').hidden, true);
+  assert.equal(nodes.get('parent-dashboard-tiles').hidden, false);
+  nodes.get('parent-open-settings').click();
+  assert.equal(nodes.get('parent-settings').hidden, false);
+  assert.equal(nodes.get('parent-dashboard-tiles').hidden, true);
+  document.getElementById('languageSwitcher').value = 'fr';
+  nodes.get('parent-close-settings').click();
+  assert.equal(nodes.get('parent-settings').hidden, true);
+  assert.equal(nodes.get('parent-dashboard-tiles').hidden, false);
+  assert.equal(nodes.get('audience-content-language').value, 'fr');
+  nodes.get('parent-open-settings').click();
+  await nodes.get('parent-signout').click();
+  assert.equal(nodes.get('parent-account').hidden, true);
+  assert.equal(nodes.get('international-login-layout').hidden, false);
+  assert.equal(nodes.get('parent-settings').hidden, true);
+  assert.equal(classes.get('international-parent-signed-in'), false);
+});
+
 test('parent password reset sends only valid external addresses and does not reveal account existence', async () => {
   const nodes = new Map();
-  const document = { getElementById: (id) => {
+  const document = { querySelectorAll: () => [], getElementById: (id) => {
     if (id === 'audience-content') return null;
     if (!nodes.has(id)) nodes.set(id, {
       value: '', disabled: false, hidden: false, textContent: '', dataset: {},
@@ -292,6 +457,16 @@ test('International content endpoints enforce audience authentication and featur
     }
     assert.equal((await get(`${root}/parent/content.js`)).status, 200);
     assert.equal((await get(`${root}/student/content.js`)).status, 200);
+    for (const kind of ['information', 'activities', 'calendar', 'map']) {
+      const response = await get(`${root}/student/content-view?kind=${kind}`);
+      const html = await response.text();
+      assert.equal(response.status, 200);
+      assert.match(html, /id="audience-content-form"/);
+      assert.match(html, new RegExp(`value="${kind}" selected`));
+      assert.match(html, /src="\/international-student-content\.js"/);
+      assert.doesNotMatch(html, /id="student-reports"/);
+    }
+    assert.equal((await get(`${root}/student/content-view?kind=unknown`)).status, 400);
     assert.equal((await get(`${root}/parent/content/information?language=xx`, 'token')).status, 400);
     assert.equal((await get(`${root}/student/content/unknown?language=en`)).status, 400);
     linked = false;
@@ -307,16 +482,21 @@ test('International content endpoints enforce audience authentication and featur
     eligible = false;
     assert.equal((await get(studentUrl)).status, 403);
     assert.equal((await get(`${root}/student/map`)).status, 403);
+    assert.equal((await get(`${root}/student/content-view?kind=information`)).status, 403);
     eligible = true;
     studentUser = null;
     assert.equal((await get(studentUrl)).status, 401);
     assert.equal((await get(`${root}/student/map`)).status, 401);
+    const signIn = await fetch(`${root}/student/content-view?kind=information`, { redirect: 'manual' });
+    assert.equal(signIn.status, 302);
+    assert.match(signIn.headers.get('location'), /^\/auth\/google\?next=/);
     studentUser = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', is_active: true };
     env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED = 'false';
     assert.equal((await get(parentUrl, 'token')).status, 503);
     assert.equal((await get(studentUrl)).status, 503);
     assert.equal((await get(`${root}/parent/map`, 'token')).status, 503);
     assert.equal((await get(`${root}/student/map`)).status, 503);
+    assert.equal((await get(`${root}/student/content-view?kind=information`)).status, 503);
     assert.doesNotMatch(await (await get(`${root}/parent/signin`)).text(), /id="audience-content-form"/);
     assert.doesNotMatch(await (await get(`${root}/student/`)).text(), /id="audience-content-form"/);
     env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED = 'true';
@@ -395,6 +575,30 @@ test('live International audience content requires independent flags and active 
   }
 });
 
+test('International map zoom controls keep the map within its supported zoom levels', () => {
+  const document = {
+    getElementById: () => null,
+    createElement: () => ({
+      children: [], style: {}, classList: { toggle() {} },
+      setAttribute(name, value) { this[name] = value; },
+      addEventListener(name, callback) { this[name] = callback; },
+      append(...items) { this.children.push(...items); }
+    })
+  };
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-map.js'), 'utf8'), { document, window });
+  const frame = window.createInternationalMap('blob:map');
+  const image = frame.children[0].children[0];
+  const [zoomIn, zoomOut] = frame.children[1].children;
+  assert.equal(image.style.width, '100%');
+  assert.equal(zoomOut.disabled, true);
+  for (let i = 0; i < 4; i++) zoomIn.click();
+  assert.equal(image.style.width, '300%');
+  assert.equal(zoomIn.disabled, true);
+  for (let i = 0; i < 4; i++) zoomOut.click();
+  assert.equal(image.style.width, '100%');
+});
+
 test('International map viewer uses authenticated requests and revokes images on reset', async () => {
   function element() {
     return {
@@ -412,7 +616,13 @@ test('International map viewer uses authenticated requests and revokes images on
     'audience-content-list': element()
   };
   const document = { getElementById: (id) => nodes[id], createElement: element };
-  const window = {};
+  const window = {
+    createInternationalMap(url) {
+      const frame = element();
+      frame.append({ src: url });
+      return frame;
+    }
+  };
   const revoked = [];
   const URL = { createObjectURL: () => 'blob:map', revokeObjectURL: (url) => revoked.push(url) };
   let resolveFetch;
@@ -421,7 +631,7 @@ test('International map viewer uses authenticated requests and revokes images on
     requested = { url, options };
     return new Promise((resolve) => { resolveFetch = resolve; });
   };
-  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-audience-content.js'), 'utf8');
+  const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-audience-content.js'), 'utf8');
   vm.runInNewContext(script, { document, window, fetch, URL, encodeURIComponent });
   const viewer = window.createInternationalContentViewer({ baseUrl: '/parent', authorization: async () => 'token' });
   const response = { ok: true, blob: async () => ({ type: 'image/jpeg' }) };
@@ -465,7 +675,7 @@ test('International audience viewer renders content as text and discards results
   const window = {};
   let resolveFetch;
   const fetch = () => new Promise((resolve) => { resolveFetch = resolve; });
-  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-audience-content.js'), 'utf8');
+  const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-audience-content.js'), 'utf8');
   vm.runInNewContext(script, { document, window, fetch, encodeURIComponent });
   const viewer = window.createInternationalContentViewer({ baseUrl: '/international-student' });
   const response = { ok: true, json: async () => ({
@@ -758,6 +968,7 @@ test('International content preview requires current authorised staff and isolat
     env.INTERNATIONAL_CONTENT_WRITE_ENABLED = 'false';
     assert.equal((await post(change)).status, 503);
     assert.doesNotMatch(await (await fetch(`${base}/content-view`)).text(), /id="content-editor"/);
+    assert.doesNotMatch(await (await fetch(`${base}/content-view`)).text(), /id="add-content"/);
     env.INTERNATIONAL_CONTENT_WRITE_ENABLED = 'true';
     env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
     assert.equal((await fetch(`${base}/content/information`)).status, 503);
@@ -798,8 +1009,8 @@ test('International content preview renders saved translations and fallback as t
     createElement: element,
     createDocumentFragment: element
   };
-  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-content.js'), 'utf8');
-  vm.runInNewContext(script, { document, fetch: async () => response });
+  const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-content.js'), 'utf8');
+  vm.runInNewContext(script, { document, window: {}, fetch: async () => response });
   await form.submit({ preventDefault() {} });
   const articles = nodes['content-list'].children[0].children;
   assert.equal(articles[0].children[0].textContent, '<script>unsafe</script>');
@@ -813,7 +1024,7 @@ test('International content preview renders saved translations and fallback as t
   assert.match(nodes['content-status'].textContent, /temporarily unavailable/);
   assert.equal(nodes['content-list'].children.length, 0);
   form.dataset = { live: 'true' };
-  vm.runInNewContext(script, { document, fetch: async () => ({ ok: true, json: async () => ({
+  vm.runInNewContext(script, { document, window: {}, fetch: async () => ({ ok: true, json: async () => ({
     revision: 'a'.repeat(64), entries: []
   }) }) });
   await form.submit({ preventDefault() {} });
@@ -838,7 +1049,8 @@ test('International content editor sends a confirmed change against the loaded r
     'content-form': form, 'content-kind': element(), 'content-language': element(),
     'content-status': element(), 'content-list': element(), 'content-editor': element(),
     'editor-title': element(), 'event-dates': element(), 'entry-start': element(),
-    'entry-end': element(), 'entry-title': element(), 'entry-text': element(), 'cancel-edit': element()
+    'entry-end': element(), 'entry-title': element(), 'entry-text': element(), 'cancel-edit': element(),
+    'add-content': element(), 'content-editor-modal': element()
   };
   nodes['content-kind'].value = 'information';
   nodes['content-language'].value = 'en';
@@ -849,9 +1061,12 @@ test('International content editor sends a confirmed change against the loaded r
     return { ok: true, json: async () => ({ entries: [], revision: 'b'.repeat(64) }) };
   };
   const document = { getElementById: (id) => nodes[id], createElement: element, createDocumentFragment: element };
-  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-content.js'), 'utf8');
+  const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-content.js'), 'utf8');
   vm.runInNewContext(script, { document, fetch, window: { confirm: () => true } });
   await form.events.submit({ preventDefault() {} });
+  assert.equal(nodes['add-content'].disabled, false);
+  nodes['add-content'].events.click();
+  assert.equal(nodes['content-editor-modal'].hidden, false);
   nodes['entry-title'].value = 'New title';
   nodes['entry-text'].value = 'New content';
   await nodes['content-editor'].events.submit({ preventDefault() {} });
@@ -861,6 +1076,7 @@ test('International content editor sends a confirmed change against the loaded r
     action: 'add', title: 'New title', text: 'New content', revision: 'b'.repeat(64), confirmed: true
   });
   assert.equal(nodes['content-status'].textContent, 'No test content is available.');
+  assert.equal(nodes['content-editor-modal'].hidden, true);
 });
 
 test('International translation review requires saving edited draft before approving', async () => {
@@ -894,7 +1110,7 @@ test('International translation review requires saving edited draft before appro
     }] }) };
   };
   const document = { getElementById: (id) => nodes[id], createElement: element, createDocumentFragment: element };
-  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-content.js'), 'utf8');
+  const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-content.js'), 'utf8');
   vm.runInNewContext(script, { document, fetch, window: { confirm: () => true } });
   await form.events.submit({ preventDefault() {} });
   const children = nodes['content-list'].children[0].children[0].children;
@@ -1114,9 +1330,9 @@ test('live staff report view renders drafts as text without test-project labels'
     createElement: element,
     createDocumentFragment: () => ({ ...element(), fragment: true })
   };
-  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
+  const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
   vm.runInNewContext(script, {
-    document, fetch: async () => ({ ok: true, json: async () => ({
+    document, window: {}, fetch: async () => ({ ok: true, json: async () => ({
       reports: [{ studentId: 'student-a', studentName: '<Student>', report: '<Draft>', submitted: false }]
     }) })
   });
@@ -1126,6 +1342,46 @@ test('live staff report view renders drafts as text without test-project labels'
   assert.equal(report.children[2].textContent, '<Draft>');
   assert.match(report.children[1].textContent, /Draft/);
   assert.equal(nodes.get('reports-status').textContent, 'Loaded 1 report(s).');
+});
+
+test('International report and student pages load their authorised data on opening', async () => {
+  for (const [file, expected] of [
+    ['international-school-reports.js', ['/international-school/reporting-period', '/international-school/reporting-tracker', '/international-school/reports']],
+    ['international-student-reports.js', ['/international-student/reports']],
+    ['international-school-students.js', ['/international-school/students']]
+  ]) {
+    const nodes = new Map();
+    const element = () => ({
+      dataset: {}, children: [], value: '', hidden: false,
+      addEventListener(name, callback) { this[name] = callback; },
+      replaceChildren() { this.children = []; },
+      append(...children) { this.children.push(...children); }
+    });
+    const document = {
+      getElementById(id) {
+        if (id === 'audience-content') return null;
+        if (!nodes.has(id)) nodes.set(id, element());
+        const node = nodes.get(id);
+        if (['load-period', 'load-tracker', 'load-reports', 'load-students'].includes(id)) node.dataset.autoLoad = 'true';
+        return node;
+      },
+      createElement: element,
+      createDocumentFragment: element
+    };
+    const requests = [];
+    vm.runInNewContext(contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', file), 'utf8'), {
+      document, window: {},
+      fetch: async (url) => {
+        requests.push(url);
+        return { ok: true, json: async () => ({
+          revision: 'a'.repeat(64), period: null, students: [], reports: [],
+          submitted: false, submissionEnabled: false
+        }) };
+      }
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(requests.sort(), expected.sort(), file);
+  }
 });
 
 test('reporting period routes require authorised staff, confirmation and test-only flags', async () => {

@@ -27,11 +27,14 @@ test('module scope is exact, current-path based, and never falls back to all mod
     ['/admin/kamar-uploader/', 'kamar'], ['/admin/technology-hub', 'technology'],
     ['/admin/users', 'core'], ['/whs-learning-area-manager', 'core'],
     ['/whs-learning-area-manager/staff-development/profile/1', 'core'],
+    ['/international/', 'core'], ['/international/dashboard', 'core'],
+    ['/international-school/reports-view', 'core'], ['/international-student/', 'core'],
+    ['/international-parent/signin', 'core'],
     ['/DTECH/10DTEC/', 'learning'], ['/ReleverPlan/', 'learning'],
     ['/sewing-hub/', 'sewing'], ['/food-room/', 'food'], ['/workshop/', 'workshop']
   ]) assert.equal(moduleForPath(pathname)?.key, key, pathname);
   for (const pathname of [undefined, [], '//other.test/', 'https://other.test/', '/\\other.test',
-    '/food-room/?path=/admin', '/unknown', '/apps/future-app', '/dtech-hub-other', '/whs-learning-area-manager-other']) {
+    '/food-room/?path=/admin', '/unknown', '/apps/future-app', '/dtech-hub-other', '/whs-learning-area-manager-other', '/international-other']) {
     assert.equal(moduleForPath(pathname), null, String(pathname));
   }
 });

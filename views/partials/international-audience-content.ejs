@@ -1,12 +1,28 @@
 <section id="audience-content" <%= initiallyHidden ? 'hidden' : '' %>>
-  <h2>Information, Activities, Calendar and School Map</h2>
+  <% if (typeof dashboardView !== 'undefined' && dashboardView) { %>
+    <button id="parent-content-back" class="international-switch-account" type="button">Back to Dashboard</button>
+    <h2 id="audience-content-heading" class="font-headline-md text-2xl font-bold text-primary">Information</h2>
+    <div id="content-calendar" data-kind-id="audience-content-kind" data-list-id="audience-content-list" class="bg-white border border-outline-variant rounded-xl p-4 md:p-5 shadow-sm" hidden>
+      <div class="flex justify-between items-center mb-4">
+        <button type="button" id="calendar-prev" aria-label="Previous month">‹</button>
+        <h3 id="calendar-month" class="font-headline-md text-sm font-bold text-primary uppercase"></h3>
+        <button type="button" id="calendar-next" aria-label="Next month">›</button>
+      </div>
+      <div class="grid grid-cols-7 text-center text-xs font-bold"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div id="calendar-days" class="grid grid-cols-7 text-center text-sm"></div>
+      <button type="button" id="calendar-clear" class="text-xs text-primary" hidden>Show All Events</button>
+    </div>
+    <nav id="content-overview" aria-label="Content overview"></nav>
+  <% } else { %>
+    <h2>Information, Activities, Calendar and School Map</h2>
+  <% } %>
   <form id="audience-content-form">
     <p><label for="audience-content-kind">Content</label>
       <select id="audience-content-kind">
-        <option value="information">Information</option>
-        <option value="activities">Activities</option>
-        <option value="calendar">Calendar</option>
-        <option value="map">School map</option>
+        <option value="information" <%= typeof contentKind !== 'undefined' && contentKind === 'information' ? 'selected' : '' %>>Information</option>
+        <option value="activities" <%= typeof contentKind !== 'undefined' && contentKind === 'activities' ? 'selected' : '' %>>Activities</option>
+        <option value="calendar" <%= typeof contentKind !== 'undefined' && contentKind === 'calendar' ? 'selected' : '' %>>Calendar</option>
+        <option value="map" <%= typeof contentKind !== 'undefined' && contentKind === 'map' ? 'selected' : '' %>>School map</option>
       </select>
     </p>
     <p><label for="audience-content-language">Language</label>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-home.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+</head>
+<body class="academic-gradient flex flex-col min-h-screen relative">
+  <div id="international-campus-background" class="absolute inset-0 opacity-30 lg:opacity-40 mix-blend-overlay z-0 pointer-events-none">
+    <img class="w-full h-full object-cover" src="/images/international-campus.jpg" alt="Campus">
+  </div>
+  <main id="international-login-layout" class="flex-grow flex flex-col lg:flex-row min-h-screen w-full relative z-10">
+    <section class="hidden lg:flex lg:w-1/2 relative items-center justify-center p-margin-desktop">
+      <div class="relative z-10 text-white max-w-lg">
+        <h1 class="font-display-lg text-display-lg mb-6 leading-tight">Welcome to the Westland High International Student App</h1>
+      </div>
+    </section>
+    <section class="flex-1 flex flex-col justify-center items-center px-4 py-8 md:p-margin-desktop bg-transparent lg:bg-surface">
+      <div class="w-full max-w-md mx-auto">
+        <div class="lg:hidden flex flex-col items-center mb-8">
+          <h1 class="text-xl font-bold tracking-wide text-white">International Student App</h1>
+        </div>
+        <div class="p-6 md:p-10 rounded-2xl shadow-2xl border border-outline-variant glass-panel mx-2">
+          <div class="mb-6">
+            <h2 class="text-2xl md:text-headline-md font-bold text-on-surface mb-1.5">Sign In</h2>
+            <p class="text-sm md:text-body-md text-on-surface-variant">Access your information and resources.</p>
+          </div>
+          <section aria-labelledby="school-signin-title">
+            <h3 id="school-signin-title" class="font-semibold text-on-surface">Students and staff</h3>
+            <% if (schoolUser) { %>
+              <p class="text-sm text-on-surface-variant">Signed in with your school account<% if (schoolUser.display_name) { %> as <%= schoolUser.display_name %><% } %>.</p>
+              <a class="international-signin-button" href="/international/school">Continue to International</a>
+              <a class="international-switch-account" href="/auth/google?next=%2Finternational%2Fschool">Use a different Google account</a>
+            <% } else { %>
+              <p class="text-sm text-on-surface-variant">Use your school Google account.</p>
+              <a class="international-signin-button" href="/international/school">Sign in with Google</a>
+            <% } %>
+          </section>
+          <hr class="my-6 border-outline-variant">
+          <% if (parentAvailable) { %>
+            <section id="parent-signin" data-live="true">
+              <h3 class="font-semibold text-on-surface">Parents</h3>
+              <p class="text-sm text-on-surface-variant">Sign in with your parent account.</p>
+              <p class="mt-4"><label class="block text-sm" for="parent-email">Email address</label>
+                <input class="w-full rounded-lg border-outline-variant" id="parent-email" type="email" autocomplete="username" maxlength="254"></p>
+              <p class="mt-4"><label class="block text-sm" for="parent-password">Password</label>
+                <input class="w-full rounded-lg border-outline-variant" id="parent-password" type="password" autocomplete="current-password"></p>
+              <button class="international-signin-button" type="button" id="parent-login" disabled>Sign In</button>
+              <button class="international-switch-account" type="button" id="parent-reset-password" disabled>Forgot password?</button>
+            </section>
+            <div id="parent-login-status"><p class="mt-4 text-sm" id="parent-status" role="status" aria-live="polite">Loading parent sign-in. If it does not load, check your connection and try again.</p></div>
+          <% } else { %>
+            <section><h3 class="font-semibold">Parents</h3><p>Parent sign-in is currently unavailable. Please try again later.</p></section>
+          <% } %>
+        </div>
+      </div>
+    </section>
+  </main>
+  <% if (parentAvailable) { %>
+    <section id="parent-account" class="international-parent-dashboard bg-background text-on-surface font-body-md" hidden>
+      <header class="w-full flex justify-between items-center px-4 md:px-margin-desktop py-4 bg-surface border-b border-outline-variant">
+        <span class="text-lg md:text-headline-md font-bold text-primary">International Students App</span>
+        <button class="international-switch-account" id="parent-signout" type="button">Sign out</button>
+      </header>
+      <main class="max-w-7xl mx-auto w-full p-4 md:p-margin-desktop">
+        <div class="mb-8 md:mb-12 text-center">
+          <h1 class="text-2xl md:text-display-lg font-bold text-primary mb-3">Dashboard</h1>
+          <p>Welcome to the Westland High International Students App.</p>
+          <p id="parent-email-display"></p>
+        </div>
+        <div id="parent-verification" class="bg-white border border-outline-variant rounded-xl p-6 mb-6" hidden>
+          <p>Verify this email before viewing reports. Open the verification message, then return here and check again.</p>
+          <button class="international-switch-account" id="parent-send-verification" type="button">Send verification email</button>
+          <button class="international-switch-account" id="parent-check-verification" type="button">I've verified my email</button>
+        </div>
+        <div id="parent-dashboard-tiles" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
+          <% for (const tile of [
+            { title: 'Information', description: 'Details and useful resources', icon: 'info', kind: 'information' },
+            { title: 'Events', description: 'Upcoming school trips and gatherings', icon: 'event', kind: 'calendar' },
+            { title: 'Activities', description: 'Local community and sport activities', icon: 'explore', kind: 'activities' },
+            { title: 'Map', description: 'A map of the school grounds', icon: 'map', kind: 'map' }
+          ]) { %>
+            <button type="button" class="action-tile" data-parent-content="<%= tile.kind %>" <%= contentEnabled ? '' : 'disabled' %>>
+              <span class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined"><%= tile.icon %></span></span>
+              <span class="text-lg md:text-headline-md font-bold text-primary"><%= tile.title %></span>
+              <span class="text-xs md:text-label-md"><%= tile.description %></span>
+              <% if (!contentEnabled) { %><span class="tile-unavailable">Currently unavailable</span><% } %>
+            </button>
+          <% } %>
+          <button class="action-tile" id="parent-load-reports" type="button" hidden>
+            <span class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined">description</span></span>
+            <span class="text-lg md:text-headline-md font-bold text-primary">Monthly Reports</span>
+            <span class="text-xs md:text-label-md">View submitted reports</span>
+          </button>
+          <button class="action-tile" id="parent-open-settings" type="button">
+            <span class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined">settings</span></span>
+            <span class="text-lg md:text-headline-md font-bold text-primary">Settings</span>
+            <span class="text-xs md:text-label-md">Language settings</span>
+          </button>
+        </div>
+        <section id="parent-settings" class="bg-white border border-outline-variant rounded-xl p-5 md:p-8" hidden>
+          <h2 class="font-headline-md text-2xl font-bold text-primary">Settings</h2>
+          <h3 class="font-bold">Change Language</h3>
+          <p>Reviewed translations are shown where available; otherwise English is used.</p>
+          <label for="languageSwitcher">Preferred language</label>
+          <select id="languageSwitcher" class="rounded-lg border-outline-variant">
+            <%- include('partials/international-language-options') %>
+          </select>
+          <p id="language-status" role="status" aria-live="polite"></p>
+          <button class="international-switch-account" id="parent-close-settings" type="button">Back to Dashboard</button>
+        </section>
+        <div id="parent-dashboard-status"></div>
+        <% if (contentEnabled) { %><%- include('partials/international-audience-content', { initiallyHidden: true, dashboardView: true }) %><% } %>
+        <div id="parent-report-view" hidden>
+          <button class="international-switch-account" id="parent-reports-back" type="button">Back to Dashboard</button>
+          <h2 class="font-headline-md text-xl font-bold text-primary">Monthly Reports</h2>
+          <section id="parent-reports" hidden><h3>Report Archive</h3><div id="parent-report-list"></div></section>
+        </div>
+      </main>
+    </section>
+    <link rel="stylesheet" href="/international-parent/signin.css">
+    <script src="/international-language.js" defer></script>
+    <script src="/international-settings.js" defer></script>
+    <script src="/international-content-text.js" defer></script>
+    <% if (contentEnabled) { %><link rel="stylesheet" href="/international-map.css"><script src="/international-map.js" defer></script><script src="/international-parent/content.js" defer></script><script src="/international-calendar.js" defer></script><% } %>
+    <script type="module" src="/international-parent/signin.js"></script>
+  <% } %>
+</body>
+</html>

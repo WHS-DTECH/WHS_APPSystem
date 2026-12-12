@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= { information: 'Information', activities: 'Activities', calendar: 'Calendar', map: 'School Map' }[contentKind] %> | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+  <link rel="stylesheet" href="/international-map.css">
+</head>
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col">
+  <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant">
+    <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Students App</span>
+    <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
+  </header>
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 flex flex-col lg:flex-row gap-6 md:gap-8">
+    <aside class="w-full lg:w-1/4">
+      <div id="content-calendar" data-kind-id="audience-content-kind" data-list-id="audience-content-list" class="bg-white border border-outline-variant rounded-xl p-4 md:p-5 shadow-sm mb-4" <%= contentKind === 'calendar' ? '' : 'hidden' %>>
+        <div class="flex justify-between items-center mb-4">
+          <button type="button" id="calendar-prev" aria-label="Previous month">‹</button>
+          <h2 id="calendar-month" class="font-headline-md text-sm font-bold text-primary uppercase"></h2>
+          <button type="button" id="calendar-next" aria-label="Next month">›</button>
+        </div>
+        <div class="grid grid-cols-7 text-center text-xs font-bold"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+        <div id="calendar-days" class="grid grid-cols-7 text-center text-sm"></div>
+        <button type="button" id="calendar-clear" class="text-xs text-primary" hidden>Show All Events</button>
+      </div>
+      <div class="bg-white border border-outline-variant rounded-xl p-4 md:p-5 shadow-sm">
+        <h2 class="font-headline-md text-xs font-bold text-primary uppercase mb-4">Overview</h2>
+        <nav id="content-overview" aria-label="Content overview"></nav>
+        <form id="audience-content-form">
+          <label for="audience-content-kind">Content</label>
+          <select id="audience-content-kind" class="w-full rounded-lg border-outline-variant">
+            <% for (const [value, label] of [['information', 'Information'], ['activities', 'Activities'], ['calendar', 'Calendar'], ['map', 'School map']]) { %>
+              <option value="<%= value %>" <%= contentKind === value ? 'selected' : '' %>><%= label %></option>
+            <% } %>
+          </select>
+          <label for="audience-content-language">Language</label>
+          <select id="audience-content-language" class="w-full rounded-lg border-outline-variant">
+            <option value="en">English</option><option value="de">German</option>
+            <option value="es">Spanish</option><option value="fr">French</option>
+            <option value="it">Italian</option><option value="ja">Japanese</option>
+            <option value="zh">Chinese</option><option value="pt">Portuguese</option>
+            <option value="nl">Dutch</option><option value="pl">Polish</option>
+            <option value="ru">Russian</option><option value="ko">Korean</option>
+            <option value="da">Danish</option><option value="hi">Hindi</option>
+            <option value="ar">Arabic</option>
+          </select>
+          <button class="international-control" type="submit">Load content</button>
+        </form>
+      </div>
+    </aside>
+    <section class="w-full lg:w-3/4 space-y-6">
+      <div class="border-b border-outline-variant pb-4">
+        <h1 id="audience-content-heading" class="font-headline-md text-2xl md:text-3xl font-bold text-primary"><%= { information: 'Information', activities: 'Activities', calendar: 'Event Calendar', map: 'School Map' }[contentKind] %></h1>
+      </div>
+      <p id="audience-content-status" role="status" aria-live="polite">JavaScript is required to load content.</p>
+      <div id="audience-content-list" class="space-y-6"></div>
+    </section>
+  </main>
+  <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
+  <script src="/international-language.js" defer></script>
+  <script src="/international-content-text.js" defer></script>
+  <script src="/international-map.js" defer></script>
+  <script src="/international-student/content.js" defer></script>
+  <script src="/international-calendar.js" defer></script>
+  <script src="/international-student-content.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+.action-tile { display: flex; flex-direction: column; align-items: center; padding: 2rem; text-align: center; background: white; border: 1px solid #bfc9c3; border-radius: .75rem; transition: transform .2s, box-shadow .2s; }
+.action-tile:hover { transform: translateY(-4px); box-shadow: 0 10px 25px -5px rgba(0,0,0,.1); }
+.action-tile.unavailable { opacity: .7; }
+.action-tile.unavailable:hover { transform: none; box-shadow: none; }
+.tile-icon { display: flex; align-items: center; justify-content: center; width: 4rem; height: 4rem; margin-bottom: 1.5rem; border-radius: 50%; background: #e6f0ec; color: #003527; font-size: 2rem; }
+.tile-icon .material-symbols-outlined { font-size: 2rem; }
+.tile-unavailable { margin-top: .5rem; font-size: .75rem; color: #763300; }
+.international-review-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 2rem; color: #064e3b; text-decoration: underline; }
+.international-control { padding: .625rem 1.25rem; border: 0; border-radius: .5rem; background: #003527; color: #fff; font-weight: 600; }
+#reports-list article, #parent-report-list article, #students-list article { overflow-wrap: anywhere; background: #fff; border: 1px solid #bfc9c3; border-radius: .75rem; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+#reports-list article + article, #parent-report-list article + article, #students-list article + article { margin-top: 1rem; }
+#reports-list h2, #reports-list h3, #parent-report-list h3, #students-list h2 { font-weight: 700; color: #003527; }
+#reports-list pre, #parent-report-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+#content-list article, #audience-content-list article { overflow-wrap: anywhere; background: white; border: 1px solid #bfc9c3; border-radius: .75rem; padding: 1.5rem; }
+#content-list pre, #audience-content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+#content-list h2, #audience-content-list h3 { font-size: 1.25rem; font-weight: 700; color: #003527; }
+#content-overview a { display: block; margin-bottom: .5rem; color: #404944; overflow-wrap: anywhere; }
+#content-overview a:hover { color: #003527; text-decoration: underline; }
+.international-content-link { color: #003527; font-weight: 600; text-decoration: underline; overflow-wrap: anywhere; }
+.international-editor-modal { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(0,0,0,.6); }
+.international-editor-card { width: 100%; max-width: 32rem; max-height: 90vh; overflow-y: auto; }
+[hidden] { display: none !important; }
+@font-face { font-family: 'Material Symbols Outlined'; font-style: normal; font-weight: 100 700; src: url('/fonts/material-symbols-outlined.woff2') format('woff2'); }
+@font-face { font-family: Inter; font-style: normal; font-weight: 400 600; font-display: swap; src: url('/fonts/international-inter.woff2') format('woff2'); }
+@font-face { font-family: Montserrat; font-style: normal; font-weight: 600 700; font-display: swap; src: url('/fonts/international-montserrat.woff2') format('woff2'); }
+.material-symbols-outlined { font-family: 'Material Symbols Outlined'; font-weight: normal; font-style: normal; font-size: 24px; line-height: 1; letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap; word-wrap: normal; direction: ltr; -webkit-font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased; }

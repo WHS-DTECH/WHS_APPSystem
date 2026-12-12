@@ -1,38 +1,10 @@
-body:has(.international-home) {
-  background: #f3f5f5;
-  font-family: "Segoe UI", Arial, sans-serif;
-}
-.page:has(.international-home) {
-  max-width: none;
-  margin: 0;
-  padding: 0;
-}
-.international-home {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  min-height: 100vh;
-}
-.international-welcome {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  padding: clamp(2rem, 8vw, 8rem);
-  color: #fff;
-  background: linear-gradient(145deg, #00634f, #003a2d 70%, #002b21);
-}
-.international-welcome h1 { max-width: 22rem; font-size: clamp(2rem, 3.5vw, 3.5rem); }
-.international-welcome p { max-width: 30rem; }
-.international-signin {
-  align-self: center;
-  width: min(100%, 38rem);
-  margin: auto;
-  padding: 2rem;
-}
-.international-signin .panel { margin-bottom: 1rem; }
-@media (max-width: 700px) {
-  .international-home { grid-template-columns: 1fr; }
-  .international-welcome { padding: 2rem; }
-  .international-welcome h1 { font-size: 2rem; }
-  .international-signin { padding: 1.5rem; }
-}
+.academic-gradient { background: linear-gradient(135deg, #003527 0%, #064e3b 100%); font-family: Inter, sans-serif; }
+.glass-panel { background: rgba(255,255,255,.9); backdrop-filter: blur(12px); }
+.international-signin-button { display: block; width: 100%; margin-top: 1rem; padding: .875rem; border: 0; border-radius: .5rem; background: #003527; color: white; font-weight: 600; text-align: center; }
+.international-signin-button:hover { background: #064e3b; }
+.international-signin-button:disabled { opacity: .6; }
+.international-switch-account { display: inline-block; margin-top: .75rem; color: #2f6388; text-decoration: underline; }
+#parent-account[hidden], #parent-reports[hidden], #parent-signin[hidden], #parent-account [hidden] { display: none !important; }
+.international-parent-signed-in { background: #f7f9fb; }
+.international-parent-dashboard { min-height: calc(100vh - 60px); position: relative; z-index: 1; }
+@media (min-width: 1024px) { .glass-panel { background: white; backdrop-filter: none; } }
