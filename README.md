@@ -4432,6 +4432,14 @@ configuration. Synthetic documents and temporary test credentials and write
 permission were removed afterwards. It did not test a real school session or
 the deployed interface.
 
+For the same authorised staff, `INTERNATIONAL_STUDENT_DIRECTORY_ENABLED=true`
+adds a searchable, read-only student overview at
+`/international-school/students-view`. It reads only student names, email
+addresses, active status and original Firebase IDs; it does not fetch or
+display stored passwords. School sign-ins remain managed by Global Control.
+The overview is disabled by default and restricted to the test project; it
+does not create, disable or change student accounts.
+
 For the same authorised staff, the independently disabled
 `INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED` flag enables the
 `/international-school/student-identity` test page and

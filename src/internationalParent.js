@@ -32,6 +32,7 @@ function createFirebaseService(env) {
     studentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'student', uid, kind, language),
     staffReports: () => readStaffReports(getFirestore(app)),
     content: (kind) => readInternationalContent(getFirestore(app), kind),
+    students: () => readInternationalStudents(getFirestore(app)),
     changeContent: (kind, change, actorId) => changeInternationalContent(getFirestore(app), kind, change, actorId),
     studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
     studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
@@ -311,6 +312,15 @@ function studentFields(snapshot, uid) {
 
 async function readStudentRecord(db, uid) {
   return studentFields(await db.collection('users').doc(uid).get(), uid);
+}
+
+async function readInternationalStudents(db) {
+  const snapshot = await db.collection('users').where('role', '==', 'student')
+    .select('name', 'email', 'role', 'isActive').get();
+  return snapshot.docs.map((doc) => studentFields(doc, doc.id))
+    .filter((student) => student && student.role === 'student')
+    .map(({ uid, name, email, isActive }) => ({ uid, name, email, isActive }))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '') || a.uid.localeCompare(b.uid));
 }
 
 function parentRecordFields(snapshot) {
@@ -707,4 +717,4 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, readAudienceContent, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, readAudienceContent, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

@@ -1,0 +1,26 @@
+<%- include('partials/header') %>
+
+<section class="page-title">
+  <p class="eyebrow">International &middot; Test project only</p>
+  <h1>International students</h1>
+  <p>This overview uses the isolated test database. School accounts are managed through Global Control.</p>
+  <p><a href="/international-school/reports-view">Return to International reports</a></p>
+  <% if (identityReviewEnabled) { %>
+    <p><a href="/international-school/student-identity">Review a student identity link</a></p>
+  <% } %>
+</section>
+
+<section class="panel">
+  <button class="button button-primary" type="button" id="load-students">Load students</button>
+  <p><label for="student-filter">Filter by name, email or International ID</label>
+    <input id="student-filter" type="search" autocomplete="off"></p>
+  <p id="students-status" role="status" aria-live="polite">JavaScript is required to load students.</p>
+  <div id="students-list"></div>
+</section>
+
+<style>
+  #students-list article { overflow-wrap: anywhere; }
+  #students-list article + article { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+</style>
+<script src="/international-school/students-view.js" defer></script>
+<%- include('partials/footer') %>
