@@ -4763,16 +4763,20 @@ production configuration.
 On International pages, Global ADMINs can use the site's role-view menu to
 open the International ADMIN, Teacher, Student and Parent dashboards.
 Teacher and Student views change the dashboard presentation, not the
-administrator's permissions. Student View is a layout preview and cannot
-access a student's data without that student's own authorised session.
-Parent View shows the dashboard immediately; selecting an exact parent email
-is required before accessing their reports. It is read-only and does not sign in as the parent.
-Each selection and parent-specific data read is recorded in the International Firestore
-`international_parent_view_audit` collection; if auditing fails, access fails
-closed. The parent account, verification, active links, content flags and
-submitted-report restrictions are checked for the selected parent. Parent
-View selections expire after 15 minutes and are tied to the administrator's
-school session.
+administrator's permissions. Global ADMINs can select an International student
+in Student View to see their available profile and submitted and draft reports
+read-only; passwords and other unprojected database fields are not returned.
+Parent View shows the dashboard immediately and lets an administrator select a
+student, then a verified parent with an active link. If several parents qualify,
+the administrator must choose one. The resulting read-only view shows the
+selected parent's submitted reports and does not sign in as that parent.
+Student selections and list access are recorded in International Firestore's
+`international_student_view_audit` collection; parent selections and
+parent-specific data reads use `international_parent_view_audit`. If auditing
+fails, access fails closed. Parent verification and the selected student's
+active link are rechecked, including inside the report read. Both views expire
+after 15 minutes and are tied to the administrator's school session. Live
+audit-write permissions and real student/parent previews require verification.
 `INTERNATIONAL_PARENT_API_LIVE_ENABLED` independently gates the live bearer
 API and requires `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED`. The sign-in page
 also requires `INTERNATIONAL_PARENT_WEB_LIVE_ENABLED` and

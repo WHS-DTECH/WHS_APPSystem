@@ -8,7 +8,7 @@ const { authorisedModuleUser } = require('./moduleIdentity');
 const { query } = require('./db');
 const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
 const { readAccountReviewQueue, changeAccountReview, readStudentRecord, readStudentIdentityLinks,
-  changeStudentIdentityLink, reviewDigest, readStaffReports, readInternationalStudents,
+  changeStudentIdentityLink, reviewDigest, readStaffReports, readInternationalStudents, readStudentPreviewRecord,
   readReportingTracker, readOwnStudentReports, submitOwnStudentReport,
   readReportingPeriod, changeReportingPeriod, validReportingPeriod, reviewParentLink, changeParentLink,
   readParentReports, readInternationalContent, readAudienceContent, readSharedContent, readAudienceAccess,
@@ -18,6 +18,30 @@ const { registerContentReviewRoutes, registerParentLinkRoutes, requireParentLink
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
+
+async function parentViewCandidates(db, auth, studentUid) {
+  if (!validUid(studentUid)) throw new Error('Invalid International student ID.');
+  const student = await readStudentRecord(db, studentUid);
+  if (!student || student.role !== 'student') return null;
+  const links = await db.collection('international_parent_links').where('studentIds', 'array-contains', studentUid).get();
+  const parents = [];
+  for (const link of links.docs) {
+    const data = link.data();
+    if (data.active !== true) continue;
+    if (!Array.isArray(data.studentIds) || !data.studentIds.includes(studentUid)) throw new Error('Invalid International parent link.');
+    let parent;
+    try { parent = await auth.getUser(link.id); }
+    catch (error) {
+      if (error.code === 'auth/user-not-found') continue;
+      throw error;
+    }
+    const email = typeof parent.email === 'string' ? parent.email.trim().toLowerCase() : '';
+    if (parent.uid !== link.id || !validUid(parent.uid) || parent.disabled || parent.emailVerified !== true ||
+        !email || email.endsWith('@westlandhigh.school.nz')) continue;
+    parents.push({ uid: parent.uid, email: parent.email });
+  }
+  return parents.sort((a, b) => a.email.localeCompare(b.email) || a.uid.localeCompare(b.uid));
+}
 
 function canReviewAccounts(user) {
   return Boolean(user && (user.roles?.includes('ADMIN') ||
@@ -40,11 +64,21 @@ function createLiveAccountReviewService(env) {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
     parentViewAccountByEmail: (email) => getAuth(app).getUserByEmail(email),
     parentViewAccount: (uid) => getAuth(app).getUser(uid),
-    auditParentView: (actorId, parentUid, action) =>
+    auditParentView: (actorId, parentUid, action, studentUid = null) =>
       getFirestore(app).collection('international_parent_view_audit').doc().create({
-        actorId, parentUid, action, createdAt: FieldValue.serverTimestamp()
+        actorId, parentUid, studentUid, action, createdAt: FieldValue.serverTimestamp()
       }),
-    reports: (uid) => readParentReports(getFirestore(app), uid),
+    auditStudentView: (actorId, studentUid, action) =>
+      getFirestore(app).collection('international_student_view_audit').doc().create({
+        actorId, studentUid, action, createdAt: FieldValue.serverTimestamp()
+      }),
+    parentViewCandidates: (studentUid) => parentViewCandidates(getFirestore(app), getAuth(app), studentUid),
+    parentViewLinked: async (uid, studentUid) => {
+      const link = await getFirestore(app).collection('international_parent_links').doc(uid).get();
+      const data = link.exists ? link.data() : null;
+      return data?.active === true && Array.isArray(data.studentIds) && data.studentIds.includes(studentUid);
+    },
+    reports: (uid, requiredStudentUid) => readParentReports(getFirestore(app), uid, requiredStudentUid),
     accountReviewQueue: () => readAccountReviewQueue(getAuth(app), getFirestore(app)),
     changeAccountReview: (uid, decision, revision, actorId) =>
       changeAccountReview(getFirestore(app), uid, decision, revision, actorId),
@@ -52,6 +86,7 @@ function createLiveAccountReviewService(env) {
     studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
     staffReports: () => readStaffReports(getFirestore(app)),
     students: () => readInternationalStudents(getFirestore(app)),
+    studentPreview: (uid) => readStudentPreviewRecord(getFirestore(app), uid),
     reportingTracker: () => readReportingTracker(getFirestore(app)),
     content: (kind) => readInternationalContent(getFirestore(app), kind),
     sharedContent: (kind, language) => readSharedContent(getFirestore(app), kind, language),
@@ -324,4 +359,4 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
   return router;
 }
 
-module.exports = { createLiveAccountReviewRouter, createLiveAccountReviewService, canReviewAccounts };
+module.exports = { createLiveAccountReviewRouter, createLiveAccountReviewService, canReviewAccounts, parentViewCandidates, validInternationalUid: validUid };

@@ -79,11 +79,13 @@
         <% if (parentPreview) { %>
           <section id="parent-preview-select" class="bg-white border border-outline-variant rounded-xl p-6 mb-6">
             <h2 class="text-xl font-bold text-primary">Parent View</h2>
-            <p>Read-only view. Access is recorded. Select a parent to view their reports.</p>
+            <p>Read-only view. Access is recorded. Select a student and a verified linked parent.</p>
             <form id="parent-preview-form">
-              <label for="parent-preview-email">Parent email address</label>
-              <input id="parent-preview-email" type="email" maxlength="254" required>
-              <button class="international-control" type="submit">Open Parent View</button>
+              <label for="parent-preview-student">Student</label>
+              <select id="parent-preview-student" required disabled><option value="">Loading students...</option></select>
+              <label for="parent-preview-parent">Linked parent</label>
+              <select id="parent-preview-parent" required disabled><option value="">Select a student first</option></select>
+              <button class="international-control" type="submit" disabled>Open Parent View</button>
             </form>
             <p id="parent-preview-status" role="status" aria-live="polite"></p>
           </section>

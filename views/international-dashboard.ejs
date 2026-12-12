@@ -15,16 +15,34 @@
     <div class="mb-8 md:mb-12 text-center">
       <h1 class="text-2xl md:text-display-lg font-bold text-primary mb-3 px-2">Dashboard</h1>
       <p class="text-sm md:text-body-lg text-on-surface-variant max-w-2xl mx-auto px-4">Welcome to the Westland High International Students App. Access your reports and information below.</p>
-      <% if (preview === 'student') { %><p>Student view preview. Student data requires a student's own authorised school account.</p><% } %>
+      <% if (preview === 'student') { %><p>Read-only Student View. Access is recorded.</p><% } %>
       <% if (preview === 'teacher') { %><p>Teacher view preview.</p><% } %>
     </div>
+    <% if (preview === 'student') { %>
+      <section id="student-preview-record" class="bg-white border border-outline-variant rounded-xl p-6 mb-6">
+        <h2 class="text-xl font-bold text-primary">Student View</h2>
+        <p>Select a student to view their profile and reports, including drafts.</p>
+        <form id="student-preview-form">
+          <label for="student-preview-student">Student</label>
+          <select id="student-preview-student" required disabled><option value="">Loading students...</option></select>
+          <button class="international-control" type="submit" disabled>Open Student View</button>
+        </form>
+        <p id="student-preview-status" role="status" aria-live="polite"></p>
+        <div id="student-preview-details" hidden>
+          <h3 id="student-preview-name"></h3>
+          <p id="student-preview-profile"></p>
+          <h3>Monthly Reports</h3>
+          <div id="student-preview-reports"></div>
+        </div>
+      </section>
+    <% } %>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
       <% const tiles = [
         { title: 'Information', description: 'Details and useful resources', icon: 'info', href: staffContentAvailable ? '/international-school/content-view?kind=information' : '/international/content-view?kind=information', enabled: contentAvailable },
         { title: 'Events', description: 'Upcoming school trips and gatherings', icon: 'event', href: staffContentAvailable ? '/international-school/content-view?kind=calendar' : '/international/content-view?kind=calendar', enabled: contentAvailable },
         { title: 'Activities', description: 'Local community and sport activities', icon: 'explore', href: staffContentAvailable ? '/international-school/content-view?kind=activities' : '/international/content-view?kind=activities', enabled: contentAvailable },
         { title: 'Map', description: 'A map of the school grounds', icon: 'map', href: '/international/map', enabled: true },
-        { title: 'Monthly Reports', description: staff ? 'Review monthly reports' : 'Submit and review monthly reports', icon: 'description', href: staff ? '/international-school/reports-view' : '/international-student/', enabled: reportsAvailable }
+        { title: 'Monthly Reports', description: staff ? 'Review monthly reports' : preview === 'student' ? 'View the selected student’s reports' : 'Submit and review monthly reports', icon: 'description', href: staff ? '/international-school/reports-view' : preview === 'student' ? '#student-preview-record' : '/international-student/', enabled: reportsAvailable || preview === 'student' }
       ]; %>
       <% if (staff) tiles.push({ title: 'Students Overview', description: 'View International students', icon: 'group', href: '/international-school/students-view', enabled: reportsAvailable }); %>
       <% if (accountReviewAvailable) tiles.push({ title: 'Account Review', description: 'Review accounts needing teacher review', icon: 'manage_accounts', href: '/international-school/account-reviews', enabled: true }); %>
@@ -42,5 +60,6 @@
   <footer class="w-full py-6 px-4 md:px-margin-desktop bg-surface-container-lowest border-t border-outline-variant text-center">
     <span class="text-xs md:text-label-sm text-on-surface-variant">© 2026 Westland High School Hokitika, New Zealand.</span>
   </footer>
+  <% if (preview === 'student') { %><script src="/international-content-text.js" defer></script><script src="/international-student-preview.js" defer></script><% } %>
 </body>
 </html>

@@ -3,7 +3,7 @@ const path = require('path');
 const express = require('express');
 const { validAudienceContentRequest, internationalParentLiveWebAvailable, parentPagePolicy,
   internationalSharedContentAvailable, sendSharedInternationalContent } = require('./internationalParent');
-const { createLiveAccountReviewService } = require('./internationalAccountReview');
+const { createLiveAccountReviewService, validInternationalUid } = require('./internationalAccountReview');
 
 function createInternationalParentViewRouter({ env = process.env, service, serviceFactory = createLiveAccountReviewService,
   webAvailable = internationalParentLiveWebAvailable } = {}) {
@@ -35,26 +35,53 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
     res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false }));
   router.get('/shared/content/:kind', (req, res) =>
     sendSharedInternationalContent(req, res, getService, env));
+  router.get('/students', async (req, res) => {
+    try {
+      const students = await getService().students();
+      await getService().auditStudentView(req.user.id, null, 'parent-student-list');
+      return res.json({ students });
+    } catch (error) {
+      console.error('[international-parent-view] Unable to load students.');
+      return res.status(503).json({ error: 'Students are temporarily unavailable.' });
+    }
+  });
+  router.post('/parents', async (req, res) => {
+    if (!req.is('application/json') || (req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin')) {
+      return res.status(403).json({ error: 'Parent lookup requires a same-origin request.' });
+    }
+    const studentUid = req.body?.studentUid;
+    if (!validInternationalUid(studentUid)) {
+      return res.status(400).json({ error: 'Select a valid student.' });
+    }
+    try {
+      const parents = await getService().parentViewCandidates(studentUid);
+      if (!parents) return res.status(404).json({ error: 'The student was not found.' });
+      await getService().auditStudentView(req.user.id, studentUid, 'parent-options');
+      return res.json({ parents });
+    } catch (error) {
+      console.error('[international-parent-view] Unable to load linked parents.');
+      return res.status(503).json({ error: 'Linked parents are temporarily unavailable.' });
+    }
+  });
   router.post('/select', async (req, res) => {
     if (!req.is('application/json') || (req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin')) {
       return res.status(403).json({ error: 'Parent selection requires a same-origin request.' });
     }
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || email.endsWith('@westlandhigh.school.nz')) {
-      return res.status(400).json({ error: 'Enter the exact parent email address.' });
+    const studentUid = req.body?.studentUid;
+    const parentUid = req.body?.parentUid;
+    if (!validInternationalUid(studentUid) || !validInternationalUid(parentUid)) {
+      return res.status(400).json({ error: 'Select a valid student and linked parent.' });
     }
     if (!req.session) return res.status(503).json({ error: 'Parent View is temporarily unavailable.' });
     delete req.session.internationalParentView;
     try {
-      const parent = await getService().parentViewAccountByEmail(email);
-      if (!parent || parent.disabled || !parent.uid || !parent.email ||
-          parent.email.trim().toLowerCase() !== email) {
-        return res.status(404).json({ error: 'An active parent account was not found.' });
-      }
-      await getService().auditParentView(req.user.id, parent.uid, 'select');
+      const candidates = await getService().parentViewCandidates(studentUid);
+      const parent = candidates?.find((item) => item.uid === parentUid);
+      if (!parent) return res.status(403).json({ error: 'This parent is not currently verified and linked to the selected student.' });
+      await getService().auditParentView(req.user.id, parent.uid, 'select', studentUid);
       const token = crypto.randomBytes(32).toString('hex');
-      req.session.internationalParentView = { token, uid: parent.uid, actorId: req.user.id, expiresAt: Date.now() + 15 * 60 * 1000 };
-      return res.json({ token, email: parent.email, verified: parent.emailVerified === true });
+      req.session.internationalParentView = { token, uid: parent.uid, studentUid, actorId: req.user.id, expiresAt: Date.now() + 15 * 60 * 1000 };
+      return res.json({ token, email: parent.email, verified: true });
     } catch (error) {
       if (error.code === 'auth/user-not-found') return res.status(404).json({ error: 'An active parent account was not found.' });
       console.error('[international-parent-view] Unable to select parent.');
@@ -74,6 +101,9 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
           !email || email.endsWith('@westlandhigh.school.nz')) {
         return res.status(403).json({ error: 'This account does not have verified parent access.' });
       }
+      if (view.studentUid && !await getService().parentViewLinked(view.uid, view.studentUid)) {
+        return res.status(403).json({ error: 'The parent is no longer linked to the selected student.' });
+      }
       req.internationalPreviewUid = view.uid;
       return next();
     } catch (error) {
@@ -84,8 +114,8 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
   });
   router.get('/data/:token/reports', async (req, res) => {
     try {
-      await getService().auditParentView(req.user.id, req.internationalPreviewUid, 'reports');
-      const reports = await getService().reports(req.internationalPreviewUid);
+      await getService().auditParentView(req.user.id, req.internationalPreviewUid, 'reports', req.session.internationalParentView.studentUid);
+      const reports = await getService().reports(req.internationalPreviewUid, req.session.internationalParentView.studentUid);
       if (reports === null) return res.status(403).json({ error: 'This account does not have parent access.' });
       return res.json({ reports });
     } catch (error) {

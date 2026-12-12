@@ -2,7 +2,9 @@
 
 (() => {
   const form = document.getElementById('parent-preview-form');
-  const email = document.getElementById('parent-preview-email');
+  const student = document.getElementById('parent-preview-student');
+  const parent = document.getElementById('parent-preview-parent');
+  const openButton = form.querySelector('button');
   const status = document.getElementById('parent-preview-status');
   const select = document.getElementById('parent-preview-select');
   const account = document.getElementById('parent-account');
@@ -21,15 +23,71 @@
     baseUrl: '/international-parent-view/shared', sharedMapUrl: '/international-parent-view/shared-map'
   }) : null;
 
+  function option(value, label) {
+    const item = document.createElement('option');
+    item.value = value;
+    item.textContent = label;
+    return item;
+  }
+  async function loadStudents() {
+    try {
+      const response = await fetch('/international-parent-view/students', { credentials: 'same-origin', cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Students could not be loaded.');
+      if (!Array.isArray(result.students) || !result.students.every(item =>
+        item && typeof item.uid === 'string' && (item.name === null || typeof item.name === 'string') &&
+        (item.email === null || typeof item.email === 'string'))) throw new Error('Invalid student list.');
+      student.replaceChildren(option('', 'Select a student'));
+      for (const item of result.students) {
+        student.append(option(item.uid, `${item.name || 'Name not recorded'} (${item.email || item.uid})${item.isActive === false ? ' - inactive' : ''}`));
+      }
+      student.disabled = false;
+      status.textContent = result.students.length ? '' : 'No students are available.';
+    } catch (error) {
+      status.textContent = error.message || 'Students could not be loaded.';
+    }
+  }
+  let lookupVersion = 0;
+  student.addEventListener('change', async () => {
+    const version = ++lookupVersion;
+    parent.disabled = true;
+    openButton.disabled = true;
+    parent.replaceChildren(option('', 'Select a student first'));
+    if (!student.value) return;
+    status.textContent = 'Loading verified linked parents...';
+    try {
+      const response = await fetch('/international-parent-view/parents', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentUid: student.value })
+      });
+      const result = await response.json();
+      if (version !== lookupVersion) return;
+      if (!response.ok) throw new Error(result.error || 'Linked parents could not be loaded.');
+      if (!Array.isArray(result.parents) || !result.parents.every(item =>
+        item && typeof item.uid === 'string' && typeof item.email === 'string')) throw new Error('Invalid parent list.');
+      parent.replaceChildren(option('', 'Select a parent'));
+      for (const item of result.parents) parent.append(option(item.uid, item.email));
+      parent.disabled = !result.parents.length;
+      if (result.parents.length === 1) parent.value = result.parents[0].uid;
+      openButton.disabled = !parent.value;
+      status.textContent = result.parents.length ? '' : 'No verified linked parents were found for this student.';
+    } catch (error) {
+      if (version === lookupVersion) status.textContent = error.message || 'Linked parents could not be loaded.';
+    }
+  });
+  parent.addEventListener('change', () => { openButton.disabled = !parent.value; });
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const button = form.querySelector('button');
     button.disabled = true;
+    student.disabled = true;
+    parent.disabled = true;
     status.textContent = 'Opening Parent View...';
     try {
       const response = await fetch('/international-parent-view/select', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.value })
+        body: JSON.stringify({ studentUid: student.value, parentUid: parent.value })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Parent View could not be opened.');
@@ -53,7 +111,9 @@
     } catch (error) {
       status.textContent = error.message || 'Parent View could not be opened.';
     } finally {
-      button.disabled = false;
+      student.disabled = false;
+      parent.disabled = false;
+      button.disabled = !parent.value;
     }
   });
   document.getElementById('parent-signout').addEventListener('click', () => location.reload());
@@ -112,4 +172,5 @@
       output.textContent = error.message || 'Reports could not be loaded.';
     }
   });
+  loadStudents();
 })();
