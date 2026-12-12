@@ -22,10 +22,10 @@ test('International database must be separate from Core and KAMAR', () => {
   }).connectionString, international);
 });
 
-test('Historical suggestions appear after school linking and require individual verification', async () => {
-  function element() {
+test('Historical selections link once and preserve remaining choices after a failure', async () => {
+  function element(tag = '') {
     return {
-      children: [], events: {}, textContent: '', value: '', hidden: false, checked: false,
+      tag, dataset: {}, children: [], events: {}, textContent: '', value: '', hidden: false, checked: false,
       append(...items) { this.children.push(...items); },
       replaceChildren(...items) { this.children = items; },
       addEventListener(name, listener) { this.events[name] = listener; }
@@ -36,45 +36,79 @@ test('Historical suggestions appear after school linking and require individual 
     'profile-school-account', 'school-account-link', 'profile-legacy', 'legacy-link-section',
     'legacy-suggestions-section', 'legacy-suggestions', 'profile-timetable', 'profile-reports',
     'personal-email-form', 'link-school-account', 'school-account-verified', 'legacy-search-form',
-    'legacy-results', 'legacy-verified', 'legacy-search', 'refresh-kamar'];
+    'legacy-results', 'legacy-search', 'link-legacy-records', 'refresh-kamar'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
   nodes['international-profiles'].dataset = { profile: 'true' };
-  let linked = false;
+  const linked = new Set();
+  let failSecond = true;
   const writes = [];
   const student = {
     id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', first_name: 'Synthetic', last_name: 'Student',
-    kamar_status: 'Current', kamar_refreshed_at: '2026-01-01', core_user_id: 'core', legacy_uids: [], timetable: null
+    kamar_status: 'Current', kamar_refreshed_at: '2026-01-01', core_user_id: 'core', legacy_uids: [],
+    timetable: { mon_p1_1: 'Example class' }
   };
   const fetch = async (url, options) => {
     if (options.method === 'POST') {
-      writes.push(JSON.parse(options.body));
-      linked = true;
+      const body = JSON.parse(options.body);
+      writes.push(body);
+      if (body.legacyUid === 'history-b' && failSecond) {
+        failSecond = false;
+        return { ok: false, json: async () => ({ error: 'Record changed.' }) };
+      }
+      linked.add(body.legacyUid);
       return { ok: true, json: async () => ({ reports: 1, parents: 0 }) };
     }
     if (url.endsWith('/legacy-suggestions')) return { ok: true, json: async () => ({
-      students: [{ uid: 'history', name: 'Synthetic Student', email: 'person@example.test',
-        active: true, link_status: linked ? 'this-student' : 'unlinked' }]
+      students: ['history-a', 'history-b'].map(uid => ({
+        uid, name: 'Synthetic Student', email: 'person@example.test',
+        active: true, link_status: linked.has(uid) ? 'this-student' : 'unlinked'
+      }))
     }) };
-    if (url.endsWith('/reports')) return { ok: true, json: async () => ({ reports: [] }) };
+    if (url.includes('/legacy-search?')) return { ok: true, json: async () => ({
+      students: [{ uid: 'history-a', name: 'Synthetic Student', active: true, link_status: 'unlinked' }]
+    }) };
+    if (url.endsWith('/reports')) return { ok: true, json: async () => ({
+      reports: [{ month: 'May', year: '2026', submitted: true, report: '**School:**\n<script>unsafe</script>' }]
+    }) };
     return { ok: true, json: async () => ({ student }) };
   };
   const document = {
     getElementById: id => nodes[id], createElement: element,
     createTextNode: text => ({ textContent: text })
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'), {
-    document, fetch, window: { location: { search: `?id=${student.id}` } }, URLSearchParams, encodeURIComponent
-  });
+  const window = { location: { search: `?id=${student.id}` } };
+  const context = { document, fetch, window, URLSearchParams, URL, encodeURIComponent };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-content-text.js'), 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(nodes['legacy-suggestions-section'].hidden, false);
-  const [label, , button] = nodes['legacy-suggestions'].children[0].children;
-  await button.events.click();
+  const linkButton = nodes['link-legacy-records'];
+  await linkButton.events.click({ currentTarget: linkButton });
   assert.equal(writes.length, 0);
-  assert.match(nodes['profiles-status'].textContent, /Verify/);
-  label.children[0].checked = true;
-  await button.events.click();
-  assert.deepEqual(writes, [{ legacyUid: 'history', confirmed: true, identityVerified: true }]);
+  assert.match(nodes['profiles-status'].textContent, /independently verified/);
+  nodes['legacy-search'].value = 'synthetic';
+  await nodes['legacy-search-form'].events.submit({ preventDefault() {} });
+  const first = nodes['legacy-suggestions'].children[0].children[0].children[0];
+  const second = nodes['legacy-suggestions'].children[1].children[0].children[0];
+  first.checked = true;
+  first.events.change();
+  assert.equal(nodes['legacy-results'].children[0].children[0].children[0].checked, true);
+  second.checked = true;
+  second.events.change();
+  await linkButton.events.click({ currentTarget: linkButton });
+  assert.deepEqual(writes.map(item => item.legacyUid), ['history-a', 'history-b']);
+  assert.match(nodes['profiles-status'].textContent, /1 record\(s\) linked.*Record changed/);
   assert.match(nodes['legacy-suggestions'].children[0].children[0].textContent, /Already linked/);
+  assert.equal(nodes['legacy-suggestions'].children[1].children[0].children[0].checked, true);
+  await linkButton.events.click({ currentTarget: linkButton });
+  assert.deepEqual(writes.map(item => item.legacyUid), ['history-a', 'history-b', 'history-b']);
+  assert.ok(writes.every(item => item.confirmed && item.identityVerified));
+  const report = nodes['profile-reports'].children[0];
+  assert.equal(report.children[0].children[1].textContent, 'Submitted');
+  assert.equal(report.children[1].children[1].textContent, 'School:');
+  assert.match(report.children[1].children[2].textContent, /<script>unsafe<\/script>/);
+  const monday = nodes['profile-timetable'].children[0].children[1].children[0];
+  assert.equal(monday.children[1].dataset.period, 'P1');
 });
 
 test('KAMAR refresh rejects missing and ambiguous records and permits a missing timetable', async () => {

@@ -99,52 +99,96 @@
   const profileUrl = endpoint + '/' + encodeURIComponent(id);
   const details = document.getElementById('profile-details');
   const email = document.getElementById('personal-email');
-  async function linkHistoricalRecord(uid) {
-    const result = await request(profileUrl + '/legacy', {
-      legacyUid: uid, confirmed: true, identityVerified: true
-    });
-    try { await loadProfile(); }
-    catch { throw new Error('Record linked, but the profile could not refresh. Reload the page.'); }
-    status.textContent = `Historical record linked: ${result.reports} report(s), ${result.parents} parent link(s).`;
-  }
-  async function loadSuggestions() {
-    const results = document.getElementById('legacy-suggestions');
-    results.textContent = 'Loading possible historical records...';
-    const data = await request(profileUrl + '/legacy-suggestions');
-    results.replaceChildren();
-    if (!data.students.length) {
-      results.textContent = 'No matching historical records found. You can search below.';
-      return;
+  const selectedLegacy = new Set();
+  let suggestionInputs = new Map();
+  let searchInputs = new Map();
+  let searchResults = [];
+  let busy = false;
+
+  function pruneSelections() {
+    for (const uid of selectedLegacy) {
+      if (!suggestionInputs.has(uid) && !searchInputs.has(uid)) selectedLegacy.delete(uid);
     }
-    for (const student of data.students) {
+  }
+
+  function renderLegacyRecords(container, students, inputs) {
+    container.replaceChildren();
+    inputs.clear();
+    for (const student of students) {
       const row = document.createElement('p');
       const label = document.createElement('label');
       const text = `${student.name || 'Name not recorded'} - ${student.email || 'Email not recorded'} - ${student.uid} - ${student.active === true ? 'Active' : student.active === false ? 'Inactive' : 'Status unknown'}`;
       if (student.link_status !== 'unlinked') {
+        selectedLegacy.delete(student.uid);
+        const other = (inputs === suggestionInputs ? searchInputs : suggestionInputs).get(student.uid);
+        if (other) { other.checked = false; other.disabled = true; }
         label.textContent = `${text} - ${student.link_status === 'this-student' ? 'Already linked to this student' : 'Already linked to another student'}`;
-        row.append(label);
       } else {
-        const verified = document.createElement('input');
-        const button = document.createElement('button');
-        verified.type = 'checkbox';
-        label.append(verified, document.createTextNode(` I verified this record belongs to this student: ${text}`));
-        button.type = 'button';
-        button.className = 'international-control';
-        button.textContent = 'Link record';
-        button.addEventListener('click', async () => {
-          if (!verified.checked) {
-            status.textContent = 'Verify this historical identity before linking it.';
-            return;
-          }
-          button.disabled = true;
-          try { await linkHistoricalRecord(student.uid); }
-          catch (error) { button.disabled = false; showError(error); }
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = selectedLegacy.has(student.uid);
+        checkbox.disabled = busy;
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) selectedLegacy.add(student.uid);
+          else selectedLegacy.delete(student.uid);
+          const other = (inputs === suggestionInputs ? searchInputs : suggestionInputs).get(student.uid);
+          if (other) other.checked = checkbox.checked;
         });
-        row.append(label, document.createTextNode(' '), button);
+        inputs.set(student.uid, checkbox);
+        label.append(checkbox, document.createTextNode(` ${text}`));
       }
-      results.append(row);
+      row.append(label);
+      container.append(row);
+    }
+    pruneSelections();
+  }
+
+  async function loadSuggestions() {
+    const results = document.getElementById('legacy-suggestions');
+    if (!results.children.length) results.textContent = 'Loading possible historical records...';
+    const data = await request(profileUrl + '/legacy-suggestions');
+    renderLegacyRecords(results, data.students, suggestionInputs);
+    if (!data.students.length) {
+      results.textContent = 'No matching historical records found. You can search below.';
     }
   }
+  document.getElementById('link-legacy-records').addEventListener('click', async event => {
+    if (!selectedLegacy.size) {
+      status.textContent = 'Tick each historical record you have independently verified.';
+      return;
+    }
+    const button = event.currentTarget;
+    busy = true;
+    button.disabled = true;
+    for (const input of [...suggestionInputs.values(), ...searchInputs.values()]) input.disabled = true;
+    let linked = 0;
+    let failure = null;
+    try {
+      for (const uid of [...selectedLegacy]) {
+        try {
+          await request(profileUrl + '/legacy', { legacyUid: uid, confirmed: true, identityVerified: true });
+          selectedLegacy.delete(uid);
+          searchResults = searchResults.map(student => student.uid === uid
+            ? { ...student, link_status: 'this-student' } : student);
+          linked += 1;
+        } catch (error) {
+          failure = error;
+          break;
+        }
+      }
+      renderLegacyRecords(document.getElementById('legacy-results'), searchResults, searchInputs);
+      try { await loadProfile(); }
+      catch { throw new Error(`${linked} record(s) linked, but the profile could not refresh. Reload the page.`); }
+      status.textContent = failure
+        ? `${linked} record(s) linked. Linking stopped: ${failure.message} Review the remaining records before retrying.`
+        : `${linked} historical record(s) linked.`;
+    } catch (error) { showError(error); }
+    finally {
+      busy = false;
+      button.disabled = false;
+      for (const input of [...suggestionInputs.values(), ...searchInputs.values()]) input.disabled = false;
+    }
+  });
   function renderTimetable(timetable) {
     const container = document.getElementById('profile-timetable');
     container.replaceChildren();
@@ -153,27 +197,33 @@
       return;
     }
     const table = document.createElement('table');
+    const periods = [['p1_1', 'P1'], ['p1_2', 'P1 (2)'], ['p2', 'P2'], ['i', 'Interval'],
+      ['p3', 'P3'], ['p4', 'P4'], ['l', 'Lunch'], ['p5', 'P5']];
+    const thead = document.createElement('thead');
     const head = document.createElement('tr');
-    for (const label of ['Day', 'P1', 'P1 (2)', 'P2', 'Interval', 'P3', 'P4', 'Lunch', 'P5']) {
+    for (const label of ['Day', ...periods.map(([, title]) => title)]) {
       const th = document.createElement('th');
       th.scope = 'col';
       th.textContent = label;
       head.append(th);
     }
-    table.append(head);
+    thead.append(head);
+    const tbody = document.createElement('tbody');
     for (const [day, title] of [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday']]) {
       const row = document.createElement('tr');
       const heading = document.createElement('th');
       heading.scope = 'row';
       heading.textContent = title;
       row.append(heading);
-      for (const period of ['p1_1', 'p1_2', 'p2', 'i', 'p3', 'p4', 'l', 'p5']) {
+      for (const [period, title] of periods) {
         const cell = document.createElement('td');
+        cell.dataset.period = title;
         cell.textContent = timetable[day + '_' + period] || '-';
         row.append(cell);
       }
-      table.append(row);
+      tbody.append(row);
     }
+    table.append(thead, tbody);
     container.append(table);
   }
   async function loadProfile() {
@@ -200,9 +250,15 @@
     for (const report of reports) {
       const item = document.createElement('details');
       const title = document.createElement('summary');
+      const period = document.createElement('span');
+      const badge = document.createElement('span');
       const content = document.createElement('pre');
-      title.textContent = `${[report.month, report.year].filter(Boolean).join(' ') || 'Period not recorded'} - ${report.submitted ? 'Submitted' : 'Draft'}`;
-      content.textContent = report.report || 'Report content is unavailable.';
+      period.textContent = [report.month, report.year].filter(Boolean).join(' ') || 'Period not recorded';
+      badge.className = `profile-report-badge ${report.submitted ? 'submitted' : 'draft'}`;
+      badge.textContent = report.submitted ? 'Submitted' : 'Draft';
+      title.append(period, badge);
+      window.renderInternationalContentText(content,
+        typeof report.report === 'string' && report.report ? report.report : 'Report content is unavailable.', { bold: true });
       item.append(title, content);
       reportList.append(item);
     }
@@ -241,37 +297,14 @@
     event.preventDefault();
     const results = document.getElementById('legacy-results');
     results.replaceChildren();
-    document.getElementById('legacy-verified').checked = false;
+    searchInputs.clear();
+    searchResults = [];
+    pruneSelections();
     try {
       const term = document.getElementById('legacy-search').value.trim();
-      const data = await request(endpoint + '/legacy-search?q=' + encodeURIComponent(term));
-      for (const student of data.students) {
-        const row = document.createElement('p');
-        const label = document.createElement('span');
-        const button = document.createElement('button');
-        label.textContent = `${student.name || 'Name not recorded'} - ${student.email || 'Email not recorded'} - ${student.uid} - ${student.active === true ? 'Active' : student.active === false ? 'Inactive' : 'Status unknown'}`;
-        button.type = 'button';
-        button.className = 'international-control';
-        button.textContent = 'Link record';
-        button.addEventListener('click', async () => {
-          if (!document.getElementById('legacy-verified').checked) {
-            status.textContent = 'Verify the historical identity before linking it.';
-            return;
-          }
-          if (!window.confirm('Link this historical record and its reports and active parent links to this student?')) return;
-          button.disabled = true;
-          try {
-            await linkHistoricalRecord(student.uid);
-            document.getElementById('legacy-verified').checked = false;
-            results.replaceChildren();
-          } catch (error) {
-            button.disabled = false;
-            showError(error);
-          }
-        });
-        row.append(label, document.createTextNode(' '), button);
-        results.append(row);
-      }
+      const data = await request(endpoint + '/legacy-search?q=' + encodeURIComponent(term) + '&profileId=' + encodeURIComponent(id));
+      searchResults = data.students;
+      renderLegacyRecords(results, searchResults, searchInputs);
       if (!data.students.length) status.textContent = 'No matching historical students.';
     } catch (error) { showError(error); }
   });
