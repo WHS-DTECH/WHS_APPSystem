@@ -122,7 +122,6 @@
           if (typeof entry.start !== 'string' || (entry.end !== null && typeof entry.end !== 'string')) {
             throw new Error('The content response is invalid.');
           }
-          if (editorModal) editorModal.hidden = false;
           const date = document.createElement('p');
           article.dataset.start = entry.start.slice(0, 10);
           article.dataset.end = (entry.end || entry.start).slice(0, 10);
@@ -183,7 +182,9 @@
           }
         }
         if (editor) {
-          article.append(control('Edit', () => {
+          const actions = document.createElement('div');
+          actions.className = 'international-content-actions';
+          actions.append(control('Edit', () => {
             editing = entry.id;
             document.getElementById('editor-title').textContent = `Edit ${contentLabel} content`;
             document.getElementById('entry-title').value = entry.title;
@@ -192,15 +193,17 @@
               document.getElementById('entry-start').value = entry.start;
               document.getElementById('entry-end').value = entry.end || '';
             }
+            if (editorModal) editorModal.hidden = false;
           }));
-          article.append(control('Delete', () => change('delete', { id: entry.id })));
+          actions.append(control('Delete', () => change('delete', { id: entry.id })));
           if (selectedKind !== 'calendar') {
             const up = control('Move up', () => change('up', { id: entry.id }));
             const down = control('Move down', () => change('down', { id: entry.id }));
             up.disabled = index === 0;
             down.disabled = index === data.entries.length - 1;
-            article.append(up, down);
+            actions.append(up, down);
           }
+          article.append(actions);
         }
         fragment.append(article);
       }

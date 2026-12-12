@@ -1079,6 +1079,51 @@ test('International content editor sends a confirmed change against the loaded r
   assert.equal(nodes['content-editor-modal'].hidden, true);
 });
 
+test('International content editing opens the editor only on request, including calendar events', async () => {
+  function element() {
+    return {
+      children: [], events: {}, dataset: {}, textContent: '', value: '', disabled: false,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(name, listener) { this.events[name] = listener; },
+      reset() {}
+    };
+  }
+  const form = element();
+  form.querySelector = () => element();
+  const nodes = {
+    'content-form': form, 'content-kind': element(), 'content-language': element(),
+    'content-status': element(), 'content-list': element(), 'content-editor': element(),
+    'editor-title': element(), 'event-dates': element(), 'entry-start': element(),
+    'entry-end': element(), 'entry-title': element(), 'entry-text': element(), 'cancel-edit': element(),
+    'add-content': element(), 'content-editor-modal': { ...element(), hidden: true }
+  };
+  nodes['content-language'].value = 'en';
+  const document = { getElementById: (id) => nodes[id], createElement: element, createDocumentFragment: element };
+  const fetch = async () => ({ ok: true, json: async () => ({
+    revision: 'd'.repeat(64), entries: [{
+      id: 'one', title: 'Title', text: 'Text', translations: {}, translationsStale: false,
+      start: '2026-12-15T10:00', end: null
+    }]
+  }) });
+  const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-content.js'), 'utf8');
+  vm.runInNewContext(script, { document, fetch, window: {} });
+  for (const kind of ['information', 'calendar']) {
+    nodes['content-kind'].value = kind;
+    await form.events.submit({ preventDefault() {} });
+    assert.equal(nodes['content-editor-modal'].hidden, true);
+    const article = nodes['content-list'].children[0].children[0];
+    const actions = article.children.find((child) => child.className === 'international-content-actions');
+    actions.children.find((child) => child.textContent === 'Edit').events.click();
+    assert.equal(nodes['content-editor-modal'].hidden, false);
+    assert.equal(nodes['entry-title'].value, 'Title');
+    assert.equal(nodes['entry-text'].value, 'Text');
+    if (kind === 'calendar') assert.equal(nodes['entry-start'].value, '2026-12-15T10:00');
+    nodes['cancel-edit'].events.click();
+    assert.equal(nodes['content-editor-modal'].hidden, true);
+  }
+});
+
 test('International translation review requires saving edited draft before approving', async () => {
   function element() {
     return {
