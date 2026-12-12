@@ -3,7 +3,7 @@
 <section class="page-title">
   <p class="eyebrow">International &middot; Test project only</p>
   <h1>Review Information, Activities and Calendar</h1>
-  <p>This read-only page uses the isolated test database. Saved translations are historical and have not necessarily been reviewed.</p>
+  <p>This page uses the isolated test database. Saved translations are historical and have not necessarily been reviewed.</p>
   <p><a href="/">Return to Global Control</a></p>
 </section>
 
@@ -34,7 +34,29 @@
   <div id="content-list"></div>
 </section>
 
+<% if (contentWriteEnabled) { %>
+<section class="panel">
+  <h2 id="editor-title">Add test content</h2>
+  <p>Load a content type before editing. Changing English text marks saved translations as stale.</p>
+  <form id="content-editor">
+    <p><label for="entry-title">Title</label>
+      <input id="entry-title" type="text" maxlength="200" required></p>
+    <p><label for="entry-text">Content</label>
+      <textarea id="entry-text" maxlength="10000" required></textarea></p>
+    <div id="event-dates" hidden>
+      <p><label for="entry-start">Start date and time</label>
+        <input id="entry-start" type="datetime-local"></p>
+      <p><label for="entry-end">End date and time (optional)</label>
+        <input id="entry-end" type="datetime-local"></p>
+    </div>
+    <button class="button button-primary" type="submit">Save test content</button>
+    <button class="button" type="button" id="cancel-edit">Cancel edit</button>
+  </form>
+</section>
+<% } %>
+
 <style>
+  #event-dates[hidden] { display: none; }
   #content-list article { overflow-wrap: anywhere; }
   #content-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
   #content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }

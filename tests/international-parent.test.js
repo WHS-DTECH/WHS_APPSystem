@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
+const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
 
@@ -35,30 +35,32 @@ test('International content review projects only page fields and handles missing
         fr: { title: 'Titre' } } }], secret: 'not returned' },
     activity_page: { paragraphs: [] },
     calendar_page: { events: [
-      { title: 'Later', text: 'Details', start: '2026-12-13T10:00', end: null },
-      { title: 'Earlier', text: 'Details', start: '2026-12-12T10:00', end: null }
+      { id: 'later', title: 'Later', text: 'Details', start: '2026-12-13T10:00', end: null },
+      { id: 'earlier', title: 'Earlier', text: 'Details', start: '2026-12-12T10:00', end: null }
     ] }
   };
   const db = { collection: (name) => {
     assert.equal(name, 'app_content');
     return { doc: (id) => ({ get: async () => ({
-      exists: Object.hasOwn(documents, id), data: () => documents[id]
+      exists: Object.hasOwn(documents, id), data: () => documents[id], updateTime: { seconds: 1, nanoseconds: 0 }
     }) }) };
   } };
-  assert.deepEqual(await readInternationalContent(db, 'information'), [{
-    title: '<title>', text: 'English', translations: {
+  const information = await readInternationalContent(db, 'information');
+  assert.match(information.revision, /^[0-9a-f]{64}$/);
+  assert.deepEqual(information.entries, [{
+    id: 'one', title: '<title>', text: 'English', translationsStale: false, translations: {
       de: { title: 'Titel', text: 'Text', incomplete: false },
       fr: { title: 'Titre', text: 'English', incomplete: true }
     }
   }]);
-  assert.deepEqual(await readInternationalContent(db, 'activities'), []);
-  assert.deepEqual(await readInternationalContent(db, 'calendar'), [{
-    title: 'Earlier', text: 'Details', start: '2026-12-12T10:00', end: null, translations: {}
+  assert.deepEqual((await readInternationalContent(db, 'activities')).entries, []);
+  assert.deepEqual((await readInternationalContent(db, 'calendar')).entries, [{
+    id: 'earlier', title: 'Earlier', text: 'Details', start: '2026-12-12T10:00', end: null, translations: {}, translationsStale: false
   }, {
-    title: 'Later', text: 'Details', start: '2026-12-13T10:00', end: null, translations: {}
+    id: 'later', title: 'Later', text: 'Details', start: '2026-12-13T10:00', end: null, translations: {}, translationsStale: false
   }]);
   delete documents.activity_page;
-  assert.deepEqual(await readInternationalContent(db, 'activities'), []);
+  assert.deepEqual((await readInternationalContent(db, 'activities')).entries, []);
   await assert.rejects(readInternationalContent(db, '__proto__'), /Invalid International content type/);
   documents.activity_page = { paragraphs: [{ title: 'Invalid', text: 42 }] };
   await assert.rejects(readInternationalContent(db, 'activities'), /Invalid International content entry/);
@@ -66,24 +68,112 @@ test('International content review projects only page fields and handles missing
   await assert.rejects(readInternationalContent(db, 'information'), /Invalid International translation/);
 });
 
+test('International content edits reject stale reviews and audit atomically', async () => {
+  let version = 1;
+  let data = { paragraphs: [{ id: 'one', title: 'Title', text: 'Original',
+    translations: { de: { title: 'Titel', text: 'Text' } }, extra: 'preserved' }], other: 'preserved' };
+  let failAudit = false;
+  const audits = [];
+  const snapshot = () => ({ exists: true, data: () => data, updateTime: { seconds: version, nanoseconds: 0 } });
+  const ref = { get: async () => snapshot() };
+  const db = {
+    collection(name) {
+      if (name === 'app_content') return { doc: (id) => { assert.equal(id, 'information_page'); return ref; } };
+      assert.equal(name, 'international_content_audit');
+      return { doc: () => ({ audit: true }) };
+    },
+    runTransaction: async (run) => {
+      let next;
+      let audit;
+      await run({
+        get: async (target) => { assert.equal(target, ref); return snapshot(); },
+        set: (target, value, options) => {
+          assert.equal(target, ref);
+          assert.deepEqual(options, { merge: true });
+          next = { ...data, ...value };
+        },
+        create: (target, value) => {
+          assert.equal(target.audit, true);
+          if (failAudit) throw new Error('Synthetic audit failure');
+          audit = value;
+        }
+      });
+      data = next;
+      version += 1;
+      audits.push(audit);
+    }
+  };
+  let state = await readInternationalContent(db, 'information');
+  const firstRevision = state.revision;
+  const edit = { action: 'edit', id: 'one', title: 'Updated', text: 'Changed',
+    revision: firstRevision, confirmed: true };
+  failAudit = true;
+  await assert.rejects(changeInternationalContent(db, 'information', edit, 'staff'), /audit failure/);
+  assert.equal(data.paragraphs[0].title, 'Title');
+  failAudit = false;
+  await changeInternationalContent(db, 'information', edit, 'staff');
+  assert.equal(data.paragraphs[0].translationsStale, true);
+  assert.equal(data.paragraphs[0].translations.de.text, 'Text');
+  assert.equal(data.paragraphs[0].extra, 'preserved');
+  assert.equal(data.other, 'preserved');
+  assert.equal(audits[0].actorId, 'staff');
+  assert.equal(audits[0].action, 'edit');
+  await assert.rejects(changeInternationalContent(db, 'information', edit, 'staff'), { code: 'link-review-conflict' });
+  state = await readInternationalContent(db, 'information');
+  await changeInternationalContent(db, 'information', {
+    action: 'add', title: 'Second', text: 'Content', revision: state.revision, confirmed: true
+  }, 'staff');
+  const newId = data.paragraphs[1].id;
+  state = await readInternationalContent(db, 'information');
+  await changeInternationalContent(db, 'information', {
+    action: 'up', id: newId, revision: state.revision, confirmed: true
+  }, 'staff');
+  assert.equal(data.paragraphs[0].id, newId);
+  state = await readInternationalContent(db, 'information');
+  await changeInternationalContent(db, 'information', {
+    action: 'delete', id: newId, revision: state.revision, confirmed: true
+  }, 'staff');
+  assert.deepEqual(data.paragraphs.map((entry) => entry.id), ['one']);
+  await assert.rejects(changeInternationalContent(db, 'information', { ...edit, confirmed: false }, 'staff'),
+    /Invalid International content change/);
+  const event = { action: 'add', title: 'Event', text: 'Details', revision: 'a'.repeat(64),
+    confirmed: true, start: '2026-02-28T10:00', end: '2026-02-28T11:00' };
+  assert.equal(validContentChange('calendar', event), true);
+  assert.equal(validContentChange('calendar', { ...event, start: '2026-02-30T10:00' }), false);
+  assert.equal(validContentChange('calendar', { ...event, end: '2026-02-27T11:00' }), false);
+  assert.equal(validContentChange('calendar', { ...event, action: 'up', id: 'one' }), false);
+});
+
 test('International content preview requires current authorised staff and isolated test flags', async () => {
   const env = { INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_CONTENT_REVIEW_ENABLED: 'true',
-    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test' };
+    INTERNATIONAL_CONTENT_WRITE_ENABLED: 'true', INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test' };
   let user = { id: 'staff-1', is_active: true };
   let roles = { roles: [], module_roles: ['teacher'] };
   let calls = 0;
+  let writes = 0;
+  let conflict = false;
   const app = express();
+  app.use(express.json());
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
   app.use((req, res, next) => { req.user = user; next(); });
   app.use('/international-school', createInternationalSchoolRouter({
     env, authorise: async () => roles,
-    service: { content: async (kind) => { calls += 1; return [{ title: kind, text: 'Test', translations: {} }]; } }
+    service: { content: async (kind) => { calls += 1; return {
+      revision: 'a'.repeat(64), entries: [{ id: 'one', title: kind, text: 'Test', translations: {}, translationsStale: false }]
+    }; }, changeContent: async () => {
+      if (conflict) throw Object.assign(new Error('stale'), { code: 'link-review-conflict' });
+      writes += 1;
+    } }
   }));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
   const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const post = (body) => fetch(`${base}/content/information`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const change = { action: 'add', title: 'Title', text: 'Text', revision: 'a'.repeat(64), confirmed: true };
   try {
     for (const role of [{ roles: [], module_roles: ['teacher'] }, { roles: [], module_roles: ['lead-teacher'] },
       { roles: ['ADMIN'], module_roles: [] }]) {
@@ -96,13 +186,20 @@ test('International content preview requires current authorised staff and isolat
         assert.equal(response.headers.get('cache-control'), 'no-store');
         assert.equal((await response.json()).entries[0].title, kind);
       }
+      assert.equal((await post(change)).status, 200);
     }
+    assert.equal(writes, 3);
+    assert.equal((await post({ ...change, confirmed: false })).status, 400);
+    conflict = true;
+    assert.equal((await post(change)).status, 409);
+    conflict = false;
     assert.equal((await fetch(`${base}/content/other`)).status, 400);
     const beforeDenials = calls;
     for (const denied of [['technician'], ['student'], []]) {
       roles = { roles: [], module_roles: denied };
       assert.equal((await fetch(`${base}/content/information`)).status, 403);
       assert.equal((await fetch(`${base}/content-view`)).status, 403);
+      assert.equal((await post(change)).status, 403);
     }
     roles = { roles: [], module_roles: ['teacher'] };
     user = null;
@@ -115,13 +212,19 @@ test('International content preview requires current authorised staff and isolat
     assert.equal((await fetch(`${base}/content/information`)).status, 503);
     assert.equal((await fetch(`${base}/content-view`)).status, 503);
     assert.equal((await fetch(`${base}/content-view.js`)).status, 503);
+    assert.equal((await post(change)).status, 503);
     env.INTERNATIONAL_CONTENT_REVIEW_ENABLED = 'true';
+    env.INTERNATIONAL_CONTENT_WRITE_ENABLED = 'false';
+    assert.equal((await post(change)).status, 503);
+    assert.doesNotMatch(await (await fetch(`${base}/content-view`)).text(), /id="content-editor"/);
+    env.INTERNATIONAL_CONTENT_WRITE_ENABLED = 'true';
     env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
     assert.equal((await fetch(`${base}/content/information`)).status, 503);
     env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whs-international-test';
     env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
     assert.equal((await fetch(`${base}/content/information`)).status, 503);
     assert.equal(calls, beforeDenials);
+    assert.equal(writes, 3);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -143,10 +246,10 @@ test('International content preview renders saved translations and fallback as t
     'content-form': form, 'content-kind': { value: 'information' },
     'content-language': { value: 'fr' }, 'content-status': element(), 'content-list': element()
   };
-  let response = { ok: true, json: async () => ({ entries: [{
-    title: '<script>unsafe</script>', text: 'English', translations: {}
+  let response = { ok: true, json: async () => ({ revision: 'a'.repeat(64), entries: [{
+    id: 'one', title: '<script>unsafe</script>', text: 'English', translations: {}, translationsStale: false
   }, {
-    title: 'English title', text: 'English body',
+    id: 'two', title: 'English title', text: 'English body', translationsStale: false,
     translations: { fr: { title: 'Titre', text: 'English body', incomplete: true } }
   }] }) };
   const document = {
@@ -168,6 +271,49 @@ test('International content preview renders saved translations and fallback as t
   await form.submit({ preventDefault() {} });
   assert.match(nodes['content-status'].textContent, /temporarily unavailable/);
   assert.equal(nodes['content-list'].children.length, 0);
+});
+
+test('International content editor sends a confirmed change against the loaded revision', async () => {
+  function element() {
+    return {
+      children: [], events: {}, textContent: '', value: '', disabled: false,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(name, listener) { this.events[name] = listener; },
+      reportValidity() { return true; },
+      reset() {}
+    };
+  }
+  const form = element();
+  const button = element();
+  form.querySelector = () => button;
+  const nodes = {
+    'content-form': form, 'content-kind': element(), 'content-language': element(),
+    'content-status': element(), 'content-list': element(), 'content-editor': element(),
+    'editor-title': element(), 'event-dates': element(), 'entry-start': element(),
+    'entry-end': element(), 'entry-title': element(), 'entry-text': element(), 'cancel-edit': element()
+  };
+  nodes['content-kind'].value = 'information';
+  nodes['content-language'].value = 'en';
+  const requests = [];
+  const fetch = async (url, options) => {
+    requests.push({ url, options });
+    if (options.method === 'POST') return { ok: true, json: async () => ({ changed: true }) };
+    return { ok: true, json: async () => ({ entries: [], revision: 'b'.repeat(64) }) };
+  };
+  const document = { getElementById: (id) => nodes[id], createElement: element, createDocumentFragment: element };
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-content.js'), 'utf8');
+  vm.runInNewContext(script, { document, fetch, window: { confirm: () => true } });
+  await form.events.submit({ preventDefault() {} });
+  nodes['entry-title'].value = 'New title';
+  nodes['entry-text'].value = 'New content';
+  await nodes['content-editor'].events.submit({ preventDefault() {} });
+  assert.equal(requests.length, 3);
+  assert.equal(requests[1].url, '/international-school/content/information');
+  assert.deepEqual(JSON.parse(requests[1].options.body), {
+    action: 'add', title: 'New title', text: 'New content', revision: 'b'.repeat(64), confirmed: true
+  });
+  assert.equal(nodes['content-status'].textContent, 'No test content is available.');
 });
 
 test('reporting period changes reject stale state and atomically audit without creating drafts', async () => {

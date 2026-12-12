@@ -30,6 +30,7 @@ function createFirebaseService(env) {
     reports: (uid) => readParentReports(getFirestore(app), uid),
     staffReports: () => readStaffReports(getFirestore(app)),
     content: (kind) => readInternationalContent(getFirestore(app), kind),
+    changeContent: (kind, change, actorId) => changeInternationalContent(getFirestore(app), kind, change, actorId),
     studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
     studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
     studentReports: (coreUserId) => readOwnStudentReports(getFirestore(app), coreUserId),
@@ -90,20 +91,31 @@ const INTERNATIONAL_CONTENT = {
   calendar: { document: 'calendar_page', field: 'events' }
 };
 
-async function readInternationalContent(db, kind) {
+function internationalContentDefinition(kind) {
   const definition = Object.hasOwn(INTERNATIONAL_CONTENT, kind) && INTERNATIONAL_CONTENT[kind];
   if (!definition) throw new Error('Invalid International content type.');
-  const snapshot = await db.collection('app_content').doc(definition.document).get();
-  if (!snapshot.exists) return [];
-  const entries = snapshot.data()?.[definition.field];
+  return definition;
+}
+
+function internationalContentState(snapshot, kind) {
+  const definition = internationalContentDefinition(kind);
+  const updated = snapshot.exists ? snapshot.updateTime : null;
+  if (snapshot.exists && (!updated || !Number.isInteger(updated.seconds) || !Number.isInteger(updated.nanoseconds))) {
+    throw new Error('Invalid International content version.');
+  }
+  const entries = snapshot.exists ? snapshot.data()?.[definition.field] : [];
   if (!Array.isArray(entries)) throw new Error('Invalid International content.');
+  const ids = new Set();
   const result = entries.map((entry) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+        typeof entry.id !== 'string' || !entry.id || entry.id.length > 128 || ids.has(entry.id) ||
         typeof entry.title !== 'string' || typeof entry.text !== 'string' ||
+        (entry.translationsStale != null && typeof entry.translationsStale !== 'boolean') ||
         (kind === 'calendar' && (typeof entry.start !== 'string' ||
           (entry.end != null && typeof entry.end !== 'string')))) {
       throw new Error('Invalid International content entry.');
     }
+    ids.add(entry.id);
     const translations = {};
     if (entry.translations != null) {
       if (typeof entry.translations !== 'object' || Array.isArray(entry.translations)) {
@@ -123,7 +135,8 @@ async function readInternationalContent(db, kind) {
         };
       }
     }
-    const item = { title: entry.title, text: entry.text, translations };
+    const item = { id: entry.id, title: entry.title, text: entry.text, translations,
+      translationsStale: entry.translationsStale === true };
     if (kind === 'calendar') {
       item.start = entry.start;
       item.end = entry.end ?? null;
@@ -131,7 +144,77 @@ async function readInternationalContent(db, kind) {
     return item;
   });
   if (kind === 'calendar') result.sort((a, b) => a.start.localeCompare(b.start));
-  return result;
+  return {
+    entries: result,
+    revision: reviewDigest({ kind, updated: updated && { seconds: updated.seconds, nanoseconds: updated.nanoseconds } })
+  };
+}
+
+async function readInternationalContent(db, kind) {
+  const definition = internationalContentDefinition(kind);
+  return internationalContentState(await db.collection('app_content').doc(definition.document).get(), kind);
+}
+
+function validContentChange(kind, change) {
+  if (!Object.hasOwn(INTERNATIONAL_CONTENT, kind) || !change || typeof change !== 'object' ||
+      typeof change.revision !== 'string' || !/^[0-9a-f]{64}$/.test(change.revision) ||
+      !['add', 'edit', 'delete', 'up', 'down'].includes(change.action) || change.confirmed !== true) return false;
+  if (change.action !== 'add' && (typeof change.id !== 'string' || !change.id || change.id.length > 128)) return false;
+  if (kind === 'calendar' && ['up', 'down'].includes(change.action)) return false;
+  if (!['add', 'edit'].includes(change.action)) return true;
+  if (typeof change.title !== 'string' || !change.title.trim() || change.title.length > 200 ||
+      typeof change.text !== 'string' || !change.text.trim() || change.text.length > 10000) return false;
+  if (kind !== 'calendar') return true;
+  const validDate = (value) => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 16) === value;
+  };
+  return validDate(change.start) && (change.end == null || change.end === '' ||
+    (validDate(change.end) && change.end >= change.start));
+}
+
+async function changeInternationalContent(db, kind, change, actorId) {
+  if (!validContentChange(kind, change)) throw new Error('Invalid International content change.');
+  const definition = internationalContentDefinition(kind);
+  const ref = db.collection('app_content').doc(definition.document);
+  const auditRef = db.collection('international_content_audit').doc();
+  const newId = crypto.randomUUID();
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const state = internationalContentState(snapshot, kind);
+    if (state.revision !== change.revision) throw linkConflict();
+    const entries = snapshot.exists ? [...snapshot.data()[definition.field]] : [];
+    const index = change.action === 'add' ? -1 : entries.findIndex((entry) => entry.id === change.id);
+    if (change.action !== 'add' && index < 0) throw linkConflict();
+    let id = change.id;
+    if (change.action === 'add' || change.action === 'edit') {
+      const previous = index < 0 ? null : entries[index];
+      id = previous ? previous.id : newId;
+      const entry = { ...previous, id, title: change.title.trim(), text: change.text.trim() };
+      if (previous && (previous.title !== entry.title || previous.text !== entry.text)) {
+        entry.translationsStale = true;
+      }
+      if (!previous) entry.translations = {};
+      if (kind === 'calendar') {
+        entry.start = change.start;
+        entry.end = change.end || null;
+      }
+      if (previous) entries[index] = entry;
+      else entries.push(entry);
+    } else if (change.action === 'delete') {
+      entries.splice(index, 1);
+    } else {
+      const target = index + (change.action === 'up' ? -1 : 1);
+      if (target < 0 || target >= entries.length) throw linkConflict();
+      [entries[index], entries[target]] = [entries[target], entries[index]];
+    }
+    transaction.set(ref, { [definition.field]: entries }, { merge: true });
+    transaction.create(auditRef, {
+      actorId, kind, action: change.action, entryId: id, confirmed: true,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
 }
 
 function studentFields(snapshot, uid) {
@@ -483,4 +566,4 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
