@@ -308,6 +308,7 @@ router.use((req, res, next) => {
 
 router.use('/github-import', require('./studentAppImports').createImportRouter());
 router.use('/handovers', require('./studentHandovers').createHandoverRouter());
+router.use('/transitions', require('./studentAppTransitions').createStudentAppTransitionsRouter());
 
 async function searchableApps(user) {
   return isAdmin(user)

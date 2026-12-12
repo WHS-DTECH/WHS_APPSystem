@@ -42,7 +42,7 @@ test('shared account header includes fault reporting next to login/sign-out, eve
 
 test('existing development apps have deployed links only in the ADMIN sidebar', async () => {
   const projects = [
-    { id: 'international', slug: 'international-app', name: 'International App', app_url: 'https://whs-international.onrender.com' },
+    { id: 'international', slug: 'international-app', name: 'International App', app_url: '/launchpad/apps/international-app' },
     { id: 'bus', name: 'Bus Controller App', app_url: 'https://whs-buscontroller.onrender.com' }
   ];
   for (const role of ['ADMIN', 'Teacher', 'Student']) {
@@ -55,16 +55,16 @@ test('existing development apps have deployed links only in the ADMIN sidebar', 
       error => { throw error; }
     );
     assert.deepEqual(body.developmentProjects, role === 'ADMIN'
-      ? projects.filter(project => project.slug !== 'international-app').map(project => ({ name: project.name, url: project.app_url, deployed: true }))
+      ? projects.map(project => ({ name: project.name, url: project.app_url, deployed: true }))
       : []);
   }
 });
 
-test('International sidebar entry uses the assigned module launch route instead of the old development site', async () => {
+test('transitioned International sidebar entry uses its integrated launch route once under In Development', async () => {
   let body;
   await navData(async sql => {
     if (sql.includes('FROM module_builder_projects') && sql.includes("e.kind='development'")) return { rows: [{
-      slug: 'international-app', name: 'International App', app_url: 'https://whs-international.onrender.com/'
+      slug: 'international-app', name: 'International App', app_url: '/launchpad/apps/international-app'
     }] };
     if (sql.includes('FROM modules m')) return { rows: [{
       module_key: 'international-app', display_name: 'International App',
@@ -76,9 +76,8 @@ test('International sidebar entry uses the assigned module launch route instead 
     { locals: { isAdmin: true }, set() {}, json(value) { body = value; } },
     error => { throw error; }
   );
-  assert.equal(body.developmentProjects.length, 0);
-  assert.equal(body.modules.length, 1);
-  assert.equal(body.modules[0].launchPath, '/launchpad/apps/international-app');
+  assert.equal(body.developmentProjects.length, 1);
+  assert.equal(body.modules.length, 0);
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'global-nav.js'), 'utf8');
   const start = source.indexOf('      var modules = data.modules || [];');
   const end = source.indexOf("nav.appendChild(el('div', { 'class': 'gn-spacer' }));", start);
@@ -88,7 +87,8 @@ test('International sidebar entry uses the assigned module launch route instead 
     (nav, text, href) => entries.push({ text, href }));
   const links = entries.filter(entry => entry.text === 'International App');
   assert.equal(links.length, 1);
-  assert.equal(links[0].href, '/launchpad/apps/international-app');
+  assert.equal(links[0].attrs.href, '/launchpad/apps/international-app');
+  assert.ok(entries.findIndex(entry => entry.text === 'In Development') < entries.indexOf(links[0]));
 });
 
 test('module Leads get only contextual module role-management links without global ADMIN', async () => {

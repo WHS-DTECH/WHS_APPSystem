@@ -93,12 +93,14 @@ function createLaunchpad({ dbQuery = query } = {}) {
         return res.status(403).render('error', { title: 'Access denied', message: 'This school account is inactive.' });
       }
       const modules = await accessibleModules(req.user, dbQuery);
+      const development = await developmentProjects(req.user, dbQuery);
       const { rows } = await dbQuery('SELECT * FROM launchpad_links ORDER BY sort_order,title,id');
       const cards = modules.map(module => {
         const configured = rows.find(link => link.module_key === module.module_key);
-        return configured ? { ...configured, url: `/launchpad/apps/${encodeURIComponent(module.module_key)}` } : {
+        const inDevelopment = development.some(project => project.slug === module.module_key);
+        return configured ? { ...configured, development: inDevelopment, url: `/launchpad/apps/${encodeURIComponent(module.module_key)}` } : {
           title: module.display_name, description: module.description || 'Open your assigned school app.',
-          icon: 'hub', is_visible: true, sort_order: 100,
+          icon: 'hub', is_visible: true, sort_order: 100, development: inDevelopment,
           url: `/launchpad/apps/${encodeURIComponent(module.module_key)}`
         };
       }).sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title));
@@ -106,8 +108,7 @@ function createLaunchpad({ dbQuery = query } = {}) {
       const shownNames = new Set(cards.map(card => card.title.trim().toLowerCase())
         .concat(modules.map(module => String(module.display_name || '').trim().toLowerCase())));
       const shownOrigins = new Set(modules.map(module => origin(module.path)).filter(Boolean));
-      for (const project of await developmentProjects(req.user, dbQuery)) {
-        if (project.slug === 'international-app') continue;
+      for (const project of development) {
         if (shownNames.has(project.name.trim().toLowerCase()) || shownOrigins.has(origin(project.app_url))) continue;
         cards.push({
           title: project.name, icon: 'hub', is_visible: true, development: true,
