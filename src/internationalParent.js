@@ -77,10 +77,10 @@ function parentStudentIds(link) {
   return studentIds;
 }
 
-async function readParentReports(db, uid) {
+async function readParentReports(db, uid, requiredStudentUid = null) {
   return db.runTransaction(async (transaction) => {
     const studentIds = parentStudentIds(await transaction.get(db.collection('international_parent_links').doc(uid)));
-    if (!studentIds) return null;
+    if (!studentIds || (requiredStudentUid && !studentIds.includes(requiredStudentUid))) return null;
     const reports = [];
     for (const studentId of new Set(studentIds)) {
       const snapshot = await transaction.get(db.collection('reports').where('studentId', '==', studentId));
@@ -331,6 +331,19 @@ async function readInternationalStudents(db) {
     .filter((student) => student && student.role === 'student')
     .map(({ uid, name, email, isActive }) => ({ uid, name, email, isActive }))
     .sort((a, b) => (a.name || '').localeCompare(b.name || '') || a.uid.localeCompare(b.uid));
+}
+
+async function readStudentPreviewRecord(db, uid) {
+  if (!validStudentId(uid)) throw new Error('Invalid International student ID.');
+  return db.runTransaction(async (transaction) => {
+    const student = studentFields(await transaction.get(db.collection('users').doc(uid)), uid);
+    if (!student || student.role !== 'student') return null;
+    const snapshot = await transaction.get(db.collection('reports').where('studentId', '==', uid));
+    const reports = snapshot.docs.map((doc) => doc.data())
+      .filter((report) => report.studentId === uid)
+      .map((report) => ({ ...reportFields(report), submitted: report.abgegeben === true }));
+    return { student: { uid: student.uid, name: student.name, email: student.email, isActive: student.isActive }, reports };
+  });
 }
 
 function parentRecordFields(snapshot) {
@@ -923,4 +936,4 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
   return router;
 }
 
-module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, internationalParentLiveWebAvailable, parentPagePolicy, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readSharedContent, readAudienceAccess, validAudienceContentRequest, internationalSharedContentAvailable, sendSharedInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, internationalParentLiveWebAvailable, parentPagePolicy, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readSharedContent, readAudienceAccess, validAudienceContentRequest, internationalSharedContentAvailable, sendSharedInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readStudentPreviewRecord, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

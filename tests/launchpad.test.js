@@ -268,7 +268,8 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     internationalEnv.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED = 'true';
     internationalEnv.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED = 'true';
     const studentPreview = await (await call('/international/dashboard?view=student')).text();
-    assert.match(studentPreview, /Student view preview/);
+    assert.match(studentPreview, /Read-only Student View/);
+    assert.match(studentPreview, /id="student-preview-student"/);
     assert.doesNotMatch(studentPreview, /href="\/international-school\/reports-view"|href="\/international-school\/account-reviews"|href="\/international-student\//);
     assert.match(studentPreview, /href="\/international\/map" class="action-tile"/);
     for (const kind of ['information', 'activities', 'calendar']) {
