@@ -4353,7 +4353,10 @@ The new overview is disabled by default. From the deployed service shell, run
 dedicated live International Firebase reader and copies only selected fields
 into the separate International database. It does not copy passwords.
 Enable `INTERNATIONAL_POSTGRES_PROFILES_ENABLED=true` to review the staged
-overview at `/international-school/postgres-students-view`. Global ADMINs,
+overview at `/international-school/postgres-students-view`. When the live
+staff overview is enabled, its KAMAR profiles section appears above the
+existing International records; the two lists remain separate during review.
+Global ADMINs,
 International Lead Teachers and International Teachers can select students
 from KAMAR and review profiles. On opening a profile, the app automatically
 links its school account only when the unchanged KAMAR school email uniquely

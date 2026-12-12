@@ -26,6 +26,15 @@ test('Student profiles prioritize timetable and reports while keeping management
   }
 });
 
+test('Standalone KAMAR overview retains its controls and status', async () => {
+  const html = await ejs.renderFile(path.join(__dirname, '..', 'views', 'international-profiles.ejs'),
+    { profile: false, studentsUrl: '/students' });
+  const document = parseDocument(html);
+  for (const id of ['profile-student-filter', 'profile-students-list', 'kamar-search-form', 'profiles-status']) {
+    assert.equal(DomUtils.findAll(node => node.attribs?.id === id, document.children).length, 1);
+  }
+});
+
 test('International database must be separate from Core and KAMAR', () => {
   const international = 'postgresql://user:password@db.example/international';
   assert.throws(() => databaseOptions({}), /INTERNATIONAL_DATABASE_URL/);
@@ -48,9 +57,10 @@ test('Student cards hide KAMAR IDs while retaining ID filtering', async () => {
       addEventListener(name, listener) { this.events[name] = listener; }
     };
   }
-  const ids = ['international-profiles', 'profiles-status', 'students-list', 'student-filter',
+  const ids = ['international-profiles', 'profiles-status', 'profile-students-list', 'profile-student-filter',
     'kamar-search-form', 'kamar-results'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
+  nodes['international-profiles'].dataset.returnTo = 'overview';
   const document = { getElementById: id => nodes[id], createElement: element, createDocumentFragment: element };
   const student = { id: 'student', first_name: 'Sample', last_name: 'Student',
     school_email: 'sample@example.test', kamar_id: '12345' };
@@ -58,10 +68,12 @@ test('Student cards hide KAMAR IDs while retaining ID filtering', async () => {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'),
     { document, fetch, encodeURIComponent });
   await new Promise(resolve => setImmediate(resolve));
-  nodes['student-filter'].value = '12345';
-  nodes['student-filter'].events.input();
-  const details = nodes['students-list'].children[0].children[0].children[0].children[1];
+  nodes['profile-student-filter'].value = '12345';
+  nodes['profile-student-filter'].events.input();
+  const link = nodes['profile-students-list'].children[0].children[0].children[0];
+  const details = link.children[1];
   assert.equal(details.textContent, 'sample@example.test');
+  assert.equal(link.href, '/international-school/profile-view?id=student&returnTo=overview');
   assert.equal(nodes['profiles-status'].textContent, '1 student(s) shown.');
 });
 
@@ -283,10 +295,13 @@ test('Profile routes require staff access and same-origin writes', async () => {
     connect: async () => client
   };
   const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
   app.use(express.json());
   app.use((req, res, next) => { req.user = user; next(); });
+  const env = { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true', APP_BASE_URL: 'https://school.example' };
   app.use('/international-school', createInternationalProfilesRouter({
-    env: { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true', APP_BASE_URL: 'https://school.example' },
+    env,
     authorise: async () => roles, pool
   }));
   const server = await new Promise(resolve => {
@@ -359,6 +374,11 @@ test('Profile routes require staff access and same-origin writes', async () => {
   }, body: JSON.stringify({ personalEmail: 'personal@example.test' }) });
   try {
     assert.equal((await fetch(base)).status, 200);
+    const profileView = `http://127.0.0.1:${server.address().port}/international-school/profile-view?returnTo=overview`;
+    assert.match(await (await fetch(profileView)).text(), /href="\/international-school\/postgres-students-view"/);
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'true';
+    env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED = 'true';
+    assert.match(await (await fetch(profileView)).text(), /href="\/international-school\/students-view"/);
     assert.equal((await (await fetch(suggestions)).json()).students[0].uid, 'history');
     coreUserId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     assert.equal((await (await fetch(suggestions)).json()).students[0].uid, 'history');

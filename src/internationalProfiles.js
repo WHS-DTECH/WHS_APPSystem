@@ -145,7 +145,13 @@ function createInternationalProfilesRouter({
     ? res.render('international-profiles', { profile: false, studentsUrl }) : next('route'));
   router.get('/postgres-students-view', (req, res) =>
     res.render('international-profiles', { profile: false, studentsUrl }));
-  router.get('/profile-view', (req, res) => res.render('international-profiles', { profile: true, studentsUrl }));
+  router.get('/profile-view', (req, res) => res.render('international-profiles', {
+    profile: true,
+    studentsUrl: req.query.returnTo === 'overview' &&
+      env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+      env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true'
+      ? '/international-school/students-view' : studentsUrl
+  }));
   router.get('/profiles.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-profiles.js')));
   router.get('/profiles', handle(async (req, res) => {
