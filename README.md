@@ -4327,6 +4327,16 @@ Test writes require appropriate test-project Firestore permissions. Local
 translation, translation approval and parent/student content access are not
 implemented. All flags default off and the project guard prevents live use.
 
+On 12 December 2026, an isolated staging ADMIN session tested synthetic
+Information, Activities and Calendar entries against test Firestore. Content
+creation, editing, Information ordering and deletion were checked, including
+the corresponding audit records. A fictional French translation was seeded
+directly in test Firestore; after a simulated fresh baseline, an English edit
+preserved it and marked it stale. An edit using the previous document version
+was rejected. This did not test automatic translation, translation approval,
+or all staff roles. The temporary test credential, elevated Firestore role,
+staging settings and synthetic content remain pending separately approved cleanup.
+
 The experimental `/international-school/reports` endpoint is also disabled by
 default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABLED`
 set to `true`, it rechecks the signed-in school account and permits only Global
