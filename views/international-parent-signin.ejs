@@ -1,12 +1,29 @@
 <%- include('partials/header') %>
 
+<% if (home) { %>
+<link rel="stylesheet" href="/international-home.css">
+<div class="international-home">
+  <section class="international-welcome">
+    <img src="/images/whs%20logo%20circular%20reo%20.png" alt="Westland High School" width="100" height="100">
+    <p>WESTLAND HIGH SCHOOL</p>
+    <h1>Welcome to the International Student App</h1>
+    <p>Connect with the International programme.</p>
+  </section>
+  <div class="international-signin">
+<% } %>
 <section class="page-title">
   <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
-  <h1>Parent sign-in</h1>
+  <% if (!home) { %><h1>Parent sign-in</h1><% } else { %><h2>Sign in</h2><% } %>
   <% if (!live) { %><p>This page is for synthetic testing only. It does not connect to the live International service.</p><% } %>
-  <p>School account holders should use <a href="/">Global Control</a>.</p>
 </section>
 
+<section class="panel">
+  <h2>Students and staff</h2>
+  <p>Use your school account through Global Control.</p>
+  <a class="button button-primary" href="/international/school">Continue with school account</a>
+</section>
+
+<% if (parentAvailable) { %>
 <section class="panel" id="parent-signin" data-live="<%= live ? 'true' : 'false' %>">
   <h2>Sign in with a <%= live ? '' : 'test ' %>parent account</h2>
   <p><label for="parent-email">Email</label><br>
@@ -41,4 +58,11 @@
 <link rel="stylesheet" href="/international-parent/signin.css">
 <% if (contentEnabled) { %><script src="/international-parent/content.js" defer></script><% } %>
 <script type="module" src="/international-parent/signin.js"></script>
+<% } else { %>
+<section class="panel">
+  <h2>Parents</h2>
+  <p>Parent sign-in is currently unavailable. Please try again later.</p>
+</section>
+<% } %>
+<% if (home) { %></div></div><% } %>
 <%- include('partials/footer') %>

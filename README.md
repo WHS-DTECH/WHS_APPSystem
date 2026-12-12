@@ -4773,9 +4773,12 @@ effective permissions, family-link review and real end-to-end testing remain
 outstanding. Live audience content remains disabled.
 
 The International App menu and Launchpad card use the existing module access
-check before opening the integrated International reports: authorised staff
-are sent to the staff reports page and students to their own reports page.
-Those pages independently enforce their own authorisation and feature flags.
+check before opening the public `/international/` sign-in homepage. Parents
+sign in there using Firebase; students and staff choose the school account
+option, which uses Global Control and checks module access before directing
+authorised staff to staff reports or students to their own reports. Those pages
+independently enforce their own authorisation and feature flags. Parent
+sign-in can be unavailable without blocking the school account option.
 
 Each successful change and its audit entry in `international_parent_link_audit`
 are committed together in one Firestore transaction. Audit entries contain the

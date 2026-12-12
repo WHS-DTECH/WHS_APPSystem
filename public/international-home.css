@@ -1,0 +1,38 @@
+body:has(.international-home) {
+  background: #f3f5f5;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+.page:has(.international-home) {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.international-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100vh;
+}
+.international-welcome {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: clamp(2rem, 8vw, 8rem);
+  color: #fff;
+  background: linear-gradient(145deg, #00634f, #003a2d 70%, #002b21);
+}
+.international-welcome h1 { max-width: 22rem; font-size: clamp(2rem, 3.5vw, 3.5rem); }
+.international-welcome p { max-width: 30rem; }
+.international-signin {
+  align-self: center;
+  width: min(100%, 38rem);
+  margin: auto;
+  padding: 2rem;
+}
+.international-signin .panel { margin-bottom: 1rem; }
+@media (max-width: 700px) {
+  .international-home { grid-template-columns: 1fr; }
+  .international-welcome { padding: 2rem; }
+  .international-welcome h1 { font-size: 2rem; }
+  .international-signin { padding: 1.5rem; }
+}

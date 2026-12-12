@@ -103,7 +103,8 @@ function navData(query, canManageHubRoles, datasetManagerUrl, canManageCourses =
     try {
       const user = req.user;
       const modules = await accessibleModules(user, query);
-      const developmentProjects = await listDevelopmentProjects(user, query);
+      const developmentProjects = (await listDevelopmentProjects(user, query))
+        .filter(project => project.slug !== 'international-app');
       const releasedProjects = user ? (await query(`SELECT slug FROM module_builder_projects
         WHERE stage='released' AND deployment_type='embedded' AND NOT listed_as_student_app`)).rows : [];
       const releasedSlugs = new Set(releasedProjects.map((project) => project.slug));
