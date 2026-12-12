@@ -4516,7 +4516,8 @@ student record. Core and Firestore checks cannot be atomic.
 `INTERNATIONAL_STUDENT_REPORT_WRITE_ENABLED=true` separately enables test
 submissions. The server checks the existing staff-controlled reporting window,
 preserves the original Firebase student ID, and atomically rejects closed or
-changed periods, conflicting records and duplicate submissions. Submitted
+changed periods, conflicting records and duplicate submissions, including a
+matching historical report stored under another document ID. Submitted
 reports remain visible to explicitly linked parents through the parent test
 endpoint. A synthetic test against real Firestore checked submission and
 history, student and parent report isolation, duplicate and concurrent
