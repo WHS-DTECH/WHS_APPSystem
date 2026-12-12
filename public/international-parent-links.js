@@ -2,6 +2,7 @@
 
 (() => {
   const form = document.getElementById('link-review-form');
+  const live = form.dataset.live === 'true';
   const parentInput = document.getElementById('parent-uid');
   const studentInput = document.getElementById('student-uid');
   const status = document.getElementById('link-status');
@@ -76,7 +77,7 @@
     const parentUid = parentInput.value.trim();
     const studentUid = studentInput.value.trim();
     setBusy(true);
-    status.textContent = 'Loading test account details...';
+    status.textContent = `Loading ${live ? '' : 'test '}account details...`;
     try {
       const data = await post('/international-school/parent-link-review', { parentUid, studentUid });
       if (currentGeneration !== generation) return;
@@ -97,7 +98,7 @@
         : 'No existing link.');
       text('link-actions-note', data.reviewToken
         ? 'Changes affect only the selected student and are audited. This review expires in 10 minutes.'
-        : 'Read-only: test link changes are disabled.');
+        : `Read-only: ${live ? '' : 'test '}link changes are disabled.`);
       actions.hidden = !data.reviewToken;
       reviewPanel.hidden = false;
       status.textContent = 'Review the account details and verify the relationship independently.';
@@ -120,12 +121,12 @@
     const relationshipVerified = verified.checked;
     clearReview();
     setBusy(true);
-    status.textContent = 'Saving the test link change...';
+    status.textContent = `Saving the ${live ? '' : 'test '}link change...`;
     try {
       await post('/international-school/parent-link-change', {
         reviewToken: token, action, confirmed: true, relationshipVerified
       });
-      status.textContent = 'Test link updated and audited. Review the accounts again to see the current state.';
+      status.textContent = `${live ? 'Link' : 'Test link'} updated and audited. Review the accounts again to see the current state.`;
     } catch (error) {
       status.textContent = `${error.message || 'The change could not be completed.'} Review the accounts again before retrying.`;
     } finally {

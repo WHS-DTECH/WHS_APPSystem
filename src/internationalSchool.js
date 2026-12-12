@@ -59,7 +59,8 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED === 'true',
     contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_ENABLED === 'true',
     studentDirectoryEnabled: env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED === 'true',
-    accountReviewEnabled: env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED === 'true'
+    accountReviewEnabled: env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED === 'true',
+    parentLinkReviewEnabled: env.INTERNATIONAL_LINK_REVIEW_ENABLED === 'true'
   }));
   router.get('/reports-view.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
@@ -318,34 +319,47 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International student identity changes are temporarily unavailable.' });
     }
   });
-  router.get('/parent-links', (req, res) => {
-    if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true') {
+  registerParentLinkRoutes(router, {
+    reviewEnabled: () => env.INTERNATIONAL_LINK_REVIEW_ENABLED === 'true',
+    writeEnabled: () => env.INTERNATIONAL_LINK_WRITE_ENABLED === 'true',
+    getFirebase: () => {
+      if (!firebase) firebase = createFirebaseService(env);
+      return firebase;
+    },
+    sessionKey: 'internationalLinkReview', live: false
+  });
+  return router;
+}
+
+function registerParentLinkRoutes(router, { reviewEnabled, writeEnabled, getFirebase, sessionKey, live, middleware = [] }) {
+  router.get('/parent-links', ...middleware, (req, res) => {
+    if (!reviewEnabled()) {
       return res.status(503).json({ error: 'International link review is not available.' });
     }
     return res.render('international-parent-links', {
-      title: 'International parent link review (test)', activeRole: 'Teacher'
+      title: live ? 'International parent link review' : 'International parent link review (test)', activeRole: 'Teacher', live
     });
   });
-  router.get('/parent-links.js', (req, res) => {
-    if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true') {
+  router.get('/parent-links.js', ...middleware, (req, res) => {
+    if (!reviewEnabled()) {
       return res.status(503).json({ error: 'International link review is not available.' });
     }
     return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-links.js'));
   });
-  router.post('/parent-link-review', async (req, res) => {
-    if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true') {
+  router.post('/parent-link-review', ...middleware, async (req, res) => {
+    if (!reviewEnabled()) {
       return res.status(503).json({ error: 'International link review is not available.' });
     }
+    if (req.session) delete req.session[sessionKey];
     if (!req.is('application/json') || !validUid(req.body?.parentUid) || !validUid(req.body?.studentUid)) {
       return res.status(400).json({ error: 'Provide exact parent and student IDs as JSON.' });
     }
     try {
-      if (!firebase) firebase = createFirebaseService(env);
-      const review = await firebase.reviewParentLink(req.body.parentUid, req.body.studentUid);
-      if (env.INTERNATIONAL_LINK_WRITE_ENABLED === 'true') {
+      const review = await getFirebase().reviewParentLink(req.body.parentUid, req.body.studentUid);
+      if (writeEnabled()) {
         if (!req.session) return res.status(503).json({ error: 'International link review is temporarily unavailable.' });
         const token = crypto.randomBytes(32).toString('hex');
-        req.session.internationalLinkReview = {
+        req.session[sessionKey] = {
           token, actorId: req.user.id, parentUid: req.body.parentUid, studentUid: req.body.studentUid,
           parentHash: reviewDigest(review.parent), parentRecordHash: reviewDigest(review.parentRecord),
           studentHash: reviewDigest(review.student),
@@ -359,11 +373,11 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International link review is temporarily unavailable.' });
     }
   });
-  router.post('/parent-link-change', async (req, res) => {
-    if (env.INTERNATIONAL_LINK_REVIEW_ENABLED !== 'true' || env.INTERNATIONAL_LINK_WRITE_ENABLED !== 'true') {
+  router.post('/parent-link-change', ...middleware, async (req, res) => {
+    if (!reviewEnabled() || !writeEnabled()) {
       return res.status(503).json({ error: 'International link changes are not available.' });
     }
-    const pending = req.session?.internationalLinkReview;
+    const pending = req.session?.[sessionKey];
     const token = typeof req.body?.reviewToken === 'string' ? req.body.reviewToken : '';
     const supplied = Buffer.from(token);
     const expected = Buffer.from(pending?.token || '');
@@ -373,11 +387,10 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
         (req.body.action === 'approve' && req.body.relationshipVerified !== true)) {
       return res.status(403).json({ error: 'Review and explicitly confirm this link change again.' });
     }
-    delete req.session.internationalLinkReview;
+    delete req.session[sessionKey];
     try {
-      if (!firebase) firebase = createFirebaseService(env);
       const auditId = crypto.createHash('sha256').update(token).digest('hex');
-      const link = await firebase.changeParentLink(pending, req.body.action, req.user.id, auditId);
+      const link = await getFirebase().changeParentLink(pending, req.body.action, req.user.id, auditId);
       return res.json({ currentLink: link });
     } catch (error) {
       if (error.code === 'link-review-conflict') {
@@ -387,7 +400,6 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International link change is temporarily unavailable.' });
     }
   });
-  return router;
 }
 
-module.exports = { createInternationalSchoolRouter };
+module.exports = { createInternationalSchoolRouter, registerParentLinkRoutes };

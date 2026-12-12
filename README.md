@@ -4456,7 +4456,8 @@ flag enables staff-controlled opening and closing of live reporting periods.
 It requires the live staff-read and account-review flags, rechecks staff roles,
 and uses the existing version-checked transaction and audit. It was enabled
 with approval on 12 December 2026. Live write permissions and end-to-end staff
-access have not yet been verified.
+access have not yet been verified. An authorised staff session loaded the
+reporting-period controls without changing the period.
 
 On 12 December 2026 a uniquely named fictional student was used to test the
 shared link transaction against the separate test project's real Firestore.
@@ -4703,6 +4704,32 @@ matches the review, an expired token or a changed staff role prevents a change.
 Approval also rechecks the parent and student details; approving an inactive
 link cannot reactivate other children.
 
+The equivalent live staff review is separately gated by
+`INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED` and
+`INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED`. Live changes additionally require
+`INTERNATIONAL_PARENT_LINK_WRITE_LIVE_ENABLED`. Both live parent-link flags
+default off and must not be enabled without explicit approval and verification
+of the live service account's effective Auth and Firestore permissions. Live
+and test reviews use separate session tokens and the same reviewed transaction;
+the teacher must independently verify each relationship. These flags do not
+enable parent sign-in or parent report access. No live parent links have been
+created or changed as part of this preparation.
+
+Live parent sign-in and submitted-report access are prepared but remain off.
+`INTERNATIONAL_PARENT_API_LIVE_ENABLED` independently gates the live bearer
+API and requires `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED`. The sign-in page
+also requires `INTERNATIONAL_PARENT_WEB_LIVE_ENABLED` and
+`INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY`. Its key fingerprint is pinned to
+the configuration found in the original International web service; confirm
+that configuration is still current before activation. Test flags and keys
+cannot activate the live API. Tokens are verified with revocation checks;
+only verified external accounts with a staff-approved active link can read
+submitted reports. Parent sign-in includes a user-initiated password reset
+option, but no password was reset in preparing it. The live parent API and web
+flags require explicit approval before enabling; credential remediation,
+effective permissions, family-link review and real end-to-end testing remain
+outstanding. Live audience content remains unavailable.
+
 Each successful change and its audit entry in `international_parent_link_audit`
 are committed together in one Firestore transaction. Audit entries contain the
 staff user ID, parent and student IDs, action, previous and new link state,
@@ -4730,8 +4757,9 @@ reports endpoints returned their expected disabled responses. The original
 synthetic parent link and report were preserved. Full end-to-end testing and
 production privacy and security remediation remain outstanding. The APIs
 require appropriately scoped Firebase Authentication user-read and Firestore
-permissions. Keep all three flags off outside isolated synthetic testing; do
-not enable production data or relax the live deny-all rules.
+permissions. Keep the test flags off outside isolated synthetic testing. Do not
+enable live parent flags without explicit approval or relax the live deny-all
+rules.
 
 ## Workshop module
 

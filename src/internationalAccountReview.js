@@ -10,8 +10,10 @@ const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
 const { readAccountReviewQueue, changeAccountReview, readStudentRecord, readStudentIdentityLinks,
   changeStudentIdentityLink, reviewDigest, readStaffReports, readInternationalStudents,
   readReportingTracker, readOwnStudentReports, submitOwnStudentReport,
-  readReportingPeriod, changeReportingPeriod, validReportingPeriod } = require('./internationalParent');
+  readReportingPeriod, changeReportingPeriod, validReportingPeriod, reviewParentLink, changeParentLink,
+  readParentReports } = require('./internationalParent');
 const { readStudentIdentityReview } = require('./internationalStudentIdentity');
+const { registerParentLinkRoutes } = require('./internationalSchool');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
@@ -34,6 +36,8 @@ function createLiveAccountReviewService(env) {
   const app = getApps().find((item) => item.name === name)
     || initializeApp({ credential: applicationDefault(), projectId: 'whsinternational' }, name);
   return {
+    verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
+    reports: (uid) => readParentReports(getFirestore(app), uid),
     accountReviewQueue: () => readAccountReviewQueue(getAuth(app), getFirestore(app)),
     changeAccountReview: (uid, decision, revision, actorId) =>
       changeAccountReview(getFirestore(app), uid, decision, revision, actorId),
@@ -45,6 +49,9 @@ function createLiveAccountReviewService(env) {
     reportingPeriod: () => readReportingPeriod(getFirestore(app)),
     changeReportingPeriod: (action, period, revision, actorId) =>
       changeReportingPeriod(getFirestore(app), action, period, revision, actorId),
+    reviewParentLink: (parentUid, studentUid) => reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid),
+    changeParentLink: (review, action, actorId, auditId) =>
+      changeParentLink(getAuth(app), getFirestore(app), review, action, actorId, auditId),
     studentReports: (coreUserId) => readOwnStudentReports(getFirestore(app), coreUserId),
     submitStudentReport: (coreUserId, period, report) =>
       submitOwnStudentReport(getFirestore(app), coreUserId, period, report),
@@ -61,7 +68,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     if (!req.user?.id || req.user.is_active === false) {
       if (!req.user && req.method === 'GET' &&
-          ['/account-reviews', '/student-identity', '/reports-view', '/students-view'].includes(req.path.replace(/\/$/, ''))) {
+          ['/account-reviews', '/student-identity', '/reports-view', '/students-view', '/parent-links'].includes(req.path.replace(/\/$/, ''))) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -89,6 +96,18 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
     env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true' &&
     env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED === 'true' ? next() : next('route');
+  const liveParentLinkOnly = (req, res, next) =>
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+    env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true' ? next() : next('route');
+  registerParentLinkRoutes(router, {
+    reviewEnabled: () => env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true',
+    writeEnabled: () => env.INTERNATIONAL_PARENT_LINK_WRITE_LIVE_ENABLED === 'true',
+    getFirebase: () => {
+      if (!firebase) firebase = createLiveAccountReviewService(env);
+      return firebase;
+    },
+    sessionKey: 'internationalLiveLinkReview', live: true, middleware: [liveParentLinkOnly, guard]
+  });
   const canRevoke = () => env.INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED === 'true';
   const canApprove = () => canRevoke() && env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED === 'true';
   router.get('/reports-view', liveStaffOnly, guard, (req, res) =>
@@ -96,7 +115,8 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       title: 'International reports', activeRole: 'Teacher', live: true,
       periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED === 'true',
       contentReviewEnabled: false,
-      studentDirectoryEnabled: true, accountReviewEnabled: true
+      studentDirectoryEnabled: true, accountReviewEnabled: true,
+      parentLinkReviewEnabled: env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true'
     }));
   router.get('/reports-view.js', liveStaffOnly, guard, (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));

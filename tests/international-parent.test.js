@@ -36,7 +36,7 @@ test('parent password reset sends only valid external addresses and does not rev
   const document = { getElementById: (id) => {
     if (id === 'audience-content') return null;
     if (!nodes.has(id)) nodes.set(id, {
-      value: '', disabled: false, hidden: false, textContent: '',
+      value: '', disabled: false, hidden: false, textContent: '', dataset: {},
       addEventListener(name, listener) { this[name] = listener; },
       checkValidity() { return this.value.includes('@'); },
       replaceChildren() {}
@@ -1335,6 +1335,65 @@ test('parent test sign-in requires both flags, the test project and the pinned t
   });
 });
 
+test('live parent sign-in and reports require separate live flags, pinned configuration and linked verified parents', async () => {
+  const key = 'synthetic-live-key';
+  const env = {
+    INTERNATIONAL_PARENT_API_ENABLED: 'true', INTERNATIONAL_PARENT_WEB_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test',
+    INTERNATIONAL_PARENT_WEB_LIVE_ENABLED: 'true', INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY: key
+  };
+  let tokenUser = parent;
+  let linked = true;
+  const service = {
+    verifyToken: async () => tokenUser,
+    reports: async () => linked ? [{ report: 'Submitted' }] : null
+  };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use('/international-parent', createInternationalParentRouter({
+    env, live: true, service, webKeyHash: crypto.createHash('sha256').update(key).digest('hex')
+  }));
+  app.use((req, res) => res.status(418).end());
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const root = `http://127.0.0.1:${server.address().port}/international-parent`;
+  try {
+    assert.equal((await fetch(`${root}/signin`)).status, 418);
+    env.INTERNATIONAL_PARENT_API_LIVE_ENABLED = 'true';
+    assert.equal((await fetch(`${root}/signin`)).status, 503);
+    assert.equal((await get(`${root}/reports`, 'token')).status, 503);
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'true';
+    const page = await fetch(`${root}/signin`);
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(await page.text(), /Test project only|synthetic testing/);
+    assert.deepEqual(await (await fetch(`${root}/web-config`)).json(), {
+      apiKey: key, authDomain: 'whsinternational.firebaseapp.com', projectId: 'whsinternational'
+    });
+    assert.equal((await get(`${root}/reports`)).status, 401);
+    assert.deepEqual((await (await get(`${root}/reports`, 'token')).json()).reports, [{ report: 'Submitted' }]);
+    linked = false;
+    assert.equal((await get(`${root}/reports`, 'token')).status, 403);
+    linked = true;
+    tokenUser = { ...parent, email_verified: false };
+    assert.equal((await get(`${root}/reports`, 'token')).status, 403);
+    tokenUser = { ...parent, email: 'student@westlandhigh.school.nz' };
+    assert.equal((await get(`${root}/reports`, 'token')).status, 403);
+    env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED = 'true';
+    tokenUser = parent;
+    assert.equal((await get(`${root}/content/information?language=en`, 'token')).status, 503);
+    assert.equal((await fetch(`${root}/content.js`)).status, 503);
+    env.INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY = 'wrong-key';
+    assert.equal((await fetch(`${root}/web-config`)).status, 503);
+    env.INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY = key;
+    env.INTERNATIONAL_PARENT_WEB_LIVE_ENABLED = 'false';
+    assert.equal((await fetch(`${root}/signin`)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('parent endpoint is disabled by default and requires a Firebase token', async () => {
   await withRouter({ env: {}, service: {} }, async (url) => {
     assert.equal((await get(url, 'token')).status, 503);
@@ -1823,6 +1882,67 @@ test('link change requires a fresh session-bound review, role, explicit confirma
     session.internationalLinkReview.expiresAt = Date.now() - 1;
     assert.equal((await post('/parent-link-change', { action: 'revoke', confirmed: true, reviewToken: expired })).status, 403);
     assert.equal(calls.length, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('live parent link review is separately gated and requires an authorised, fresh confirmed review', async () => {
+  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true' };
+  let user = { id: 'staff-1', is_active: true };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  const session = {};
+  const calls = [];
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; req.session = session; next(); });
+  app.use('/international-school', createLiveAccountReviewRouter({
+    env, authorise: async () => roles,
+    service: {
+      reviewParentLink: async () => ({ parent: null, parentRecord: null, student: null, currentLink: null }),
+      changeParentLink: async (...args) => { calls.push(args); return { active: true, studentIds: ['student-1'] }; }
+    }
+  }));
+  app.use((req, res) => res.status(418).end());
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const post = (route, body) => fetch(base + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const review = () => post('/parent-link-review', { parentUid: 'parent-1', studentUid: 'student-1' });
+  try {
+    assert.equal((await review()).status, 418);
+    env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED = 'true';
+    const page = await fetch(`${base}/parent-links`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /reviews live International accounts/);
+    let response = await review();
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).reviewToken, undefined);
+    assert.equal((await post('/parent-link-change', {})).status, 503);
+    env.INTERNATIONAL_PARENT_LINK_WRITE_LIVE_ENABLED = 'true';
+    response = await review();
+    const token = (await response.json()).reviewToken;
+    assert.ok(token);
+    assert.equal(session.internationalLinkReview, undefined);
+    assert.equal((await post('/parent-link-change', { reviewToken: token, action: 'approve', confirmed: true })).status, 403);
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await post('/parent-link-change', { reviewToken: token, action: 'approve', confirmed: true, relationshipVerified: true })).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    await post('/parent-link-review', { parentUid: '../invalid', studentUid: 'student-1' });
+    assert.equal((await post('/parent-link-change', { reviewToken: token, action: 'approve', confirmed: true, relationshipVerified: true })).status, 403);
+    const newToken = (await (await review()).json()).reviewToken;
+    assert.equal((await post('/parent-link-change', { reviewToken: newToken, action: 'approve', confirmed: true, relationshipVerified: true })).status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][2], 'staff-1');
+    assert.equal((await post('/parent-link-change', { reviewToken: newToken, action: 'approve', confirmed: true, relationshipVerified: true })).status, 403);
+    user = null;
+    assert.equal((await fetch(`${base}/parent-links`, { redirect: 'manual' })).status, 302);
+    assert.equal((await review()).status, 401);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
