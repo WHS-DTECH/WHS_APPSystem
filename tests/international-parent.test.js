@@ -73,6 +73,8 @@ test('Parent View rechecks admin and parent access, records reads, and fails clo
     assert.match(page.headers.get('content-security-policy'), /form-action 'none'/);
     assert.match(html, /id="parent-preview-form"/);
     assert.match(html, /id="parent-dashboard-tiles"/);
+    assert.match(html, /id="parent-load-reports" type="button" disabled/);
+    assert.match(html, /data-parent-content="information" disabled/);
     assert.doesNotMatch(html, /src="\/international-parent\/signin\.js"/);
     user = { id: 'lead-1', roles: ['Teacher'], is_active: true };
     assert.equal((await fetch(`${base}/`)).status, 403);
@@ -133,24 +135,30 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
     'parent-account', 'parent-dashboard-tiles', 'parent-dashboard-status', 'parent-report-view',
     'parent-reports', 'parent-report-list', 'parent-settings', 'parent-email-display', 'parent-signout',
     'parent-verification', 'parent-send-verification', 'parent-check-verification', 'parent-load-reports',
-    'parent-open-settings', 'parent-close-settings', 'parent-reports-back'];
+    'parent-open-settings', 'parent-close-settings', 'parent-reports-back', 'audience-content'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
   nodes['parent-preview-form'].button = element();
   nodes['parent-preview-email'].value = 'parent@example.test';
+  const contentButtons = [element(), element()];
+  contentButtons.forEach(button => { button.disabled = true; });
   const document = {
     getElementById: id => nodes[id] || null,
-    querySelectorAll: () => [],
+    querySelectorAll: () => contentButtons,
     createElement: element,
     body: { classList: { add() {} } }
   };
   const requests = [];
-  const window = { renderInternationalContentText: (node, text) => { node.textContent = text; } };
+  let verified = true;
+  const window = {
+    renderInternationalContentText: (node, text) => { node.textContent = text; },
+    createInternationalContentViewer: () => ({ reset() {} })
+  };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-report-render.js'), 'utf8'), { document, window });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-view.js'), 'utf8'), {
     document, window, fetch: async (url) => {
       requests.push(url);
       return { ok: true, json: async () => url.endsWith('/select')
-        ? { token: 'a'.repeat(64), email: 'parent@example.test', verified: true }
+        ? { token: 'a'.repeat(64), email: 'parent@example.test', verified }
         : { reports: [{ studentName: '<Student>', month: 'March', year: 2026, report: '<script>text</script>' }] } };
     }
   });
@@ -158,11 +166,17 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
   assert.equal(nodes['parent-preview-select'].hidden, true);
   assert.equal(nodes['parent-account'].hidden, false);
   assert.equal(nodes['parent-load-reports'].hidden, false);
+  assert.equal(nodes['parent-load-reports'].disabled, false);
+  assert.ok(contentButtons.every(button => !button.disabled));
   await nodes['parent-load-reports'].events.click();
   assert.equal(requests[1], `/international-parent-view/data/${'a'.repeat(64)}/reports`);
   const article = nodes['parent-report-list'].children[0];
   assert.equal(article.children[0].textContent, '<Student> - March - 2026');
   assert.equal(article.children[1].textContent, '<script>text</script>');
+  verified = false;
+  await nodes['parent-preview-form'].events.submit({ preventDefault() {} });
+  assert.equal(nodes['parent-load-reports'].disabled, true);
+  assert.ok(contentButtons.every(button => button.disabled));
 });
 
 test('International homepage offers school and parent sign-in without bypassing parent feature gates', async () => {

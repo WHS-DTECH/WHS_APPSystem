@@ -37,13 +37,16 @@
       baseUrl = `/international-parent-view/data/${result.token}`;
       document.getElementById('parent-email-display').textContent = `Read-only Parent View: ${result.email}`;
       document.getElementById('parent-signout').textContent = 'Choose another parent';
+      document.getElementById('parent-signout').hidden = false;
       document.getElementById('parent-verification').hidden = result.verified;
       document.getElementById('parent-send-verification').hidden = true;
       document.getElementById('parent-check-verification').hidden = true;
-      document.getElementById('parent-load-reports').hidden = !result.verified;
+      document.getElementById('parent-load-reports').disabled = !result.verified;
       if (!result.verified) {
         for (const button of document.querySelectorAll('[data-parent-content]')) button.disabled = true;
         output.textContent = 'This parent email is not verified; reports and content are unavailable.';
+      } else if (content) {
+        for (const button of document.querySelectorAll('[data-parent-content]')) button.disabled = false;
       }
       if (content) viewer = window.createInternationalContentViewer({ baseUrl });
       select.hidden = true;

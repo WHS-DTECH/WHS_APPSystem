@@ -22,7 +22,9 @@
     '#gn-nav .gn-badge{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;background:#e5eee8;color:#093f34;font-size:11px;font-weight:700}',
     '#gn-nav .gn-head{padding:12px 18px 4px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#f0b84a}',
     '#gn-nav .gn-gap{height:16px}',
-    '#gn-nav .gn-views{display:flex;flex-direction:column;gap:6px;padding:6px 18px 8px}',
+    '#gn-nav .gn-view-group{margin:8px 10px;border:1px solid #c07a1a;border-radius:8px;padding:0 6px 6px}',
+    '#gn-nav .gn-view-group .gn-head{padding:10px 6px 4px}',
+    '#gn-nav .gn-views{display:flex;flex-direction:column;gap:6px;padding:6px}',
     '#gn-nav .gn-views a{padding:6px 10px;border:1px solid #c07a1a;border-radius:6px;font-size:13px;text-align:center;color:#fff}',
     '#gn-nav .gn-views a.gn-view-on{background:#a85d0a;border-color:#a85d0a}',
     '#gn-nav .gn-empty{padding:4px 18px;font-size:12px;color:#9fb5ab}',
@@ -108,7 +110,9 @@
         link(nav, 'Helpdesk', '/admin/helpdesk');
       }
       if (data.roleViews && data.roleViews.length) {
-        nav.appendChild(el('div', { 'class': 'gn-head' }, data.roleViewModule + ' Views'));
+        var viewGroup = el('div', { 'class': 'gn-view-group' });
+        viewGroup.appendChild(el('div', { 'class': 'gn-head' },
+          data.roleViewModule === 'International App' ? 'Live site: International App' : data.roleViewModule + ' Views'));
         var views = el('div', { 'class': 'gn-views' });
         var current = data.activeView || new URLSearchParams(location.search).get('view') || 'admin';
         data.roleViews.forEach(function (item) {
@@ -119,7 +123,8 @@
           }
           views.appendChild(button);
         });
-        nav.appendChild(views);
+        viewGroup.appendChild(views);
+        nav.appendChild(viewGroup);
       }
       var modules = data.modules || [];
       var used = {};

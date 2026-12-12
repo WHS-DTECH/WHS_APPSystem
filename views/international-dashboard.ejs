@@ -15,6 +15,8 @@
     <div class="mb-8 md:mb-12 text-center">
       <h1 class="text-2xl md:text-display-lg font-bold text-primary mb-3 px-2">Dashboard</h1>
       <p class="text-sm md:text-body-lg text-on-surface-variant max-w-2xl mx-auto px-4">Welcome to the Westland High International Students App. Access your reports and information below.</p>
+      <% if (preview === 'student') { %><p>Student view preview. Student data requires a student's own authorised school account.</p><% } %>
+      <% if (preview === 'teacher') { %><p>Teacher view preview.</p><% } %>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
       <% const tiles = [
@@ -25,6 +27,7 @@
         { title: 'Monthly Reports', description: staff ? 'Review monthly reports' : 'Submit and review monthly reports', icon: 'description', href: staff ? '/international-school/reports-view' : '/international-student/', enabled: reportsAvailable }
       ]; %>
       <% if (staff) tiles.push({ title: 'Students Overview', description: 'View International students', icon: 'group', href: '/international-school/students-view', enabled: reportsAvailable }); %>
+      <% if (accountReviewAvailable) tiles.push({ title: 'Account Review', description: 'Review accounts needing teacher review', icon: 'manage_accounts', href: '/international-school/account-reviews', enabled: true }); %>
       <% tiles.push({ title: 'Settings', description: 'Language settings', icon: 'settings', href: '/international/settings', enabled: true }); %>
       <% for (const tile of tiles) { %>
         <% if (tile.enabled) { %><a href="<%= tile.href %>" class="action-tile"><% } else { %><div class="action-tile unavailable"><% } %>
@@ -35,11 +38,6 @@
         <% if (tile.enabled) { %></a><% } else { %></div><% } %>
       <% } %>
     </div>
-    <% if (accountReviewAvailable) { %>
-      <div class="international-review-links">
-        <a href="/international-school/account-reviews">Review accounts needing teacher review</a>
-      </div>
-    <% } %>
   </main>
   <footer class="w-full py-6 px-4 md:px-margin-desktop bg-surface-container-lowest border-t border-outline-variant text-center">
     <span class="text-xs md:text-label-sm text-on-surface-variant">© 2026 Westland High School Hokitika, New Zealand.</span>

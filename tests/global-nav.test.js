@@ -156,14 +156,15 @@ test('role views belong to the current module and only authorised teachers can p
     ['/dtech-hub/class-training/dashboard', false, false, 'teacher', []],
     ['/dtech-hub/', true, true, 'student', []],
     ['/food-room/', true, true, 'student', []],
-    ['/dashboard', true, true, 'student', ['admin', 'teacher', 'student', 'parent']],
+    ['/dashboard', true, true, 'student', ['admin', 'teacher', 'student']],
+    ['/international/dashboard', true, true, 'student', ['admin', 'teacher', 'student', 'parent']],
     ['/international-parent-view/', true, true, undefined, ['admin', 'teacher', 'student', 'parent']],
     ['/dashboard', false, true, undefined, []]
   ]) {
     let body;
     await navData(async () => ({ rows: [] }), async () => false, async () => null, async () => allowed)(
       { user: { email: 'teacher@example.test', roles: admin ? ['ADMIN'] : ['Teacher'] },
-        session: { classTrainingView: selected }, query: { path: page } },
+        session: { classTrainingView: selected, internationalView: selected }, query: { path: page } },
       { locals: {}, set() {}, json(value) { body = value; } },
       (error) => { throw error; }
     );
@@ -171,6 +172,11 @@ test('role views belong to the current module and only authorised teachers can p
     if (page === '/international-parent-view/') {
       assert.equal(body.activeView, 'parent');
       assert.equal(body.roleViews.find(view => view.key === 'parent').url, '/international-parent-view/');
+    }
+    if (page === '/international/dashboard') {
+      assert.equal(body.roleViewModule, 'International App');
+      assert.equal(body.activeView, 'student');
+      assert.equal(body.roleViews.find(view => view.key === 'student').url, '/international/dashboard?view=student');
     }
     if (keys[0] === 'teacher') {
       assert.equal(body.activeView, selected || 'teacher');

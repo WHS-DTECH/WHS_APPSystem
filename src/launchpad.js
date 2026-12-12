@@ -160,14 +160,21 @@ function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, p
         return res.status(403).render('error', { title: 'App access denied', message: 'This app is inactive or has not been assigned to your active school account.' });
       }
       const internationalUser = await authorisedModuleUser(req.user.id, 'international-app', dbQuery);
-      const staff = canReviewAccounts(internationalUser);
-      if (!staff && !req.user.roles?.includes('Student')) {
+      const actualStaff = canReviewAccounts(internationalUser);
+      if (!actualStaff && !req.user.roles?.includes('Student')) {
         return res.status(403).render('error', { title: 'App access denied', message: 'Your school account cannot access the International app.' });
       }
       if (page === 'launch') return res.redirect('/international/dashboard');
+      const isAdmin = internationalUser?.roles?.includes('ADMIN') === true;
+      if (page === 'dashboard' && isAdmin && ['admin', 'teacher', 'student'].includes(req.query.view) && req.session) {
+        req.session.internationalView = req.query.view;
+      }
+      const preview = isAdmin && ['teacher', 'student'].includes(req.session?.internationalView)
+        ? req.session.internationalView : null;
+      const staff = actualStaff && preview !== 'student';
       const live = env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true';
       if (page === 'settings') return res.render('international-settings', {
-        parentLinkAvailable: live && canManageParentLinks(internationalUser) &&
+        parentLinkAvailable: live && !preview && canManageParentLinks(internationalUser) &&
           env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true'
       });
       if (page === 'map' || page === 'map-image') {
@@ -178,11 +185,11 @@ function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, p
         return res.render('international-map');
       }
       return res.render('international-dashboard', {
-        staff,
+        staff, preview,
         contentAvailable: live && (staff ? env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true'
-          : env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true' && env.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED === 'true'),
+          : !preview && env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true' && env.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED === 'true'),
         reportsAvailable: live && (staff ? env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true'
-          : env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true'),
+          : !preview && env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true'),
         accountReviewAvailable: live && staff
       });
     } catch (error) { next(error); }

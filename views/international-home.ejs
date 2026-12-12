@@ -8,22 +8,10 @@
   <link rel="stylesheet" href="/international-home.css">
   <link rel="stylesheet" href="/international-dashboard.css">
 </head>
-<body class="academic-gradient flex flex-col min-h-screen relative">
+<body class="academic-gradient flex flex-col min-h-screen relative<%= parentPreview ? ' international-parent-signed-in' : '' %>">
   <div id="international-campus-background" class="absolute inset-0 opacity-30 lg:opacity-40 mix-blend-overlay z-0 pointer-events-none" <%= parentPreview ? 'hidden' : '' %>>
     <img class="w-full h-full object-cover" src="/images/international-campus.jpg" alt="Campus">
   </div>
-  <% if (parentPreview) { %>
-    <section id="parent-preview-select" class="bg-white border border-outline-variant rounded-xl p-6 max-w-3xl mx-auto">
-      <h1 class="text-xl font-bold text-primary">Parent View</h1>
-      <p>Read-only view. Access is recorded. Enter the exact parent email address.</p>
-      <form id="parent-preview-form">
-        <label for="parent-preview-email">Parent email address</label>
-        <input id="parent-preview-email" type="email" maxlength="254" required>
-        <button class="international-control" type="submit">Open Parent View</button>
-      </form>
-      <p id="parent-preview-status" role="status" aria-live="polite"></p>
-    </section>
-  <% } %>
   <main id="international-login-layout" class="flex-grow flex flex-col lg:flex-row min-h-screen w-full relative z-10" <%= parentPreview ? 'hidden' : '' %>>
     <section class="hidden lg:flex lg:w-1/2 relative items-center justify-center p-margin-desktop">
       <div class="relative z-10 text-white max-w-lg">
@@ -72,10 +60,10 @@
     </section>
   </main>
   <% if (parentAvailable) { %>
-    <section id="parent-account" class="international-parent-dashboard bg-background text-on-surface font-body-md" hidden>
+    <section id="parent-account" class="international-parent-dashboard bg-background text-on-surface font-body-md" <%= parentPreview ? '' : 'hidden' %>>
       <header class="w-full flex justify-between items-center px-4 md:px-margin-desktop py-4 bg-surface border-b border-outline-variant">
         <span class="text-lg md:text-headline-md font-bold text-primary">International Students App</span>
-        <button class="international-switch-account" id="parent-signout" type="button">Sign out</button>
+        <button class="international-switch-account" id="parent-signout" type="button" <%= parentPreview ? 'hidden' : '' %>><%= parentPreview ? 'Choose another parent' : 'Sign out' %></button>
       </header>
       <main class="max-w-7xl mx-auto w-full p-4 md:p-margin-desktop">
         <div class="mb-8 md:mb-12 text-center">
@@ -88,6 +76,18 @@
           <button class="international-switch-account" id="parent-send-verification" type="button">Send verification email</button>
           <button class="international-switch-account" id="parent-check-verification" type="button">I've verified my email</button>
         </div>
+        <% if (parentPreview) { %>
+          <section id="parent-preview-select" class="bg-white border border-outline-variant rounded-xl p-6 mb-6">
+            <h2 class="text-xl font-bold text-primary">Parent View</h2>
+            <p>Read-only view. Access is recorded. Select a parent to view their information and reports.</p>
+            <form id="parent-preview-form">
+              <label for="parent-preview-email">Parent email address</label>
+              <input id="parent-preview-email" type="email" maxlength="254" required>
+              <button class="international-control" type="submit">Open Parent View</button>
+            </form>
+            <p id="parent-preview-status" role="status" aria-live="polite"></p>
+          </section>
+        <% } %>
         <div id="parent-dashboard-tiles" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
           <% for (const tile of [
             { title: 'Information', description: 'Details and useful resources', icon: 'info', kind: 'information' },
@@ -95,14 +95,14 @@
             { title: 'Activities', description: 'Local community and sport activities', icon: 'explore', kind: 'activities' },
             { title: 'Map', description: 'A map of the school grounds', icon: 'map', kind: 'map' }
           ]) { %>
-            <button type="button" class="action-tile" data-parent-content="<%= tile.kind %>" <%= contentEnabled ? '' : 'disabled' %>>
+            <button type="button" class="action-tile" data-parent-content="<%= tile.kind %>" <%= contentEnabled && !parentPreview ? '' : 'disabled' %>>
               <span class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined"><%= tile.icon %></span></span>
               <span class="text-lg md:text-headline-md font-bold text-primary"><%= tile.title %></span>
               <span class="text-xs md:text-label-md"><%= tile.description %></span>
               <% if (!contentEnabled) { %><span class="tile-unavailable">Currently unavailable</span><% } %>
             </button>
           <% } %>
-          <button class="action-tile" id="parent-load-reports" type="button" hidden>
+          <button class="action-tile" id="parent-load-reports" type="button" <%= parentPreview ? 'disabled' : 'hidden' %>>
             <span class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined">description</span></span>
             <span class="text-lg md:text-headline-md font-bold text-primary">Monthly Reports</span>
             <span class="text-xs md:text-label-md">View submitted reports</span>
