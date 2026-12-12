@@ -2445,12 +2445,15 @@ test('live International staff views are separately gated, read-only and recheck
   }
 });
 
-test('live International content preview is separately gated and read-only', async () => {
+test('live International content preview and editing are separately gated and restricted to staff', async () => {
   const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STAFF_READ_LIVE_ENABLED: 'true' };
   let user = { id: 'staff-a', is_active: true };
   let roles = { roles: [], module_roles: ['teacher'] };
   let calls = 0;
+  const writes = [];
+  let conflict = false;
   const app = express();
+  app.use(express.json());
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
   app.use((req, res, next) => { req.user = user; next(); });
@@ -2459,6 +2462,9 @@ test('live International content preview is separately gated and read-only', asy
     service: { content: async () => {
       calls += 1;
       return { revision: 'a'.repeat(64), entries: [{ title: 'Example', translationDrafts: {}, reviewedLanguages: [] }] };
+    }, changeContent: async (kind, change, actor) => {
+      if (conflict) throw Object.assign(new Error('stale'), { code: 'link-review-conflict' });
+      writes.push({ kind, change, actor });
     } }
   }));
   app.use('/international-school', (req, res) => res.status(418).end());
@@ -2466,6 +2472,12 @@ test('live International content preview is separately gated and read-only', asy
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
   const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const post = (body) => fetch(`${base}/content/information`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const change = { action: 'add', title: 'Title', text: 'Text', revision: 'a'.repeat(64), confirmed: true };
+  const translation = { action: 'translation-draft', id: 'one', language: 'fr',
+    title: 'Titre', text: 'Texte', revision: 'a'.repeat(64), confirmed: true };
   try {
     assert.equal((await fetch(`${base}/content/information`)).status, 418);
     env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED = 'true';
@@ -2484,13 +2496,36 @@ test('live International content preview is separately gated and read-only', asy
     }
     assert.equal((await fetch(`${base}/content/other`)).status, 400);
     assert.equal((await fetch(`${base}/content/information`, { method: 'POST' })).status, 503);
+    env.INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED = 'true';
+    const editablePage = await (await fetch(`${base}/content-view`)).text();
+    assert.match(editablePage, /This page edits live International content/);
+    assert.match(editablePage, /Save live content/);
+    assert.doesNotMatch(editablePage, /id="translation-tools-enabled"/);
+    assert.equal((await post({ ...change, confirmed: false })).status, 400);
+    assert.equal((await post(translation)).status, 503);
+    assert.equal((await post(change)).status, 200);
+    assert.deepEqual(writes, [{ kind: 'information', change, actor: 'staff-a' }]);
+    env.INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_LIVE_ENABLED = 'true';
+    assert.match(await (await fetch(`${base}/content-view`)).text(), /Translation review is available for live content/);
+    assert.deepEqual((await (await fetch(`${base}/content/information`)).json()).entries[0].translationDrafts, {});
+    assert.equal((await post(translation)).status, 200);
+    conflict = true;
+    assert.equal((await post(change)).status, 409);
+    conflict = false;
+    env.INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED = 'false';
+    assert.equal((await post(translation)).status, 503);
+    assert.doesNotMatch(await (await fetch(`${base}/content-view`)).text(), /id="translation-tools-enabled"/);
+    env.INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED = 'true';
     roles = { roles: [], module_roles: ['technician'] };
     assert.equal((await fetch(`${base}/content/information`)).status, 403);
     assert.equal((await fetch(`${base}/content-view`)).status, 403);
+    assert.equal((await post(change)).status, 403);
     user = null;
     assert.equal((await fetch(`${base}/content/information`)).status, 401);
     assert.equal((await fetch(`${base}/content-view`, { redirect: 'manual' })).status, 302);
-    assert.equal(calls, 3);
+    assert.equal((await post(change)).status, 401);
+    assert.equal(calls, 4);
+    assert.equal(writes.length, 2);
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
     assert.equal((await fetch(`${base}/content/information`)).status, 418);
   } finally {

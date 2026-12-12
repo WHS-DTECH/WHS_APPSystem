@@ -11,7 +11,8 @@ const { readAccountReviewQueue, changeAccountReview, readStudentRecord, readStud
   changeStudentIdentityLink, reviewDigest, readStaffReports, readInternationalStudents,
   readReportingTracker, readOwnStudentReports, submitOwnStudentReport,
   readReportingPeriod, changeReportingPeriod, validReportingPeriod, reviewParentLink, changeParentLink,
-  readParentReports, readInternationalContent, readAudienceContent, readAudienceAccess } = require('./internationalParent');
+  readParentReports, readInternationalContent, readAudienceContent, readAudienceAccess,
+  changeInternationalContent } = require('./internationalParent');
 const { readStudentIdentityReview } = require('./internationalStudentIdentity');
 const { registerContentReviewRoutes, registerParentLinkRoutes } = require('./internationalSchool');
 
@@ -47,6 +48,7 @@ function createLiveAccountReviewService(env) {
     students: () => readInternationalStudents(getFirestore(app)),
     reportingTracker: () => readReportingTracker(getFirestore(app)),
     content: (kind) => readInternationalContent(getFirestore(app), kind),
+    changeContent: (kind, change, actorId) => changeInternationalContent(getFirestore(app), kind, change, actorId),
     parentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'parent', uid, kind, language),
     studentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'student', uid, kind, language),
     audienceAccess: (audience, uid) => readAudienceAccess(getFirestore(app), audience, uid),
@@ -108,15 +110,15 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true' ? next() : next('route');
   registerContentReviewRoutes(router, {
     enabled: () => env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true',
-    writeEnabled: () => false, translationReviewEnabled: () => false,
+    writeEnabled: () => env.INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED === 'true',
+    translationReviewEnabled: () => env.INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED === 'true' &&
+      env.INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_LIVE_ENABLED === 'true',
     getFirebase: () => {
       if (!firebase) firebase = createLiveAccountReviewService(env);
       return firebase;
     },
     live: true, middleware: [liveContentOnly, guard]
   });
-  router.post('/content/:kind', liveContentOnly, guard, (req, res) =>
-    res.status(503).json({ error: 'International content editing is not available.' }));
   registerParentLinkRoutes(router, {
     reviewEnabled: () => env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true',
     writeEnabled: () => env.INTERNATIONAL_PARENT_LINK_WRITE_LIVE_ENABLED === 'true',

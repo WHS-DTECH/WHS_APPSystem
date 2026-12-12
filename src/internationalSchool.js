@@ -101,28 +101,6 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     },
     live: false
   });
-  router.post('/content/:kind', async (req, res) => {
-    if (env.INTERNATIONAL_CONTENT_REVIEW_ENABLED !== 'true' || env.INTERNATIONAL_CONTENT_WRITE_ENABLED !== 'true') {
-      return res.status(503).json({ error: 'International content editing is not available.' });
-    }
-    if (!req.is('application/json') || !validContentChange(req.params.kind, req.body)) {
-      return res.status(400).json({ error: 'Review and confirm a valid International content change.' });
-    }
-    if (req.body.action.startsWith('translation-') && env.INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_ENABLED !== 'true') {
-      return res.status(503).json({ error: 'International translation review is not available.' });
-    }
-    try {
-      if (!firebase) firebase = createFirebaseService(env);
-      await firebase.changeContent(req.params.kind, req.body, req.user.id);
-      return res.json({ changed: true });
-    } catch (error) {
-      if (error.code === 'link-review-conflict') {
-        return res.status(409).json({ error: 'The content changed. Reload it before trying again.' });
-      }
-      console.error('[international-school] Unable to change content.');
-      return res.status(503).json({ error: 'International content is temporarily unavailable.' });
-    }
-  });
   router.get('/reporting-period', async (req, res) => {
     if (env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International reporting period management is not available.' });
@@ -331,6 +309,27 @@ function registerContentReviewRoutes(router, { enabled, writeEnabled, translatio
       return res.json(content);
     } catch (error) {
       console.error('[international-school] Unable to load content.');
+      return res.status(503).json({ error: 'International content is temporarily unavailable.' });
+    }
+  });
+  router.post('/content/:kind', ...middleware, async (req, res) => {
+    if (!enabled() || !writeEnabled()) {
+      return res.status(503).json({ error: 'International content editing is not available.' });
+    }
+    if (!req.is('application/json') || !validContentChange(req.params.kind, req.body)) {
+      return res.status(400).json({ error: 'Review and confirm a valid International content change.' });
+    }
+    if (req.body.action.startsWith('translation-') && !translationReviewEnabled()) {
+      return res.status(503).json({ error: 'International translation review is not available.' });
+    }
+    try {
+      await getFirebase().changeContent(req.params.kind, req.body, req.user.id);
+      return res.json({ changed: true });
+    } catch (error) {
+      if (error.code === 'link-review-conflict') {
+        return res.status(409).json({ error: 'The content changed. Reload it before trying again.' });
+      }
+      console.error('[international-school] Unable to change content.');
       return res.status(503).json({ error: 'International content is temporarily unavailable.' });
     }
   });

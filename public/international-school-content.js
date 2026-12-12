@@ -17,7 +17,7 @@
     editing = null;
     if (!editor) return;
     editor.reset();
-    document.getElementById('editor-title').textContent = 'Add test content';
+    document.getElementById('editor-title').textContent = `Add ${contentLabel} content`;
     document.getElementById('event-dates').hidden = !current || current.kind !== 'calendar';
     document.getElementById('entry-start').required = Boolean(current && current.kind === 'calendar');
   }
@@ -38,26 +38,26 @@
       status.textContent = 'Load the selected language before reviewing a translation.';
       return;
     }
-    if (!window.confirm(`Confirm ${action} for test ${current.kind} content?`)) return;
+    if (!window.confirm(`Confirm ${action} for ${contentLabel} ${current.kind} content?`)) return;
     const selected = current;
     current = null;
     button.disabled = true;
     kind.disabled = true;
     language.disabled = true;
     list.replaceChildren();
-    status.textContent = 'Saving test content...';
+    status.textContent = `Saving ${contentLabel} content...`;
     try {
       const response = await fetch(`/international-school/content/${encodeURIComponent(selected.kind)}`, {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...values, action, revision: selected.revision, confirmed: true })
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Test content could not be changed.');
+      if (!response.ok) throw new Error(data.error || 'Content could not be changed.');
       if (data.changed !== true) throw new Error('The content change response is invalid.');
       resetEditor();
       await load();
     } catch (error) {
-      status.textContent = `${error.message || 'Test content could not be changed.'} Load the content again.`;
+      status.textContent = `${error.message || 'Content could not be changed.'} Load the content again.`;
     } finally {
       button.disabled = false;
       kind.disabled = false;
@@ -169,7 +169,7 @@
         if (editor) {
           article.append(control('Edit', () => {
             editing = entry.id;
-            document.getElementById('editor-title').textContent = 'Edit test content';
+            document.getElementById('editor-title').textContent = `Edit ${contentLabel} content`;
             document.getElementById('entry-title').value = entry.title;
             document.getElementById('entry-text').value = entry.text;
             if (selectedKind === 'calendar') {
