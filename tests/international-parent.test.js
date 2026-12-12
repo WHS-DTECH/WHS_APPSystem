@@ -709,6 +709,12 @@ test('International content preview renders saved translations and fallback as t
   await form.submit({ preventDefault() {} });
   assert.match(nodes['content-status'].textContent, /temporarily unavailable/);
   assert.equal(nodes['content-list'].children.length, 0);
+  form.dataset = { live: 'true' };
+  vm.runInNewContext(script, { document, fetch: async () => ({ ok: true, json: async () => ({
+    revision: 'a'.repeat(64), entries: []
+  }) }) });
+  await form.submit({ preventDefault() {} });
+  assert.equal(nodes['content-status'].textContent, 'No live content is available.');
 });
 
 test('International content editor sends a confirmed change against the loaded revision', async () => {
@@ -2227,7 +2233,8 @@ test('live account review is isolated, authorizes every route and remains explic
 });
 
 test('live reporting period controls require their own flag and authorised confirmed changes', async () => {
-  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STAFF_READ_LIVE_ENABLED: 'true' };
+  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STAFF_READ_LIVE_ENABLED: 'true',
+    INTERNATIONAL_CONTENT_WRITE_ENABLED: 'true', INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_ENABLED: 'true' };
   let user = { id: 'staff-a' };
   let role = { roles: [], module_roles: ['teacher'] };
   let conflict = false;
@@ -2365,6 +2372,59 @@ test('live International staff views are separately gated, read-only and recheck
     assert.equal((await fetch(`${base}/reports-view`, { redirect: 'manual' })).status, 302);
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
     assert.equal((await fetch(`${base}/reports`)).status, 418);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('live International content preview is separately gated and read-only', async () => {
+  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STAFF_READ_LIVE_ENABLED: 'true' };
+  let user = { id: 'staff-a', is_active: true };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let calls = 0;
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createLiveAccountReviewRouter({
+    env, authorise: async () => roles,
+    service: { content: async () => {
+      calls += 1;
+      return { revision: 'a'.repeat(64), entries: [{ title: 'Example', translationDrafts: {}, reviewedLanguages: [] }] };
+    } }
+  }));
+  app.use('/international-school', (req, res) => res.status(418).end());
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  try {
+    assert.equal((await fetch(`${base}/content/information`)).status, 418);
+    env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED = 'true';
+    const page = await (await fetch(`${base}/content-view`)).text();
+    assert.match(page, /reviews live International content and is read-only/);
+    assert.doesNotMatch(page, /Test project only|id="content-editor"/);
+    const reportsPage = await (await fetch(`${base}/reports-view`)).text();
+    assert.match(reportsPage, /Review Information, Activities and Calendar/);
+    assert.doesNotMatch(reportsPage, /Review test Information/);
+    assert.equal((await fetch(`${base}/content-view.js`)).status, 200);
+    for (const kind of ['information', 'activities', 'calendar']) {
+      const response = await fetch(`${base}/content/${kind}`);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.deepEqual((await response.json()).entries, [{ title: 'Example' }]);
+    }
+    assert.equal((await fetch(`${base}/content/other`)).status, 400);
+    assert.equal((await fetch(`${base}/content/information`, { method: 'POST' })).status, 503);
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await fetch(`${base}/content/information`)).status, 403);
+    assert.equal((await fetch(`${base}/content-view`)).status, 403);
+    user = null;
+    assert.equal((await fetch(`${base}/content/information`)).status, 401);
+    assert.equal((await fetch(`${base}/content-view`, { redirect: 'manual' })).status, 302);
+    assert.equal(calls, 3);
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
+    assert.equal((await fetch(`${base}/content/information`)).status, 418);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

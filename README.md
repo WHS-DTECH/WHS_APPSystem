@@ -4539,6 +4539,13 @@ approval, the page displayed the new French translation as reviewed. This
 checks one fictional Information item and does not establish production
 readiness. Automatic translation is not implemented.
 
+The separate, default-off `INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED` prepares
+a read-only staff preview of live Information, Activities and Calendar. It also
+requires `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED` and the dedicated live
+identity. It does not enable content edits, translation approval or student
+and parent content access. Live content and permissions have not been verified;
+do not enable this flag without explicit approval and a safe live check.
+
 The separately disabled `INTERNATIONAL_AUDIENCE_CONTENT_ENABLED=true` flag
 adds read-only Information, Activities, Calendar and the original school map to
 the existing parent and student pages. The user confirmed the original map is

@@ -2,6 +2,7 @@
 
 (() => {
   const form = document.getElementById('content-form');
+  const contentLabel = form.dataset?.live === 'true' ? 'live' : 'test';
   const kind = document.getElementById('content-kind');
   const language = document.getElementById('content-language');
   const status = document.getElementById('content-status');
@@ -72,31 +73,31 @@
     kind.disabled = true;
     language.disabled = true;
     list.replaceChildren();
-    status.textContent = 'Loading test content...';
+    status.textContent = `Loading ${contentLabel} content...`;
     try {
       const response = await fetch(`/international-school/content/${encodeURIComponent(selectedKind)}`, {
         credentials: 'same-origin', cache: 'no-store'
       });
       if (response.status === 401) throw new Error('Your school session has ended. Sign in again.');
       if (response.status === 403) throw new Error('Your school account cannot review International content.');
-      if (!response.ok) throw new Error('Test content is temporarily unavailable. Please try again.');
+      if (!response.ok) throw new Error(`${contentLabel === 'live' ? 'Live' : 'Test'} content is temporarily unavailable. Please try again.`);
       const data = await response.json();
       if (!Array.isArray(data.entries) || !/^[0-9a-f]{64}$/.test(data.revision)) {
-        throw new Error('The test content response is invalid.');
+        throw new Error('The content response is invalid.');
       }
       const fragment = document.createDocumentFragment();
       for (const [index, entry] of data.entries.entries()) {
         if (!entry || typeof entry.id !== 'string' || typeof entry.title !== 'string' ||
             typeof entry.text !== 'string' || typeof entry.translationsStale !== 'boolean' ||
             !entry.translations || typeof entry.translations !== 'object' || Array.isArray(entry.translations)) {
-          throw new Error('The test content response is invalid.');
+          throw new Error('The content response is invalid.');
         }
         const translation = selectedLanguage === 'en' ? null : entry.translations[selectedLanguage];
         const reviewed = Array.isArray(entry.reviewedLanguages) && entry.reviewedLanguages.includes(selectedLanguage);
         const display = translation || entry;
         if (typeof display.title !== 'string' || typeof display.text !== 'string' ||
             (translation && typeof translation.incomplete !== 'boolean')) {
-          throw new Error('The test content response is invalid.');
+          throw new Error('The content response is invalid.');
         }
         const article = document.createElement('article');
         const heading = document.createElement('h2');
@@ -106,7 +107,7 @@
         article.append(heading);
         if (selectedKind === 'calendar') {
           if (typeof entry.start !== 'string' || (entry.end !== null && typeof entry.end !== 'string')) {
-            throw new Error('The test content response is invalid.');
+            throw new Error('The content response is invalid.');
           }
           const date = document.createElement('p');
           date.textContent = entry.end ? `${entry.start} - ${entry.end}` : entry.start;
@@ -190,16 +191,16 @@
       list.append(fragment);
       current = { kind: selectedKind, language: selectedLanguage, revision: data.revision };
       resetEditor();
-      status.textContent = data.entries.length ? `Loaded ${data.entries.length} test item(s).` : 'No test content is available.';
+      status.textContent = data.entries.length ? `Loaded ${data.entries.length} ${contentLabel} item(s).` : `No ${contentLabel} content is available.`;
     } catch (error) {
-      status.textContent = error.message || 'Test content could not be loaded.';
+      status.textContent = error.message || `${contentLabel === 'live' ? 'Live' : 'Test'} content could not be loaded.`;
     } finally {
       button.disabled = false;
       kind.disabled = false;
       language.disabled = false;
     }
   }
-  status.textContent = 'Load test content when ready.';
+  status.textContent = `Load ${contentLabel} content when ready.`;
   form.addEventListener('submit', (event) => { event.preventDefault(); return load(); });
   if (editor) {
     document.getElementById('cancel-edit').addEventListener('click', resetEditor);

@@ -6,7 +6,7 @@
   <p><% if (live) { %>This <%= periodManagementEnabled ? 'page' : 'read-only page' %> shows International reports, including drafts.<% } else { %>This page shows test reports, including drafts. It does not connect to the live International database.<% } %></p>
   <p><a href="/">Return to Global Control</a></p>
   <% if (contentReviewEnabled) { %>
-    <p><a href="/international-school/content-view">Review test Information, Activities and Calendar</a></p>
+    <p><a href="/international-school/content-view">Review <%= live ? '' : 'test ' %>Information, Activities and Calendar</a></p>
   <% } %>
   <% if (studentDirectoryEnabled) { %>
     <p><a href="/international-school/students-view">View International students</a></p>
