@@ -4361,6 +4361,9 @@ A separate, disabled-by-default live account-review route can be enabled with
 identity federation. Set `GCP_WORKLOAD_IDENTITY_PROVIDER` to the approved
 provider resource name and `GCP_SERVICE_ACCOUNT_EMAIL` to
 `international-account-review@whsinternational.iam.gserviceaccount.com`.
+Set `GOOGLE_CLOUD_PROJECT=whsinternational` so Google authentication does not
+need additional project-lookup permissions. This is a process-wide setting;
+check other integrations before changing it.
 Render generates the credential configuration and
 `GOOGLE_APPLICATION_CREDENTIALS`; do not set that variable manually. The app
 uses Application Default Credentials and pins Firebase to `whsinternational`.
