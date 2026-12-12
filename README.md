@@ -1428,6 +1428,15 @@ Existing independently hosted student apps registered in Module Builder (for
 example the International App) carry `module_builder_projects.listed_as_student_app`
 so they stay under Student Apps; the same step clears that flag to move them.
 
+For an original student-built app that is already maintained inside WHS_APPSystem
+and has no separate student source repository, an administrator can use the
+separate audited legacy transition on the handover page. It requires a unique
+matching Student Builder record and recorded permission, plus an explicit
+confirmation. It only clears `listed_as_student_app` so the app appears in In
+Development; it does not claim a GitHub handover, deploy code, suspend a service
+or merge a database. The app must still pass the Production Integration Builder
+before it can be moved into Modules.
+
 Set `STUDENT_HANDOVER_GITHUB_TOKEN` to a GitHub token for the owner with
 **Administration** and **Contents: Read and write**; if it is not set the
 `MODULE_BUILDER_GITHUB_TOKEN` is used. `MODULE_BUILDER_RENDER_API_KEY` enables the

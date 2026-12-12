@@ -16,12 +16,30 @@ let renderConfigured;
 let owner;
 let apps;
 let projects;
+let legacyOperations;
 
 const push = (row, entry) => { row.history = [...row.history, ...JSON.parse(entry)]; };
 
 const BUILDER = '11111111-2222-4333-8444-555555555555';
 
 async function dbQuery(sql, params = []) {
+  if (sql.startsWith('WITH legacy_student_app AS MATERIALIZED')) {
+    const project = projects.get(params[1]);
+    const builder = params[0] === BUILDER ? { projects: 'International App', permission_recorded_at: true } : null;
+    if (!project || !builder || !project.listed || project.repository || project.stage !== 'development') return { rows: [] };
+    project.listed = false;
+    project.revision += 1;
+    legacyOperations.push({ projectSlug: project.slug, kind: 'legacy-student-app-transition',
+      status: 'succeeded', actorId: params[2], databaseMerged: false, serviceSuspended: false });
+    return { rows: [{ slug: project.slug }] };
+  }
+  if (sql.startsWith('SELECT p.slug, p.name, p.mount_path')) {
+    const project = projects.get('international-app');
+    return { rows: project && project.listed && !project.repository
+      ? [{ slug: project.slug, name: project.name, mount_path: project.mount_path, stage: project.stage,
+        builder_id: BUILDER, credit_name: 'StudentCredit' }]
+      : [] };
+  }
   if (sql.includes('FROM student_apps ORDER BY name')) return { rows: [...apps.values()] };
   if (sql.includes('WHERE listed_as_student_app OR')) {
     return { rows: [...projects.values()].filter((project) => project.listed || `project:${project.slug}` === params[0])
@@ -142,12 +160,13 @@ test.before(async () => {
 });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 test.beforeEach(() => {
-  rows = new Map(); calls = []; live = []; renderConfigured = true; owner = 'WHS-DTECH';
+  rows = new Map(); calls = []; live = []; renderConfigured = true; owner = 'WHS-DTECH'; legacyOperations = [];
   apps = new Map([
     ['international', { slug: 'international', name: 'International App', moved_to_development_at: null }],
     ['bus-controller', { slug: 'bus-controller', name: 'Bus Controller App', moved_to_development_at: null }]
   ]);
-  projects = new Map([['international-app', { slug: 'international-app', name: 'International App', listed: true }]]);
+  projects = new Map([['international-app', { slug: 'international-app', name: 'International App',
+    mount_path: '/international-app/', stage: 'development', revision: 1, repository: '', listed: true }]]);
 });
 
 async function formSession() {
@@ -331,6 +350,47 @@ test('an existing student app registered in Module Builder stays in Student Apps
   assert.equal((await post(`/${id}/move-app/undo`, { csrf: form.csrf }, form.cookie)).status, 303);
   assert.equal(projects.get('international-app').listed, true);
   assert.equal((await post(`/${id}/move-app`, { csrf: form.csrf, studentApp: 'project:../x' }, form.cookie)).status, 409);
+});
+
+test('a credited repo-less legacy app moves to In Development only with explicit confirmation and an audit record', async () => {
+  const form = await formSession();
+  assert.match(form.html, /Already-integrated legacy apps without a separate repository/);
+  assert.match(form.html, /International App/);
+
+  let response = await post('/legacy-transition', {
+    csrf: form.csrf, builderId: BUILDER, projectSlug: 'international-app', confirm: 'international-app'
+  }, form.cookie);
+  assert.equal(response.status, 400);
+  assert.equal(projects.get('international-app').listed, true);
+  assert.equal(legacyOperations.length, 0);
+
+  response = await post('/legacy-transition', {
+    csrf: form.csrf, builderId: BUILDER, projectSlug: 'international-app',
+    confirm: 'international-app', noRepository: 'yes'
+  }, form.cookie);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), '/student-apps/handovers?legacy=international-app');
+  assert.equal(projects.get('international-app').listed, false);
+  assert.deepEqual(legacyOperations, [{
+    projectSlug: 'international-app', kind: 'legacy-student-app-transition',
+    status: 'succeeded', actorId: 'admin', databaseMerged: false, serviceSuspended: false
+  }]);
+
+  const completed = await (await fetch(base + '?legacy=international-app', { headers: { cookie: form.cookie } })).text();
+  assert.match(completed, /no service was suspended and no database was changed/i);
+});
+
+test('the legacy transition is unavailable when an app repository is recorded', async () => {
+  projects.get('international-app').repository = 'WHS-DTECH/international-app';
+  const form = await formSession();
+  assert.doesNotMatch(form.html, /name="projectSlug" value="international-app"/);
+  const response = await post('/legacy-transition', {
+    csrf: form.csrf, builderId: BUILDER, projectSlug: 'international-app',
+    confirm: 'international-app', noRepository: 'yes'
+  }, form.cookie);
+  assert.equal(response.status, 409);
+  assert.equal(projects.get('international-app').listed, true);
+  assert.equal(legacyOperations.length, 0);
 });
 
 function fakeGithub(routes) {

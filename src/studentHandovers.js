@@ -73,7 +73,7 @@ function createHandoverRouter({
     await dbQuery('UPDATE student_project_handovers SET busy_until = NULL WHERE id = $1', [id]);
   }
 
-  async function renderList(req, res, { status = 200, error = null, form = {} } = {}) {
+  async function renderList(req, res, { status = 200, error = null, form = {}, notice = null } = {}) {
     const handovers = (await dbQuery(
       `SELECT id, slug, title, source_repository, student_name, school_year, review_on::text AS review_date, labelled_at, school_copy_at,
               backup_at, backup_skipped_reason, frozen_at, finished_at, finish_action, created_at
@@ -82,9 +82,33 @@ function createHandoverRouter({
     const builders = (await dbQuery(
       `SELECT id, full_name, credit_name, github_url, status FROM student_builders ORDER BY status, lower(full_name)`
     )).rows;
+    const legacyApps = (await dbQuery(
+       `SELECT p.slug, p.name, p.mount_path, p.stage, b.id AS builder_id, b.credit_name
+       FROM module_builder_projects p
+       JOIN student_builders b ON b.permission_recorded_at IS NOT NULL
+       WHERE p.listed_as_student_app = true AND p.repository = ''
+         AND p.stage IN ('draft', 'development', 'staging') AND p.active_operation IS NULL
+         AND EXISTS (
+           SELECT 1 FROM unnest(string_to_array(b.projects, E'\\n')) AS credited(value)
+           WHERE lower(trim(credited.value)) IN (lower(p.name), lower(p.slug))
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM student_builders other
+           WHERE other.id <> b.id AND other.permission_recorded_at IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM unnest(string_to_array(other.projects, E'\\n')) AS credited(value)
+               WHERE lower(trim(credited.value)) IN (lower(p.name), lower(p.slug))
+             )
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM module_builder_operations operation
+           WHERE operation.project_id = p.id AND operation.status IN ('running', 'uncertain')
+         )
+       ORDER BY p.name`
+    )).rows;
     return res.status(status).render('student-apps/handovers', {
-      title: 'Handover student project', handovers, builders, configuration: providers.configuration(), today: today(),
-      csrf: req.session.handoverCsrf, error, form, nextStep,
+       title: 'Handover student project', handovers, builders, legacyApps, configuration: providers.configuration(), today: today(),
+       csrf: req.session.handoverCsrf, error, form, notice, nextStep,
       defaultYear: Number(today().slice(0, 4))
     });
   }
@@ -144,7 +168,82 @@ function createHandoverRouter({
   }
 
   router.get('/', async (req, res, next) => {
-    try { return await renderList(req, res); } catch (error) { return next(error); }
+    try {
+      const completed = req.session.legacyStudentAppTransition;
+      const notice = completed?.slug === req.query.legacy
+        ? 'The legacy app is now listed in In Development. No service was suspended and no database was changed; continue with Production Integration Builder.'
+        : null;
+      delete req.session.legacyStudentAppTransition;
+      return await renderList(req, res, { notice });
+    } catch (error) { return next(error); }
+  });
+
+  router.post('/legacy-transition', async (req, res, next) => {
+    const builderId = text(req.body.builderId, 36);
+    const projectSlug = text(req.body.projectSlug, 70);
+    try {
+      if (!UUID.test(builderId)) throw new HandoverError('Choose the credited Student Builder.');
+      if (!SLUG.test(projectSlug) || req.body.confirm !== projectSlug) {
+        throw new HandoverError('Type the app key exactly as shown to confirm this legacy transition.');
+      }
+      if (req.body.noRepository !== 'yes') {
+        throw new HandoverError('Confirm that there is no separate student source repository and that the app is already maintained in WHS_APPSystem.');
+      }
+      const moved = (await dbQuery(
+        `WITH legacy_student_app AS MATERIALIZED (
+           SELECT p.id, p.slug, p.name, p.mount_path, p.stage, p.revision
+           FROM module_builder_projects p
+           JOIN student_builders b ON b.id = $1 AND b.permission_recorded_at IS NOT NULL
+           WHERE p.slug = $2 AND p.listed_as_student_app = true AND p.repository = ''
+             AND p.stage IN ('draft', 'development', 'staging') AND p.active_operation IS NULL
+             AND EXISTS (
+               SELECT 1 FROM unnest(string_to_array(b.projects, E'\\n')) AS credited(value)
+               WHERE lower(trim(credited.value)) IN (lower(p.name), lower(p.slug))
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM student_builders other
+               WHERE other.id <> b.id AND other.permission_recorded_at IS NOT NULL
+                 AND EXISTS (
+                   SELECT 1 FROM unnest(string_to_array(other.projects, E'\\n')) AS credited(value)
+                   WHERE lower(trim(credited.value)) IN (lower(p.name), lower(p.slug))
+                 )
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM module_builder_operations operation
+               WHERE operation.project_id = p.id AND operation.status IN ('running', 'uncertain')
+             )
+           FOR UPDATE OF p
+         ), moved AS (
+           UPDATE module_builder_projects p
+           SET listed_as_student_app = false, revision = revision + 1, updated_by = $3, updated_at = NOW()
+           FROM legacy_student_app candidate
+           WHERE p.id = candidate.id AND p.revision = candidate.revision AND p.active_operation IS NULL
+           RETURNING p.id, p.slug, p.name, p.mount_path, p.stage
+         ), audited AS (
+           INSERT INTO module_builder_operations
+             (project_id, kind, status, actor_id, request_summary, result_summary, message, completed_at)
+           SELECT id, 'legacy-student-app-transition', 'succeeded', $3,
+             jsonb_build_object('builderId', $1::text, 'sourceRepository', NULL,
+               'reason', 'Already integrated in WHS_APPSystem; no separate student source repository exists.'),
+             jsonb_build_object('listedAsStudentApp', false, 'mountPath', mount_path, 'stage', stage,
+               'databaseMerged', false, 'serviceSuspended', false),
+             'Moved the credited legacy app out of Student Apps into In Development; no service or database was changed.',
+             NOW()
+           FROM moved
+           RETURNING project_id
+         )
+         SELECT moved.slug FROM moved JOIN audited ON audited.project_id = moved.id`,
+        [builderId, projectSlug, req.user.id]
+      )).rows[0];
+      if (!moved) {
+        throw new HandoverError('The app is not eligible for this transition. Verify its Student Builder credit, recorded permission, empty repository field and current stage, then reload.', 409);
+      }
+      req.session.legacyStudentAppTransition = { slug: moved.slug };
+      return res.redirect(303, `${BASE}?legacy=${encodeURIComponent(moved.slug)}`);
+    } catch (error) {
+      if (!(error instanceof HandoverError)) return next(error);
+      try { return await renderList(req, res, { status: error.status || 400, error: error.message }); } catch (renderError) { return next(renderError); }
+    }
   });
 
   router.post('/', async (req, res, next) => {

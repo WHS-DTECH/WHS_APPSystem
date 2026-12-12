@@ -15,6 +15,7 @@
   <p><a href="/student-apps">Back to Student Apps</a></p>
 </section>
 <% if (error) { %><section class="panel" role="alert"><strong><%= error %></strong></section><% } %>
+<% if (notice) { %><section class="panel" role="status"><strong><%= notice %></strong></section><% } %>
 <section class="panel">
   <h2>How it works</h2>
   <ol>
@@ -52,6 +53,26 @@
     <label><input type="checkbox" name="permission" value="yes" required> The school has permission to keep and maintain a copy of this work, and the student will be credited.</label>
     <button class="button" type="submit" <%= configuration.githubConfigured ? '' : 'disabled' %>>Start handover</button>
   </form>
+</section>
+<section class="panel">
+  <h2>Already-integrated legacy apps without a separate repository</h2>
+  <p>This separate, audited transition is only for a student-built app already maintained in WHS_APPSystem with no separate student source repository. It credits the existing Student Builder and moves the app out of Student Apps into In Development. It does not claim a GitHub handover, deploy code, suspend a web service, merge a database or complete production release.</p>
+  <% if (!legacyApps.length) { %><p>No eligible legacy apps are recorded.</p><% } else { %>
+    <% legacyApps.forEach((app) => { %>
+      <article class="panel">
+        <h3><%= app.name %></h3>
+        <p>Credited to <strong><%= app.credit_name %></strong> · stage <%= app.stage %> · intended path <code><%= app.mount_path %></code></p>
+        <form action="/student-apps/handovers/legacy-transition" method="post" class="stacked">
+          <input type="hidden" name="csrf" value="<%= csrf %>">
+          <input type="hidden" name="builderId" value="<%= app.builder_id %>">
+          <input type="hidden" name="projectSlug" value="<%= app.slug %>">
+          <label><input type="checkbox" name="noRepository" value="yes" required> I confirm there is no separate student source repository and this app is already maintained in WHS_APPSystem.</label>
+          <label>Type the app key <input name="confirm" placeholder="<%= app.slug %>" maxlength="70" required></label>
+          <button class="button" type="submit">Move to In Development for production review</button>
+        </form>
+      </article>
+    <% }) %>
+  <% } %>
 </section>
 <section class="panel table-panel">
   <h2>Handovers</h2>
