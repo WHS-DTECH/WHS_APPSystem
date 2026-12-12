@@ -3193,6 +3193,26 @@ test('dashboard shows International links only when they are available to the us
   assert.doesNotMatch(hidden, /href="\/international-school\/reports-view"/);
 });
 
+test('dashboard app modules appear only in ADMIN view', async () => {
+  const render = (activeRole, isAdmin) => require('ejs').renderFile(
+    path.join(__dirname, '..', 'views', 'dashboard.ejs'), {
+      title: 'Dashboard', currentUser: { display_name: 'Staff' }, activeRole, isAdmin,
+      modules: [{ module_key: 'example', display_name: 'Example module', path: '/launchpad/apps/example' }],
+      accountReviewAvailable: true, identityReviewAvailable: true, internationalStaffReadAvailable: true
+    });
+  const admin = await render('ADMIN', true);
+  assert.match(admin, /<h2>App modules<\/h2>/);
+  assert.match(admin, /href="\/launchpad\/apps\/example"/);
+  for (const [role, isAdmin] of [['Teacher', true], ['Teacher', false], ['Student', true], ['Student', false], ['Staff', false]]) {
+    const html = await render(role, isAdmin);
+    assert.doesNotMatch(html, /<h2>App modules<\/h2>/);
+    assert.doesNotMatch(html, /href="\/launchpad\/apps\/example"/);
+  }
+  const teacher = await render('Teacher', true);
+  assert.match(teacher, /href="\/international-school\/account-reviews"/);
+  assert.match(teacher, /href="\/international-school\/reports-view"/);
+});
+
 test('account review page displays queued details as text and saves a selected decision', async () => {
   const element = () => ({
     children: [], handlers: {}, textContent: '', value: '', disabled: false,
