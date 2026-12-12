@@ -10,6 +10,7 @@ const { createInternationalParentLinkService } = require('../src/internationalPa
 const { reviewDigest } = require('../src/internationalParent');
 const { captureSource, captureDigest } = require('../src/internationalLegacyCapture');
 const { prepareCutover } = require('../src/internationalCutover');
+const { legacySuggestions } = require('../src/internationalProfiles');
 
 test('International PostgreSQL reporting, content and parent links use isolated transactional data', {
   skip: process.env.INTERNATIONAL_POSTGRES_TEST !== 'true'
@@ -54,6 +55,32 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     await client.query(`INSERT INTO international_students
       (id,kamar_id,core_user_id,first_name,last_name,school_email,kamar_status,kamar_refreshed_at)
       VALUES ($1,'synthetic-kamar',$2,'Synthetic','Student','student@example.test','Current',now())`, [student, core]);
+    const other = '33333333-3333-4333-8333-333333333333';
+    await client.query(`INSERT INTO international_students
+      (id,kamar_id,first_name,last_name,kamar_status,kamar_refreshed_at)
+      VALUES ($1,'other-kamar','Other','Student','Current',now())`, [other]);
+    for (const [uid, payload] of [
+      ['same-name', { role: 'student', name: '  SYNTHETIC   student  ', email: 'personal@example.test' }],
+      ['same-email', { role: 'student', name: 'Different name', email: ' STUDENT@example.test ' }],
+      ['already-linked', { role: 'student', name: 'Synthetic Student' }],
+      ['other-link', { role: 'student', name: 'Synthetic Student' }],
+      ['partial-name', { role: 'student', name: 'Synthetic Student Jr' }],
+      ['wrong-role', { role: 'parent', name: 'Synthetic Student' }]
+    ]) {
+      await client.query(`INSERT INTO international_legacy_documents(collection,document_id,payload,source_version)
+        VALUES ('users',$1,$2,'1:0')`, [uid, JSON.stringify(payload)]);
+    }
+    await client.query(`INSERT INTO international_student_legacy_ids(legacy_uid,student_id,linked_by)
+      VALUES ('already-linked',$1,$2),('other-link',$3,$2)`, [student, core, other]);
+    const matches = await legacySuggestions(pool.query, {
+      id: student, first_name: 'Synthetic', last_name: 'Student', school_email: 'student@example.test'
+    });
+    assert.deepEqual(Object.fromEntries(matches.map(match => [match.uid, match.link_status])), {
+      'same-email': 'unlinked', 'already-linked': 'this-student', 'other-link': 'other-student', 'same-name': 'unlinked'
+    });
+    await client.query("DELETE FROM international_student_legacy_ids WHERE legacy_uid IN ('already-linked','other-link')");
+    await client.query("DELETE FROM international_legacy_documents WHERE collection='users'");
+    await client.query('DELETE FROM international_students WHERE id=$1', [other]);
     const reporting = createInternationalReportingService(pool);
     const before = await reporting.reportingPeriod();
     await reporting.changeReportingPeriod('open', { month: 'May', year: '2026' }, before.revision, core);
