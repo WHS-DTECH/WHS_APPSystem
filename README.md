@@ -4543,8 +4543,11 @@ The separate, default-off `INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED` prepares
 a read-only staff preview of live Information, Activities and Calendar. It also
 requires `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED` and the dedicated live
 identity. It does not enable content edits, translation approval or student
-and parent content access. Live content and permissions have not been verified;
-do not enable this flag without explicit approval and a safe live check.
+and parent content access. With explicit approval, this preview was enabled on
+12 December 2026. The deploy went live, health returned 200, signed-out
+requests were denied, and an authorised staff session loaded all three content
+types. No content was changed. This does not verify signed-in unauthorised
+access or resolve the incomplete organisation policy check described below.
 
 The separately disabled `INTERNATIONAL_AUDIENCE_CONTENT_ENABLED=true` flag
 adds read-only Information, Activities, Calendar and the original school map to
