@@ -76,18 +76,20 @@ function parentStudentIds(link) {
 }
 
 async function readParentReports(db, uid) {
-  const studentIds = parentStudentIds(await db.collection('international_parent_links').doc(uid).get());
-  if (!studentIds) return null;
-  const reports = [];
-  for (const studentId of new Set(studentIds)) {
-    const snapshot = await db.collection('reports').where('studentId', '==', studentId).get();
-    for (const item of snapshot.docs) {
-      const report = item.data();
-      if (report.studentId !== studentId || report.abgegeben !== true) continue;
-      reports.push(reportFields(report));
+  return db.runTransaction(async (transaction) => {
+    const studentIds = parentStudentIds(await transaction.get(db.collection('international_parent_links').doc(uid)));
+    if (!studentIds) return null;
+    const reports = [];
+    for (const studentId of new Set(studentIds)) {
+      const snapshot = await transaction.get(db.collection('reports').where('studentId', '==', studentId));
+      for (const item of snapshot.docs) {
+        const report = item.data();
+        if (report.studentId !== studentId || report.abgegeben !== true) continue;
+        reports.push(reportFields(report));
+      }
     }
-  }
-  return reports;
+    return reports;
+  });
 }
 
 async function readStaffReports(db) {

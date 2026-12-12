@@ -1290,6 +1290,7 @@ test('Firestore report lookup requires an active link and excludes other or unsu
   let link = { active: true, studentIds: ['student-1', 'student-1'] };
   const queries = [];
   const db = {
+    runTransaction: async (run) => run({ get: async (ref) => ref.get() }),
     collection(name) {
       if (name === 'international_parent_links') return {
         doc(uid) {
@@ -1319,6 +1320,41 @@ test('Firestore report lookup requires an active link and excludes other or unsu
   assert.equal(await readParentReports(db, 'parent-1'), null);
   link = { active: true, studentIds: 'student-1' };
   await assert.rejects(readParentReports(db, 'parent-1'), /Invalid International parent link/);
+});
+
+test('parent report lookup retries if a child link changes during the read', async () => {
+  let studentIds = ['student-1', 'student-2'];
+  let version = 0;
+  let attempts = 0;
+  const db = {
+    collection: (name) => ({
+      doc: (id) => ({ name, id }),
+      where: (field, operator, id) => ({ name, id })
+    }),
+    runTransaction: async (run) => {
+      for (;;) {
+        attempts += 1;
+        const readVersion = version;
+        const linkedStudents = [...studentIds];
+        const result = await run({
+          get: async (ref) => {
+            if (ref.name === 'international_parent_links') {
+              return { exists: true, data: () => ({ active: true, studentIds: linkedStudents }) };
+            }
+            if (version === 0) {
+              studentIds = ['student-1'];
+              version += 1;
+            }
+            return { docs: [{ data: () => ({ studentId: ref.id, abgegeben: true, report: ref.id }) }] };
+          }
+        });
+        if (version === readVersion) return result;
+      }
+    }
+  };
+  const reports = await readParentReports(db, 'parent-1');
+  assert.equal(attempts, 2);
+  assert.deepEqual(reports.map((report) => report.studentId), ['student-1']);
 });
 
 test('Firebase setup does not allow the live project or a mismatched account', () => {
@@ -1551,7 +1587,9 @@ test('link changes atomically audit one reviewed child without reactivating othe
     runTransaction: async (run) => {
       const writes = [];
       const transaction = {
-        get: async (ref) => ({ exists: records.has(ref.key), data: () => records.get(ref.key) }),
+        get: async (ref) => ref.get
+          ? ref.get()
+          : ({ exists: records.has(ref.key), data: () => records.get(ref.key) }),
         set: (ref, value) => writes.push([ref.key, value]),
         create: (ref, value) => {
           if (failAudit) throw new Error('audit unavailable');

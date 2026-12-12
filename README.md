@@ -4253,7 +4253,8 @@ default and supports only the isolated `whs-international-test` project. It is
 not the International integration and must not be used to restore live access.
 When enabled for synthetic testing, it checks a verified, non-school Firebase
 account and an active `international_parent_links/<Firebase UID>` document.
-Only submitted reports for its explicitly listed `studentIds` are returned.
+Only submitted reports for its explicitly listed `studentIds` are returned;
+the link and reports are read in the same Firestore transaction.
 Links must be managed by trusted administrators, never by Firebase clients.
 Firestore client rules must remain deny-all; the server's Firebase service
 account bypasses those rules and must have only the permissions it needs.
@@ -4376,8 +4377,11 @@ grants the dedicated service account Firebase Authentication user-read and
 Firestore read, create and update permissions across the project; these
 permissions are broader than the application's review operations. Review and
 explicitly approve federation, its access grants, Render configuration and
-deployment before enabling the route. It has not yet been configured or
-verified against production.
+deployment before enabling the route. On 12 December 2026 the live route was
+enabled after approval. A Global Administrator loaded all seven queued
+accounts, and a signed-out request to the queue was denied. Access with a
+signed-in unauthorised school account and live decision saving have not been
+verified.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
