@@ -4759,8 +4759,13 @@ created or changed as part of this preparation.
 Live parent sign-in and submitted-report access are enabled by approved
 production configuration.
 
-Global ADMINs can open Parent View from the shared role-view menu and select
-an exact parent email. It is read-only and does not sign in as the parent.
+On International pages, Global ADMINs can use the site's role-view menu to
+open the International ADMIN, Teacher, Student and Parent dashboards.
+Teacher and Student views change the dashboard presentation, not the
+administrator's permissions. Student View is a layout preview and cannot
+access a student's data without that student's own authorised session.
+Parent View shows the dashboard immediately; selecting an exact parent email
+is required before accessing their data. It is read-only and does not sign in as the parent.
 Each selection and data read is recorded in the International Firestore
 `international_parent_view_audit` collection; if auditing fails, access fails
 closed. The parent account, verification, active links, content flags and
