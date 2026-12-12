@@ -23,7 +23,7 @@
         { title: 'Information', description: 'Details and useful resources', icon: 'info', href: staff ? '/international-school/content-view?kind=information' : '/international-student/content-view?kind=information', enabled: contentAvailable },
         { title: 'Events', description: 'Upcoming school trips and gatherings', icon: 'event', href: staff ? '/international-school/content-view?kind=calendar' : '/international-student/content-view?kind=calendar', enabled: contentAvailable },
         { title: 'Activities', description: 'Local community and sport activities', icon: 'explore', href: staff ? '/international-school/content-view?kind=activities' : '/international-student/content-view?kind=activities', enabled: contentAvailable },
-        { title: 'Map', description: 'A map of the school grounds', icon: 'map', href: staff ? '/international/map' : '/international-student/content-view?kind=map', enabled: contentAvailable },
+        { title: 'Map', description: 'A map of the school grounds', icon: 'map', href: '/international/map', enabled: true },
         { title: 'Monthly Reports', description: staff ? 'Review monthly reports' : 'Submit and review monthly reports', icon: 'description', href: staff ? '/international-school/reports-view' : '/international-student/', enabled: reportsAvailable }
       ]; %>
       <% if (staff) tiles.push({ title: 'Students Overview', description: 'View International students', icon: 'group', href: '/international-school/students-view', enabled: reportsAvailable }); %>

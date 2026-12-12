@@ -825,7 +825,7 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     }
     return res.sendFile(path.join(__dirname, '..', 'public', 'international-audience-content.js'));
   });
-  router.use(['/reports', '/content', '/map'], async (req, res, next) => {
+  router.use(['/reports', '/content', '/map', '/shared-map'], async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!apiEnabled()) {
       return res.status(503).json({ error: 'International parent access is not available.' });
@@ -858,6 +858,8 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
       return res.status(503).json({ error: 'International parent reports are temporarily unavailable.' });
     }
   });
+  router.get('/shared-map', (req, res) =>
+    res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false }));
   router.get('/content/:kind', async (req, res) => {
     if (!contentEnabled()) {
       return res.status(503).json({ error: 'International content is not available.' });

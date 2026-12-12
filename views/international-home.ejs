@@ -88,18 +88,18 @@
             <p id="parent-preview-status" role="status" aria-live="polite"></p>
           </section>
         <% } %>
-        <div id="parent-dashboard-tiles" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
+        <div id="parent-dashboard-tiles" data-content-enabled="<%= contentEnabled ? 'true' : 'false' %>" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
           <% for (const tile of [
             { title: 'Information', description: 'Details and useful resources', icon: 'info', kind: 'information' },
             { title: 'Events', description: 'Upcoming school trips and gatherings', icon: 'event', kind: 'calendar' },
             { title: 'Activities', description: 'Local community and sport activities', icon: 'explore', kind: 'activities' },
             { title: 'Map', description: 'A map of the school grounds', icon: 'map', kind: 'map' }
           ]) { %>
-            <button type="button" class="action-tile" data-parent-content="<%= tile.kind %>" <%= contentEnabled && !parentPreview ? '' : 'disabled' %>>
+            <button type="button" class="action-tile" data-parent-content="<%= tile.kind %>" <%= (tile.kind === 'map' || (contentEnabled && !parentPreview)) ? '' : 'disabled' %>>
               <span class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined"><%= tile.icon %></span></span>
               <span class="text-lg md:text-headline-md font-bold text-primary"><%= tile.title %></span>
               <span class="text-xs md:text-label-md"><%= tile.description %></span>
-              <% if (!contentEnabled) { %><span class="tile-unavailable">Currently unavailable</span><% } %>
+              <% if (!contentEnabled && tile.kind !== 'map') { %><span class="tile-unavailable">Currently unavailable</span><% } %>
             </button>
           <% } %>
           <button class="action-tile" id="parent-load-reports" type="button" <%= parentPreview ? 'disabled' : 'hidden' %>>
@@ -125,7 +125,7 @@
           <button class="international-switch-account" id="parent-close-settings" type="button">Back to Dashboard</button>
         </section>
         <div id="parent-dashboard-status"></div>
-        <% if (contentEnabled) { %><%- include('partials/international-audience-content', { initiallyHidden: true, dashboardView: true }) %><% } %>
+        <%- include('partials/international-audience-content', { initiallyHidden: true, dashboardView: true }) %>
         <div id="parent-report-view" hidden>
           <button class="international-switch-account" id="parent-reports-back" type="button">Back to Dashboard</button>
           <h2 class="font-headline-md text-xl font-bold text-primary">Monthly Reports</h2>
@@ -138,7 +138,7 @@
     <script src="/international-settings.js" defer></script>
     <script src="/international-content-text.js" defer></script>
     <script src="/international-parent-report-render.js" defer></script>
-    <% if (contentEnabled) { %><link rel="stylesheet" href="/international-map.css"><script src="/international-map.js" defer></script><script src="<%= parentPreview ? '/international-audience-content.js' : '/international-parent/content.js' %>" defer></script><script src="/international-calendar.js" defer></script><% } %>
+    <link rel="stylesheet" href="/international-map.css"><script src="/international-map.js" defer></script><script src="/international-audience-content.js" defer></script><script src="/international-calendar.js" defer></script>
     <% if (parentPreview) { %><script src="/international-parent-view.js" defer></script><% } else { %><script type="module" src="/international-parent/signin.js"></script><% } %>
   <% } %>
 </body>

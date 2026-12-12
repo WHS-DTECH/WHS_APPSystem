@@ -27,11 +27,13 @@
       </select>
     </div>
     <% if (parentLinkAvailable) { %>
-      <div id="international-parent-link-settings" class="bg-white border border-outline-variant rounded-xl p-5 md:p-8 max-w-3xl mt-4 shadow-sm">
-        <span class="block text-xs font-bold uppercase">Admin</span>
-        <h2 class="text-base md:text-lg font-bold text-on-surface">Parent links</h2>
-        <p class="text-xs md:text-sm text-on-surface-variant">Review and manage links between parent and student accounts.</p>
-        <p class="mt-4"><a class="international-control" href="/international-school/parent-links">Review parent links</a></p>
+      <div id="international-parent-link-settings" class="bg-white border border-outline-variant rounded-xl p-5 md:p-8 max-w-3xl mt-4 flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-sm">
+        <div>
+          <span class="block text-xs font-bold uppercase">Admin</span>
+          <h2 class="text-base md:text-lg font-bold text-on-surface">Parent links</h2>
+          <p class="text-xs md:text-sm text-on-surface-variant">Review and manage links between parent and student accounts.</p>
+        </div>
+        <a class="international-control" href="/international-school/parent-links">Review parent links</a>
       </div>
     <% } %>
   </main>

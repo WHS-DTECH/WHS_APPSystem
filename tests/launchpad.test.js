@@ -259,11 +259,15 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.ok(languageBox && parentBox);
     assert.equal(languageBox.parent, parentBox.parent);
     assert.ok(languageBox.parent.children.indexOf(languageBox) < languageBox.parent.children.indexOf(parentBox));
+    assert.match(parentBox.attribs.class, /md:justify-between/);
     internationalEnv.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED = 'true';
     internationalEnv.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED = 'true';
     const studentPreview = await (await call('/international/dashboard?view=student')).text();
     assert.match(studentPreview, /Student view preview/);
     assert.doesNotMatch(studentPreview, /href="\/international-school\/reports-view"|href="\/international-school\/account-reviews"|href="\/international-student\//);
+    assert.match(studentPreview, /href="\/international\/map" class="action-tile"/);
+    assert.equal((await call('/international/map')).status, 200);
+    assert.equal((await call('/international/map-image')).status, 200);
     assert.doesNotMatch(await (await call('/international/settings')).text(), /href="\/international-school\/parent-links"/);
     const teacherPreview = await (await call('/international/dashboard?view=teacher')).text();
     assert.match(teacherPreview, /Teacher view preview/);
@@ -290,12 +294,14 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.doesNotMatch(internationalDashboard, /href="\/international-school\/reports-view"|href="\/international-school\/students-view"/);
     assert.doesNotMatch(internationalDashboard, /Account Review/);
     assert.match(internationalDashboard, /Currently unavailable/);
+    assert.match(internationalDashboard, /href="\/international\/map" class="action-tile"/);
     internationalEnv.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED = 'true';
     internationalEnv.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED = 'true';
     internationalDashboard = await (await call('/international/dashboard')).text();
-    for (const kind of ['information', 'activities', 'calendar', 'map']) {
+    for (const kind of ['information', 'activities', 'calendar']) {
       assert.match(internationalDashboard, new RegExp(`href="/international-student/content-view\\?kind=${kind}"`));
     }
+    assert.match(internationalDashboard, /href="\/international\/map"/);
     assert.match(internationalDashboard, /href="\/international-student\/"/);
     const settingsPage = await call('/international/settings');
     assert.equal(settingsPage.status, 200);
@@ -303,8 +309,8 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.match(studentSettings, /id="languageSwitcher"/);
     assert.doesNotMatch(studentSettings, /href="\/international-school\/parent-links"/);
     internationalEnv.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED = 'false';
-    assert.equal((await call('/international/map')).status, 403);
-    assert.equal((await call('/international/map-image')).status, 403);
+    assert.equal((await call('/international/map')).status, 200);
+    assert.equal((await call('/international/map-image')).status, 200);
     user.internationalRoles = ['teacher'];
     assert.equal((await call('/international/school')).headers.get('location'), '/international/dashboard');
     user = { id: 'teacher-fixture', roles: ['Teacher'], internationalRoles: ['lead-teacher'], is_active: true };
@@ -324,6 +330,7 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.equal((await call('/launchpad/apps/international-app')).status, 403);
     assert.equal((await call('/international/school')).status, 403);
     assert.equal((await call('/international/dashboard')).status, 403);
+    assert.equal((await call('/international/map')).status, 403);
     modules[1].is_active = false;
     user = { id: 'admin-fixture', roles: ['ADMIN'], internationalRoles: [], is_active: true };
     assert.equal((await call('/international/school')).status, 403);

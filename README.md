@@ -4569,10 +4569,10 @@ the existing parent and student pages. The user confirmed the original map is
 current on 12 December 2026. The app serves the map through authenticated
 routes, not its public static directory, and it can be opened for zooming.
 The map asset is also in this public Git repository, as it was in the original
-International repository, so the file itself is not confidential. In the test project this requires the respective parent or student access
-flags. A parent needs a verified Firebase sign-in and active
-parent link; a student needs an active Core student account and matching active
-International identity links. These checks and the content read occur on each
+International repository, so the file itself is not confidential. In the test project audience content requires the respective parent or student access
+flags. To read audience content, a parent needs a verified Firebase sign-in and
+active parent link; a student needs an active Core student account and matching
+active International identity links. These checks and the content read occur on each
 request. Only translations reviewed against the current English source are
 shown; other languages fall back to English, without exposing drafts or review
 metadata. This audience feature has automated tests but has not been validated
@@ -4583,7 +4583,11 @@ content and map for the live project. They require the corresponding live
 student or parent access flags and do not enable those access paths. Staff
 should review the live English content before it is shown to users. Neither
 live audience flag has been enabled or verified in production; activation
-requires explicit approval and end-to-end testing.
+requires explicit approval and end-to-end testing. The school map is available
+separately from these content flags to active school users assigned the
+International app and to verified parent accounts. An administrator can open
+the map in Parent View without selecting a parent; it contains no parent data.
+Reports and other audience content remain subject to their own access checks.
 
 On 12 December 2026, an isolated staging ADMIN session tested synthetic
 Information, Activities and Calendar entries against test Firestore. Content

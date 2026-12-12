@@ -75,9 +75,12 @@ test('Parent View rechecks admin and parent access, records reads, and fails clo
     assert.match(html, /id="parent-dashboard-tiles"/);
     assert.match(html, /id="parent-load-reports" type="button" disabled/);
     assert.match(html, /data-parent-content="information" disabled/);
+    assert.match(html, /data-parent-content="map" >/);
+    assert.equal((await fetch(`${base}/shared-map`)).status, 200);
     assert.doesNotMatch(html, /src="\/international-parent\/signin\.js"/);
     user = { id: 'lead-1', roles: ['Teacher'], is_active: true };
     assert.equal((await fetch(`${base}/`)).status, 403);
+    assert.equal((await fetch(`${base}/shared-map`)).status, 403);
     assert.equal((await select()).status, 403);
     user = { id: 'admin-1', roles: ['ADMIN'], is_active: true };
     let response = await select();
@@ -135,12 +138,19 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
     'parent-account', 'parent-dashboard-tiles', 'parent-dashboard-status', 'parent-report-view',
     'parent-reports', 'parent-report-list', 'parent-settings', 'parent-email-display', 'parent-signout',
     'parent-verification', 'parent-send-verification', 'parent-check-verification', 'parent-load-reports',
-    'parent-open-settings', 'parent-close-settings', 'parent-reports-back', 'audience-content'];
+    'parent-open-settings', 'parent-close-settings', 'parent-reports-back', 'audience-content',
+    'audience-content-kind', 'audience-content-heading', 'audience-content-form', 'parent-content-back'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
   nodes['parent-preview-form'].button = element();
   nodes['parent-preview-email'].value = 'parent@example.test';
-  const contentButtons = [element(), element()];
+  nodes['audience-content-kind'].dispatchEvent = () => {};
+  nodes['audience-content-form'].requestSubmit = () => { nodes['audience-content-form'].submitted = true; };
+  const contentButtons = [element(), element(), element()];
+  contentButtons.forEach(button => { button.dataset = { parentContent: 'information' }; });
+  contentButtons[2].dataset.parentContent = 'map';
+  nodes['parent-dashboard-tiles'].dataset = { contentEnabled: 'true' };
   contentButtons.forEach(button => { button.disabled = true; });
+  contentButtons[2].disabled = false;
   const document = {
     getElementById: id => nodes[id] || null,
     querySelectorAll: () => contentButtons,
@@ -155,13 +165,17 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-report-render.js'), 'utf8'), { document, window });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-view.js'), 'utf8'), {
-    document, window, fetch: async (url) => {
+    document, window, Event: class {}, fetch: async (url) => {
       requests.push(url);
       return { ok: true, json: async () => url.endsWith('/select')
         ? { token: 'a'.repeat(64), email: 'parent@example.test', verified }
         : { reports: [{ studentName: '<Student>', month: 'March', year: 2026, report: '<script>text</script>' }] } };
     }
   });
+  contentButtons[2].events.click();
+  assert.equal(nodes['audience-content-kind'].value, 'map');
+  assert.equal(nodes['audience-content-form'].submitted, true);
+  nodes['parent-content-back'].events.click();
   await nodes['parent-preview-form'].events.submit({ preventDefault() {} });
   assert.equal(nodes['parent-preview-select'].hidden, true);
   assert.equal(nodes['parent-account'].hidden, false);
@@ -176,7 +190,8 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
   verified = false;
   await nodes['parent-preview-form'].events.submit({ preventDefault() {} });
   assert.equal(nodes['parent-load-reports'].disabled, true);
-  assert.ok(contentButtons.every(button => button.disabled));
+  assert.ok(contentButtons.slice(0, 2).every(button => button.disabled));
+  assert.equal(contentButtons[2].disabled, false);
 });
 
 test('International homepage offers school and parent sign-in without bypassing parent feature gates', async () => {
@@ -314,9 +329,13 @@ test('parent dashboard requires email verification for reports and returns to si
     dataset: { parentContent: 'information' },
     addEventListener(name, callback) { this[name] = callback; }
   };
+  const mapButton = {
+    dataset: { parentContent: 'map' },
+    addEventListener(name, callback) { this[name] = callback; }
+  };
   const document = {
     body: { classList: { toggle(name, value) { classes.set(name, value); } } },
-    querySelectorAll: () => [contentButton],
+    querySelectorAll: () => [contentButton, mapButton],
     getElementById(id) {
       if (!nodes.has(id)) nodes.set(id, {
         value: '', hidden: false, disabled: false, textContent: '', dataset: { live: 'true' },
@@ -331,6 +350,7 @@ test('parent dashboard requires email verification for reports and returns to si
     .replace(/import[\s\S]*?from 'https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.0\/firebase-app\.js';/, '')
     .replace(/import[\s\S]*?from 'https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.0\/firebase-auth\.js';/, '');
   const parentUser = { email: 'parent@example.org', emailVerified: false, getIdToken: async () => 'fixture-token' };
+  document.getElementById('parent-dashboard-tiles').dataset.contentEnabled = 'false';
   const context = {
     document, window: { createInternationalContentViewer: () => ({ reset() {} }) },
     Event: class {}, initializeApp: () => ({}), getAuth: () => ({}),
@@ -349,11 +369,16 @@ test('parent dashboard requires email verification for reports and returns to si
   assert.equal(nodes.get('parent-verification').hidden, false);
   assert.equal(nodes.get('parent-load-reports').hidden, true);
   assert.equal(contentButton.disabled, true);
+  assert.equal(mapButton.disabled, true);
   await nodes.get('parent-check-verification').click();
   assert.equal(nodes.get('parent-verification').hidden, true);
   assert.equal(nodes.get('parent-load-reports').hidden, false);
   assert.equal(classes.get('international-parent-signed-in'), true);
   assert.equal(nodes.get('audience-content').hidden, true);
+  assert.equal(contentButton.disabled, true);
+  assert.equal(mapButton.disabled, false);
+  document.getElementById('parent-dashboard-tiles').dataset.contentEnabled = 'true';
+  await nodes.get('parent-check-verification').click();
   contentButton.click();
   assert.equal(nodes.get('parent-dashboard-tiles').hidden, true);
   assert.equal(nodes.get('audience-content').hidden, false);
@@ -618,6 +643,7 @@ test('International content endpoints enforce audience authentication and featur
     linked = false;
     assert.equal((await get(parentUrl, 'token')).status, 403);
     assert.equal((await get(studentUrl)).status, 403);
+    assert.equal((await get(`${root}/parent/shared-map`, 'token')).status, 200);
     assert.equal((await get(`${root}/parent/map`, 'token')).status, 403);
     assert.equal((await get(`${root}/student/map`)).status, 403);
     linked = true;
@@ -691,6 +717,8 @@ test('live International audience content requires independent flags and active 
   try {
     assert.equal((await get(parentUrl, 'token')).status, 503);
     assert.equal((await get(studentUrl)).status, 503);
+    assert.equal((await get(`${root}/parent/shared-map`)).status, 401);
+    assert.equal((await get(`${root}/parent/shared-map`, 'token')).status, 200);
     assert.doesNotMatch(await (await get(`${root}/student/`)).text(), /id="audience-content-form"/);
     env.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED = 'true';
     assert.deepEqual(await (await get(studentUrl)).json(), result);
@@ -711,6 +739,7 @@ test('live International audience content requires independent flags and active 
     linked = true;
     parentUser = { ...parent, email_verified: false };
     assert.equal((await get(parentUrl, 'token')).status, 403);
+    assert.equal((await get(`${root}/parent/shared-map`, 'token')).status, 403);
     eligible = false;
     assert.equal((await get(studentUrl)).status, 403);
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
@@ -779,11 +808,13 @@ test('International map viewer uses authenticated requests and revokes images on
   };
   const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-audience-content.js'), 'utf8');
   vm.runInNewContext(script, { document, window, fetch, URL, encodeURIComponent });
-  const viewer = window.createInternationalContentViewer({ baseUrl: '/parent', authorization: async () => 'token' });
+  const viewer = window.createInternationalContentViewer({
+    baseUrl: () => '/parent', sharedMapUrl: '/parent/shared-map', authorization: async () => 'token'
+  });
   const response = { ok: true, blob: async () => ({ type: 'image/jpeg' }) };
   const first = form.submit({ preventDefault() {} });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(requested.url, '/parent/map');
+  assert.equal(requested.url, '/parent/shared-map');
   assert.equal(requested.options.headers.Authorization, 'Bearer token');
   assert.equal(requested.options.credentials, 'omit');
   resolveFetch(response);

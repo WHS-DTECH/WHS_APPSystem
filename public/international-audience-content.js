@@ -1,6 +1,6 @@
 'use strict';
 
-window.createInternationalContentViewer = ({ baseUrl, authorization }) => {
+window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUrl }) => {
   const form = document.getElementById('audience-content-form');
   const kind = document.getElementById('audience-content-kind');
   const language = document.getElementById('audience-content-language');
@@ -39,8 +39,9 @@ window.createInternationalContentViewer = ({ baseUrl, authorization }) => {
     try {
       const headers = authorization ? { Authorization: `Bearer ${await authorization()}` } : {};
       if (request !== version) return;
-      const url = selectedKind === 'map' ? `${baseUrl}/map` :
-        `${baseUrl}/content/${encodeURIComponent(selectedKind)}?language=${encodeURIComponent(selectedLanguage)}`;
+      const base = typeof baseUrl === 'function' ? baseUrl() : baseUrl;
+      const url = selectedKind === 'map' ? (sharedMapUrl || `${base}/map`) :
+        `${base}/content/${encodeURIComponent(selectedKind)}?language=${encodeURIComponent(selectedLanguage)}`;
       const response = await fetch(url, {
         headers, credentials: authorization ? 'omit' : 'same-origin', cache: 'no-store'
       });

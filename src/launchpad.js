@@ -178,9 +178,6 @@ function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, p
           env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true'
       });
       if (page === 'map' || page === 'map-image') {
-        if (!staff || !live || env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED !== 'true') {
-          return res.status(403).render('error', { title: 'App access denied', message: 'The school map is not available for this account.' });
-        }
         if (page === 'map-image') return res.sendFile(path.join(__dirname, 'international-school-map.jpg'));
         return res.render('international-map');
       }
