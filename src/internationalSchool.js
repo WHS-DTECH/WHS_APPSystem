@@ -25,7 +25,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International school access is not available.' });
     }
     if (!req.user?.id || req.user.is_active === false) {
-      if (!req.user && req.method === 'GET' && ['/parent-links', '/reports-view', '/student-identity', '/content-view'].includes(req.path)) {
+      if (!req.user && req.method === 'GET' && ['/parent-links', '/reports-view', '/student-identity', '/content-view', '/students-view'].includes(req.path)) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -54,10 +54,38 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
   router.get('/reports-view', (req, res) => res.render('international-school-reports', {
     title: 'International reports (test)', activeRole: 'Teacher',
     periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED === 'true',
-    contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_ENABLED === 'true'
+    contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_ENABLED === 'true',
+    studentDirectoryEnabled: env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED === 'true'
   }));
   router.get('/reports-view.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
+  router.get('/students-view', (req, res) => {
+    if (env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International student overview is not available.' });
+    }
+    return res.render('international-school-students', {
+      title: 'International students (test)', activeRole: 'Teacher',
+      identityReviewEnabled: env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED === 'true'
+    });
+  });
+  router.get('/students-view.js', (req, res) => {
+    if (env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International student overview is not available.' });
+    }
+    return res.sendFile(path.join(__dirname, '..', 'public', 'international-school-students.js'));
+  });
+  router.get('/students', async (req, res) => {
+    if (env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International student overview is not available.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      return res.json({ students: await firebase.students() });
+    } catch (error) {
+      console.error('[international-school] Unable to load students.');
+      return res.status(503).json({ error: 'International students are temporarily unavailable.' });
+    }
+  });
   router.get('/content-view', (req, res) => {
     if (env.INTERNATIONAL_CONTENT_REVIEW_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International content review is not available.' });

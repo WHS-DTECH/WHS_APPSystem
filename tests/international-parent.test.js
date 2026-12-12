@@ -8,7 +8,7 @@ const express = require('express');
 const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
-const { readAudienceContent } = require('../src/internationalParent');
+const { readAudienceContent, readInternationalStudents } = require('../src/internationalParent');
 
 async function withRouter(options, run) {
   const app = express();
@@ -28,6 +28,76 @@ async function withRouter(options, run) {
 const parent = { uid: 'parent-1', email: 'parent@example.org', email_verified: true };
 const enabled = { INTERNATIONAL_PARENT_API_ENABLED: 'true' };
 const get = (url, token) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('International student overview projects only student identity fields', async () => {
+  const docs = [
+    { id: 'student-b', exists: true, data: () => ({ name: 'Zoe', role: 'student', isActive: false,
+      email: 'z@example.org', password: 'never expose', privateNotes: 'private' }) },
+    { id: 'student-a', exists: true, data: () => ({ name: 'Alex', role: 'student', isActive: true,
+      email: 'a@example.org', password: 'never expose' }) },
+    { id: 'other', exists: true, data: () => ({ name: 'Other', role: 'parent' }) }
+  ];
+  const db = { collection: (name) => {
+    assert.equal(name, 'users');
+    return { where: (field, operator, value) => {
+      assert.deepEqual([field, operator, value], ['role', '==', 'student']);
+      return { select: (...fields) => {
+        assert.deepEqual(fields, ['name', 'email', 'role', 'isActive']);
+        return { get: async () => ({ docs }) };
+      } };
+    } };
+  } };
+  assert.deepEqual(await readInternationalStudents(db), [
+    { uid: 'student-a', name: 'Alex', email: 'a@example.org', isActive: true },
+    { uid: 'student-b', name: 'Zoe', email: 'z@example.org', isActive: false }
+  ]);
+});
+
+test('International student overview requires current authorised staff and its feature flag', async () => {
+  const env = {
+    INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_STUDENT_DIRECTORY_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
+  };
+  let user = { id: 'staff-1', is_active: true };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env, authorise: async () => roles, service: { students: async () => [
+      { uid: 'one', name: 'Test Student', email: null, isActive: true }
+    ] }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const root = `http://127.0.0.1:${server.address().port}/international-school`;
+  try {
+    for (const role of [{ roles: ['ADMIN'], module_roles: [] },
+      { roles: [], module_roles: ['lead-teacher'] }, { roles: [], module_roles: ['teacher'] }]) {
+      roles = role;
+      assert.equal((await get(`${root}/students`)).status, 200);
+      assert.match(await (await get(`${root}/students-view`)).text(), /id="students-list"/);
+      assert.equal((await get(`${root}/students-view.js`)).status, 200);
+    }
+    assert.match(await (await get(`${root}/reports-view`)).text(), /\/international-school\/students-view/);
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await get(`${root}/students`)).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    user = null;
+    assert.equal((await get(`${root}/students`)).status, 401);
+    user = { id: 'staff-1', is_active: true };
+    env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED = 'false';
+    assert.equal((await get(`${root}/students`)).status, 503);
+    assert.doesNotMatch(await (await get(`${root}/reports-view`)).text(), /\/international-school\/students-view/);
+    env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED = 'true';
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
+    assert.equal((await get(`${root}/students`)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
 
 test('International audience content requires active links and exposes only reviewed translations', async () => {
   const core = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
