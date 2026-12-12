@@ -20,9 +20,9 @@
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
       <% const tiles = [
-        { title: 'Information', description: 'Details and useful resources', icon: 'info', href: staff ? '/international-school/content-view?kind=information' : '/international-student/content-view?kind=information', enabled: contentAvailable },
-        { title: 'Events', description: 'Upcoming school trips and gatherings', icon: 'event', href: staff ? '/international-school/content-view?kind=calendar' : '/international-student/content-view?kind=calendar', enabled: contentAvailable },
-        { title: 'Activities', description: 'Local community and sport activities', icon: 'explore', href: staff ? '/international-school/content-view?kind=activities' : '/international-student/content-view?kind=activities', enabled: contentAvailable },
+        { title: 'Information', description: 'Details and useful resources', icon: 'info', href: staffContentAvailable ? '/international-school/content-view?kind=information' : '/international/content-view?kind=information', enabled: contentAvailable },
+        { title: 'Events', description: 'Upcoming school trips and gatherings', icon: 'event', href: staffContentAvailable ? '/international-school/content-view?kind=calendar' : '/international/content-view?kind=calendar', enabled: contentAvailable },
+        { title: 'Activities', description: 'Local community and sport activities', icon: 'explore', href: staffContentAvailable ? '/international-school/content-view?kind=activities' : '/international/content-view?kind=activities', enabled: contentAvailable },
         { title: 'Map', description: 'A map of the school grounds', icon: 'map', href: '/international/map', enabled: true },
         { title: 'Monthly Reports', description: staff ? 'Review monthly reports' : 'Submit and review monthly reports', icon: 'description', href: staff ? '/international-school/reports-view' : '/international-student/', enabled: reportsAvailable }
       ]; %>

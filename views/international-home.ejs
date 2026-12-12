@@ -79,7 +79,7 @@
         <% if (parentPreview) { %>
           <section id="parent-preview-select" class="bg-white border border-outline-variant rounded-xl p-6 mb-6">
             <h2 class="text-xl font-bold text-primary">Parent View</h2>
-            <p>Read-only view. Access is recorded. Select a parent to view their information and reports.</p>
+            <p>Read-only view. Access is recorded. Select a parent to view their reports.</p>
             <form id="parent-preview-form">
               <label for="parent-preview-email">Parent email address</label>
               <input id="parent-preview-email" type="email" maxlength="254" required>
@@ -95,7 +95,7 @@
             { title: 'Activities', description: 'Local community and sport activities', icon: 'explore', kind: 'activities' },
             { title: 'Map', description: 'A map of the school grounds', icon: 'map', kind: 'map' }
           ]) { %>
-            <button type="button" class="action-tile" data-parent-content="<%= tile.kind %>" <%= (tile.kind === 'map' || (contentEnabled && !parentPreview)) ? '' : 'disabled' %>>
+            <button type="button" class="action-tile" data-parent-content="<%= tile.kind %>" <%= (tile.kind === 'map' || contentEnabled) ? '' : 'disabled' %>>
               <span class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined"><%= tile.icon %></span></span>
               <span class="text-lg md:text-headline-md font-bold text-primary"><%= tile.title %></span>
               <span class="text-xs md:text-label-md"><%= tile.description %></span>

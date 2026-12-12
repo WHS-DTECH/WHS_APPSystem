@@ -134,6 +134,8 @@ app.get('/international/dashboard', createInternationalSchoolLaunch({ page: 'das
 app.get('/international/settings', createInternationalSchoolLaunch({ page: 'settings' }));
 app.get('/international/map', createInternationalSchoolLaunch({ page: 'map' }));
 app.get('/international/map-image', createInternationalSchoolLaunch({ page: 'map-image' }));
+app.get('/international/content-view', createInternationalSchoolLaunch({ page: 'content-view' }));
+app.get('/international/content/:kind', createInternationalSchoolLaunch({ page: 'shared-content' }));
 const { faults: faultReports, helpdesk } = createHelpdeskRouters();
 app.use('/faults', faultReports);
 app.use(createModuleAccessGuard());
