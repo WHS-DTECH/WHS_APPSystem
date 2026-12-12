@@ -38,6 +38,7 @@ let busy = false;
 const contentPanel = document.getElementById('audience-content');
 const contentViewer = contentPanel ? window.createInternationalContentViewer({
   baseUrl: '/international-parent',
+  sharedMapUrl: '/international-parent/shared-map',
   authorization: async () => {
     if (!user || !user.emailVerified) throw new Error('Verified parent sign-in required.');
     return user.getIdToken(true);
@@ -75,7 +76,8 @@ function showAccount() {
     document.body.classList.toggle('international-parent-signed-in', Boolean(user));
     (user ? dashboardStatus : loginStatus).append(status);
     for (const button of parentContentButtons) {
-      button.disabled = !user || user.emailVerified !== true || !contentPanel;
+      button.disabled = !user || user.emailVerified !== true || !contentPanel ||
+        (button.dataset.parentContent !== 'map' && dashboardTiles.dataset.contentEnabled !== 'true');
     }
   }
   emailDisplay.textContent = user ? `Signed in: ${user.email}` : '';

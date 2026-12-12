@@ -30,6 +30,8 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
       contentEnabled: env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED === 'true'
     });
   });
+  router.get('/shared-map', (req, res) =>
+    res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false }));
   router.post('/select', async (req, res) => {
     if (!req.is('application/json') || (req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin')) {
       return res.status(403).json({ error: 'Parent selection requires a same-origin request.' });

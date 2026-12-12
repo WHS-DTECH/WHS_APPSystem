@@ -17,7 +17,9 @@
   output.setAttribute('role', 'status');
   dashboardStatus.append(output);
   let baseUrl;
-  let viewer;
+  const viewer = content ? window.createInternationalContentViewer({
+    baseUrl: () => baseUrl, sharedMapUrl: '/international-parent-view/shared-map'
+  }) : null;
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -43,12 +45,15 @@
       document.getElementById('parent-check-verification').hidden = true;
       document.getElementById('parent-load-reports').disabled = !result.verified;
       if (!result.verified) {
-        for (const button of document.querySelectorAll('[data-parent-content]')) button.disabled = true;
-        output.textContent = 'This parent email is not verified; reports and content are unavailable.';
-      } else if (content) {
-        for (const button of document.querySelectorAll('[data-parent-content]')) button.disabled = false;
+        for (const button of document.querySelectorAll('[data-parent-content]')) {
+          button.disabled = button.dataset.parentContent !== 'map';
+        }
+        output.textContent = 'This parent email is not verified; reports and other content are unavailable.';
+      } else {
+        for (const button of document.querySelectorAll('[data-parent-content]')) {
+          button.disabled = button.dataset.parentContent !== 'map' && tiles.dataset.contentEnabled !== 'true';
+        }
       }
-      if (content) viewer = window.createInternationalContentViewer({ baseUrl });
       select.hidden = true;
       account.hidden = false;
       document.body.classList.add('international-parent-signed-in');
