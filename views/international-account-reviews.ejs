@@ -1,11 +1,11 @@
 <%- include('partials/header') %>
 
 <section class="page-title">
-  <p class="eyebrow">International &middot; Test project only</p>
+  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
   <h1>Accounts for teacher review</h1>
   <p>Review the listed accounts and save a decision for follow-up. Decisions do not change logins, passwords or student links.</p>
-  <p>This page does not connect to the live International database.</p>
-  <p><a href="/international-school/reports-view">Return to International reports</a></p>
+  <% if (!live) { %><p>This page does not connect to the live International database.</p><% } %>
+  <p><a href="/">Return to Global Control</a></p>
 </section>
 <section class="panel">
   <button class="button" type="button" id="load-account-reviews">Load accounts</button>

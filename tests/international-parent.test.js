@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const express = require('express');
 const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
+const { createLiveAccountReviewRouter, createLiveAccountReviewService } = require('../src/internationalAccountReview');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
 const { readAudienceContent, readAudienceAccess, readInternationalStudents, readReportingTracker,
   readAccountReviewQueue, changeAccountReview } = require('../src/internationalParent');
@@ -1894,6 +1895,121 @@ test('account review routes require International staff, test project and explic
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('live account review is isolated, authorizes every route and remains explicitly disabled', async () => {
+  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true' };
+  let user = { id: 'staff-a' };
+  let role = { roles: [], module_roles: ['teacher'] };
+  let accessFailure = false;
+  const calls = [];
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createLiveAccountReviewRouter({
+    env, authorise: async () => {
+      if (accessFailure) throw new Error('private');
+      return role;
+    }, service: {
+      accountReviewQueue: async () => { calls.push('read'); return []; },
+      changeAccountReview: async (...args) => { calls.push(args); }
+    }
+  }));
+  app.use('/international-school', (req, res) => res.status(418).end());
+  const server = await new Promise((resolve) => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const body = { uid: 'account-a', decision: 'other', revision: 'a'.repeat(64), confirmed: true };
+  const post = (url, data = body) => fetch(base + url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+  });
+  try {
+    const page = await fetch(`${base}/account-reviews`);
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(await page.text(), /Test project only/);
+    assert.equal(page.headers.get('cache-control'), 'no-store');
+    assert.equal((await fetch(`${base}/account-reviews.js`)).status, 200);
+    assert.equal((await fetch(`${base}/account-review-queue`)).status, 200);
+    assert.equal((await post('/account-review-decision', { ...body, confirmed: false })).status, 400);
+    assert.equal((await post('/account-review-decision')).status, 200);
+    assert.deepEqual(calls, ['read', ['account-a', 'other', 'a'.repeat(64), 'staff-a']]);
+    for (const blocked of [{ roles: [], module_roles: ['technician'] },
+      { roles: [], module_roles: ['student'] }, null]) {
+      role = blocked;
+      assert.equal((await fetch(`${base}/account-review-queue/`)).status, 403);
+      assert.equal((await post('/account-review-decision/')).status, 403);
+    }
+    role = { roles: [], module_roles: ['lead-teacher'] };
+    assert.equal((await fetch(`${base}/account-review-queue`)).status, 200);
+    user = null;
+    assert.equal((await fetch(`${base}/account-reviews`, { redirect: 'manual' })).status, 302);
+    assert.equal((await fetch(`${base}/account-review-queue`)).status, 401);
+    user = { id: 'staff-a', is_active: false };
+    assert.equal((await fetch(`${base}/account-review-queue`)).status, 401);
+    user = { id: 'staff-a' };
+    accessFailure = true;
+    assert.equal((await fetch(`${base}/account-review-queue`)).status, 503);
+    accessFailure = false;
+    assert.equal((await fetch(`${base}/reports`)).status, 418);
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
+    assert.equal((await fetch(`${base}/account-review-queue`)).status, 418);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('live account review service refuses missing or non-live credentials', () => {
+  assert.throws(() => createLiveAccountReviewService({}));
+  assert.throws(() => createLiveAccountReviewService({
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
+    INTERNATIONAL_ACCOUNT_REVIEW_SERVICE_ACCOUNT: JSON.stringify({
+      project_id: 'whs-international-test', client_email: 'test@whs-international-test.iam.gserviceaccount.com', private_key: 'unused'
+    })
+  }), /does not match/);
+  assert.throws(() => createLiveAccountReviewService({
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
+    INTERNATIONAL_ACCOUNT_REVIEW_SERVICE_ACCOUNT: JSON.stringify({
+      project_id: 'whsinternational', client_email: 'test@other.iam.gserviceaccount.com', private_key: 'unused'
+    })
+  }), /does not match/);
+});
+
+test('live review routing preserves the separate test review and blocks live reports', async () => {
+  const env = {
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'false',
+    INTERNATIONAL_ACCOUNT_REVIEW_ENABLED: 'true', INTERNATIONAL_SCHOOL_API_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
+  };
+  const app = express();
+  app.use((req, res, next) => { req.user = { id: 'staff-a' }; next(); });
+  const authorise = async () => ({ roles: [], module_roles: ['teacher'] });
+  app.use('/international-school', createLiveAccountReviewRouter({
+    env, authorise, service: { accountReviewQueue: async () => ['live'] }
+  }), createInternationalSchoolRouter({
+    env, authorise, service: { accountReviewQueue: async () => ['test'] }
+  }));
+  const server = await new Promise((resolve) => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  try {
+    assert.deepEqual(await (await fetch(`${base}/account-review-queue`)).json(), { accounts: ['test'] });
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'true';
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
+    assert.deepEqual(await (await fetch(`${base}/account-review-queue`)).json(), { accounts: ['live'] });
+    assert.equal((await fetch(`${base}/reports`)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('dashboard shows the review link only when it is available to the user', async () => {
+  const render = (accountReviewAvailable) => require('ejs').renderFile(
+    path.join(__dirname, '..', 'views', 'dashboard.ejs'), {
+      title: 'Dashboard', currentUser: { display_name: 'Staff' }, activeRole: 'Teacher',
+      isAdmin: false, modules: [], accountReviewAvailable
+    });
+  assert.match(await render(true), /href="\/international-school\/account-reviews"/);
+  assert.doesNotMatch(await render(false), /href="\/international-school\/account-reviews"/);
 });
 
 test('account review page displays queued details as text and saves a selected decision', async () => {

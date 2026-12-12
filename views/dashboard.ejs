@@ -6,6 +6,14 @@
   <p class="role-line">Viewing as <strong><%= activeRole %></strong></p>
 </section>
 
+<% if (typeof accountReviewAvailable !== 'undefined' && accountReviewAvailable) { %>
+  <section class="panel">
+    <h2>International account review</h2>
+    <p>Review accounts awaiting a teacher decision.</p>
+    <a class="button" href="/international-school/account-reviews">Open account review</a>
+  </section>
+<% } %>
+
 <% if (isAdmin && activeRole === 'ADMIN') { %>
   <% const moduleByKey = Object.fromEntries(modules.map((module) => [module.module_key, module])); %>
   <section class="admin-dashboard" aria-label="Administrator controls">
