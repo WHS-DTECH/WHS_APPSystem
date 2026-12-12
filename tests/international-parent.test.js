@@ -1,9 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
+const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
 
@@ -25,6 +27,148 @@ async function withRouter(options, run) {
 const parent = { uid: 'parent-1', email: 'parent@example.org', email_verified: true };
 const enabled = { INTERNATIONAL_PARENT_API_ENABLED: 'true' };
 const get = (url, token) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('International content review projects only page fields and handles missing translations', async () => {
+  const documents = {
+    information_page: { paragraphs: [{ id: 'one', title: '<title>', text: 'English',
+      secret: 'not returned', translations: { de: { title: 'Titel', text: 'Text', secret: 'hidden' },
+        fr: { title: 'Titre' } } }], secret: 'not returned' },
+    activity_page: { paragraphs: [] },
+    calendar_page: { events: [
+      { title: 'Later', text: 'Details', start: '2026-12-13T10:00', end: null },
+      { title: 'Earlier', text: 'Details', start: '2026-12-12T10:00', end: null }
+    ] }
+  };
+  const db = { collection: (name) => {
+    assert.equal(name, 'app_content');
+    return { doc: (id) => ({ get: async () => ({
+      exists: Object.hasOwn(documents, id), data: () => documents[id]
+    }) }) };
+  } };
+  assert.deepEqual(await readInternationalContent(db, 'information'), [{
+    title: '<title>', text: 'English', translations: {
+      de: { title: 'Titel', text: 'Text', incomplete: false },
+      fr: { title: 'Titre', text: 'English', incomplete: true }
+    }
+  }]);
+  assert.deepEqual(await readInternationalContent(db, 'activities'), []);
+  assert.deepEqual(await readInternationalContent(db, 'calendar'), [{
+    title: 'Earlier', text: 'Details', start: '2026-12-12T10:00', end: null, translations: {}
+  }, {
+    title: 'Later', text: 'Details', start: '2026-12-13T10:00', end: null, translations: {}
+  }]);
+  delete documents.activity_page;
+  assert.deepEqual(await readInternationalContent(db, 'activities'), []);
+  await assert.rejects(readInternationalContent(db, '__proto__'), /Invalid International content type/);
+  documents.activity_page = { paragraphs: [{ title: 'Invalid', text: 42 }] };
+  await assert.rejects(readInternationalContent(db, 'activities'), /Invalid International content entry/);
+  documents.information_page.paragraphs[0].translations.de.text = {};
+  await assert.rejects(readInternationalContent(db, 'information'), /Invalid International translation/);
+});
+
+test('International content preview requires current authorised staff and isolated test flags', async () => {
+  const env = { INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_CONTENT_REVIEW_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test' };
+  let user = { id: 'staff-1', is_active: true };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let calls = 0;
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env, authorise: async () => roles,
+    service: { content: async (kind) => { calls += 1; return [{ title: kind, text: 'Test', translations: {} }]; } }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  try {
+    for (const role of [{ roles: [], module_roles: ['teacher'] }, { roles: [], module_roles: ['lead-teacher'] },
+      { roles: ['ADMIN'], module_roles: [] }]) {
+      roles = role;
+      assert.equal((await fetch(`${base}/content-view`)).status, 200);
+      assert.equal((await fetch(`${base}/content-view.js`)).status, 200);
+      for (const kind of ['information', 'activities', 'calendar']) {
+        const response = await fetch(`${base}/content/${kind}`);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.equal((await response.json()).entries[0].title, kind);
+      }
+    }
+    assert.equal((await fetch(`${base}/content/other`)).status, 400);
+    const beforeDenials = calls;
+    for (const denied of [['technician'], ['student'], []]) {
+      roles = { roles: [], module_roles: denied };
+      assert.equal((await fetch(`${base}/content/information`)).status, 403);
+      assert.equal((await fetch(`${base}/content-view`)).status, 403);
+    }
+    roles = { roles: [], module_roles: ['teacher'] };
+    user = null;
+    assert.equal((await fetch(`${base}/content-view`, { redirect: 'manual' })).status, 302);
+    assert.equal((await fetch(`${base}/content/information`)).status, 401);
+    user = { id: 'staff-1', is_active: false };
+    assert.equal((await fetch(`${base}/content/information`)).status, 401);
+    user = { id: 'staff-1', is_active: true };
+    env.INTERNATIONAL_CONTENT_REVIEW_ENABLED = 'false';
+    assert.equal((await fetch(`${base}/content/information`)).status, 503);
+    assert.equal((await fetch(`${base}/content-view`)).status, 503);
+    assert.equal((await fetch(`${base}/content-view.js`)).status, 503);
+    env.INTERNATIONAL_CONTENT_REVIEW_ENABLED = 'true';
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
+    assert.equal((await fetch(`${base}/content/information`)).status, 503);
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whs-international-test';
+    env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
+    assert.equal((await fetch(`${base}/content/information`)).status, 503);
+    assert.equal(calls, beforeDenials);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('International content preview renders saved translations and fallback as text', async () => {
+  function element() {
+    return {
+      children: [], textContent: '', disabled: false,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; }
+    };
+  }
+  const form = element();
+  const button = element();
+  form.querySelector = () => button;
+  form.addEventListener = (name, listener) => { assert.equal(name, 'submit'); form.submit = listener; };
+  const nodes = {
+    'content-form': form, 'content-kind': { value: 'information' },
+    'content-language': { value: 'fr' }, 'content-status': element(), 'content-list': element()
+  };
+  let response = { ok: true, json: async () => ({ entries: [{
+    title: '<script>unsafe</script>', text: 'English', translations: {}
+  }, {
+    title: 'English title', text: 'English body',
+    translations: { fr: { title: 'Titre', text: 'English body', incomplete: true } }
+  }] }) };
+  const document = {
+    getElementById: (id) => nodes[id],
+    createElement: element,
+    createDocumentFragment: element
+  };
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-content.js'), 'utf8');
+  vm.runInNewContext(script, { document, fetch: async () => response });
+  await form.submit({ preventDefault() {} });
+  const articles = nodes['content-list'].children[0].children;
+  assert.equal(articles[0].children[0].textContent, '<script>unsafe</script>');
+  assert.match(articles[0].children[1].textContent, /English is shown/);
+  assert.equal(articles[1].children[0].textContent, 'Titre');
+  assert.match(articles[1].children[1].textContent, /English is shown/);
+  assert.equal(nodes['content-status'].textContent, 'Loaded 2 test item(s).');
+  assert.equal(nodes['content-kind'].disabled, false);
+  response = { ok: false, status: 503 };
+  await form.submit({ preventDefault() {} });
+  assert.match(nodes['content-status'].textContent, /temporarily unavailable/);
+  assert.equal(nodes['content-list'].children.length, 0);
+});
 
 test('reporting period changes reject stale state and atomically audit without creating drafts', async () => {
   let config = null;

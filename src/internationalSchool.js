@@ -25,7 +25,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International school access is not available.' });
     }
     if (!req.user?.id || req.user.is_active === false) {
-      if (!req.user && req.method === 'GET' && ['/parent-links', '/reports-view', '/student-identity'].includes(req.path)) {
+      if (!req.user && req.method === 'GET' && ['/parent-links', '/reports-view', '/student-identity', '/content-view'].includes(req.path)) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -34,7 +34,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       const user = await authorise(req.user.id, 'international-app');
       if (!user || (!user.roles?.includes('ADMIN') &&
           !user.module_roles?.some((role) => ['lead-teacher', 'teacher'].includes(role)))) {
-        return res.status(403).json({ error: 'Your school account cannot review International reports.' });
+        return res.status(403).json({ error: 'Your school account cannot access International staff tools.' });
       }
       return next();
     } catch (error) {
@@ -53,10 +53,40 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
   });
   router.get('/reports-view', (req, res) => res.render('international-school-reports', {
     title: 'International reports (test)', activeRole: 'Teacher',
-    periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED === 'true'
+    periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED === 'true',
+    contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_ENABLED === 'true'
   }));
   router.get('/reports-view.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
+  router.get('/content-view', (req, res) => {
+    if (env.INTERNATIONAL_CONTENT_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International content review is not available.' });
+    }
+    return res.render('international-school-content', {
+      title: 'International content review (test)', activeRole: 'Teacher'
+    });
+  });
+  router.get('/content-view.js', (req, res) => {
+    if (env.INTERNATIONAL_CONTENT_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International content review is not available.' });
+    }
+    return res.sendFile(path.join(__dirname, '..', 'public', 'international-school-content.js'));
+  });
+  router.get('/content/:kind', async (req, res) => {
+    if (env.INTERNATIONAL_CONTENT_REVIEW_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International content review is not available.' });
+    }
+    if (!['information', 'activities', 'calendar'].includes(req.params.kind)) {
+      return res.status(400).json({ error: 'Invalid International content type.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      return res.json({ entries: await firebase.content(req.params.kind) });
+    } catch (error) {
+      console.error('[international-school] Unable to load content.');
+      return res.status(503).json({ error: 'International content is temporarily unavailable.' });
+    }
+  });
   router.get('/reporting-period', async (req, res) => {
     if (env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International reporting period management is not available.' });
