@@ -4435,6 +4435,14 @@ authorised and unauthorised flows, including correction, in isolation before
 enabling; approve any live IAM changes and live configuration separately. This
 feature does not itself enable student or parent access.
 
+On 12 December 2026 a uniquely named fictional student was used to test the
+shared link transaction against the separate test project's real Firestore.
+Approval, inactive correction, denial by the student report reader,
+reapproval and stale-review rejection passed. The test's own student, index
+and audit records were removed and their absence verified. This directly
+tested transaction and reader functions, not a deployed browser session,
+live permissions or the seven teacher review decisions.
+
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
 before publication. This workflow is not implemented or validated; do not send
