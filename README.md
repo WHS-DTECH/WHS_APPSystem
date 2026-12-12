@@ -4296,6 +4296,15 @@ The existing passwords stored in the live database, account resets, reviewed
 identity links, staff access, and a complete International integration remain
 required before any cutover.
 
+On 12 December 2026, the live International Firestore database was configured
+for daily backups with 30-day retention. At that time, no completed snapshot was
+listed; verify a successful backup and its snapshot and expiration times before
+relying on it for recovery. Backups remain in the database's US location,
+include the existing plaintext passwords, and incur storage and restore charges.
+They do not include Firebase Authentication or Firestore Security Rules, which
+require separate recovery arrangements. Do not copy production data into the
+test project.
+
 The experimental `/international-school/reports` endpoint is also disabled by
 default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABLED`
 set to `true`, it rechecks the signed-in school account and permits only Global
