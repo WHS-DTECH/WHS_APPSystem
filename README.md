@@ -4383,8 +4383,8 @@ accounts, and a signed-out request to the queue was denied. Access with a
 signed-in unauthorised school account and live decision saving have not been
 verified.
 
-The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED`
-flag prepares a read-only student identity review for the same authorised
+The `INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED`
+flag enables student identity review for the same authorised
 staff and keyless account. It also requires
 `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true`. It compares an exact school
 email and International Firebase UID with the Core account, current KAMAR
@@ -4398,8 +4398,8 @@ Signed-out lookup was denied. A matching student comparison and a signed-in
 unauthorised school-account check remain unverified. It does not enable
 student reports or external parent access.
 
-The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED`
-flag prepares live student link approvals. It requires both live review flags
+The `INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED`
+flag enables live student link approvals. It requires both live review flags
 above, the separately disabled revocation flag below and the same authorised
 staff. Approval requires a fresh, session-bound
 review, an active Core Student account, a unique complete current KAMAR match,
@@ -4412,8 +4412,8 @@ atomically creates or updates both indexes and creates an audit entry. The exist
 and reports are unchanged. The audit is not tamper-proof against privileged
 Firebase administrators.
 
-The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED`
-flag prepares correction of an existing link after an authorised staff member
+The `INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED`
+flag enables correction of an existing link after an authorised staff member
 reviews the exact pair and explicitly confirms revocation. Both reciprocal
 indexes must agree; Firestore checks the reviewed state and atomically marks
 both indexes inactive and creates an audit entry. The Firebase account, historical
@@ -4426,13 +4426,14 @@ reuse inactive index records; the audit retains the earlier decision.
 Revocation can remain available while approvals are disabled. Revoking a link
 also stops access dependent on that link if student access is later enabled.
 
-Neither live change flag is enabled. On 12 December 2026 a direct project role
+The live change flags were enabled on 12 December 2026 with approval; no
+student link is created merely by enabling them. On that date a direct project role
 lookup showed the dedicated service account has the `internationalAccountReview`
 custom role, whose listed permissions include Firestore read, create and update
 but not delete. Correction no longer requires delete. This role listing does not
 verify effective permissions or conditional/inherited grants. Test complete
-authorised and unauthorised flows, including correction, in isolation before
-enabling; approve any live IAM changes and live configuration separately. This
+authorised and unauthorised flows, including correction, in isolation and
+obtain separate approval for live IAM changes. This
 feature does not itself enable student or parent access.
 
 The `INTERNATIONAL_STAFF_READ_LIVE_ENABLED` flag enables a read-only reports
@@ -4440,8 +4441,8 @@ and student overview for Global ADMIN and authorised
 International Lead Teachers and Teachers. It also requires
 `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true` and reuses the dedicated
 keyless identity. It exposes students, a reporting tracker, and reports
-including drafts; it does not enable reporting-period changes, student
-submissions or parent access. Report queries select only report fields rather
+including drafts; that flag alone does not enable reporting-period changes,
+student submissions or parent access. Report queries select only report fields rather
 than unrelated document fields. On 12 December 2026 the flag was enabled in
 production with approval. The environment-updated deployment went live,
 `/healthz` returned 200, and signed-out requests to the staff APIs and scripts
@@ -4450,11 +4451,12 @@ school user confirmed that both views loaded. Signed-in unauthorised
 school-account access still needs live verification; test-project results and
 signed-out checks do not prove that flow.
 
-The separately disabled `INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED`
-flag prepares staff-controlled opening and closing of live reporting periods.
+The separate `INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED`
+flag enables staff-controlled opening and closing of live reporting periods.
 It requires the live staff-read and account-review flags, rechecks staff roles,
-and uses the existing version-checked transaction and audit. It is not enabled;
-live write permissions and end-to-end staff access must be verified before use.
+and uses the existing version-checked transaction and audit. It was enabled
+with approval on 12 December 2026. Live write permissions and end-to-end staff
+access have not yet been verified.
 
 On 12 December 2026 a uniquely named fictional student was used to test the
 shared link transaction against the separate test project's real Firestore.
@@ -4664,14 +4666,17 @@ session, parent authentication or the deployed service. Its synthetic records
 were removed. Both student flags default off; do not enable live access before
 the outstanding privacy remediation and end-to-end review.
 
-The separately disabled `INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED` flag
-prepares the same student report reader for the live International database
+The `INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED` flag enables the same student
+report reader for the live International database
 using the dedicated keyless identity and also requires
-`INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true`. The separately disabled
+`INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true`. The separate
 `INTERNATIONAL_STUDENT_REPORT_WRITE_LIVE_ENABLED` flag enables submissions.
-Test flags cannot enable live content or submissions. Live use requires
-reviewed student identity links, credential remediation and end-to-end
-verification; neither live student flag is enabled.
+Test flags cannot enable live content or submissions. Both live student flags
+were enabled with approval on 12 December 2026. The environment-updated deploy
+went live; health returned 200, signed-out student pages redirected to sign-in,
+and signed-out student APIs and reporting-period access returned 401.
+Real student and teacher write flows, signed-in unauthorised access and
+credential remediation remain unverified.
 
 For synthetic test-project review only, the independently disabled
 `INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only
