@@ -4390,9 +4390,12 @@ staff and keyless account. It also requires
 email and International Firebase UID with the Core account, current KAMAR
 student details, historical International record and existing identity links.
 Missing or ambiguous matches require review; the page never creates or
-changes links. This live feature has not been enabled or verified, and its
-activation requires separate approval. It does not enable student reports or
-external parent access.
+changes links. On 12 December 2026 this feature was enabled after approval.
+An administrator opened the live page and checked a nonexistent school email
+and UID; Core, KAMAR and International each returned no matching record.
+Signed-out lookup was denied. A matching student comparison and a signed-in
+unauthorised school-account check remain unverified. It does not enable
+student reports or external parent access.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
