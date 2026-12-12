@@ -51,6 +51,15 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International reports are temporarily unavailable.' });
     }
   });
+  router.get('/reporting-tracker', async (req, res) => {
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      return res.json(await firebase.reportingTracker());
+    } catch (error) {
+      console.error('[international-school] Unable to load reporting tracker.');
+      return res.status(503).json({ error: 'International reporting tracker is temporarily unavailable.' });
+    }
+  });
   router.get('/reports-view', (req, res) => res.render('international-school-reports', {
     title: 'International reports (test)', activeRole: 'Teacher',
     periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED === 'true',

@@ -32,6 +32,7 @@ function createFirebaseService(env) {
     studentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'student', uid, kind, language),
     audienceAccess: (audience, uid) => readAudienceAccess(getFirestore(app), audience, uid),
     staffReports: () => readStaffReports(getFirestore(app)),
+    reportingTracker: () => readReportingTracker(getFirestore(app)),
     content: (kind) => readInternationalContent(getFirestore(app), kind),
     students: () => readInternationalStudents(getFirestore(app)),
     changeContent: (kind, change, actorId) => changeInternationalContent(getFirestore(app), kind, change, actorId),
@@ -434,6 +435,54 @@ async function readReportingPeriod(db) {
   return reportingState(await db.collection('system_settings').doc('reports_config').get());
 }
 
+async function readReportingTracker(db) {
+  return db.runTransaction(async (transaction) => {
+    const config = await transaction.get(db.collection('system_settings').doc('reports_config'));
+    const period = reportingPeriod(config);
+    if (!period) return { period: null, students: [] };
+    const studentsQuery = db.collection('users').where('role', '==', 'student')
+      .select('name', 'role', 'isActive');
+    const reportsQuery = db.collection('reports').where('monat', '==', period.month)
+      .select('studentId', 'jahr', 'abgegeben');
+    const [students, reports] = await Promise.all([
+      transaction.get(studentsQuery), transaction.get(reportsQuery)
+    ]);
+    const byStudent = new Map();
+    const addStatus = (uid, status) => {
+      const entries = byStudent.get(uid) || [];
+      entries.push(status);
+      byStudent.set(uid, entries);
+    };
+    const prefix = `rep_${period.month}_${period.year}_`;
+    for (const doc of reports.docs) {
+      const report = doc.data();
+      const idStudent = doc.id.startsWith(prefix) ? doc.id.slice(prefix.length) : '';
+      const fieldStudent = typeof report.studentId === 'string' ? report.studentId : '';
+      const samePeriod = String(report.jahr) === period.year;
+      if (samePeriod && fieldStudent) {
+        addStatus(fieldStudent, idStudent && idStudent !== fieldStudent ? undefined : report.abgegeben);
+      }
+      if (idStudent && (!samePeriod || idStudent !== fieldStudent)) addStatus(idStudent, undefined);
+    }
+    return {
+      period,
+      students: students.docs.map((doc) => studentFields(doc, doc.id))
+        .filter((student) => student && student.role === 'student' && student.isActive === true)
+        .map((student) => {
+          const entries = byStudent.get(student.uid) || [];
+          let status = 'not-submitted';
+          if (entries.length > 1 || (entries.length === 1 && typeof entries[0] !== 'boolean')) {
+            status = 'needs-review';
+          } else if (entries[0] === true) {
+            status = 'submitted';
+          }
+          return { uid: student.uid, name: student.name, status };
+        })
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '') || a.uid.localeCompare(b.uid))
+    };
+  });
+}
+
 async function changeReportingPeriod(db, action, period, revision, actorId) {
   if (!['open', 'close'].includes(action) || typeof revision !== 'string' || !/^[0-9a-f]{64}$/.test(revision) ||
       (action === 'open' && !validReportingPeriod(period))) {
@@ -743,4 +792,4 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, readAudienceContent, readAudienceAccess, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readAudienceAccess, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

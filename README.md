@@ -4303,13 +4303,21 @@ privileged server or administrator access and is not an end-to-end access test.
 On 12 December 2026, the live International Firestore database was configured
 for daily backups with 30-day retention. A refresh at approximately 4:30 PM
 NZDT that day still listed no completed snapshot; a further refresh around
-4:45 PM also showed none. Verify a successful backup
+5:03 PM also showed none. Verify a successful backup
 and its snapshot and expiration times before relying on it for recovery.
 Backups remain in the database's US location,
 include the existing plaintext passwords, and incur storage and restore charges.
 They do not include Firebase Authentication or Firestore Security Rules, which
 require separate recovery arrangements. Do not copy production data into the
 test project.
+
+On the same day, an approved one-off export of all collections completed at
+5:04 PM NZDT in the private recovery bucket, reporting 56 documents. Public
+access is prevented, but project owners, editors and viewers can access bucket
+objects. The export includes existing plaintext passwords, may not be a
+consistent snapshot if writes occurred, and excludes Firebase Authentication,
+Security Rules and index definitions. A restore has not been tested; this
+export is not a verified scheduled snapshot.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
@@ -4417,6 +4425,10 @@ ADMIN, International Lead Teachers and International Teachers to read test
 reports, including drafts. This staff endpoint does not provide report editing.
 The `/international-school/reports-view` page uses the same test-project and
 staff-role checks and loads reports only when requested.
+Its read-only current-period tracker lists active historical students as
+submitted, not submitted, or needing review when report records conflict or
+have an invalid submission status. It does not create placeholder reports or
+verify that historical students have an active Global Control identity.
 An isolated staging test with a real school sign-in and staging ADMIN role
 loaded one existing synthetic report. The temporary staff settings and reader
 key were removed and the staff endpoint was verified disabled. Staging uses

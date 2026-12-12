@@ -70,6 +70,44 @@
     closeButton.addEventListener('click', () => changePeriod('close', null));
   }
 
+  const loadTracker = document.getElementById('load-tracker');
+  const trackerStatus = document.getElementById('tracker-status');
+  const trackerList = document.getElementById('tracker-list');
+  loadTracker.addEventListener('click', async () => {
+    loadTracker.disabled = true;
+    trackerList.replaceChildren();
+    trackerStatus.textContent = 'Loading test reporting tracker...';
+    try {
+      const response = await fetch('/international-school/reporting-tracker', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) throw new Error('The reporting tracker is unavailable. Please try again.');
+      const data = await response.json();
+      if (!data || !Array.isArray(data.students) ||
+          (data.period !== null && (typeof data.period?.month !== 'string' || typeof data.period?.year !== 'string'))) {
+        throw new Error('The reporting tracker response is invalid.');
+      }
+      if (!data.period) {
+        trackerStatus.textContent = 'No test reporting period is open.';
+        return;
+      }
+      const labels = { submitted: 'Submitted', 'not-submitted': 'Not submitted', 'needs-review': 'Needs review' };
+      const fragment = document.createDocumentFragment();
+      for (const student of data.students) {
+        if (!student || typeof student.uid !== 'string' || !Object.hasOwn(labels, student.status)) {
+          throw new Error('The reporting tracker response is invalid.');
+        }
+        const item = document.createElement('li');
+        item.textContent = `${student.name || 'Unknown student'} (${student.uid}): ${labels[student.status]}`;
+        fragment.append(item);
+      }
+      trackerList.append(fragment);
+      trackerStatus.textContent = `${data.period.month} ${data.period.year}: ${data.students.length} active student(s).`;
+    } catch (error) {
+      trackerStatus.textContent = error.message || 'The reporting tracker could not be loaded.';
+    } finally {
+      loadTracker.disabled = false;
+    }
+  });
+
   const load = document.getElementById('load-reports');
   const status = document.getElementById('reports-status');
   const list = document.getElementById('reports-list');
