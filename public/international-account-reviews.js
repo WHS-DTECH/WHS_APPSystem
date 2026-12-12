@@ -41,7 +41,7 @@
         heading.textContent = shown(item.historical?.name);
         const details = document.createElement('p');
         details.textContent = `Firebase email: ${shown(item.account?.email)}; ` +
-          `Firebase account: ${item.account ? (item.account.disabled ? 'disabled' : 'enabled') : 'not found'}; ` +
+          `Firebase account: ${item.accountLookupSkipped ? 'not checked (school or unclassified record)' : item.account ? (item.account.disabled ? 'disabled' : 'enabled') : 'not found'}; ` +
           `historical email: ${shown(item.historical?.email)}; Firebase UID: ${item.uid}.`;
         const current = document.createElement('p');
         current.textContent = `Review: ${labels[item.decision]}. Historical role: ${shown(item.historical?.role)}.`;

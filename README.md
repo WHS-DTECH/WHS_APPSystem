@@ -4339,6 +4339,41 @@ readiness.
 Credential remediation, reviewed identity links, staff access, and a complete
 International integration remain required before any cutover.
 
+### International PostgreSQL staging
+
+The International database is separate from Core and KAMAR. Configure
+`INTERNATIONAL_DATABASE_URL` on the web service; do not point it at either
+existing database. Firebase Authentication remains the sign-in provider for
+external parents. The PostgreSQL migration does not delete Firebase records.
+
+The new overview is disabled by default. From the deployed service shell, run
+`node src/internationalMigrate.js`, then
+`node src/internationalLegacyCapture.js capture` and
+`node src/internationalLegacyImport.js`. Capture requires the existing,
+dedicated live International Firebase reader and copies only selected fields
+into the separate International database. It does not copy passwords.
+Enable `INTERNATIONAL_POSTGRES_PROFILES_ENABLED=true` to review the staged
+overview at `/international-school/postgres-students-view`. Global ADMINs,
+International Lead Teachers and International Teachers can select students
+from KAMAR, review profiles, and explicitly link verified school accounts and
+historical identities. Linking a historical identity copies its reports and
+active parent links into staging; ambiguous identities must not be guessed.
+
+Do not enable `INTERNATIONAL_POSTGRES_REPORTS_ENABLED` or
+`INTERNATIONAL_POSTGRES_CONTENT_ENABLED` during review. Before cutover, stop
+all Firebase source writes, including the external International app and
+audited staff/parent activity. Run
+`node src/internationalLegacyCapture.js verify`, then
+`node src/internationalCutover.js`. The latter checks the capture, imported
+content, historical records, school accounts and parent links before marking
+the database ready. If the source changed after capture or review remains
+incomplete, do not switch access: reconciliation is not automated and must
+be resolved without overwriting reviewed mappings. Once all checks pass and
+the freeze remains in place, enable both report and content flags together
+with the profiles flag and verify the deployed school and parent flows.
+Changing back to Firebase after PostgreSQL writes have occurred requires
+reconciliation; simply disabling the flags would omit those new writes.
+
 On 12 December 2026, the live project's active Firestore ruleset was inspected
 in Google Cloud and denies all client reads and writes. This does not restrict
 privileged server or administrator access and is not an end-to-end access test.

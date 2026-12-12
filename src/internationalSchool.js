@@ -348,13 +348,15 @@ function registerContentReviewRoutes(router, { enabled, writeEnabled, translatio
   });
 }
 
-function registerParentLinkRoutes(router, { reviewEnabled, writeEnabled, getFirebase, sessionKey, live, middleware = [] }) {
+function registerParentLinkRoutes(router, { reviewEnabled, writeEnabled, getFirebase, sessionKey, live,
+  studentIdsInPostgres = () => false, middleware = [] }) {
   router.get('/parent-links', ...middleware, (req, res) => {
     if (!reviewEnabled()) {
       return res.status(503).json({ error: 'International link review is not available.' });
     }
     return res.render('international-parent-links', {
-      title: live ? 'International parent link review' : 'International parent link review (test)', activeRole: 'Teacher', live
+      title: live ? 'International parent link review' : 'International parent link review (test)', activeRole: 'Teacher',
+      live, studentIdsInPostgres: studentIdsInPostgres()
     });
   });
   router.get('/parent-links.js', ...middleware, (req, res) => {
