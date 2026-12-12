@@ -12,7 +12,7 @@
     <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Student App</span>
     <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
   </header>
-  <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12">
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12 <%= stagedProfilesEnabled ? 'student-management-page' : '' %>">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-10 border-b border-outline-variant pb-6">
       <div>
         <h1 class="font-headline-md text-2xl md:text-3xl font-bold text-primary">Student Management</h1>
@@ -21,10 +21,9 @@
       </div>
     </div>
     <% if (stagedProfilesEnabled) { %>
-    <section id="international-profiles" data-profile="false" data-return-to="overview" aria-labelledby="kamar-students-heading">
-      <h2 id="kamar-students-heading" class="font-headline-md text-xl font-bold text-primary">KAMAR student profiles</h2>
+    <div id="international-profiles" data-profile="false" data-return-to="overview">
       <%- include('international-kamar-students') %>
-    </section>
+    </div>
     <% } else { %>
     <button class="international-control my-4" type="button" id="load-students" data-auto-load="true">Reload students</button>
     <p><label for="student-filter">Filter by name, email or International ID</label>

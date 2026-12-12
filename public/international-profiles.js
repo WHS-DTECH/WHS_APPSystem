@@ -30,6 +30,10 @@
     const filter = document.getElementById('profile-student-filter');
     const searchForm = document.getElementById('kamar-search-form');
     const searchResults = document.getElementById('kamar-results');
+    const pendingForm = document.getElementById('pending-student-form');
+    const pendingList = document.getElementById('pending-students-list');
+    const pendingStatus = document.getElementById('pending-status');
+    const pendingButton = pendingForm.querySelector('button[type="submit"]');
     function profileLink(id) {
       return '/international-school/profile-view?id=' + encodeURIComponent(id) +
         (root.dataset.returnTo === 'overview' ? '&returnTo=overview' : '');
@@ -61,6 +65,77 @@
       students = data.students;
       render();
     }
+    async function loadPending(ambiguousIds = []) {
+      const data = await request(endpoint + '/pending');
+      const fragment = document.createDocumentFragment();
+      for (const student of data.students) {
+        const article = document.createElement('article');
+        const name = document.createElement('h3');
+        const info = document.createElement('div');
+        const remove = document.createElement('button');
+        name.textContent = studentName(student);
+        info.append(name);
+        if (ambiguousIds.includes(student.id)) {
+          const warning = document.createElement('p');
+          warning.textContent = 'KAMAR match needs review';
+          warning.className = 'pending-warning';
+          info.append(warning);
+        }
+        remove.type = 'button';
+        remove.textContent = 'Remove';
+        remove.setAttribute('aria-label', `Remove ${studentName(student)} from waiting list`);
+        remove.addEventListener('click', async () => {
+          if (!window.confirm(`Remove ${studentName(student)} from the waiting list?`)) return;
+          remove.disabled = true;
+          try {
+            await request(endpoint + '/pending/' + encodeURIComponent(student.id) + '/remove', { confirmed: true });
+            try { await loadPending(); }
+            catch { throw new Error('Student removed, but the waiting list could not refresh. Reload the page.'); }
+            await syncPending();
+          } catch (error) {
+            remove.disabled = false;
+            pendingStatus.textContent = error.message || 'The waiting student could not be removed.';
+          }
+        });
+        article.append(info, remove);
+        fragment.append(article);
+      }
+      pendingList.replaceChildren(fragment);
+      return data.students.length;
+    }
+    async function syncPending() {
+      pendingButton.disabled = true;
+      pendingStatus.textContent = 'Checking KAMAR for waiting students...';
+      try {
+        const result = await request(endpoint + '/pending/sync', {});
+        const [count] = await Promise.all([loadPending(result.ambiguousIds), load()]);
+        pendingStatus.textContent = `${count} student(s) waiting.` +
+          (result.matched ? ` ${result.matched} moved to KAMAR students.` : '') +
+          (result.ambiguous ? ` ${result.ambiguous} could not be matched uniquely; review their names.` : '');
+      } catch (error) {
+        pendingStatus.textContent = `KAMAR check failed: ${error.message || 'Please try again.'}`;
+      } finally {
+        pendingButton.disabled = false;
+      }
+    }
+    pendingForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      pendingButton.disabled = true;
+      try {
+        await request(endpoint + '/pending', {
+          firstName: document.getElementById('pending-first-name').value,
+          lastName: document.getElementById('pending-last-name').value
+        });
+        pendingForm.reset();
+        try { await loadPending(); }
+        catch { throw new Error('Student added, but the waiting list could not refresh. Reload the page.'); }
+        await syncPending();
+      } catch (error) {
+        pendingStatus.textContent = error.message || 'The waiting student could not be added.';
+      } finally {
+        pendingButton.disabled = false;
+      }
+    });
     filter.addEventListener('input', render);
     searchForm.addEventListener('submit', async event => {
       event.preventDefault();
@@ -96,6 +171,9 @@
       }
     });
     load().catch(showError);
+    loadPending().then(syncPending).catch(error => {
+      pendingStatus.textContent = error.message || 'Waiting students could not be loaded.';
+    });
     return;
   }
 

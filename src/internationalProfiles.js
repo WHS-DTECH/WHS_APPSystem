@@ -16,6 +16,13 @@ function problem(message, status = 409) {
   return Object.assign(new Error(message), { status });
 }
 
+function studentNameKey(first, last) {
+  const normalise = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const given = normalise(first);
+  const family = normalise(last);
+  return given && family ? JSON.stringify([given, family]) : null;
+}
+
 async function kamarStudent(directoryQuery, id) {
   const details = await directoryQuery(`SELECT id_number,first_name,last_name,email_school,status
     FROM student_details_upload
@@ -158,6 +165,99 @@ function createInternationalProfilesRouter({
     const result = await getPool().query(`SELECT id,first_name,last_name,school_email,kamar_id,kamar_status
       FROM international_students ORDER BY lower(last_name),lower(first_name),id`);
     res.json({ students: result.rows });
+  }));
+  router.get('/profiles/pending', handle(async (req, res) => {
+    const result = await getPool().query(`SELECT id,first_name,last_name FROM international_pending_students
+      WHERE matched_student_id IS NULL AND removed_at IS NULL ORDER BY lower(last_name),lower(first_name),created_at,id`);
+    res.json({ students: result.rows });
+  }));
+  router.post('/profiles/pending', handle(async (req, res) => {
+    const first = typeof req.body?.firstName === 'string' ? req.body.firstName.trim().replace(/\s+/g, ' ') : '';
+    const last = typeof req.body?.lastName === 'string' ? req.body.lastName.trim().replace(/\s+/g, ' ') : '';
+    if (!first || !last || first.length > 100 || last.length > 100 ||
+        /[\x00-\x1f\x7f]/.test(first + last)) throw problem('Enter a valid first and last name.', 400);
+    await withTransaction(getPool(), async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('international-pending-students'))");
+      await invalidateStagedCutover(client);
+      await client.query(`INSERT INTO international_pending_students(id,first_name,last_name,created_by)
+        VALUES ($1,$2,$3,$4)`, [crypto.randomUUID(), first, last, req.user.id]);
+    });
+    res.status(201).json({ added: true });
+  }));
+  router.post('/profiles/pending/:id/remove', handle(async (req, res) => {
+    if (!uuid(req.params.id) || req.body?.confirmed !== true) throw problem('Confirm the student to remove.', 400);
+    await withTransaction(getPool(), async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('international-pending-students'))");
+      await invalidateStagedCutover(client);
+      const result = await client.query(`UPDATE international_pending_students SET removed_at=now(),removed_by=$2
+        WHERE id=$1 AND matched_student_id IS NULL AND removed_at IS NULL RETURNING id`, [req.params.id, req.user.id]);
+      if (!result.rowCount) throw problem('The waiting student changed. Reload the page.');
+    });
+    res.json({ removed: true });
+  }));
+  router.post('/profiles/pending/sync', handle(async (req, res) => {
+    const result = await withTransaction(getPool(), async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('international-pending-students'))");
+      const pending = (await client.query(`SELECT id,first_name,last_name FROM international_pending_students
+        WHERE matched_student_id IS NULL AND removed_at IS NULL ORDER BY id FOR UPDATE`)).rows;
+      if (!pending.length) return { matched: 0, ambiguous: 0, ambiguousIds: [] };
+      const directory = await directoryQuery(`SELECT id_number,first_name,last_name FROM student_details_upload
+        WHERE status='Current'`);
+      const pendingByName = new Map();
+      const kamarByName = new Map();
+      for (const row of pending) {
+        const key = studentNameKey(row.first_name, row.last_name);
+        const entries = pendingByName.get(key) || [];
+        entries.push(row);
+        pendingByName.set(key, entries);
+      }
+      for (const row of directory.rows) {
+        const key = studentNameKey(row.first_name, row.last_name);
+        if (!key) continue;
+        const entries = kamarByName.get(key) || [];
+        entries.push(row);
+        kamarByName.set(key, entries);
+      }
+      let matched = 0;
+      const ambiguousIds = [];
+      for (const [key, entries] of pendingByName) {
+        const candidates = kamarByName.get(key) || [];
+        if (!candidates.length) continue;
+        if (entries.length !== 1 || candidates.length !== 1 || !String(candidates[0].id_number || '').trim()) {
+          ambiguousIds.push(...entries.map(entry => entry.id));
+          continue;
+        }
+        const student = await kamarStudent(directoryQuery, String(candidates[0].id_number).trim());
+        if (student.status !== 'Current' || studentNameKey(student.firstName, student.lastName) !== key) {
+          throw problem('KAMAR details changed during the check. Reload the page and try again.');
+        }
+        const existing = await client.query(`SELECT id FROM international_students
+          WHERE lower(trim(kamar_id))=lower($1)`, [student.kamarId]);
+        let studentId = existing.rows[0]?.id;
+        if (studentId) {
+          const alreadyMatched = await client.query(`SELECT 1 FROM international_pending_students
+            WHERE matched_student_id=$1`, [studentId]);
+          if (alreadyMatched.rows.length) { ambiguousIds.push(entries[0].id); continue; }
+        }
+        await invalidateStagedCutover(client);
+        if (!studentId) {
+          studentId = crypto.randomUUID();
+          const inserted = await client.query(`INSERT INTO international_students
+            (id,kamar_id,first_name,last_name,school_email,kamar_status,timetable,kamar_refreshed_at)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,now()) ON CONFLICT DO NOTHING RETURNING id`,
+          [studentId, student.kamarId, student.firstName, student.lastName, student.schoolEmail,
+            student.status, student.timetable ? JSON.stringify(student.timetable) : null]);
+          if (!inserted.rowCount) throw problem('A student profile changed during the check. Reload the page.');
+        }
+        await client.query(`UPDATE international_pending_students SET matched_student_id=$2,matched_at=now(),matched_by=$3
+          WHERE id=$1`, [entries[0].id, studentId, req.user.id]);
+        await client.query(`INSERT INTO international_profile_audit(student_id,actor_id,action)
+          VALUES ($1,$2,'auto-match-pending')`, [studentId, req.user.id]);
+        matched += 1;
+      }
+      return { matched, ambiguous: ambiguousIds.length, ambiguousIds };
+    });
+    res.json(result);
   }));
   router.get('/profiles/kamar-search', handle(async (req, res) => {
     const term = typeof req.query.q === 'string' ? req.query.q.trim() : '';

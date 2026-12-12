@@ -4358,7 +4358,13 @@ staff overview is enabled, it shows KAMAR profiles instead of the old list.
 This only hides the list; it does not delete historical records or switch
 student or parent access. Global ADMINs,
 International Lead Teachers and International Teachers can select students
-from KAMAR and review profiles. On opening a profile, the app automatically
+from KAMAR and review profiles. Staff may add a first and last name to the
+separate International waiting list for students not yet in KAMAR; this does
+not create a school account or grant access. Each time the overview opens, it
+checks current KAMAR records and moves a waiting student to the KAMAR list only
+when the normalized first and last names are unique in both lists. Ambiguous
+matches stay on the waiting list for staff review. Removing a waiting entry
+keeps an audit trail. On opening a profile, the app automatically
 links its school account only when the unchanged KAMAR school email uniquely
 matches that current KAMAR student and one active Core account. If necessary,
 it creates a Core account record for that email; Google school sign-in is still
