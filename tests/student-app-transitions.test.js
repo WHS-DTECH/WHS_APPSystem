@@ -7,6 +7,7 @@ const express = require('express');
 const session = require('express-session');
 const { Pool } = require('pg');
 const { createStudentAppTransitionsRouter, identifyApps } = require('../src/studentAppTransitions');
+const { createHandoverRouter } = require('../src/studentHandovers');
 const { developmentProjects } = require('../src/developmentProjects');
 
 const BUILDER = '11111111-2222-4333-8444-555555555555';
@@ -39,6 +40,10 @@ async function serve(options) {
     next();
   });
   app.use('/student-apps/transitions', createStudentAppTransitionsRouter(options));
+  app.use('/student-apps/handovers', createHandoverRouter({ ...options, providers: {
+    configuration: () => ({ owner: 'WHS-DTECH', githubConfigured: true, renderConfigured: false }),
+    repositories: async () => [{ fullName: 'WHS-DTECH/Student-App', archived: false }]
+  } }));
   app.use((error, req, res, next) => res.status(500).send(error.message));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
@@ -74,6 +79,7 @@ async function dbQuery(sql, params = []) {
   if (sql === 'ROLLBACK') { state = snapshot; snapshot = null; return { rows: [] }; }
   if (sql.startsWith('LOCK TABLE')) return { rows: [] };
   if (sql.includes('FROM student_apps ORDER BY')) return { rows: state.studentApps };
+  if (sql.includes('FROM student_project_handovers ORDER BY')) return { rows: [] };
   if (sql.includes('FROM module_builder_projects p')) return { rows: state.projects };
   if (sql.includes('FROM module_builder_operations')) return { rows: state.operations };
   if (sql.includes('FROM student_builders ORDER BY')) return { rows: state.builders };
@@ -173,6 +179,41 @@ test('selected apps move atomically with credit and actor history; success is sh
   const reload = await (await fetch(server.base, { headers: { cookie: form.cookie } })).text();
   assert.doesNotMatch(reload, /Moved to In Development:/);
   assert.equal((await server.post(form, choice('international-app'))).status, 409);
+  assert.equal(state.history.length, 2);
+});
+
+test('embedded checklist returns to handovers, while untrusted return destinations cannot redirect off-site', async () => {
+  for (const returnTo of ['/student-apps/handovers', 'https://other.example.test', '//other.example.test']) {
+    state = fixture();
+    const form = await server.form();
+    const response = await server.post(form, choice('guidance-counsellor-app'), { returnTo });
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('location'), returnTo === '/student-apps/handovers'
+      ? '/student-apps/handovers' : '/student-apps/transitions');
+    assert.equal(state.history.length, 1);
+    assert.equal(state.projects[0].listed_as_student_app, true);
+  }
+});
+
+test('the handover page checklist submits its own valid CSRF token and returns with recorded history', async () => {
+  const handovers = server.base.replace('/transitions', '/handovers');
+  const response = await fetch(handovers);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  const embedded = html.match(/<form action="\/student-apps\/transitions"[\s\S]*?<\/form>/)[0];
+  const form = {
+    cookie: response.headers.get('set-cookie').split(';')[0],
+    csrf: embedded.match(/name="csrf" value="([^"]+)"/)[1]
+  };
+  const moved = await server.post(form, [choice('guidance-counsellor-app'), choice('international-app')],
+    { returnTo: '/student-apps/handovers' });
+  assert.equal(moved.status, 303);
+  assert.equal(moved.headers.get('location'), '/student-apps/handovers');
+  const saved = await (await fetch(handovers, { headers: { cookie: form.cookie } })).text();
+  assert.match(saved, /Moved to In Development: Guidance Counsellor App, International App/);
+  assert.match(saved, /No Student Apps are waiting/);
+  assert.match(saved, /Transition history/);
+  assert.doesNotMatch(saved, /The legacy app is now listed/);
   assert.equal(state.history.length, 2);
 });
 

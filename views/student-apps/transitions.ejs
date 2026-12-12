@@ -3,49 +3,8 @@
   <p class="eyebrow">Administration</p>
   <h1>Student App Transition</h1>
   <p>Check Student Builder identification, tick the apps to transition, then move the selected apps from Student Apps to In Development.</p>
-  <p><a href="/admin">Administration</a> &middot; <a href="/admin/student-builders">Student Builders</a> &middot; <a href="/student-apps">Student Apps</a></p>
+  <p><a href="/admin">Administration</a> &middot; <a href="/admin/student-builders">Student Builders</a> &middot; <a href="/student-apps">Student Apps</a> &middot; <a href="/student-apps/handovers">Handover student project</a></p>
 </section>
 <% if (error) { %><section class="panel" role="alert"><strong><%= error %></strong></section><% } %>
-<% if (completed?.length) { %>
-  <section class="panel" role="status">
-    <strong>Moved to In Development: <%= completed.join(', ') %>.</strong>
-    <p>No web service was suspended, no code was deployed and no database was changed.</p>
-  </section>
-<% } %>
-<section class="panel">
-  <h2>Identification checklist</h2>
-  <p>Each app needs exactly one matching Student Builder with their name, school email, credit name and recorded permission. Match the app name, app key or its recorded GitHub repository; ambiguous attribution must be corrected in Student Builders first.</p>
-  <p>This is a classification step, not a GitHub handover or production approval. Existing app addresses, sign-in, roles, services and separate databases stay unchanged. Only tick apps you intend to transition.</p>
-  <% if (!apps.length) { %><p>No Student Apps are waiting to transition.</p><% } else { %>
-    <form action="/student-apps/transitions" method="post">
-      <input type="hidden" name="csrf" value="<%= csrf %>">
-      <div class="table-wrap"><table>
-        <thead><tr><th>Transition</th><th>Student App</th><th>Student Builder credit</th><th>Identification</th></tr></thead>
-        <tbody><% apps.forEach((app) => { %>
-          <tr>
-            <td><input type="checkbox" name="apps" value="<%= app.slug %>|<%= app.builder?.id || '' %>" aria-label="Transition <%= app.name %>" <%= app.ready ? '' : 'disabled' %>></td>
-            <td><strong><%= app.name %></strong><br><small><%= app.slug %></small></td>
-            <td><%= app.builder?.credit_name || 'Not uniquely identified' %></td>
-            <td><%= app.ready ? 'Complete - ready to transition' : app.reason %></td>
-          </tr>
-        <% }) %></tbody>
-      </table></div>
-      <p><label><input type="checkbox" name="confirm" value="yes" required> Move the selected apps to In Development, preserving their Student Builder credit and existing services and databases.</label></p>
-      <button class="button" type="submit" <%= apps.some((app) => app.ready) ? '' : 'disabled' %>>Transition selected apps to In Development</button>
-    </form>
-  <% } %>
-</section>
-<section class="panel">
-  <h2>Next step: production review</h2>
-  <p>Once development and web-service integration checks are complete, use <a href="/module-builder/production">Production Integration Builder</a> to approve a destination in Modules. This transition does not establish that an original service is safe to suspend.</p>
-  <p>Repository ownership, school copies and archiving remain a separate <a href="/student-apps/handovers">Student Project Handover</a> process.</p>
-</section>
-<section class="panel">
-  <h2>Transition history</h2>
-  <% if (!history.length) { %><p>No transitions recorded yet.</p><% } else { %>
-    <ul><% history.forEach((item) => { %>
-      <li><strong><%= item.app_name %></strong> &mdash; credited to <%= item.credit_name %> &mdash; <%= new Date(item.transitioned_at).toLocaleString('en-NZ', { timeZone: 'Pacific/Auckland' }) %></li>
-    <% }) %></ul>
-  <% } %>
-</section>
+<%- include('./transition-checklist', { returnTo: '/student-apps/transitions' }) %>
 <%- include('../partials/footer') %>

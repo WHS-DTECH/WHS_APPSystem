@@ -103,6 +103,35 @@ function createHandoverProviders({ env = process.env, fetchImpl = fetch, sleep =
   const github = (endpoint, options) => request('https://api.github.com', githubToken, endpoint, options);
   const render = (endpoint, options) => request('https://api.render.com/v1', renderKey, endpoint, options);
 
+  async function repositories() {
+    if (!OWNER.test(owner)) throw new HandoverError('Configure a valid GitHub owner.', 503);
+    const account = await github(`/users/${owner}`);
+    let endpoint = `/orgs/${owner}/repos?type=all`;
+    if (account.type === 'User') {
+      const me = await github('/user');
+      if (me.login?.toLowerCase() !== owner.toLowerCase()) {
+        throw new HandoverError(`The GitHub token must belong to ${owner} to list its private repositories.`, 403);
+      }
+      endpoint = '/user/repos?affiliation=owner';
+    } else if (account.type !== 'Organization') {
+      throw new HandoverError('GitHub returned an unexpected account type.', 502);
+    }
+    const found = new Map();
+    for (let page = 1; page <= 100; page += 1) {
+      const items = await github(`${endpoint}&per_page=100&sort=full_name&direction=asc&page=${page}`);
+      if (!Array.isArray(items)) throw new HandoverError('GitHub returned an unreadable repository list.', 502);
+      for (const item of items) {
+        const repo = parseRepository(item.full_name);
+        if (repo.owner.toLowerCase() !== owner.toLowerCase()) {
+          throw new HandoverError('GitHub returned a repository outside the configured school account.', 502);
+        }
+        found.set(repo.fullName.toLowerCase(), { fullName: repo.fullName, archived: Boolean(item.archived) });
+      }
+      if (items.length < 100) return [...found.values()].sort((a, b) => a.fullName.localeCompare(b.fullName));
+    }
+    throw new HandoverError('The repository list is too large to load completely. Contact an administrator.', 502);
+  }
+
   async function inspect(input) {
     const repo = parseRepository(input);
     const info = await github(`/repos/${repo.fullName}`);
@@ -261,7 +290,7 @@ function createHandoverProviders({ env = process.env, fetchImpl = fetch, sleep =
     return { newOwner };
   }
 
-  return { configuration, inspect, status, label, schoolCopy, liveDeployments, freeze, transfer };
+  return { configuration, repositories, inspect, status, label, schoolCopy, liveDeployments, freeze, transfer };
 }
 
 module.exports = { createHandoverProviders, HandoverError, parseRepository, handoverMarkdown };

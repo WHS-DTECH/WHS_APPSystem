@@ -64,6 +64,16 @@ async function loadApps(dbQuery, lock = false) {
   return identifyApps(studentApps, projects.map((project) => ({ ...project, operation_pending: pending.has(project.id) })), builders);
 }
 
+async function transitionView(req, dbQuery = query) {
+  if (!req.session.studentAppTransitionCsrf) req.session.studentAppTransitionCsrf = crypto.randomBytes(32).toString('hex');
+  const apps = await loadApps(dbQuery);
+  const history = (await dbQuery(`SELECT app_name, credit_name, transitioned_at
+    FROM student_app_transitions ORDER BY transitioned_at DESC LIMIT 100`)).rows;
+  const completed = req.session.studentAppTransitionNotice;
+  delete req.session.studentAppTransitionNotice;
+  return { apps, history, completed, csrf: req.session.studentAppTransitionCsrf };
+}
+
 function createStudentAppTransitionsRouter({ dbQuery = query, dbPool = pool } = {}) {
   const router = express.Router();
   router.use((req, res, next) => {
@@ -83,14 +93,8 @@ function createStudentAppTransitionsRouter({ dbQuery = query, dbPool = pool } = 
   });
 
   async function renderPage(req, res, status = 200, error = null) {
-    const apps = await loadApps(dbQuery);
-    const history = (await dbQuery(`SELECT app_name, credit_name, transitioned_at
-      FROM student_app_transitions ORDER BY transitioned_at DESC LIMIT 100`)).rows;
-    const completed = req.session.studentAppTransitionNotice;
-    delete req.session.studentAppTransitionNotice;
     return res.status(status).render('student-apps/transitions', {
-      title: 'Student App Transition', apps, history, error, completed,
-      csrf: req.session.studentAppTransitionCsrf
+      title: 'Student App Transition', error, ...await transitionView(req, dbQuery)
     });
   }
 
@@ -145,7 +149,7 @@ function createStudentAppTransitionsRouter({ dbQuery = query, dbPool = pool } = 
       }
       await client.query('COMMIT');
       req.session.studentAppTransitionNotice = batch.map((app) => app.name);
-      return res.redirect(303, BASE);
+      return res.redirect(303, req.body.returnTo === '/student-apps/handovers' ? '/student-apps/handovers' : BASE);
     } catch (error) {
       if (client) {
         try { await client.query('ROLLBACK'); } catch (rollbackError) { return next(rollbackError); }
@@ -158,4 +162,4 @@ function createStudentAppTransitionsRouter({ dbQuery = query, dbPool = pool } = 
   return router;
 }
 
-module.exports = { createStudentAppTransitionsRouter, identifyApps };
+module.exports = { createStudentAppTransitionsRouter, identifyApps, transitionView };
