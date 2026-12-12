@@ -11,13 +11,14 @@
 <section class="page-title">
   <p class="eyebrow">Student Apps · Administrator</p>
   <h1>Handover student project</h1>
-  <p>Keep a student's GitHub project unchanged as <strong>Student Work</strong> while the school keeps working on its own copy. At the new school year, return it to the student or remove it.</p>
+  <p>This is to transition Student Apps to In Development. Keep a student's GitHub project unchanged as <strong>Student Work</strong> while the school keeps working on its own copy. At the new school year, return it to the student or remove it.</p>
   <p><a href="/student-apps">Back to Student Apps</a></p>
 </section>
 <% if (error) { %><section class="panel" role="alert"><strong><%= error %></strong></section><% } %>
 <% if (notice) { %><section class="panel" role="status"><strong><%= notice %></strong></section><% } %>
 <section class="panel">
   <h2>How it works</h2>
+  <p><strong>Student Builders &rarr; identification checklist &rarr; In Development &rarr; production review &rarr; Modules.</strong> Repository handover keeps the original Student Work separate from the school's ongoing changes.</p>
   <ol>
     <li><strong>Label</strong>: mark the repository “Student Work: name, year” and optionally make it private.</li>
     <li><strong>School copy</strong>: make a new private repository with the student credited, or record where the school already maintains it.</li>
@@ -37,7 +38,17 @@
   <p>The repository must already belong to <strong><%= configuration.owner %></strong>. If it is on the student's own account, ask them to transfer it to <%= configuration.owner %> first.</p>
   <form action="/student-apps/handovers" method="post" class="stacked">
     <input type="hidden" name="csrf" value="<%= csrf %>">
-    <label>GitHub repository<input name="repository" value="<%= form.repository || '' %>" maxlength="200" required></label>
+    <% if (repositoryError) { %><p role="alert">GitHub repositories could not be loaded: <%= repositoryError %> Reload this page to retry. The Student App Transition checklist below is still available.</p><% } %>
+    <% if (configuration.githubConfigured && !repositoryError && !repositories.length) { %><p>No repositories are available from <%= configuration.owner %>.</p><% } %>
+    <label>GitHub repository
+      <select name="repository" required <%= repositories.length && !repositoryError ? '' : 'disabled' %>>
+        <option value="">Choose a <%= configuration.owner %> repository</option>
+        <% const selectedRepository = String(form.repository || '').replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '').replace(/\.git$/, '').toLowerCase(); %>
+        <% repositories.forEach((repository) => { %>
+          <option value="<%= repository.fullName %>" <%= selectedRepository === repository.fullName.toLowerCase() ? 'selected' : '' %> <%= repository.archived ? 'disabled' : '' %>><%= repository.fullName %><%= repository.archived ? ' (archived)' : '' %></option>
+        <% }) %>
+      </select>
+    </label>
     <label>Project name (optional)<input name="title" value="<%= form.title || '' %>" maxlength="120"></label>
     <label>Student builder
       <select name="builderId" required>
@@ -51,14 +62,10 @@
     <label>School year the work was made<input name="schoolYear" type="number" min="2000" max="2100" value="<%= form.schoolYear || defaultYear %>" required></label>
     <label>Short name for the archive (optional)<input name="slug" value="<%= form.slug || '' %>" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
     <label><input type="checkbox" name="permission" value="yes" required> The school has permission to keep and maintain a copy of this work, and the student will be credited.</label>
-    <button class="button" type="submit" <%= configuration.githubConfigured ? '' : 'disabled' %>>Start handover</button>
+    <button class="button" type="submit" <%= configuration.githubConfigured && repositories.some((repository) => !repository.archived) && !repositoryError ? '' : 'disabled' %>>Start handover</button>
   </form>
 </section>
-<section class="panel">
-  <h2>Student App Transition</h2>
-  <p>Use the identification checklist to select student apps and move them into In Development. This works with or without a separate repository and does not complete a GitHub handover or production approval.</p>
-  <a class="button" href="/student-apps/transitions">Check identification and transition apps</a>
-</section>
+<%- include('./transition-checklist', { ...transition, returnTo: '/student-apps/handovers' }) %>
 <section class="panel table-panel">
   <h2>Handovers</h2>
   <% if (!handovers.length) { %><p>No handovers yet.</p><% } else { %>

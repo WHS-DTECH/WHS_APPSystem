@@ -4,6 +4,7 @@ const { query } = require('./db');
 const { createArchiveService, ArchiveError } = require('./studentAppArchive');
 const { createHandoverProviders, HandoverError, parseRepository } = require('./studentHandoverProviders');
 const { formatGithubLinks, githubOwner } = require('./dtechRecords');
+const { transitionView } = require('./studentAppTransitions');
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,8 +83,19 @@ function createHandoverRouter({
     const builders = (await dbQuery(
       `SELECT id, full_name, credit_name, github_url, status FROM student_builders ORDER BY status, lower(full_name)`
     )).rows.map((builder) => ({ ...builder, githubDisplay: formatGithubLinks(builder.github_url) }));
+    const configuration = providers.configuration();
+    let repositories = [];
+    let repositoryError = null;
+    if (configuration.githubConfigured) {
+      try { repositories = await providers.repositories(); } catch (problem) {
+        if (!(problem instanceof HandoverError)) throw problem;
+        console.warn('[student-handovers] repository listing failed:', problem.message);
+        repositoryError = problem.message;
+      }
+    }
+    const transition = await transitionView(req, dbQuery);
     return res.status(status).render('student-apps/handovers', {
-       title: 'Handover student project', handovers, builders, configuration: providers.configuration(), today: today(),
+       title: 'Handover student project', handovers, builders, configuration, repositories, repositoryError, transition, today: today(),
        csrf: req.session.handoverCsrf, error, form, notice, nextStep,
       defaultYear: Number(today().slice(0, 4))
     });

@@ -1430,7 +1430,15 @@ history:
 The repeatable process is **Student Builders > Student App Transition >
 In Development > Production Integration Builder > Modules**.
 Global administrators open **Administration > Student App Transition**
-(`/student-apps/transitions`), also linked from Student Apps and handovers.
+(`/student-apps/transitions`), also available within the Student Apps handover page.
+The existing **Student Apps > Handover student project** button opens a combined
+page with the full identification checklist, transition history and repository
+handover steps. Checklist submissions return to that page. The handover repository
+dropdown loads all visible repositories from the configured school GitHub account
+(WHS-DTECH by default), including private repositories. Archived repositories are
+disabled. Listing errors are shown explicitly and do not block the separate
+identification checklist. Repository inspection and school ownership checks still
+run on submission.
 It lists registered Student Apps and Module Builder projects marked as student
 apps, whether or not they have a separate repository.
 

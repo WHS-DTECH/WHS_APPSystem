@@ -17,12 +17,20 @@ let owner;
 let apps;
 let projects;
 let legacyOperations;
+let repositoryListingError;
 
 const push = (row, entry) => { row.history = [...row.history, ...JSON.parse(entry)]; };
 
 const BUILDER = '11111111-2222-4333-8444-555555555555';
 
 async function dbQuery(sql, params = []) {
+  if (sql.includes('FROM module_builder_operations')) return { rows: [] };
+  if (sql.includes('FROM student_app_transitions ORDER BY')) return { rows: [
+    { app_name: 'Previously moved app', credit_name: 'StudentCredit', transitioned_at: '2026-01-01' }
+  ] };
+  if (sql.startsWith('SELECT p.id, p.slug, p.name, p.repository')) {
+    return { rows: [...projects.values()].map((project) => ({ ...project, listed_as_student_app: project.listed })) };
+  }
   if (sql.startsWith('WITH legacy_student_app AS MATERIALIZED')) {
     const project = projects.get(params[1]);
     const builder = params[0] === BUILDER ? { projects: 'International App', permission_recorded_at: true } : null;
@@ -68,6 +76,7 @@ async function dbQuery(sql, params = []) {
   if (sql.includes('SET student_app_slug = $2')) { const item = rows.get(params[0]); item.student_app_slug = params[1]; push(item, params[2]); return { rows: [] }; }
   if (sql.includes('SET student_app_slug = NULL')) { const item = rows.get(params[0]); item.student_app_slug = null; push(item, params[1]); return { rows: [] }; }
   if (sql.includes('FROM student_builders ORDER BY')) return { rows: [{ id: BUILDER, full_name: 'Jonas Full', credit_name: 'Student <Name>',
+    school_email: 's_builder@westlandhigh.school.nz', permission_recorded_at: '2026-01-01', projects: 'International App',
     github_url: 'Bus Controller App | https://github.com/zomotokari-cpu/WHS_BusController\nGuidance Counsellor App | https://github.com/zomotokari-cpu/GuidanceCounsellorApp', status: 'left' }] };
   if (sql.includes('FROM student_builders WHERE id')) return { rows: params[0] === BUILDER ? [{ id: BUILDER, credit_name: 'Student <Name>',
     github_url: 'Bus Controller App | https://github.com/zomotokari-cpu/WHS_BusController\nGuidance Counsellor App | https://github.com/zomotokari-cpu/GuidanceCounsellorApp' }] : [] };
@@ -113,6 +122,10 @@ async function dbQuery(sql, params = []) {
 
 const providers = {
   configuration: () => ({ owner: 'WHS-DTECH', githubConfigured: true, renderConfigured }),
+  repositories: async () => {
+    if (repositoryListingError) throw repositoryListingError;
+    return [{ fullName: 'WHS-DTECH/WHS_BusController', archived: false }, { fullName: 'WHS-DTECH/Old-App', archived: true }];
+  },
   inspect: async (repository) => {
     calls.push(['inspect', repository]);
     return { fullName: repository, owner, schoolOwned: owner === 'WHS-DTECH', archived: false, latestCommit: COMMIT };
@@ -162,7 +175,7 @@ test.before(async () => {
 });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 test.beforeEach(() => {
-  rows = new Map(); calls = []; live = []; renderConfigured = true; owner = 'WHS-DTECH'; legacyOperations = [];
+  rows = new Map(); calls = []; live = []; renderConfigured = true; owner = 'WHS-DTECH'; legacyOperations = []; repositoryListingError = null;
   apps = new Map([
     ['international', { slug: 'international', name: 'International App', moved_to_development_at: null }],
     ['bus-controller', { slug: 'bus-controller', name: 'Bus Controller App', moved_to_development_at: null }]
@@ -202,6 +215,31 @@ test('forms require a valid CSRF token', async () => {
   const response = await post('', { csrf: 'wrong', repository: 'WHS-DTECH/x', builderId: BUILDER, schoolYear: '2026', permission: 'yes' }, form.cookie);
   assert.equal(response.status, 403);
   assert.equal(calls.length, 0);
+});
+
+test('the dashboard handover page includes the repository dropdown, live identification checklist and transition history', async () => {
+  const form = await formSession();
+  assert.match(form.html, /This is to transition Student Apps to In Development\./);
+  assert.match(form.html, /<select name="repository" required/);
+  assert.match(form.html, /value="WHS-DTECH\/WHS_BusController"/);
+  assert.match(form.html, /value="WHS-DTECH\/Old-App"[^>]*disabled[^>]*>WHS-DTECH\/Old-App \(archived\)/);
+  assert.doesNotMatch(form.html, /<input name="repository"/);
+  assert.match(form.html, /id="student-app-transition"/);
+  assert.match(form.html, /name="returnTo" value="\/student-apps\/handovers"/);
+  assert.match(form.html, /aria-label="Transition International App"/);
+  assert.match(form.html, /Previously moved app/);
+  assert.doesNotMatch(form.html, /The legacy app is now listed/);
+  const dashboard = require('fs').readFileSync(path.join(__dirname, '..', 'views', 'student-apps', 'index.ejs'), 'utf8');
+  assert.match(dashboard, /href="\/student-apps\/handovers">Handover student project/);
+});
+
+test('a GitHub listing failure is visible and does not remove the identification checklist', async () => {
+  repositoryListingError = new HandoverError('GitHub token cannot list repositories.', 502);
+  const form = await formSession();
+  assert.match(form.html, /GitHub repositories could not be loaded: GitHub token cannot list repositories/);
+  assert.match(form.html, /<select name="repository" required disabled/);
+  assert.match(form.html, /id="student-app-transition"/);
+  assert.match(form.html, /Transition history/);
 });
 
 test('starting a handover pins the latest commit, escapes names and sets a new-year review date', async () => {
@@ -379,6 +417,45 @@ function fakeGithub(routes) {
   };
   return { fetchImpl, seen };
 }
+
+test('repository dropdown listing paginates school repositories and includes archived state', async () => {
+  const { fetchImpl, seen } = fakeGithub({
+    'GET /users/WHS-DTECH': [200, { type: 'Organization' }],
+    'GET /orgs/WHS-DTECH/repos?type=all&per_page=100&sort=full_name&direction=asc&page=1':
+      [200, Array.from({ length: 100 }, (_, index) => ({ full_name: `WHS-DTECH/App-${index}`, archived: false }))],
+    'GET /orgs/WHS-DTECH/repos?type=all&per_page=100&sort=full_name&direction=asc&page=2':
+      [200, [{ full_name: 'WHS-DTECH/Old-App', archived: true }]]
+  });
+  const service = createHandoverProviders({ env: { STUDENT_HANDOVER_GITHUB_TOKEN: 'test-token' }, fetchImpl });
+  const repositories = await service.repositories();
+  assert.equal(repositories.length, 101);
+  assert.deepEqual(repositories.find((repository) => repository.fullName === 'WHS-DTECH/Old-App'),
+    { fullName: 'WHS-DTECH/Old-App', archived: true });
+  assert.equal(seen.length, 3);
+});
+
+test('a school user account lists private owned repositories using authenticated GitHub access', async () => {
+  const { fetchImpl, seen } = fakeGithub({
+    'GET /users/WHS-DTECH': [200, { type: 'User' }],
+    'GET /user': [200, { login: 'whs-dtech' }],
+    'GET /user/repos?affiliation=owner&per_page=100&sort=full_name&direction=asc&page=1':
+      [200, [{ full_name: 'WHS-DTECH/Private-App', private: true }]]
+  });
+  const service = createHandoverProviders({ env: { MODULE_BUILDER_GITHUB_TOKEN: 'test-token' }, fetchImpl });
+  assert.deepEqual(await service.repositories(), [{ fullName: 'WHS-DTECH/Private-App', archived: false }]);
+  assert.equal(seen.at(-1).key, 'GET /user/repos?affiliation=owner&per_page=100&sort=full_name&direction=asc&page=1');
+});
+
+test('repository listing rejects provider failures and unexpected owners instead of silently omitting data', async () => {
+  for (const response of [[403, {}], [200, [{ full_name: 'other-owner/App' }]], [200, { message: 'not a list' }]]) {
+    const { fetchImpl } = fakeGithub({
+      'GET /users/WHS-DTECH': [200, { type: 'Organization' }],
+      'GET /orgs/WHS-DTECH/repos?type=all&per_page=100&sort=full_name&direction=asc&page=1': response
+    });
+    const service = createHandoverProviders({ env: { STUDENT_HANDOVER_GITHUB_TOKEN: 'test-token' }, fetchImpl });
+    await assert.rejects(service.repositories(), HandoverError);
+  }
+});
 
 test('providers parse repositories and credit the student', () => {
   assert.equal(parseRepository('https://github.com/WHS-DTECH/WHS_BusController.git').fullName, 'WHS-DTECH/WHS_BusController');
