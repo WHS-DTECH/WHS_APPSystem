@@ -4292,9 +4292,8 @@ the downloaded key and known copies. The original synthetic report and parent
 link were retained. This limited isolation check does not establish production
 readiness.
 
-The existing passwords stored in the live database, account resets, reviewed
-identity links, staff access, and a complete International integration remain
-required before any cutover.
+Credential remediation, reviewed identity links, staff access, and a complete
+International integration remain required before any cutover.
 
 On 12 December 2026, the live project's active Firestore ruleset was inspected
 in Google Cloud and denies all client reads and writes. This does not restrict
@@ -4305,8 +4304,8 @@ for daily backups with 30-day retention. A refresh at approximately 4:30 PM
 NZDT that day still listed no completed snapshot; a further refresh around
 5:03 PM also showed none. Verify a successful backup
 and its snapshot and expiration times before relying on it for recovery.
-Backups remain in the database's US location,
-include the existing plaintext passwords, and incur storage and restore charges.
+Backups remain in the database's US location, may contain historically stored
+passwords, and incur storage and restore charges.
 They do not include Firebase Authentication or Firestore Security Rules, which
 require separate recovery arrangements. Do not copy production data into the
 test project.
@@ -4314,7 +4313,7 @@ test project.
 On the same day, an approved one-off export of all collections completed at
 5:04 PM NZDT in the private recovery bucket, reporting 56 documents. Public
 access is prevented, but project owners, editors and viewers can access bucket
-objects. The export includes existing plaintext passwords, may not be a
+objects. The export may contain historically stored passwords, may not be a
 consistent snapshot if writes occurred, and excludes Firebase Authentication,
 Security Rules and index definitions. At 5:26 PM NZDT, an import into the
 separate `international-recovery-check-20261212` database succeeded and
@@ -4326,7 +4325,13 @@ privileged project and server access still applies.
 A read-only aggregate query of the live `users` collection at approximately
 5:15 PM NZDT reported 13 records, including 12 with a non-null `password`
 field. It did not inspect the values, count null fields, or check other
-collections. Removing stored fields alone would not reset Firebase passwords.
+collections. At approximately 5:33 PM NZDT, the user ran the approved
+remediation: an atomic commit removed `password` fields from 12 live `users`
+documents, and a subsequent scan found no such fields in the 13 documents.
+The commit used update-time preconditions and did not change Firebase
+Authentication. This does not establish whether passwords exist elsewhere,
+reset potentially exposed credentials, or remove passwords from the earlier
+export or recovery database.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
