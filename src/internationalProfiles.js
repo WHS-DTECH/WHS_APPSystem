@@ -42,6 +42,9 @@ async function kamarStudent(directoryQuery, id) {
 async function legacySuggestions(query, student) {
   const name = student.first_name?.trim() && student.last_name?.trim()
     ? `${student.first_name} ${student.last_name}`.trim().replace(/\s+/g, ' ').toLowerCase() : null;
+  const nameParts = [student.first_name, student.last_name]
+    .filter(part => typeof part === 'string' && part.trim().length >= 2)
+    .map(part => part.trim().toLowerCase());
   const emails = [student.school_email, student.personal_email]
     .filter(email => typeof email === 'string' && email.trim())
     .map(email => email.trim().toLowerCase());
@@ -54,8 +57,12 @@ async function legacySuggestions(query, student) {
     WHERE d.collection='users' AND d.payload->>'role'='student'
       AND (($2::text IS NOT NULL AND
         regexp_replace(lower(trim(d.payload->>'name')), '[[:space:]]+', ' ', 'g')=$2)
-        OR lower(trim(d.payload->>'email'))=ANY($3::text[]))
-    ORDER BY lower(d.payload->>'name'),d.document_id`, [student.id, name, emails]);
+        OR lower(trim(d.payload->>'email'))=ANY($3::text[])
+        OR EXISTS (SELECT 1 FROM unnest($4::text[]) AS part
+          WHERE strpos(lower(d.payload->>'name'),part)>0))
+    ORDER BY CASE WHEN lower(trim(d.payload->>'email'))=ANY($3::text[])
+        OR regexp_replace(lower(trim(d.payload->>'name')), '[[:space:]]+', ' ', 'g')=$2
+        THEN 0 ELSE 1 END, lower(d.payload->>'name'),d.document_id`, [student.id, name, emails, nameParts]);
   return result.rows;
 }
 
@@ -209,7 +216,6 @@ function createInternationalProfilesRouter({
     const result = await getPool().query(`SELECT id,first_name,last_name,school_email,personal_email,core_user_id
       FROM international_students WHERE id=$1`, [req.params.id]);
     if (!result.rows.length) throw problem('Student profile not found.', 404);
-    if (!result.rows[0].core_user_id) throw problem('Link the school account before reviewing suggested records.');
     res.json({ students: await legacySuggestions(getPool().query.bind(getPool()), result.rows[0]) });
   }));
   router.post('/profiles/:id/personal-email', handle(async (req, res) => {
@@ -246,10 +252,8 @@ function createInternationalProfilesRouter({
     });
     res.json({ refreshed: true });
   }));
-  router.post('/profiles/:id/school-account', handle(async (req, res) => {
-    if (!uuid(req.params.id) || req.body?.confirmed !== true || req.body?.identityVerified !== true) {
-      throw problem('Verify and confirm the student identity before linking the school account.', 400);
-    }
+  async function linkSchoolAccount(req, automatic) {
+    if (!uuid(req.params.id)) throw problem('Invalid student profile.', 400);
     const result = await getPool().query(`SELECT kamar_id,school_email,core_user_id
       FROM international_students WHERE id=$1`, [req.params.id]);
     if (!result.rows.length) throw problem('Student profile not found.', 404);
@@ -260,6 +264,14 @@ function createInternationalProfilesRouter({
     if (student.status !== 'Current' || !email || !/^[^\s@]+@westlandhigh\.school\.nz$/i.test(email) ||
         email.toLowerCase() !== String(existing.school_email || '').trim().toLowerCase()) {
       throw problem('The KAMAR school email is missing or changed. Refresh and review the profile.');
+    }
+    if (automatic) {
+      const kamarMatches = await directoryQuery(`SELECT id_number FROM student_details_upload
+        WHERE status='Current' AND lower(trim(email_school))=lower($1) LIMIT 2`, [email]);
+      if (kamarMatches.rows.length !== 1 ||
+          String(kamarMatches.rows[0].id_number || '').trim().toLowerCase() !== student.kamarId.toLowerCase()) {
+        throw problem('The school email does not uniquely identify this current KAMAR student.');
+      }
     }
     const accounts = await schoolAccounts(dbQuery, email);
     if (accounts.rows.length !== 1 || accounts.rows[0].is_active !== true || accounts.rows[0].has_student_role !== true) {
@@ -273,8 +285,19 @@ function createInternationalProfilesRouter({
       [req.params.id, coreId, existing.kamar_id, existing.school_email]);
       if (!updated.rowCount) throw problem('The profile changed. Reload and review it again.');
       await client.query(`INSERT INTO international_profile_audit(student_id,actor_id,action)
-        VALUES ($1,$2,'link-school-account')`, [req.params.id, req.user.id]);
+        VALUES ($1,$2,$3)`, [req.params.id, req.user.id,
+        automatic ? 'auto-link-school-account' : 'link-school-account']);
     });
+  }
+  router.post('/profiles/:id/school-account/auto', handle(async (req, res) => {
+    await linkSchoolAccount(req, true);
+    res.json({ linked: true });
+  }));
+  router.post('/profiles/:id/school-account', handle(async (req, res) => {
+    if (req.body?.confirmed !== true || req.body?.identityVerified !== true) {
+      throw problem('Verify and confirm the student identity before linking the school account.', 400);
+    }
+    await linkSchoolAccount(req, false);
     res.json({ linked: true });
   }));
   router.post('/profiles/:id/legacy', handle(async (req, res) => {

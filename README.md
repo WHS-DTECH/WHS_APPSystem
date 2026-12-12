@@ -4355,13 +4355,15 @@ into the separate International database. It does not copy passwords.
 Enable `INTERNATIONAL_POSTGRES_PROFILES_ENABLED=true` to review the staged
 overview at `/international-school/postgres-students-view`. Global ADMINs,
 International Lead Teachers and International Teachers can select students
-from KAMAR, review profiles, and explicitly link verified school accounts and
-historical identities. Linking a historical identity copies its reports and
-active parent links into staging; ambiguous identities must not be guessed.
-After a school account is linked, the profile suggests historical records
-with a matching full name or recorded email. Staff must independently verify
-and tick each suggested identity before linking it; manual search remains
-available for records that do not match.
+from KAMAR and review profiles. On opening a profile, the app automatically
+links its school account only when the unchanged KAMAR school email uniquely
+matches that current KAMAR student and one active Core account with the
+Student role. Other cases remain unlinked for staff review. Links are audited.
+Profiles suggest historical records using names or recorded email even before a
+school account is linked. Partial name matches are possible, so staff must
+independently verify and tick each identity before linking it; manual search
+remains available. Linking a historical identity copies its reports and active
+parent links into staging; ambiguous identities must not be guessed.
 
 Do not enable `INTERNATIONAL_POSTGRES_REPORTS_ENABLED` or
 `INTERNATIONAL_POSTGRES_CONTENT_ENABLED` during review. Before cutover, stop
