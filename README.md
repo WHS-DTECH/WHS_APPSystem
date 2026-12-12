@@ -4708,9 +4708,16 @@ The equivalent live staff review is separately gated by
 `INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED` and
 `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED`. Live changes additionally require
 `INTERNATIONAL_PARENT_LINK_WRITE_LIVE_ENABLED`. Both live parent-link flags
-default off and must not be enabled without explicit approval and verification
-of the live service account's effective Auth and Firestore permissions. Live
-and test reviews use separate session tokens and the same reviewed transaction;
+default off. The read-only review was enabled with explicit approval on
+12 December 2026 after prior successful live Auth and Firestore reads. Google's
+Policy Troubleshooter found an allow policy for `firebaseauth.users.get`, but
+its overall result was Unknown because organisation Principal Access Boundary
+policies were not visible; effective permissions were not fully verified.
+After deployment, health returned 200, signed-out review requests were denied,
+and an authorised staff review of nonexistent IDs returned no accounts or link
+and confirmed changes were disabled. Link writes remain off and require
+explicit approval and verification of effective permissions. Live and test
+reviews use separate session tokens and the same reviewed transaction;
 the teacher must independently verify each relationship. These flags do not
 enable parent sign-in or parent report access. No live parent links have been
 created or changed as part of this preparation.
