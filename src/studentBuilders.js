@@ -49,7 +49,7 @@ function readForm(body) {
   return {
     fullName: text(body.fullName, 120),
     schoolEmail: text(body.schoolEmail, 200).toLowerCase(),
-    githubUrl: text(body.githubUrl, 200),
+    githubUrls: body.githubUrls === undefined ? (body.githubUrl || '') : body.githubUrls,
     firstYear: text(body.firstYear, 4),
     status: body.status === 'left' ? 'left' : 'current',
     projects: readProjects(body),
@@ -64,23 +64,33 @@ function validate(form) {
     throw new BuilderError('Enter the student\'s Westland school email, for example j_pinkerneil@westlandhigh.school.nz.');
   }
   form.creditName = creditFromEmail(form.schoolEmail);
-  if (form.githubUrl) {
-    const url = normaliseRepoUrl(form.githubUrl);
-    if (!url) throw new BuilderError('Enter the shared GitHub link as https://github.com/owner/repository, or leave it blank.');
-    form.githubUrl = url;
+  if (typeof form.githubUrls !== 'string' || form.githubUrls.length > 2000) {
+    throw new BuilderError('Enter shared GitHub links as https://github.com/owner/repository, one per line, up to 2000 characters.');
   }
+  const githubUrls = [];
+  const seenGithubUrls = new Set();
+  for (const value of form.githubUrls.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)) {
+    const url = normaliseRepoUrl(value);
+    if (!url) throw new BuilderError('Enter each shared GitHub link as https://github.com/owner/repository, one per line, or leave the field blank.');
+    const key = url.toLowerCase();
+    if (!seenGithubUrls.has(key)) {
+      seenGithubUrls.add(key);
+      githubUrls.push(url);
+    }
+  }
+  form.githubUrls = githubUrls.join('\n');
   if (form.firstYear) {
     const year = Number(form.firstYear);
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new BuilderError('Enter the year they started building, for example 2025.');
   }
 }
 
-const params = (form) => [form.fullName, form.schoolEmail, form.creditName, form.githubUrl || null,
+const params = (form) => [form.fullName, form.schoolEmail, form.creditName, form.githubUrls || null,
   form.firstYear ? Number(form.firstYear) : null, form.status, form.projects, form.permission, form.notes];
 
 function toForm(row) {
   return {
-    fullName: row.full_name, schoolEmail: row.school_email || '', githubUrl: row.github_url || '',
+    fullName: row.full_name, schoolEmail: row.school_email || '', githubUrls: row.github_url || '',
     firstYear: row.first_year ? String(row.first_year) : '', status: row.status,
     projects: row.projects, permission: Boolean(row.permission_recorded_at), notes: row.notes
   };
@@ -124,9 +134,9 @@ function createStudentBuildersRouter({ dbQuery = query, dtech = createDtechRecor
 
   // Fills a blank GitHub link when the DTECH Hub task lists hold exactly one shared repository.
   async function fillGithub(form) {
-    if (form.githubUrl) return;
+    if (form.githubUrls) return;
     const hub = await dtech.githubLinks(form.schoolEmail);
-    if (hub.links.length === 1) form.githubUrl = hub.links[0].url;
+    if (hub.links.length === 1) form.githubUrls = hub.links[0].url;
   }
 
   async function save(action) {

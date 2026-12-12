@@ -11,8 +11,13 @@ function creditFromEmail(email) {
 }
 
 function githubOwner(url) {
-  const match = String(url || '').match(/^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/[A-Za-z0-9._-]+$/);
-  return match ? match[1] : null;
+  const owners = new Map();
+  for (const value of String(url || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)) {
+    const normalised = normaliseRepoUrl(value);
+    const match = normalised && normalised.match(/^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\//);
+    if (match && !owners.has(match[1].toLowerCase())) owners.set(match[1].toLowerCase(), match[1]);
+  }
+  return owners.size === 1 ? [...owners.values()][0] : null;
 }
 
 function normaliseRepoUrl(url) {

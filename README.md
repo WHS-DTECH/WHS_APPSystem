@@ -1380,11 +1380,12 @@ The student must first be recorded under **Administration > Student Builders**
 (kept on this page only; it links the student to their DTECH Hub record), status,
 projects, permission and notes. No student ID or personal email is stored. The
 **credit name** is made from the school username without the underscore
-(`j_pinkerneil@…` becomes `JPinkerneil`). The **shared GitHub link** is looked up
-(read-only) from the student's SeniorDTECH/MiddleDTECH task lists in the DTECH Hub
-database (`DTECH_DATABASE_URL`, `GITHUB_REPO_URL|` evidence in
-`project_interests`); a single link is filled in automatically, several are
-offered to choose from, and a typed link always wins. **Projects** are chosen by
+(`j_pinkerneil@…` becomes `JPinkerneil`). **Shared GitHub links** can be entered
+one per line. Links are also looked up (read-only) from the student's
+SeniorDTECH/MiddleDTECH task lists in the DTECH Hub database (`DTECH_DATABASE_URL`,
+`GITHUB_REPO_URL|` evidence in `project_interests`); a single link is filled in
+automatically, and selecting Hub apps appends their links without duplicates.
+**Projects** are chosen by
 ticking apps in a table of every shared GitHub link in the DTECH Hub task lists
 (student, app name, link, year level); student names come from the KAMAR student
 list (`INTEGRATION_KAMAR_DATABASE_URL`, matched on school email). Ticking an app
@@ -1395,8 +1396,9 @@ loads an existing record for editing, so another project or site can be added
 without creating a duplicate. If the DTECH Hub cannot be read, the page shows
 the reason.
 The handover form picks the student from that list; only the credit name and
-the GitHub link's owner are written to GitHub (Student Work label and
-`HANDOVER.md`), never the school email. A builder's details cannot be removed
+the GitHub owner are written to GitHub (Student Work label and `HANDOVER.md`),
+never the school email. The owner is inferred only when all recorded links
+belong to the same account. A builder's details cannot be removed
 while one of their handovers is in progress (migrations `044_student_builders.sql`,
 `045_student_builder_credit.sql`, `046_student_builder_school_identity.sql`).
 Starting a handover pins the current default-branch commit and sets the review

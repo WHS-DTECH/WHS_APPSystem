@@ -76,9 +76,11 @@
     <label>Student's name (admin only)<input name="fullName" value="<%= form.fullName || '' %>" maxlength="120" required></label>
     <label>School email (admin only, links to their DTECH Hub record)<input name="schoolEmail" type="email" value="<%= form.schoolEmail || '' %>" maxlength="200" pattern="[A-Za-z0-9]+([._][A-Za-z0-9]+)*@westlandhigh\.school\.nz" autocomplete="off" required></label>
     <p><small>Credit name: <strong id="sb-credit"><%= creditPreview || 'made from the school username when you save' %></strong></small></p>
-    <label>Shared GitHub link<input name="githubUrl" type="url" value="<%= form.githubUrl || '' %>" maxlength="200" list="hub-github-links" autocomplete="off"></label>
+    <label>Shared GitHub links (optional, one per line)
+      <textarea name="githubUrls" rows="3" maxlength="2000" autocomplete="off"><%= typeof form.githubUrls === 'string' ? form.githubUrls : '' %></textarea>
+    </label>
+    <p><small>Selecting a DTECH Hub app above adds its GitHub link here. You can also enter other links one per line.</small></p>
     <% if (hub && hub.links.length) { %>
-      <datalist id="hub-github-links"><% hub.links.forEach((link) => { %><option value="<%= link.url %>"><%= link.project %></option><% }) %></datalist>
       <div role="status"><small>Shared GitHub links in their DTECH Hub task lists:</small>
         <ul><% hub.links.forEach((link) => { %><li><small><a href="<%= link.url %>" target="_blank" rel="noopener noreferrer"><%= link.url %></a> (<%= link.project %><%= link.yearLevel ? `, ${link.yearLevel}` : '' %>)</small></li><% }) %></ul>
       </div>
@@ -147,12 +149,12 @@
   <h2>Student builders</h2>
   <% if (!builders.length) { %><p>No student builders recorded yet.</p><% } else { %>
   <div class="sb-table"><table>
-    <thead><tr><th>Student</th><th>Credit name</th><th>Shared GitHub link</th><th>Status</th><th>Permission</th><th>Projects</th><th>Actions</th></tr></thead>
-    <tbody><% builders.forEach((builder) => { %>
+    <thead><tr><th>Student</th><th>Credit name</th><th>Shared GitHub links</th><th>Status</th><th>Permission</th><th>Projects</th><th>Actions</th></tr></thead>
+    <tbody><% builders.forEach((builder) => { const githubLinks = String(builder.github_url || '').split(/\r?\n/).map((link) => link.trim()).filter(Boolean); %>
       <tr>
         <td class="sb-name"><a href="/admin/student-builders/<%= builder.id %>"><%= builder.full_name %></a><span class="sb-email"><%= builder.school_email || '' %></span></td>
         <td class="sb-nowrap"><%= builder.credit_name || '' %></td>
-        <td class="sb-nowrap"><% if (builder.github_url) { %><a href="<%= builder.github_url %>" target="_blank" rel="noopener noreferrer"><%= builder.github_url.replace('https://github.com/', '') %></a><% } %></td>
+        <td><% if (githubLinks.length) { %><ul class="sb-projects"><% githubLinks.forEach((link) => { %><li><a href="<%= link %>" target="_blank" rel="noopener noreferrer"><%= link.replace('https://github.com/', '') %></a></li><% }) %></ul><% } %></td>
         <td><span class="sb-badge <%= builder.status === 'left' ? 'muted' : 'current' %>"><%= builder.status === 'left' ? 'Left school' : 'Current student' %></span></td>
         <td><span class="sb-badge <%= builder.permission_recorded_at ? 'ok' : 'warn' %>"><%= builder.permission_recorded_at ? 'Recorded' : 'Not yet' %></span></td>
         <td><% const projectList = builder.projects.split('\n').map((p) => p.trim()).filter(Boolean); %><% if (projectList.length) { %><ul class="sb-projects"><% projectList.forEach((p) => { %><li><%= p %></li><% }) %></ul><% } else { %>—<% } %></td>
@@ -186,7 +188,13 @@
         document.getElementById('sb-credit').textContent = credit(box.dataset.email);
       }
       if (!field('fullName').value && box.dataset.name !== box.dataset.email.split('@')[0]) field('fullName').value = box.dataset.name;
-      if (!field('githubUrl').value && field('schoolEmail').value.toLowerCase() === box.dataset.email) field('githubUrl').value = box.dataset.url;
+      if (field('schoolEmail').value.toLowerCase() === box.dataset.email) {
+        const urls = field('githubUrls').value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+        const key = (url) => url.replace(/\/+$/, '').replace(/\.git$/i, '').toLowerCase();
+        if (!urls.some((url) => key(url) === key(box.dataset.url))) {
+          field('githubUrls').value = [...urls, box.dataset.url].join('\n');
+        }
+      }
     });
     const filter = document.getElementById('sb-hub-filter');
     if (filter) filter.addEventListener('input', () => {
