@@ -32,8 +32,7 @@ test('Historical selections link once and preserve remaining choices after a fai
     };
   }
   const ids = ['international-profiles', 'profiles-status', 'profile-details', 'personal-email',
-    'profile-name', 'profile-school-email', 'profile-kamar-id', 'profile-international-id', 'profile-refreshed',
-    'profile-school-account', 'school-account-link', 'profile-legacy', 'legacy-link-section',
+    'profile-name', 'profile-school-email', 'school-account-link', 'profile-legacy', 'legacy-link-section',
     'legacy-suggestions-section', 'legacy-suggestions', 'profile-timetable', 'profile-reports',
     'personal-email-form', 'link-school-account', 'school-account-verified', 'legacy-search-form',
     'legacy-results', 'legacy-search', 'link-legacy-records', 'refresh-kamar'];

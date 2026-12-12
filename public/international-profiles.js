@@ -232,11 +232,6 @@
     ]);
     document.getElementById('profile-name').textContent = studentName(student);
     document.getElementById('profile-school-email').textContent = `School email: ${student.school_email || 'Not recorded'}`;
-    document.getElementById('profile-kamar-id').textContent = `KAMAR ID: ${student.kamar_id} - ${student.kamar_status}`;
-    document.getElementById('profile-international-id').textContent = `International ID: ${student.id}`;
-    document.getElementById('profile-refreshed').textContent = `KAMAR refreshed: ${new Date(student.kamar_refreshed_at).toLocaleString()}`;
-    document.getElementById('profile-school-account').textContent = student.core_user_id
-      ? 'School account linked.' : 'School account not linked.';
     document.getElementById('school-account-link').hidden = Boolean(student.core_user_id);
     document.getElementById('profile-legacy').textContent = student.legacy_uids.length
       ? `${student.legacy_uids.length} historical International record(s) linked.`
