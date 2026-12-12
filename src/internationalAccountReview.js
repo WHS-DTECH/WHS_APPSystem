@@ -253,7 +253,8 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
   router.get('/students-view', liveStaffOnly, guard, (req, res) =>
     res.render('international-school-students', {
       title: 'International students', activeRole: 'Teacher', live: true,
-      identityReviewEnabled: env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED === 'true'
+      identityReviewEnabled: env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED === 'true',
+      stagedProfilesEnabled: env.INTERNATIONAL_POSTGRES_PROFILES_ENABLED === 'true'
     }));
   router.get('/students-view.js', liveStaffOnly, guard, (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-students.js')));
