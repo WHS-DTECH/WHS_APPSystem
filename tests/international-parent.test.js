@@ -1959,20 +1959,33 @@ test('live account review is isolated, authorizes every route and remains explic
   }
 });
 
-test('live account review service refuses missing or non-live credentials', () => {
+test('live account review service requires the dedicated keyless configuration', async () => {
+  const { getApps, deleteApp } = require('firebase-admin/app');
+  const env = {
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
+    GCP_WORKLOAD_IDENTITY_PROVIDER: 'projects/123/locations/global/workloadIdentityPools/render/providers/render',
+    GCP_SERVICE_ACCOUNT_EMAIL: 'international-account-review@whsinternational.iam.gserviceaccount.com',
+    GOOGLE_APPLICATION_CREDENTIALS: '/render/oidc-credentials.json'
+  };
   assert.throws(() => createLiveAccountReviewService({}));
-  assert.throws(() => createLiveAccountReviewService({
-    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
-    INTERNATIONAL_ACCOUNT_REVIEW_SERVICE_ACCOUNT: JSON.stringify({
-      project_id: 'whs-international-test', client_email: 'test@whs-international-test.iam.gserviceaccount.com', private_key: 'unused'
-    })
-  }), /does not match/);
-  assert.throws(() => createLiveAccountReviewService({
-    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
-    INTERNATIONAL_ACCOUNT_REVIEW_SERVICE_ACCOUNT: JSON.stringify({
-      project_id: 'whsinternational', client_email: 'test@other.iam.gserviceaccount.com', private_key: 'unused'
-    })
-  }), /does not match/);
+  for (const change of [
+    { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'false' },
+    { GOOGLE_APPLICATION_CREDENTIALS: '' },
+    { GCP_WORKLOAD_IDENTITY_PROVIDER: 'invalid' },
+    { GCP_SERVICE_ACCOUNT_EMAIL: 'other@whsinternational.iam.gserviceaccount.com' }
+  ]) {
+    assert.throws(() => createLiveAccountReviewService({ ...env, ...change }), /not configured/);
+  }
+  try {
+    const service = createLiveAccountReviewService(env);
+    const firebaseApp = getApps().find((item) => item.name === 'international-account-review-live');
+    assert.equal(firebaseApp.options.projectId, 'whsinternational');
+    assert.equal(typeof service.accountReviewQueue, 'function');
+    assert.equal(typeof service.changeAccountReview, 'function');
+  } finally {
+    const firebaseApp = getApps().find((item) => item.name === 'international-account-review-live');
+    if (firebaseApp) await deleteApp(firebaseApp);
+  }
 });
 
 test('live review routing preserves the separate test review and blocks live reports', async () => {

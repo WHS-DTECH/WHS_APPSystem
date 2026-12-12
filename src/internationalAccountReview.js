@@ -1,6 +1,6 @@
 const express = require('express');
 const path = require('path');
-const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { applicationDefault, getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 const { authorisedModuleUser } = require('./moduleIdentity');
@@ -16,19 +16,15 @@ function canReviewAccounts(user) {
 
 function createLiveAccountReviewService(env) {
   if (env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED !== 'true' ||
-      !env.INTERNATIONAL_ACCOUNT_REVIEW_SERVICE_ACCOUNT) {
+      !env.GOOGLE_APPLICATION_CREDENTIALS ||
+      !/^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(
+        env.GCP_WORKLOAD_IDENTITY_PROVIDER || '') ||
+      env.GCP_SERVICE_ACCOUNT_EMAIL !== 'international-account-review@whsinternational.iam.gserviceaccount.com') {
     throw new Error('International account review is not configured.');
-  }
-  const account = JSON.parse(env.INTERNATIONAL_ACCOUNT_REVIEW_SERVICE_ACCOUNT);
-  if (account.project_id !== 'whsinternational' ||
-      typeof account.client_email !== 'string' ||
-      !/^[a-z0-9-]+@whsinternational\.iam\.gserviceaccount\.com$/.test(account.client_email) ||
-      !account.private_key) {
-    throw new Error('International account review service account does not match the live project.');
   }
   const name = 'international-account-review-live';
   const app = getApps().find((item) => item.name === name)
-    || initializeApp({ credential: cert(account), projectId: 'whsinternational' }, name);
+    || initializeApp({ credential: applicationDefault(), projectId: 'whsinternational' }, name);
   return {
     accountReviewQueue: () => readAccountReviewQueue(getAuth(app), getFirestore(app)),
     changeAccountReview: (uid, decision, revision, actorId) =>
