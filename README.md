@@ -4357,17 +4357,24 @@ into the test project. The wider International integration remains restricted
 to the test project.
 
 A separate, disabled-by-default live account-review route can be enabled with
-`INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true` and a dedicated
-`INTERNATIONAL_ACCOUNT_REVIEW_SERVICE_ACCOUNT` JSON credential pinned to
-`whsinternational`. It exposes only the account-review page and its queue and
-decision endpoints, rechecking Global ADMIN or International Lead Teacher or
-Teacher access on every request. It does not enable the other International
-routes. The live service account requires Firebase Authentication user-read
-and Firestore queue/user-read and review/audit-write permissions; Firestore
-IAM permissions may grant broader database access than these application
-operations. Review and explicitly approve the identity, IAM grants, credential
-storage and deployment before enabling it. This route has not yet been
-configured or verified against production.
+`INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true` and Render's GCP workload
+identity federation. Set `GCP_WORKLOAD_IDENTITY_PROVIDER` to the approved
+provider resource name and `GCP_SERVICE_ACCOUNT_EMAIL` to
+`international-account-review@whsinternational.iam.gserviceaccount.com`.
+Render generates the credential configuration and
+`GOOGLE_APPLICATION_CREDENTIALS`; do not set that variable manually. The app
+uses Application Default Credentials and pins Firebase to `whsinternational`.
+The Google workload identity provider and service-account impersonation must
+be restricted to the production WHS_APPSystem service. It exposes only the
+account-review page and its queue and decision endpoints, rechecking Global
+ADMIN or International Lead Teacher or Teacher access on every request. It
+does not enable the other International routes. The approved custom role
+grants the dedicated service account Firebase Authentication user-read and
+Firestore read, create and update permissions across the project; these
+permissions are broader than the application's review operations. Review and
+explicitly approve federation, its access grants, Render configuration and
+deployment before enabling the route. It has not yet been configured or
+verified against production.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
