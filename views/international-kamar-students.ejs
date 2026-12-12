@@ -1,13 +1,31 @@
-<p>Search KAMAR to add international students, then open a student to view their profile.</p>
-<form id="kamar-search-form" class="my-6">
-  <label for="kamar-search">Find a KAMAR student</label>
-  <input id="kamar-search" type="search" minlength="2" maxlength="100" required>
-  <button class="international-control" type="submit">Search KAMAR</button>
-</form>
-<div id="kamar-results" class="space-y-4"></div>
-<div class="my-6">
-  <label for="profile-student-filter">Filter international students</label>
-  <input id="profile-student-filter" type="search" autocomplete="off">
+<div class="student-management-columns">
+  <section class="student-management-column" aria-labelledby="kamar-students-heading">
+    <h2 id="kamar-students-heading">KAMAR students</h2>
+    <p>Search KAMAR to add students, then open a student to view their profile.</p>
+    <form id="kamar-search-form" class="student-management-form">
+      <label for="kamar-search">Find a KAMAR student</label>
+      <div><input id="kamar-search" type="search" minlength="2" maxlength="100" required>
+        <button class="international-control" type="submit">Search KAMAR</button></div>
+    </form>
+    <div id="kamar-results" class="space-y-4"></div>
+    <div class="student-management-form">
+      <label for="profile-student-filter">Filter students</label>
+      <input id="profile-student-filter" type="search" autocomplete="off">
+    </div>
+    <div id="profile-students-list" class="space-y-4"></div>
+    <p id="profiles-status" role="status" aria-live="polite" class="my-4"></p>
+  </section>
+  <section class="student-management-column" aria-labelledby="pending-students-heading">
+    <h2 id="pending-students-heading">Not yet in KAMAR</h2>
+    <p>Add students who are waiting to be entered in KAMAR. They cannot sign in until they are in KAMAR.</p>
+    <form id="pending-student-form" class="student-management-form">
+      <label for="pending-first-name">First name</label>
+      <input id="pending-first-name" type="text" maxlength="100" required>
+      <label for="pending-last-name">Last name</label>
+      <input id="pending-last-name" type="text" maxlength="100" required>
+      <button class="international-control" type="submit">Add waiting student</button>
+    </form>
+    <div id="pending-students-list" class="space-y-4"></div>
+    <p id="pending-status" role="status" aria-live="polite" class="my-4"></p>
+  </section>
 </div>
-<div id="profile-students-list" class="space-y-4"></div>
-<p id="profiles-status" role="status" aria-live="polite" class="my-4"></p>

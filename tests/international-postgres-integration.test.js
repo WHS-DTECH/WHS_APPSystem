@@ -124,6 +124,75 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
+    const directoryRows = [
+      { id_number: 'k1', first_name: 'TAYLOR', last_name: '  Example ', status: 'Current', email_school: 'taylor@example.test' },
+      { id_number: 'k2', first_name: 'Twin', last_name: 'Student', status: 'Current' },
+      { id_number: 'k3', first_name: 'Ambiguous', last_name: 'Student', status: 'Current' },
+      { id_number: 'k4', first_name: 'Ambiguous', last_name: 'Student', status: 'Current' },
+      { id_number: 'other-kamar', first_name: 'Other', last_name: 'Student', status: 'Current' }
+    ];
+    let directoryUnavailable = false;
+    const pendingApp = express();
+    pendingApp.use(express.json());
+    pendingApp.use((req, res, next) => { req.user = { id: core, is_active: true }; next(); });
+    pendingApp.use('/international-school', createInternationalProfilesRouter({
+      env: { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true', APP_BASE_URL: 'https://school.example' },
+      authorise: async () => ({ roles: ['ADMIN'] }), pool,
+      directoryQuery: async (sql, params) => {
+        if (directoryUnavailable) throw new Error('Synthetic KAMAR outage');
+        if (sql.includes('student_upload')) return { rows: [] };
+        if (sql.includes('WHERE lower(trim(id_number))')) {
+          return { rows: directoryRows.filter(row => row.id_number === params[0]) };
+        }
+        return { rows: directoryRows };
+      }
+    }));
+    const pendingServer = await new Promise(resolve => {
+      const listener = pendingApp.listen(0, '127.0.0.1', () => resolve(listener));
+    });
+    const pendingBase = `http://127.0.0.1:${pendingServer.address().port}/international-school/profiles/pending`;
+    const postPending = (url, body) => fetch(url, { method: 'POST', headers: {
+      'content-type': 'application/json', origin: 'https://school.example'
+    }, body: JSON.stringify(body) });
+    try {
+      assert.equal((await postPending(pendingBase, { firstName: ' ', lastName: 'Student' })).status, 400);
+      for (const [firstName, lastName] of [
+        [' Taylor ', 'Example'], ['Twin', 'Student'], ['Twin', 'Student'],
+        ['Ambiguous', 'Student'], ['Future', 'Student'], ['Other', 'Student']
+      ]) assert.equal((await postPending(pendingBase, { firstName, lastName })).status, 201);
+      directoryUnavailable = true;
+      assert.equal((await postPending(`${pendingBase}/sync`, {})).status, 503);
+      assert.equal((await (await fetch(pendingBase)).json()).students.length, 6);
+      directoryUnavailable = false;
+      const firstSync = await (await postPending(`${pendingBase}/sync`, {})).json();
+      assert.equal(firstSync.matched, 2);
+      assert.equal(firstSync.ambiguous, 3);
+      let waiting = (await (await fetch(pendingBase)).json()).students;
+      assert.equal(waiting.length, 4);
+      assert.deepEqual(new Set(firstSync.ambiguousIds), new Set(waiting.filter(row => row.first_name !== 'Future').map(row => row.id)));
+      const linked = await client.query(`SELECT p.first_name,s.kamar_id,s.core_user_id
+        FROM international_pending_students p JOIN international_students s ON s.id=p.matched_student_id
+        ORDER BY p.first_name`);
+      assert.deepEqual(linked.rows.map(row => row.kamar_id), ['other-kamar', 'k1']);
+      assert.equal(linked.rows[1].core_user_id, null);
+      const twin = waiting.find(row => row.first_name === 'Twin');
+      assert.equal((await postPending(`${pendingBase}/${twin.id}/remove`, { confirmed: true })).status, 200);
+      const secondSync = await (await postPending(`${pendingBase}/sync`, {})).json();
+      assert.equal(secondSync.matched, 1);
+      assert.equal(secondSync.ambiguous, 1);
+      waiting = (await (await fetch(pendingBase)).json()).students;
+      assert.equal(waiting.length, 2);
+      assert.equal((await client.query('SELECT count(*)::int AS count FROM international_pending_students WHERE removed_at IS NOT NULL')).rows[0].count, 1);
+      assert.equal((await client.query("SELECT count(*)::int AS count FROM international_profile_audit WHERE action='auto-match-pending'")).rows[0].count, 3);
+    } finally {
+      await new Promise(resolve => pendingServer.close(resolve));
+    }
+    await client.query(`DELETE FROM international_profile_audit WHERE student_id IN
+      (SELECT matched_student_id FROM international_pending_students WHERE matched_student_id IS NOT NULL)`);
+    const promoted = (await client.query(`SELECT matched_student_id FROM international_pending_students
+      WHERE matched_student_id IS NOT NULL AND matched_student_id<>$1`, [other])).rows.map(row => row.matched_student_id);
+    await client.query('DELETE FROM international_pending_students');
+    await client.query('DELETE FROM international_students WHERE id=ANY($1::uuid[])', [promoted]);
     await client.query("DELETE FROM international_student_legacy_ids WHERE legacy_uid IN ('already-linked','other-link')");
     await client.query("DELETE FROM international_legacy_documents WHERE collection='users'");
     await client.query('DELETE FROM international_profile_audit WHERE student_id=$1', [other]);

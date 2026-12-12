@@ -14,7 +14,7 @@
       <%= profile ? 'Back to students' : 'Back to Dashboard' %>
     </a>
   </header>
-  <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12 <%= profile ? 'international-profile' : '' %>" id="international-profiles" data-profile="<%= profile ? 'true' : 'false' %>">
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12 <%= profile ? 'international-profile' : 'student-management-page' %>" id="international-profiles" data-profile="<%= profile ? 'true' : 'false' %>">
     <% if (!profile) { %>
     <h1 class="font-headline-md text-2xl md:text-3xl font-bold text-primary">Student Management</h1>
     <%- include('international-kamar-students') %>

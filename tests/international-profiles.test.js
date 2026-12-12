@@ -30,7 +30,8 @@ test('Standalone KAMAR overview retains its controls and status', async () => {
   const html = await ejs.renderFile(path.join(__dirname, '..', 'views', 'international-profiles.ejs'),
     { profile: false, studentsUrl: '/students' });
   const document = parseDocument(html);
-  for (const id of ['profile-student-filter', 'profile-students-list', 'kamar-search-form', 'profiles-status']) {
+  for (const id of ['profile-student-filter', 'profile-students-list', 'kamar-search-form', 'profiles-status',
+    'pending-student-form', 'pending-students-list', 'pending-status']) {
     assert.equal(DomUtils.findAll(node => node.attribs?.id === id, document.children).length, 1);
   }
 });
@@ -58,13 +59,16 @@ test('Student cards hide KAMAR IDs while retaining ID filtering', async () => {
     };
   }
   const ids = ['international-profiles', 'profiles-status', 'profile-students-list', 'profile-student-filter',
-    'kamar-search-form', 'kamar-results'];
+    'kamar-search-form', 'kamar-results', 'pending-student-form', 'pending-students-list', 'pending-status'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
   nodes['international-profiles'].dataset.returnTo = 'overview';
+  nodes['pending-student-form'].querySelector = () => element();
   const document = { getElementById: id => nodes[id], createElement: element, createDocumentFragment: element };
   const student = { id: 'student', first_name: 'Sample', last_name: 'Student',
     school_email: 'sample@example.test', kamar_id: '12345' };
-  const fetch = async () => ({ ok: true, json: async () => ({ students: [student] }) });
+  const fetch = async url => ({ ok: true, json: async () =>
+    url.endsWith('/pending') ? { students: [] } : url.endsWith('/pending/sync') ? { matched: 0, ambiguous: 0, ambiguousIds: [] }
+      : { students: [student] } });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'),
     { document, fetch, encodeURIComponent });
   await new Promise(resolve => setImmediate(resolve));
@@ -385,6 +389,7 @@ test('Profile routes require staff access and same-origin writes', async () => {
     roles = { roles: [], module_roles: [] };
     assert.equal((await fetch(base)).status, 403);
     assert.equal((await fetch(suggestions)).status, 403);
+    assert.equal((await fetch(`${base}/pending`)).status, 403);
     roles = { roles: [], module_roles: ['teacher'] };
     assert.equal((await post('https://other.example')).status, 403);
     assert.equal(statements.length, 0);
