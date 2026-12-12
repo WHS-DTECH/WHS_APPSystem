@@ -40,6 +40,9 @@
   </form>
   <h2>My submitted reports</h2>
   <div id="reports-list"></div>
+  <% if (contentEnabled) { %>
+    <%- include('partials/international-audience-content', { initiallyHidden: false }) %>
+  <% } %>
 </section>
 
 <style>
@@ -47,6 +50,8 @@
   #report-form textarea { width: 100%; }
   #reports-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
   #reports-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+  #audience-content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 </style>
+<% if (contentEnabled) { %><script src="/international-student/content.js" defer></script><% } %>
 <script src="/international-student/reports.js" defer></script>
 <%- include('partials/footer') %>

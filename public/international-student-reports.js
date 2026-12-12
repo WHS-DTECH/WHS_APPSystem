@@ -8,6 +8,9 @@
   const list = document.getElementById('reports-list');
   let period = null;
   const fields = ['hostFamily', 'hostSiblings', 'happiness', 'school', 'activities', 'friends', 'concerns'];
+  if (document.getElementById('audience-content')) {
+    window.createInternationalContentViewer({ baseUrl: '/international-student' });
+  }
 
   async function loadReports() {
     load.disabled = true;

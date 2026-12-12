@@ -26,6 +26,9 @@
   </div>
   <button class="button" id="parent-load-reports" type="button" hidden>Load submitted reports</button>
   <button class="button" id="parent-signout" type="button">Sign out</button>
+  <% if (contentEnabled) { %>
+    <%- include('partials/international-audience-content', { initiallyHidden: true }) %>
+  <% } %>
 </section>
 
 <p class="panel" id="parent-status" role="status" aria-live="polite">Loading test sign-in. If it does not load, check your connection and try again.</p>
@@ -35,5 +38,6 @@
 </section>
 
 <link rel="stylesheet" href="/international-parent/signin.css">
+<% if (contentEnabled) { %><script src="/international-parent/content.js" defer></script><% } %>
 <script type="module" src="/international-parent/signin.js"></script>
 <%- include('partials/footer') %>

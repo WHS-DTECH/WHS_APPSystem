@@ -4376,8 +4376,19 @@ Firestore audit listing showed a confirmed French `translation-draft` entry,
 followed by a confirmed `translation-approve` entry for the same item. After
 approval, the page displayed the new French translation as reviewed. This
 checks one fictional Information item and does not establish production
-readiness. Automatic translation and parent/student content access are not
-implemented. All flags default off and the project guard prevents live use.
+readiness. Automatic translation is not implemented.
+
+The separately disabled `INTERNATIONAL_AUDIENCE_CONTENT_ENABLED=true` flag
+adds read-only Information, Activities and Calendar to the existing parent and
+student pages. It also requires the respective parent or student access flags
+and the test project. A parent needs a verified Firebase sign-in and active
+parent link; a student needs an active Core student account and matching active
+International identity links. These checks and the content read occur on each
+request. Only translations reviewed against the current English source are
+shown; other languages fall back to English, without exposing drafts or review
+metadata. This audience feature has automated tests but has not been validated
+with real staging accounts. All flags default off and the project guard
+prevents live use.
 
 On 12 December 2026, an isolated staging ADMIN session tested synthetic
 Information, Activities and Calendar entries against test Firestore. Content

@@ -1,7 +1,7 @@
 const express = require('express');
 const path = require('path');
 const { query } = require('./db');
-const { createFirebaseService } = require('./internationalParent');
+const { createFirebaseService, validAudienceContentRequest } = require('./internationalParent');
 
 const relationships = ['Excellent', 'Good', 'Okay', 'Bad', 'Really bad'];
 const happinessValues = ['Really happy', 'Happy', 'Mostly happy', 'Okay', 'Really bad'];
@@ -35,10 +35,34 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
     }
   });
   router.get('/', (req, res) => res.render('international-student-reports', {
-    title: 'International student reports (test)', activeRole: 'Student'
+    title: 'International student reports (test)', activeRole: 'Student',
+    contentEnabled: env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true'
   }));
   router.get('/reports.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-student-reports.js')));
+  router.get('/content.js', (req, res) => {
+    if (env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International content is not available.' });
+    }
+    return res.sendFile(path.join(__dirname, '..', 'public', 'international-audience-content.js'));
+  });
+  router.get('/content/:kind', async (req, res) => {
+    if (env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International content is not available.' });
+    }
+    if (!validAudienceContentRequest(req.params.kind, req.query.language)) {
+      return res.status(400).json({ error: 'Select a valid content type and language.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      const content = await firebase.studentContent(req.user.id, req.params.kind, req.query.language);
+      if (!content) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+      return res.json(content);
+    } catch (error) {
+      console.error('[international-student] Unable to load content.');
+      return res.status(503).json({ error: 'International content is temporarily unavailable.' });
+    }
+  });
   router.get('/reports', async (req, res) => {
     try {
       if (!firebase) firebase = createFirebaseService(env);
