@@ -8,7 +8,7 @@ const express = require('express');
 const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
-const { readAudienceContent, readAudienceAccess, readInternationalStudents } = require('../src/internationalParent');
+const { readAudienceContent, readAudienceAccess, readInternationalStudents, readReportingTracker } = require('../src/internationalParent');
 
 async function withRouter(options, run) {
   const app = express();
@@ -863,6 +863,126 @@ test('reporting period changes reject stale state and atomically audit without c
     { action: 'close', month: 'March', year: '2026' });
   await assert.rejects(changeReportingPeriod(db, 'close', null, state.revision, 'staff'), { code: 'link-review-conflict' });
   await assert.rejects(changeReportingPeriod(db, 'open', { month: '../bad', year: '2026' }, state.revision, 'staff'), /Invalid International/);
+});
+
+test('reporting tracker projects active students and flags ambiguous reports without creating drafts', async () => {
+  let open = true;
+  const configRef = {};
+  const studentQuery = {};
+  const reportQuery = {};
+  const doc = (id, data) => ({ id, exists: true, data: () => data });
+  const students = [
+    doc('a', { name: 'Alpha', role: 'student', isActive: true, password: 'secret' }),
+    doc('b', { name: 'Beta', role: 'student', isActive: true }),
+    doc('c', { name: 'Charlie', role: 'student', isActive: true }),
+    doc('d', { name: 'Delta', role: 'student', isActive: true }),
+    doc('e', { name: 'Echo', role: 'student', isActive: true }),
+    doc('f', { name: 'Foxtrot', role: 'student', isActive: true }),
+    doc('inactive', { name: 'Inactive', role: 'student', isActive: false })
+  ];
+  const reports = [
+    doc('rep_March_2026_a', { studentId: 'a', jahr: '2026', abgegeben: true, report: 'private' }),
+    doc('rep_March_2026_b', { studentId: 'b', jahr: 2026, abgegeben: false }),
+    doc('other-c', { studentId: 'c', jahr: '2026', abgegeben: true }),
+    doc('another-c', { studentId: 'c', jahr: '2026', abgegeben: false }),
+    doc('rep_March_2026_d', { jahr: '2026', abgegeben: true }),
+    doc('rep_March_2026_f', { studentId: 'other', jahr: '2026', abgegeben: true }),
+    doc('old', { studentId: 'b', jahr: '2025', abgegeben: true })
+  ];
+  let reads = 0;
+  const db = {
+    collection(name) {
+      if (name === 'system_settings') return { doc: () => configRef };
+      return { where: (field, operator, value) => ({ select: (...fields) => {
+        if (name === 'users') {
+          assert.deepEqual([field, operator, value, fields], ['role', '==', 'student', ['name', 'role', 'isActive']]);
+          return studentQuery;
+        }
+        assert.deepEqual([field, operator, value, fields], ['monat', '==', 'March', ['studentId', 'jahr', 'abgegeben']]);
+        return reportQuery;
+      } }) };
+    },
+    runTransaction: (run) => run({ get: async (ref) => {
+      reads += 1;
+      if (ref === configRef) return { exists: true, data: () => ({
+        reports_active: open, active_month: 'March', active_year: '2026'
+      }) };
+      if (ref === studentQuery) return { docs: students };
+      assert.equal(ref, reportQuery);
+      return { docs: reports };
+    } })
+  };
+  assert.deepEqual(await readReportingTracker(db), {
+    period: { month: 'March', year: '2026' },
+    students: [
+      { uid: 'a', name: 'Alpha', status: 'submitted' },
+      { uid: 'b', name: 'Beta', status: 'not-submitted' },
+      { uid: 'c', name: 'Charlie', status: 'needs-review' },
+      { uid: 'd', name: 'Delta', status: 'needs-review' },
+      { uid: 'e', name: 'Echo', status: 'not-submitted' },
+      { uid: 'f', name: 'Foxtrot', status: 'needs-review' }
+    ]
+  });
+  open = false;
+  reads = 0;
+  assert.deepEqual(await readReportingTracker(db), { period: null, students: [] });
+  assert.equal(reads, 1);
+});
+
+test('reporting tracker is limited to authorised school staff and the test project', async () => {
+  const env = { INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test', INTERNATIONAL_SCHOOL_API_ENABLED: 'true' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  const app = express();
+  app.use((req, res, next) => { req.user = { id: 'staff-1', is_active: true }; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env, authorise: async () => roles, service: { reportingTracker: async () => ({ period: null, students: [] }) }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const url = `http://127.0.0.1:${server.address().port}/international-school/reporting-tracker`;
+  try {
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { period: null, students: [] });
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await fetch(url)).status, 403);
+    roles = { roles: ['ADMIN'], module_roles: [] };
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
+    assert.equal((await fetch(url)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('reporting tracker renders statuses as text and clears them when the period closes', async () => {
+  const nodes = new Map();
+  const element = () => ({
+    children: [], textContent: '', disabled: false,
+    addEventListener(name, listener) { this[name] = listener; },
+    replaceChildren() { this.children = []; },
+    append(child) { this.children.push(...(child.fragment ? child.children : [child])); }
+  });
+  const document = {
+    getElementById(id) {
+      if (id === 'load-period') return null;
+      if (!nodes.has(id)) nodes.set(id, element());
+      return nodes.get(id);
+    },
+    createElement: element,
+    createDocumentFragment: () => ({ ...element(), fragment: true })
+  };
+  let result = { period: { month: 'March', year: '2026' },
+    students: [{ uid: 'a', name: '<Student>', status: 'needs-review' }] };
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
+  vm.runInNewContext(script, { document, fetch: async () => ({ ok: true, json: async () => result }) });
+  await nodes.get('load-tracker').click();
+  assert.equal(nodes.get('tracker-list').children[0].textContent, '<Student> (a): Needs review');
+  result = { period: null, students: [] };
+  await nodes.get('load-tracker').click();
+  assert.deepEqual(nodes.get('tracker-list').children, []);
+  assert.match(nodes.get('tracker-status').textContent, /No test reporting period/);
 });
 
 test('reporting period routes require authorised staff, confirmation and test-only flags', async () => {
