@@ -1,0 +1,19 @@
+<%- include('partials/header') %>
+
+<section class="page-title">
+  <p class="eyebrow">International &middot; Test project only</p>
+  <h1>Accounts for teacher review</h1>
+  <p>Review the listed accounts and save a decision for follow-up. Decisions do not change logins, passwords or student links.</p>
+  <p>This page does not connect to the live International database.</p>
+  <p><a href="/international-school/reports-view">Return to International reports</a></p>
+</section>
+<section class="panel">
+  <button class="button" type="button" id="load-account-reviews">Load accounts</button>
+  <p id="account-review-status" role="status" aria-live="polite">Load the review queue to begin.</p>
+  <div id="account-review-list"></div>
+</section>
+<style>
+  #account-review-list article { overflow-wrap: anywhere; border-top: 1px solid var(--line); padding: 1rem 0; }
+</style>
+<script src="/international-school/account-reviews.js" defer></script>
+<%- include('partials/footer') %>

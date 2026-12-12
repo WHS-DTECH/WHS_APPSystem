@@ -8,7 +8,8 @@ const express = require('express');
 const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
-const { readAudienceContent, readAudienceAccess, readInternationalStudents, readReportingTracker } = require('../src/internationalParent');
+const { readAudienceContent, readAudienceAccess, readInternationalStudents, readReportingTracker,
+  readAccountReviewQueue, changeAccountReview } = require('../src/internationalParent');
 
 async function withRouter(options, run) {
   const app = express();
@@ -1777,6 +1778,159 @@ test('test staff report page and script require an approved active school accoun
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('account review queue saves decisions atomically and rejects stale or unknown reviews', async () => {
+  const records = new Map([
+    ['international_account_reviews/account-a', { decision: 'pending', version: 1 }],
+    ['users/account-a', { name: 'Test Student', email: 'historical@example.test', role: 'student', password: 'secret' }]
+  ]);
+  const audits = [];
+  let auditFailure = false;
+  const makeSnapshot = (key) => {
+    const data = records.get(key);
+    return { id: key.split('/')[1], exists: Boolean(data),
+      data: () => data, updateTime: { seconds: data?.version || 1, nanoseconds: 0 } };
+  };
+  const db = {
+    collection: (collection) => ({
+      doc: (id = 'audit') => ({ key: `${collection}/${id}`, get: async () => makeSnapshot(`${collection}/${id}`) }),
+      get: async () => ({ docs: [...records.keys()].filter((key) => key.startsWith(`${collection}/`)).map(makeSnapshot) })
+    }),
+    runTransaction: async (run) => {
+      const updates = [];
+      await run({
+        get: async (ref) => makeSnapshot(ref.key),
+        update: (ref, data) => updates.push(() => records.set(ref.key, {
+          ...records.get(ref.key), ...data, version: records.get(ref.key).version + 1
+        })),
+        create: (ref, data) => {
+          if (auditFailure) throw new Error('audit unavailable');
+          updates.push(() => audits.push({ key: ref.key, ...data }));
+        }
+      });
+      updates.forEach((update) => update());
+    }
+  };
+  const auth = { getUser: async (uid) => ({ uid, email: 'firebase@example.test', disabled: false }) };
+  const [entry] = await readAccountReviewQueue(auth, db);
+  assert.equal(entry.decision, 'pending');
+  assert.equal(entry.account.email, 'firebase@example.test');
+  assert.equal(entry.historical.name, 'Test Student');
+  assert.equal(Object.hasOwn(entry.historical, 'password'), false);
+  const [missingAccount] = await readAccountReviewQueue({
+    getUser: async () => { throw Object.assign(new Error('missing'), { code: 'auth/user-not-found' }); }
+  }, db);
+  assert.equal(missingAccount.account, null);
+  auditFailure = true;
+  await assert.rejects(changeAccountReview(db, entry.uid, 'other', entry.revision, 'teacher-a'));
+  assert.equal(records.get('international_account_reviews/account-a').decision, 'pending');
+  assert.equal(audits.length, 0);
+  auditFailure = false;
+  await changeAccountReview(db, entry.uid, 'former-student', entry.revision, 'teacher-a');
+  assert.equal(records.get('international_account_reviews/account-a').decision, 'former-student');
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].actorId, 'teacher-a');
+  assert.equal(audits[0].previousDecision, 'pending');
+  await assert.rejects(changeAccountReview(db, entry.uid, 'other', entry.revision, 'teacher-b'), { code: 'link-review-conflict' });
+  await assert.rejects(changeAccountReview(db, 'missing', 'other', entry.revision, 'teacher-b'), { code: 'link-review-conflict' });
+  await assert.rejects(changeAccountReview(db, entry.uid, 'invalid', entry.revision, 'teacher-b'));
+  assert.equal(audits.length, 1);
+  assert.equal(records.get('users/account-a').password, 'secret');
+});
+
+test('account review routes require International staff, test project and explicit confirmation', async () => {
+  const env = { INTERNATIONAL_SCHOOL_API_ENABLED: 'true', INTERNATIONAL_ACCOUNT_REVIEW_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let conflict = false;
+  const changes = [];
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: 'staff-a' }; next(); });
+  app.use('/international-school', createInternationalSchoolRouter({
+    env, authorise: async () => roles, service: {
+      accountReviewQueue: async () => [],
+      changeAccountReview: async (...args) => {
+        if (conflict) throw Object.assign(new Error('stale'), { code: 'link-review-conflict' });
+        changes.push(args);
+      }
+    }
+  }));
+  const server = await new Promise((resolve) => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const body = { uid: 'account-a', decision: 'current-student', revision: 'a'.repeat(64), confirmed: true };
+  const post = (value) => fetch(`${base}/account-review-decision`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value)
+  });
+  try {
+    for (const role of [{ roles: [], module_roles: ['teacher'] },
+      { roles: [], module_roles: ['lead-teacher'] }, { roles: ['ADMIN'], module_roles: [] }]) {
+      roles = role;
+      assert.equal((await fetch(`${base}/account-reviews`)).status, 200);
+      assert.equal((await fetch(`${base}/account-review-queue`)).status, 200);
+    }
+    assert.equal((await post({ ...body, confirmed: false })).status, 400);
+    assert.equal((await post({ ...body, decision: 'pending' })).status, 400);
+    assert.equal((await post(body)).status, 200);
+    assert.deepEqual(changes[0], ['account-a', 'current-student', 'a'.repeat(64), 'staff-a']);
+    conflict = true;
+    assert.equal((await post(body)).status, 409);
+    conflict = false;
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await fetch(`${base}/account-review-queue`)).status, 403);
+    assert.equal((await post(body)).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED = 'false';
+    assert.equal((await fetch(`${base}/account-reviews`)).status, 503);
+    assert.equal((await post(body)).status, 503);
+    env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED = 'true';
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
+    assert.equal((await fetch(`${base}/account-review-queue`)).status, 503);
+    assert.equal((await post(body)).status, 503);
+    assert.equal(changes.length, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('account review page displays queued details as text and saves a selected decision', async () => {
+  const element = () => ({
+    children: [], handlers: {}, textContent: '', value: '', disabled: false,
+    addEventListener(name, callback) { this.handlers[name] = callback; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; }
+  });
+  const nodes = { 'load-account-reviews': element(), 'account-review-status': element(),
+    'account-review-list': element() };
+  const requests = [];
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-account-reviews.js'), 'utf8');
+  vm.runInNewContext(script, {
+    document: { getElementById: (id) => nodes[id], createElement: element },
+    window: { confirm: () => true },
+    fetch: async (url, options) => {
+      requests.push({ url, options });
+      if (url.endsWith('queue')) return { ok: true, json: async () => ({ accounts: [{
+        uid: 'account-a', decision: 'pending', revision: 'a'.repeat(64),
+        account: { uid: 'account-a', email: 'person@example.test', disabled: false },
+        historical: { uid: 'account-a', name: '<Student>', email: null, role: 'student' }
+      }] }) };
+      return { ok: true };
+    }
+  });
+  await nodes['load-account-reviews'].handlers.click();
+  const article = nodes['account-review-list'].children[0];
+  assert.equal(article.children[0].textContent, '<Student>');
+  const form = article.children[3];
+  const select = form.children[0].children[0];
+  select.value = 'former-student';
+  await form.handlers.submit({ preventDefault() {} });
+  const request = requests.find((entry) => entry.url.endsWith('decision'));
+  assert.deepEqual(JSON.parse(request.options.body), {
+    uid: 'account-a', decision: 'former-student', revision: 'a'.repeat(64), confirmed: true
+  });
 });
 
 test('student identity lookup projects only selected historical fields', async () => {

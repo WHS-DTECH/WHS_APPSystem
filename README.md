@@ -4340,6 +4340,20 @@ or establish whether the credentials were changed after the export. No
 Authentication accounts were modified, so credential remediation remains
 necessary.
 
+The separately disabled `INTERNATIONAL_ACCOUNT_REVIEW_ENABLED` test feature
+adds `/international-school/account-reviews` for Global ADMIN and authorised
+International Lead Teachers and Teachers. It reads explicitly queued Firebase
+UIDs from `international_account_reviews`, displays the Firebase account and
+selected historical identity fields, and saves the teacher's current student,
+former student, parent or caregiver, other, or needs-further-review decision.
+Each confirmed decision checks the loaded document version and atomically
+records an audit entry in `international_account_review_audit`. Decisions do
+not modify accounts, passwords, links, or reports and do not resolve credential
+remediation. The queue is not populated automatically: the seven production
+accounts still require an explicitly approved, private queue setup. Do not copy
+production identities into the test project. This feature remains restricted
+to the test Firebase project and is not yet a live teacher-review page.
+
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
 before publication. This workflow is not implemented or validated; do not send
