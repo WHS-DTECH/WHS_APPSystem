@@ -4408,28 +4408,32 @@ explicit independent identity-verification attestation. KAMAR status does not
 prove that the International record belongs to the student. Core and KAMAR
 are rechecked before the Firestore transaction; cross-database checks are not
 atomic. Firestore rechecks the historical record and both link indexes and
-atomically creates both indexes and an audit entry. The existing Firebase UID
+atomically creates or updates both indexes and creates an audit entry. The existing Firebase UID
 and reports are unchanged. The audit is not tamper-proof against privileged
 Firebase administrators.
 
 The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED`
 flag prepares correction of an existing link after an authorised staff member
 reviews the exact pair and explicitly confirms revocation. Both reciprocal
-indexes must agree; Firestore checks the reviewed state and atomically deletes
-both indexes and creates an audit entry. The Firebase account, historical
+indexes must agree; Firestore checks the reviewed state and atomically marks
+both indexes inactive and creates an audit entry. The Firebase account, historical
 record and reports are not deleted. A missing school account or International
 record does not prevent review of a matching link. Conflicting or incomplete
 indexes require separate investigation; they are not automatically repaired.
+Each change updates the link revision, so an earlier review cannot be reused
+after an approval and revocation. A later independently reviewed approval may
+reuse inactive index records; the audit retains the earlier decision.
 Revocation can remain available while approvals are disabled. Revoking a link
 also stops access dependent on that link if student access is later enabled.
 
-Neither live change flag is enabled. The existing live service account was
-granted Firestore read, create and update, not delete; toggling the revocation
-flag does not itself grant or verify permissions. Before enabling either flag,
-verify the required permissions and test complete authorised and unauthorised
-flows, including correction, in isolation. Approve any live IAM changes and
-live configuration separately. This feature does not itself enable student or
-parent access.
+Neither live change flag is enabled. On 12 December 2026 a direct project role
+lookup showed the dedicated service account has the `internationalAccountReview`
+custom role, whose listed permissions include Firestore read, create and update
+but not delete. Correction no longer requires delete. This role listing does not
+verify effective permissions or conditional/inherited grants. Test complete
+authorised and unauthorised flows, including correction, in isolation before
+enabling; approve any live IAM changes and live configuration separately. This
+feature does not itself enable student or parent access.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review

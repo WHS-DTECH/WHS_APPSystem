@@ -1099,6 +1099,13 @@ test('student report transactions enforce both indexes, active identity and repo
   assert.equal(await readOwnStudentReports(db, core), null);
   assert.equal(await submitOwnStudentReport(db, core, period, 'Text'), null);
   records.set('international_student_links_by_student/student-a', { coreUserId: core, active: true });
+  records.get(`international_student_links_by_core/${core}`).active = false;
+  assert.equal(await readOwnStudentReports(db, core), null);
+  assert.equal(await submitOwnStudentReport(db, core, period, 'Text'), null);
+  records.get(`international_student_links_by_core/${core}`).active = true;
+  records.get('international_student_links_by_student/student-a').active = false;
+  assert.equal(await readOwnStudentReports(db, core), null);
+  records.get('international_student_links_by_student/student-a').active = true;
   records.get('users/student-a').isActive = false;
   assert.equal(await readOwnStudentReports(db, core), null);
   records.get('users/student-a').isActive = true;
@@ -2159,6 +2166,10 @@ test('live student link approval is separately disabled, confirmed and rechecks 
     links = { ...links, studentLink: { coreUserId: coreId, active: true } };
     assert.equal(await review(), undefined);
     links = { ...links, studentLink: null };
+    links = { coreUserId: coreId, schoolLink: { studentUid: 'student-a', active: false, revision: 'old' },
+      studentLink: { coreUserId: coreId, active: false, revision: 'old' } };
+    assert.match(await review(), /^[0-9a-f]{64}$/);
+    links = { coreUserId: coreId, schoolLink: null, studentLink: null };
     let token = await review();
     assert.match(token, /^[0-9a-f]{64}$/);
     assert.equal((await change(token, { identityVerified: false })).status, 403);
@@ -2561,7 +2572,7 @@ test('live student identity page confirms approvals and revocations separately',
   nodes['student-uid'].value = 'student-a';
   const requests = [];
   let confirmation;
-  let linked = false;
+  let linkState = 'none';
   let confirmChange = true;
   const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-identity.js'), 'utf8');
   vm.runInNewContext(script, {
@@ -2575,8 +2586,9 @@ test('live student identity page confirms approvals and revocations separately',
         kamarStudent: { status: 'matched', studentId: '123', firstName: 'Test',
           lastName: 'Student', email: 'student@westlandhigh.school.nz' },
         student: { uid: 'student-a', name: 'Student', email: null, role: 'student', isActive: true },
-        links: linked ? { coreUserId: 'core-id', schoolLink: { studentUid: 'student-a', active: true },
-          studentLink: { coreUserId: 'core-id', active: true } }
+        links: linkState !== 'none' ? { coreUserId: 'core-id',
+          schoolLink: { studentUid: 'student-a', active: linkState === 'active' },
+          studentLink: { coreUserId: 'core-id', active: linkState === 'active' } }
           : { coreUserId: 'core-id', schoolLink: null, studentLink: null }, reviewToken: 'token'
       } : { link: { active: JSON.parse(options.body).action === 'approve' } } };
     }
@@ -2593,7 +2605,7 @@ test('live student identity page confirms approvals and revocations separately',
   assert.equal(requests[1].body.identityVerified, true);
   assert.equal(requests[1].body.action, 'approve');
   assert.match(nodes['identity-status'].textContent, /Live identity link updated and audited/);
-  linked = true;
+  linkState = 'active';
   await nodes['student-identity-form'].handlers.submit({ preventDefault() {} });
   assert.equal(nodes['identity-revoke'].disabled, false);
   assert.equal(nodes['identity-approve'].disabled, true);
@@ -2607,6 +2619,13 @@ test('live student identity page confirms approvals and revocations separately',
   assert.equal(requests[3].body.confirmed, true);
   assert.equal(requests[3].body.identityVerified, false);
   assert.match(nodes['identity-status'].textContent, /Live identity link updated and audited/);
+  linkState = 'inactive';
+  await nodes['student-identity-form'].handlers.submit({ preventDefault() {} });
+  assert.match(nodes['identity-links'].textContent, /active: no/);
+  assert.equal(nodes['identity-revoke'].disabled, true);
+  nodes['identity-verified'].checked = true;
+  nodes['identity-verified'].handlers.change();
+  assert.equal(nodes['identity-approve'].disabled, false);
 });
 
 test('student identity links enforce one-to-one mappings and atomically audit changes', async () => {
@@ -2628,7 +2647,7 @@ test('student identity links enforce one-to-one mappings and atomically audit ch
       const tx = {
         get: async (ref) => ({ exists: records.has(ref.key), data: () => records.get(ref.key) }),
         set: (ref, value) => writes.push(['set', ref.key, value]),
-        delete: (ref) => writes.push(['delete', ref.key]),
+        update: (ref, value) => writes.push(['update', ref.key, value]),
         create: (ref, value) => {
           if (auditFails) throw new Error('audit unavailable');
           writes.push(['set', ref.key, value]);
@@ -2636,7 +2655,7 @@ test('student identity links enforce one-to-one mappings and atomically audit ch
       };
       const result = await run(tx);
       for (const [action, key, value] of writes) {
-        if (action === 'delete') records.delete(key); else records.set(key, value);
+        records.set(key, action === 'update' ? { ...records.get(key), ...value } : value);
       }
       return result;
     }
@@ -2657,8 +2676,8 @@ test('student identity links enforce one-to-one mappings and atomically audit ch
   auditFails = false;
   assert.deepEqual(await changeStudentIdentityLink(db, initial, 'approve', 'staff-1', 'event-1'), { active: true });
   assert.deepEqual(await readStudentIdentityLinks(db, coreA, 'student-a'), {
-    coreUserId: coreA, schoolLink: { studentUid: 'student-a', active: true },
-    studentLink: { coreUserId: coreA, active: true }
+    coreUserId: coreA, schoolLink: { studentUid: 'student-a', active: true, revision: 'event-1' },
+    studentLink: { coreUserId: coreA, active: true, revision: 'event-1' }
   });
   const audit = records.get('international_student_link_audit/event-1');
   assert.deepEqual({ actorId: audit.actorId, coreUserId: audit.coreUserId, studentUid: audit.studentUid,
@@ -2673,13 +2692,21 @@ test('student identity links enforce one-to-one mappings and atomically audit ch
   assert.equal((await readStudentIdentityLinks(db, null, 'student-a')).coreUserId, coreA);
   auditFails = true;
   await assert.rejects(changeStudentIdentityLink(db, orphanReview, 'revoke', 'staff-1', 'event-6'), /audit unavailable/);
-  assert.equal(records.has(`international_student_links_by_core/${coreA}`), true);
-  assert.equal(records.has('international_student_links_by_student/student-a'), true);
+  assert.equal(records.get(`international_student_links_by_core/${coreA}`).active, true);
+  assert.equal(records.get('international_student_links_by_student/student-a').active, true);
   auditFails = false;
   assert.deepEqual(await changeStudentIdentityLink(db, orphanReview, 'revoke', 'staff-1', 'event-6'), { active: false });
-  assert.equal(records.has(`international_student_links_by_core/${coreA}`), false);
-  assert.equal(records.has('international_student_links_by_student/student-a'), false);
+  assert.deepEqual(await readStudentIdentityLinks(db, coreA, 'student-a'), {
+    coreUserId: coreA, schoolLink: { studentUid: 'student-a', active: false, revision: 'event-6' },
+    studentLink: { coreUserId: coreA, active: false, revision: 'event-6' }
+  });
   assert.equal(records.get('international_student_link_audit/event-6').identityVerified, false);
+  records.set('users/student-a', { name: 'Student A', role: 'student', isActive: true });
+  const revokedReview = await review(coreA, 'student-a');
+  assert.deepEqual(await changeStudentIdentityLink(db, revokedReview, 'approve', 'staff-1', 'event-8'), { active: true });
+  await changeStudentIdentityLink(db, await review(coreA, 'student-a'), 'revoke', 'staff-1', 'event-9');
+  await assert.rejects(changeStudentIdentityLink(db, revokedReview, 'approve', 'staff-1', 'event-10'),
+    { code: 'link-review-conflict' });
   const inactive = await review(coreB, 'student-b');
   records.set('users/student-b', { name: 'Student B', role: 'student', isActive: false });
   await assert.rejects(changeStudentIdentityLink(db, inactive, 'approve', 'staff-1', 'event-7'), { code: 'link-review-conflict' });
