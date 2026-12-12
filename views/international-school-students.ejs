@@ -21,21 +21,23 @@
       </div>
     </div>
     <% if (stagedProfilesEnabled) { %>
-    <section id="international-profiles" data-profile="false" data-return-to="overview" aria-labelledby="kamar-students-heading" class="mb-6 border-b border-outline-variant pb-6">
+    <section id="international-profiles" data-profile="false" data-return-to="overview" aria-labelledby="kamar-students-heading">
       <h2 id="kamar-students-heading" class="font-headline-md text-xl font-bold text-primary">KAMAR student profiles</h2>
       <%- include('international-kamar-students') %>
     </section>
-    <h2 class="font-headline-md text-xl font-bold text-primary">Existing International records</h2>
-    <p class="my-4">These records remain in the current overview while student profiles are reviewed.</p>
-    <% } %>
+    <% } else { %>
     <button class="international-control my-4" type="button" id="load-students" data-auto-load="true">Reload students</button>
     <p><label for="student-filter">Filter by name, email or International ID</label>
       <input id="student-filter" type="search" autocomplete="off"></p>
     <p id="students-status" role="status" aria-live="polite">JavaScript is required to load students.</p>
     <div id="students-list" class="space-y-4"></div>
+    <% } %>
   </main>
   <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
+  <% if (stagedProfilesEnabled) { %>
+  <script src="/international-school/profiles.js" defer></script>
+  <% } else { %>
   <script src="/international-school/students-view.js" defer></script>
-  <% if (stagedProfilesEnabled) { %><script src="/international-school/profiles.js" defer></script><% } %>
+  <% } %>
 </body>
 </html>
