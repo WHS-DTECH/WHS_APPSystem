@@ -170,6 +170,7 @@
       nav.appendChild(el('div', { 'class': 'gn-gap' }));
       var remaining = modules.map(function (module) { return module.name; });
       var studentApps = section('Student Apps', remaining, function (module, name) { return module.name === name; }, null, ['APPs Dashboard', '/student-apps']);
+      if (data.isAdmin) link(nav, 'Student Builders', '/admin/student-builders');
       if (!studentApps) nav.appendChild(el('div', { 'class': 'gn-empty' }, 'None yet'));
       nav.appendChild(el('div', { 'class': 'gn-spacer' }));
     } else {

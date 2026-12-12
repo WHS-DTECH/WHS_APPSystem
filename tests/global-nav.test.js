@@ -13,6 +13,32 @@ test('both shared navigation scripts place Launchpad between Dashboard and Profi
   assert.match(nav, /link\(nav, 'Dashboard', '\/dashboard'\);\s+link\(nav, 'Launchpad', '\/launchpad'\);\s+link\(nav, 'Profile', '\/profile'\)/);
 });
 
+test('Student Builders appears under Student Apps only for administrators in every shared menu', () => {
+  for (const file of [
+    ['public', 'global-nav.js'],
+    ['src', 'legacy', 'teacher-planner', 'public', 'global-nav.js'],
+    ['src', 'legacy', 'assessment-manager', 'public', 'global-nav.js'],
+    ['src', 'legacy', 'learning-area-manager', 'public', 'global-nav.js']
+  ]) {
+    const source = fs.readFileSync(path.join(__dirname, '..', ...file), 'utf8');
+    const start = source.indexOf('var modules = data.modules || [];');
+    const end = source.indexOf("nav.appendChild(el('div', { 'class': 'gn-spacer' }));", start);
+    const render = new Function('data', 'nav', 'el', 'link', source.slice(start, end));
+    for (const isAdmin of [true, false]) {
+      const entries = [];
+      render({ modules: [], isAdmin }, { appendChild(node) { entries.push(node); } },
+        (tag, attrs, text) => ({ text }), (nav, text, href) => entries.push({ text, href }));
+      const builders = entries.filter(entry => entry.href === '/admin/student-builders');
+      assert.equal(builders.length, isAdmin ? 1 : 0);
+      if (isAdmin) {
+        assert.equal(builders[0].text, 'Student Builders');
+        assert.ok(entries.indexOf(builders[0]) > entries.findIndex(entry => entry.text === 'Student Apps'));
+        assert.ok(entries.indexOf(builders[0]) > entries.findIndex(entry => entry.href === '/student-apps'));
+      }
+    }
+  }
+});
+
 test('shared account header includes fault reporting next to login/sign-out, even while loading or unavailable', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'global-nav.js'), 'utf8');
   const fragment = source.slice(source.indexOf('  function buildAccount('), source.indexOf('  function buildSearch('));
