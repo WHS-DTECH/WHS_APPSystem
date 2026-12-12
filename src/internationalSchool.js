@@ -81,7 +81,8 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     }
     return res.render('international-school-students', {
       title: 'International students (test)', activeRole: 'Teacher', live: false,
-      identityReviewEnabled: env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED === 'true'
+      identityReviewEnabled: env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_ENABLED === 'true',
+      stagedProfilesEnabled: false
     });
   });
   router.get('/students-view.js', (req, res) => {

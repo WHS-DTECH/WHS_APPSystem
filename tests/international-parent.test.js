@@ -3029,6 +3029,11 @@ test('live International staff views are separately gated, read-only and recheck
     assert.doesNotMatch(page, /Test project only|id="open-period"/);
     assert.equal((await fetch(`${base}/reports-view.js`)).status, 200);
     assert.match(await (await fetch(`${base}/students-view`)).text(), /International students/);
+    assert.doesNotMatch(await (await fetch(`${base}/students-view`)).text(), /Open new KAMAR student management/);
+    env.INTERNATIONAL_POSTGRES_PROFILES_ENABLED = 'true';
+    const stagedLinkPage = await (await fetch(`${base}/students-view`)).text();
+    assert.match(stagedLinkPage, /href="\/international-school\/postgres-students-view"/);
+    assert.match(stagedLinkPage, /Open new KAMAR student management/);
     assert.equal((await fetch(`${base}/students-view.js`)).status, 200);
     assert.equal((await fetch(`${base}/reports`, { method: 'POST' })).status, 418);
     roles = { roles: [], module_roles: ['technician'] };

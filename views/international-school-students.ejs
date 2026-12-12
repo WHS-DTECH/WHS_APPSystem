@@ -21,6 +21,10 @@
       </div>
       <button class="international-control" type="button" id="load-students" data-auto-load="true">Reload students</button>
     </div>
+    <% if (stagedProfilesEnabled) { %>
+    <p class="mb-6"><a class="international-control" href="/international-school/postgres-students-view">Open new KAMAR student management</a></p>
+    <p class="mb-6">The new management screen is separate while student records are reviewed. The list below remains the current overview.</p>
+    <% } %>
     <p><label for="student-filter">Filter by name, email or International ID</label>
       <input id="student-filter" type="search" autocomplete="off"></p>
     <p id="students-status" role="status" aria-live="polite">JavaScript is required to load students.</p>
