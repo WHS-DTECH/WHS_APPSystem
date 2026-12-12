@@ -7,6 +7,8 @@ const { ensureAuthenticated, ensureRole } = require('./middleware');
 const { accessibleModules, registeredModules } = require('./moduleAccess');
 const { appDestination } = require('./appAddresses');
 const { developmentProjects } = require('./developmentProjects');
+const { authorisedModuleUser } = require('./moduleIdentity');
+const { canReviewAccounts } = require('./internationalAccountReview');
 const config = require('./config');
 
 const template = fs.readFileSync(path.join(__dirname, '..', 'views', 'launchpad.html'), 'utf8');
@@ -132,6 +134,12 @@ function createLaunchApp({ dbQuery = query } = {}) {
         : null;
       if (req.user.is_active === false || (module ? !module.is_active || !module.has_access : !project?.app_url)) {
         return res.status(403).render('error', { title: 'App access denied', message: 'This app is inactive or has not been assigned to your active school account.' });
+      }
+      if (module?.module_key === 'international-app') {
+        const internationalUser = await authorisedModuleUser(req.user.id, 'international-app', dbQuery);
+        if (canReviewAccounts(internationalUser)) return res.redirect('/international-school/reports-view');
+        if (req.user.roles?.includes('Student')) return res.redirect('/international-student/');
+        return res.status(403).render('error', { title: 'App access denied', message: 'Your school account cannot access International reports.' });
       }
       const destination = appDestination(module ? module.path : project.app_url);
       if (destination === '/' || /^\/(?:launchpad|auth)(?:[/?#]|$)/i.test(destination)) {
