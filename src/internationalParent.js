@@ -775,6 +775,10 @@ function internationalParentWebConfig(env, live, webKeyHash) {
   return { apiKey, authDomain: `${projectId}.firebaseapp.com`, projectId };
 }
 
+function internationalParentLiveWebAvailable(env) {
+  return Boolean(internationalParentWebConfig(env, true, LIVE_WEB_KEY_SHA256));
+}
+
 const parentPagePolicy = "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' https://*.googleusercontent.com data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function createInternationalHome({ env = process.env, webKeyHash = LIVE_WEB_KEY_SHA256 } = {}) {
@@ -783,6 +787,7 @@ function createInternationalHome({ env = process.env, webKeyHash = LIVE_WEB_KEY_
     res.render('international-home', {
       schoolUser: req.user || null,
       parentAvailable: Boolean(internationalParentWebConfig(env, true, webKeyHash)),
+      parentPreview: false,
       contentEnabled: env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED === 'true'
     });
   };
@@ -886,4 +891,4 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
   return router;
 }
 
-module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readAudienceAccess, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, internationalParentLiveWebAvailable, parentPagePolicy, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readAudienceAccess, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

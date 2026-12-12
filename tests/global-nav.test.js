@@ -156,7 +156,8 @@ test('role views belong to the current module and only authorised teachers can p
     ['/dtech-hub/class-training/dashboard', false, false, 'teacher', []],
     ['/dtech-hub/', true, true, 'student', []],
     ['/food-room/', true, true, 'student', []],
-    ['/dashboard', true, true, 'student', ['admin', 'teacher', 'student']],
+    ['/dashboard', true, true, 'student', ['admin', 'teacher', 'student', 'parent']],
+    ['/international-parent-view/', true, true, undefined, ['admin', 'teacher', 'student', 'parent']],
     ['/dashboard', false, true, undefined, []]
   ]) {
     let body;
@@ -167,6 +168,10 @@ test('role views belong to the current module and only authorised teachers can p
       (error) => { throw error; }
     );
     assert.deepEqual(body.roleViews.map((view) => view.key), keys, page);
+    if (page === '/international-parent-view/') {
+      assert.equal(body.activeView, 'parent');
+      assert.equal(body.roleViews.find(view => view.key === 'parent').url, '/international-parent-view/');
+    }
     if (keys[0] === 'teacher') {
       assert.equal(body.activeView, selected || 'teacher');
       assert.equal(body.roleViewModule, 'Class Training');

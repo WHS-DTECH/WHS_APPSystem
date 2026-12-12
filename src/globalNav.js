@@ -152,6 +152,8 @@ function navData(query, canManageHubRoles, datasetManagerUrl, canManageCourses =
           key, label: key === 'admin' ? 'ADMIN View' : key === 'teacher' ? 'Teacher View' : 'Student View',
           url: `/dashboard?view=${key}`
         }));
+        roleViews.push({ key: 'parent', label: 'Parent View', url: '/international-parent-view/' });
+        if (/^\/international-parent-view(?:\/|$)/.test(currentPath)) activeView = 'parent';
       }
       const appPath = currentPath.match(/^\/(?:apps|student-apps)\/([a-z0-9-]+)(?:\/|$)/)
         || currentPath.match(/^\/hubs\/app-([a-z0-9-]+)\/roles(?:\/|$)/);

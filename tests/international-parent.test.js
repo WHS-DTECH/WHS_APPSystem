@@ -9,6 +9,7 @@ const { createInternationalHome, createInternationalParentRouter, createFirebase
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createLiveAccountReviewRouter, createLiveAccountReviewService } = require('../src/internationalAccountReview');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
+const { createInternationalParentViewRouter } = require('../src/internationalParentView');
 const { injectGlobalNav } = require('../src/globalNav');
 const { readAudienceContent, readAudienceAccess, readInternationalStudents, readReportingTracker,
   readAccountReviewQueue, changeAccountReview } = require('../src/internationalParent');
@@ -32,6 +33,137 @@ async function withRouter(options, run) {
 const parent = { uid: 'parent-1', email: 'parent@example.org', email_verified: true };
 const enabled = { INTERNATIONAL_PARENT_API_ENABLED: 'true' };
 const get = (url, token) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('Parent View rechecks admin and parent access, records reads, and fails closed if auditing fails', async () => {
+  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_PARENT_API_LIVE_ENABLED: 'true' };
+  let user = { id: 'admin-1', roles: ['ADMIN'], is_active: true };
+  let parentAccount = { uid: 'parent-1', email: 'parent@example.test', emailVerified: true, disabled: false };
+  let failAudit = false;
+  const audit = [];
+  const session = {};
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; req.session = session; next(); });
+  app.use('/international-parent-view', createInternationalParentViewRouter({
+    env, webAvailable: () => true,
+    service: {
+      parentViewAccountByEmail: async () => parentAccount,
+      parentViewAccount: async () => parentAccount,
+      auditParentView: async (...entry) => {
+        if (failAudit) throw new Error('audit unavailable');
+        audit.push(entry);
+      },
+      reports: async () => [{ studentName: 'Fixture student', report: 'Submitted' }],
+      parentContent: async () => ({ entries: [] }),
+      audienceAccess: async () => true
+    }
+  }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-parent-view`;
+  const select = () => fetch(`${base}/select`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'parent@example.test' }) });
+  try {
+    const page = await fetch(`${base}/`);
+    const html = await page.text();
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-security-policy'), /form-action 'none'/);
+    assert.match(html, /id="parent-preview-form"/);
+    assert.match(html, /id="parent-dashboard-tiles"/);
+    assert.doesNotMatch(html, /src="\/international-parent\/signin\.js"/);
+    user = { id: 'lead-1', roles: ['Teacher'], is_active: true };
+    assert.equal((await fetch(`${base}/`)).status, 403);
+    assert.equal((await select()).status, 403);
+    user = { id: 'admin-1', roles: ['ADMIN'], is_active: true };
+    let response = await select();
+    const selected = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(selected.verified, true);
+    assert.deepEqual(audit[0], ['admin-1', 'parent-1', 'select']);
+    const reportsUrl = `${base}/data/${selected.token}/reports`;
+    response = await fetch(reportsUrl);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { reports: [{ studentName: 'Fixture student', report: 'Submitted' }] });
+    assert.deepEqual(audit[1], ['admin-1', 'parent-1', 'reports']);
+    assert.equal((await fetch(`${base}/data/${selected.token}/content/information?language=en`)).status, 503);
+    env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED = 'true';
+    assert.equal((await fetch(`${base}/data/${selected.token}/content/information?language=en`)).status, 200);
+    assert.deepEqual(audit[2], ['admin-1', 'parent-1', 'content:information']);
+    parentAccount.emailVerified = false;
+    assert.equal((await fetch(reportsUrl)).status, 403);
+    parentAccount.emailVerified = true;
+    parentAccount.disabled = true;
+    assert.equal((await fetch(reportsUrl)).status, 403);
+    parentAccount.disabled = false;
+    user = { id: 'admin-1', roles: ['Teacher'], is_active: true };
+    assert.equal((await fetch(reportsUrl)).status, 403);
+    user = { id: 'admin-2', roles: ['ADMIN'], is_active: true };
+    assert.equal((await fetch(reportsUrl)).status, 403);
+    user = { id: 'admin-1', roles: ['ADMIN'], is_active: true };
+    session.internationalParentView.expiresAt = Date.now() - 1;
+    assert.equal((await fetch(reportsUrl)).status, 403);
+    response = await select();
+    const refreshedUrl = `${base}/data/${(await response.json()).token}/reports`;
+    assert.equal((await fetch(reportsUrl)).status, 403);
+    failAudit = true;
+    assert.equal((await fetch(refreshedUrl)).status, 503);
+    assert.equal((await select()).status, 503);
+    assert.equal((await fetch(refreshedUrl)).status, 403);
+    failAudit = false;
+    env.INTERNATIONAL_PARENT_API_LIVE_ENABLED = 'false';
+    assert.equal((await select()).status, 503);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('Parent View opens the selected parent dashboard and renders submitted reports as text', async () => {
+  const element = () => ({
+    children: [], events: {}, textContent: '', value: '', hidden: false, disabled: false,
+    addEventListener(name, callback) { this.events[name] = callback; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    setAttribute() {},
+    querySelector() { return this.button; }
+  });
+  const ids = ['parent-preview-form', 'parent-preview-email', 'parent-preview-status', 'parent-preview-select',
+    'parent-account', 'parent-dashboard-tiles', 'parent-dashboard-status', 'parent-report-view',
+    'parent-reports', 'parent-report-list', 'parent-settings', 'parent-email-display', 'parent-signout',
+    'parent-verification', 'parent-send-verification', 'parent-check-verification', 'parent-load-reports',
+    'parent-open-settings', 'parent-close-settings', 'parent-reports-back'];
+  const nodes = Object.fromEntries(ids.map(id => [id, element()]));
+  nodes['parent-preview-form'].button = element();
+  nodes['parent-preview-email'].value = 'parent@example.test';
+  const document = {
+    getElementById: id => nodes[id] || null,
+    querySelectorAll: () => [],
+    createElement: element,
+    body: { classList: { add() {} } }
+  };
+  const requests = [];
+  const window = { renderInternationalContentText: (node, text) => { node.textContent = text; } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-report-render.js'), 'utf8'), { document, window });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-view.js'), 'utf8'), {
+    document, window, fetch: async (url) => {
+      requests.push(url);
+      return { ok: true, json: async () => url.endsWith('/select')
+        ? { token: 'a'.repeat(64), email: 'parent@example.test', verified: true }
+        : { reports: [{ studentName: '<Student>', month: 'March', year: 2026, report: '<script>text</script>' }] } };
+    }
+  });
+  await nodes['parent-preview-form'].events.submit({ preventDefault() {} });
+  assert.equal(nodes['parent-preview-select'].hidden, true);
+  assert.equal(nodes['parent-account'].hidden, false);
+  assert.equal(nodes['parent-load-reports'].hidden, false);
+  await nodes['parent-load-reports'].events.click();
+  assert.equal(requests[1], `/international-parent-view/data/${'a'.repeat(64)}/reports`);
+  const article = nodes['parent-report-list'].children[0];
+  assert.equal(article.children[0].textContent, '<Student> - March - 2026');
+  assert.equal(article.children[1].textContent, '<script>text</script>');
+});
 
 test('International homepage offers school and parent sign-in without bypassing parent feature gates', async () => {
   const key = 'fixture-web-key';

@@ -50,6 +50,7 @@ const { createInternationalHome, createInternationalParentRouter } = require('./
 const { createInternationalSchoolRouter } = require('./internationalSchool');
 const { createLiveAccountReviewRouter, createLiveAccountReviewService, canReviewAccounts } = require('./internationalAccountReview');
 const { createInternationalStudentRouter } = require('./internationalStudent');
+const { createInternationalParentViewRouter } = require('./internationalParentView');
 const { createTeacherPlannerMcpRouter } = require('./teacherPlannerMcp');
 const { createStudentTrackerMcpRouter } = require('./studentTrackerMcp');
 const { createTechnologyHubMcpRouter } = require('./technologyHubMcp');
@@ -113,6 +114,7 @@ app.use('/international-parent',
   createInternationalParentRouter());
 app.use('/international-school', createLiveAccountReviewRouter(), createInternationalSchoolRouter());
 app.use('/international-student', createInternationalStudentRouter());
+app.use('/international-parent-view', createInternationalParentViewRouter());
 
 app.use((req, res, next) => {
   res.locals.currentUser = req.user;

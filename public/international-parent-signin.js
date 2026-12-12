@@ -236,19 +236,7 @@ loadReports.addEventListener('click', () => run(async () => {
   if (!response.ok) throw new Error('Reports unavailable');
   const result = await response.json();
   if (!Array.isArray(result.reports)) throw new Error('Invalid reports response');
-  for (const report of result.reports) {
-    const article = document.createElement('article');
-    const heading = document.createElement('h3');
-    const content = document.createElement('pre');
-    const name = typeof report.studentName === 'string' && report.studentName ? report.studentName : 'Student';
-    const month = typeof report.month === 'string' || typeof report.month === 'number' ? report.month : '';
-    const year = typeof report.year === 'string' || typeof report.year === 'number' ? report.year : '';
-    heading.textContent = [name, month, year].filter(Boolean).join(' - ');
-    window.renderInternationalContentText(content,
-      typeof report.report === 'string' ? report.report : 'Report content is unavailable.', { bold: true });
-    article.append(heading, content);
-    reportList.append(article);
-  }
+  window.renderInternationalParentReports(reportList, result.reports);
   reportsPanel.hidden = false;
   status.textContent = result.reports.length ? 'Submitted reports loaded.' : 'No submitted reports are available.';
 }, 'Reports could not be loaded. Please try again.'));
