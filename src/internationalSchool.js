@@ -10,6 +10,17 @@ const { schoolAccounts, schoolAccountFields, readStudentIdentityReview } = requi
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
 
+function canManageParentLinks(user) {
+  return Boolean(user && (user.roles?.includes('ADMIN') || user.module_roles?.includes('lead-teacher')));
+}
+
+function requireParentLinkAdmin(req, res, next) {
+  if (!canManageParentLinks(res.locals.internationalSchoolUser)) {
+    return res.status(403).json({ error: 'Your school account cannot manage International parent links.' });
+  }
+  return next();
+}
+
 function createInternationalSchoolRouter({ env = process.env, authorise = authorisedModuleUser, service, dbQuery = query, directoryQuery = kamarQuery } = {}) {
   const router = express.Router();
   let firebase = service;
@@ -30,6 +41,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
           !user.module_roles?.some((role) => ['lead-teacher', 'teacher'].includes(role)))) {
         return res.status(403).json({ error: 'Your school account cannot access International staff tools.' });
       }
+      res.locals.internationalSchoolUser = user;
       return next();
     } catch (error) {
       console.error('[international-school] Unable to verify access.');
@@ -59,8 +71,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED === 'true',
     contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_ENABLED === 'true',
     studentDirectoryEnabled: env.INTERNATIONAL_STUDENT_DIRECTORY_ENABLED === 'true',
-    accountReviewEnabled: env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED === 'true',
-    parentLinkReviewEnabled: env.INTERNATIONAL_LINK_REVIEW_ENABLED === 'true'
+    accountReviewEnabled: env.INTERNATIONAL_ACCOUNT_REVIEW_ENABLED === 'true'
   }));
   router.get('/reports-view.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
@@ -279,7 +290,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       if (!firebase) firebase = createFirebaseService(env);
       return firebase;
     },
-    sessionKey: 'internationalLinkReview', live: false
+    sessionKey: 'internationalLinkReview', live: false, middleware: [requireParentLinkAdmin]
   });
   return router;
 }
@@ -408,4 +419,5 @@ function registerParentLinkRoutes(router, { reviewEnabled, writeEnabled, getFire
   });
 }
 
-module.exports = { createInternationalSchoolRouter, registerContentReviewRoutes, registerParentLinkRoutes };
+module.exports = { createInternationalSchoolRouter, registerContentReviewRoutes, registerParentLinkRoutes,
+  canManageParentLinks, requireParentLinkAdmin };

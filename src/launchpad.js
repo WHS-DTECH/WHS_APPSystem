@@ -9,6 +9,7 @@ const { appDestination } = require('./appAddresses');
 const { developmentProjects } = require('./developmentProjects');
 const { authorisedModuleUser } = require('./moduleIdentity');
 const { canReviewAccounts } = require('./internationalAccountReview');
+const { canManageParentLinks } = require('./internationalSchool');
 const config = require('./config');
 
 const template = fs.readFileSync(path.join(__dirname, '..', 'views', 'launchpad.html'), 'utf8');
@@ -164,8 +165,11 @@ function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, p
         return res.status(403).render('error', { title: 'App access denied', message: 'Your school account cannot access the International app.' });
       }
       if (page === 'launch') return res.redirect('/international/dashboard');
-      if (page === 'settings') return res.render('international-settings');
       const live = env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true';
+      if (page === 'settings') return res.render('international-settings', {
+        parentLinkAvailable: live && canManageParentLinks(internationalUser) &&
+          env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true'
+      });
       if (page === 'map' || page === 'map-image') {
         if (!staff || !live || env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED !== 'true') {
           return res.status(403).render('error', { title: 'App access denied', message: 'The school map is not available for this account.' });
@@ -179,8 +183,7 @@ function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, p
           : env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true' && env.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED === 'true'),
         reportsAvailable: live && (staff ? env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true'
           : env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true'),
-        accountReviewAvailable: live && staff,
-        parentLinkAvailable: live && staff && env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true'
+        accountReviewAvailable: live && staff
       });
     } catch (error) { next(error); }
   };

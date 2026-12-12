@@ -21,6 +21,14 @@
         <p class="text-xs md:text-sm text-on-surface-variant max-w-md">Select your preferred language. Reviewed translations are shown where available; otherwise English is used.</p>
         <p id="language-status" role="status" aria-live="polite"></p>
       </div>
+      <% if (parentLinkAvailable) { %>
+        <div class="bg-white border border-outline-variant rounded-xl p-5 md:p-8 max-w-3xl mt-6 shadow-sm">
+          <span class="block text-xs font-bold uppercase">Admin</span>
+          <h2 class="text-base md:text-lg font-bold text-on-surface">Parent links</h2>
+          <p class="text-xs md:text-sm text-on-surface-variant">Review and manage links between parent and student accounts.</p>
+          <p class="mt-4"><a class="international-control" href="/international-school/parent-links">Review parent links</a></p>
+        </div>
+      <% } %>
       <label class="sr-only" for="languageSwitcher">Preferred language</label>
       <select id="languageSwitcher" class="bg-primary text-white px-4 py-3 rounded-lg text-sm">
         <%- include('partials/international-language-options') %>
