@@ -124,6 +124,9 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
       { id: 'b0000000-0000-4000-8000-000000000004', name: 'International (renamed)', description: null, app_url: 'https://whs-international.onrender.com/' },
       { id: 'b0000000-0000-4000-8000-000000000005', name: 'Example App', description: null, app_url: 'https://other.onrender.com/' }
     ] };
+    if (sql.includes('SELECT u.id,u.email,u.display_name,u.avatar_url')) {
+      return { rows: user?.internationalRoles ? [{ roles: user.roles, module_roles: user.internationalRoles }] : [] };
+    }
     if (sql.includes('FROM modules m')) return { rows: modules.map(module => ({
       ...module, has_access: Boolean(user && user.is_active !== false && (user.roles.includes('ADMIN') || assigned.has(module.module_key)))
     })) };
@@ -219,6 +222,22 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.equal((await call('/')).status, 403);
     assert.equal((await call('/example/')).status, 403);
     assert.equal((await call('/launchpad/apps/example-module')).status, 403);
+    user = { id: 'admin-fixture', roles: ['ADMIN'], is_active: true };
+    user.internationalRoles = [];
+    assert.equal((await call('/launchpad/apps/international-app')).headers.get('location'), '/international-school/reports-view');
+    user = { id: 'student-fixture', roles: ['Student'], is_active: true };
+    assert.equal((await call('/launchpad/apps/international-app')).status, 403);
+    assigned.add('international-app');
+    assert.equal((await call('/launchpad/apps/international-app')).headers.get('location'), '/international-student/');
+    user.internationalRoles = ['teacher'];
+    assert.equal((await call('/launchpad/apps/international-app')).headers.get('location'), '/international-school/reports-view');
+    user = { id: 'teacher-fixture', roles: ['Teacher'], internationalRoles: ['lead-teacher'], is_active: true };
+    assert.equal((await call('/launchpad/apps/international-app')).headers.get('location'), '/international-school/reports-view');
+    user = { id: 'staff-fixture', roles: ['Staff'], is_active: true };
+    assert.equal((await call('/launchpad/apps/international-app')).status, 403);
+    user.is_active = false;
+    assert.equal((await call('/launchpad/apps/international-app')).status, 403);
+    assigned.delete('international-app');
     user = { id: 'admin-fixture', roles: ['ADMIN'], is_active: true };
     const trackerLaunch = '/launchpad/apps/whs-techstudent-tracker';
     assert.equal((await call(trackerLaunch)).headers.get('location'), 'https://tracker-development.onrender.com/');

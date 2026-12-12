@@ -4772,6 +4772,11 @@ No actual parent sign-in or report access was tested. Credential remediation,
 effective permissions, family-link review and real end-to-end testing remain
 outstanding. Live audience content remains disabled.
 
+The International App menu and Launchpad card use the existing module access
+check before opening the integrated International reports: authorised staff
+are sent to the staff reports page and students to their own reports page.
+Those pages independently enforce their own authorisation and feature flags.
+
 Each successful change and its audit entry in `international_parent_link_audit`
 are committed together in one Firestore transaction. Audit entries contain the
 staff user ID, parent and student IDs, action, previous and new link state,
