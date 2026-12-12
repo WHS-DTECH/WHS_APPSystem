@@ -10,14 +10,30 @@ function creditFromEmail(email) {
   return user.split(/[._]/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join('').slice(0, 40);
 }
 
+function parseGithubLinks(value) {
+  return String(value || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const separator = line.indexOf('|');
+    return separator < 0
+      ? { project: '', url: line, paired: false }
+      : { project: line.slice(0, separator).trim(), url: line.slice(separator + 1).trim(), paired: true };
+  });
+}
+
 function githubOwner(url) {
   const owners = new Map();
-  for (const value of String(url || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)) {
-    const normalised = normaliseRepoUrl(value);
+  for (const link of parseGithubLinks(url)) {
+    const normalised = normaliseRepoUrl(link.url);
     const match = normalised && normalised.match(/^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\//);
     if (match && !owners.has(match[1].toLowerCase())) owners.set(match[1].toLowerCase(), match[1]);
   }
   return owners.size === 1 ? [...owners.values()][0] : null;
+}
+
+function formatGithubLinks(value) {
+  return parseGithubLinks(value).map(({ project, url }) => {
+    const repo = url.replace(/^https:\/\/github\.com\//i, '');
+    return project ? `${project} (${repo})` : repo;
+  }).join(', ');
 }
 
 function normaliseRepoUrl(url) {
@@ -85,4 +101,7 @@ function createDtechRecords({ env = process.env, pool = null } = {}) {
   return { githubLinks, allGithubLinks };
 }
 
-module.exports = { createDtechRecords, creditFromEmail, githubOwner, normaliseRepoUrl, SCHOOL_DOMAIN, SCHOOL_EMAIL };
+module.exports = {
+  createDtechRecords, creditFromEmail, formatGithubLinks, githubOwner, normaliseRepoUrl,
+  parseGithubLinks, SCHOOL_DOMAIN, SCHOOL_EMAIL
+};

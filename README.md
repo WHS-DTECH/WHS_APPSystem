@@ -1380,12 +1380,15 @@ The student must first be recorded under **Administration > Student Builders**
 (kept on this page only; it links the student to their DTECH Hub record), status,
 projects, permission and notes. No student ID or personal email is stored. The
 **credit name** is made from the school username without the underscore
-(`j_pinkerneil@…` becomes `JPinkerneil`). **Shared GitHub links** can be entered
-one per line. Links are also looked up (read-only) from the student's
+(`j_pinkerneil@…` becomes `JPinkerneil`). **Shared GitHub links** pair a project
+name with its repository, one per line as `Project name | https://github.com/owner/repository`.
+Links are also looked up (read-only) from the student's
 SeniorDTECH/MiddleDTECH task lists in the DTECH Hub database (`DTECH_DATABASE_URL`,
 `GITHUB_REPO_URL|` evidence in `project_interests`); a single link is filled in
-automatically, and selecting Hub apps appends their links without duplicates.
-**Projects** are chosen by
+automatically, and selecting Hub apps adds their project/link pair without
+duplicates. Paired project names are included in the builder's project list and
+shown inline with their links. Existing unpaired links remain supported.
+**Other projects** are chosen by
 ticking apps in a table of every shared GitHub link in the DTECH Hub task lists
 (student, app name, link, year level); student names come from the KAMAR student
 list (`INTEGRATION_KAMAR_DATABASE_URL`, matched on school email). Ticking an app

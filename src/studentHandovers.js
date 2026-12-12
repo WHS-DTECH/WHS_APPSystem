@@ -3,7 +3,7 @@ const express = require('express');
 const { query } = require('./db');
 const { createArchiveService, ArchiveError } = require('./studentAppArchive');
 const { createHandoverProviders, HandoverError, parseRepository } = require('./studentHandoverProviders');
-const { githubOwner } = require('./dtechRecords');
+const { formatGithubLinks, githubOwner } = require('./dtechRecords');
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,7 +81,7 @@ function createHandoverRouter({
     )).rows;
     const builders = (await dbQuery(
       `SELECT id, full_name, credit_name, github_url, status FROM student_builders ORDER BY status, lower(full_name)`
-    )).rows;
+    )).rows.map((builder) => ({ ...builder, githubDisplay: formatGithubLinks(builder.github_url) }));
     const legacyApps = (await dbQuery(
        `SELECT p.slug, p.name, p.mount_path, p.stage, b.id AS builder_id, b.credit_name
        FROM module_builder_projects p
