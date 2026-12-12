@@ -105,6 +105,7 @@ function createLaunchpad({ dbQuery = query } = {}) {
         .concat(modules.map(module => String(module.display_name || '').trim().toLowerCase())));
       const shownOrigins = new Set(modules.map(module => origin(module.path)).filter(Boolean));
       for (const project of await developmentProjects(req.user, dbQuery)) {
+        if (project.slug === 'international-app') continue;
         if (shownNames.has(project.name.trim().toLowerCase()) || shownOrigins.has(origin(project.app_url))) continue;
         cards.push({
           title: project.name, icon: 'hub', is_visible: true, development: true,
@@ -136,16 +137,31 @@ function createLaunchApp({ dbQuery = query } = {}) {
         return res.status(403).render('error', { title: 'App access denied', message: 'This app is inactive or has not been assigned to your active school account.' });
       }
       if (module?.module_key === 'international-app') {
-        const internationalUser = await authorisedModuleUser(req.user.id, 'international-app', dbQuery);
-        if (canReviewAccounts(internationalUser)) return res.redirect('/international-school/reports-view');
-        if (req.user.roles?.includes('Student')) return res.redirect('/international-student/');
-        return res.status(403).render('error', { title: 'App access denied', message: 'Your school account cannot access International reports.' });
+        return res.redirect('/international/');
       }
       const destination = appDestination(module ? module.path : project.app_url);
       if (destination === '/' || /^\/(?:launchpad|auth)(?:[/?#]|$)/i.test(destination)) {
         throw new Error('The registered app destination points to Global Control sign-in or the Launchpad.');
       }
       res.redirect(destination);
+    } catch (error) { next(error); }
+  };
+}
+
+function createInternationalSchoolLaunch({ dbQuery = query } = {}) {
+  return async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!req.user) return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
+    try {
+      const modules = await registeredModules(req.user, dbQuery);
+      const module = modules.find(item => item.module_key === 'international-app');
+      if (req.user.is_active === false || !module?.is_active || !module.has_access) {
+        return res.status(403).render('error', { title: 'App access denied', message: 'This app is inactive or has not been assigned to your active school account.' });
+      }
+      const internationalUser = await authorisedModuleUser(req.user.id, 'international-app', dbQuery);
+      if (canReviewAccounts(internationalUser)) return res.redirect('/international-school/reports-view');
+      if (req.user.roles?.includes('Student')) return res.redirect('/international-student/');
+      return res.status(403).render('error', { title: 'App access denied', message: 'Your school account cannot access International reports.' });
     } catch (error) { next(error); }
   };
 }
@@ -216,4 +232,4 @@ function createLaunchpadAdminRouter({ dbQuery = query } = {}) {
   return router;
 }
 
-module.exports = { createLaunchpad, createLaunchpadVisit, createLaunchApp, createLaunchpadAdminRouter, renderLaunchpad, linkInput };
+module.exports = { createLaunchpad, createLaunchpadVisit, createLaunchApp, createInternationalSchoolLaunch, createLaunchpadAdminRouter, renderLaunchpad, linkInput };

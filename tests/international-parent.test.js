@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const express = require('express');
-const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
+const { createInternationalHome, createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createLiveAccountReviewRouter, createLiveAccountReviewService } = require('../src/internationalAccountReview');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
@@ -30,6 +30,41 @@ async function withRouter(options, run) {
 const parent = { uid: 'parent-1', email: 'parent@example.org', email_verified: true };
 const enabled = { INTERNATIONAL_PARENT_API_ENABLED: 'true' };
 const get = (url, token) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('International homepage offers school and parent sign-in without bypassing parent feature gates', async () => {
+  const key = 'fixture-web-key';
+  const webKeyHash = crypto.createHash('sha256').update(key).digest('hex');
+  const env = {
+    INTERNATIONAL_PARENT_API_LIVE_ENABLED: 'true', INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
+    INTERNATIONAL_PARENT_WEB_LIVE_ENABLED: 'true', INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY: key
+  };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.get('/international/', createInternationalHome({ env, webKeyHash }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/international/`;
+    const response = await fetch(url);
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(response.headers.get('content-security-policy'), /form-action 'none'/);
+    assert.match(html, /href="\/international\/school"/);
+    assert.match(html, /id="parent-email"/);
+    assert.match(html, /id="parent-password"/);
+    assert.match(html, /src="\/international-parent\/signin\.js"/);
+    env.INTERNATIONAL_PARENT_WEB_LIVE_ENABLED = 'false';
+    const unavailable = await (await fetch(url)).text();
+    assert.match(unavailable, /href="\/international\/school"/);
+    assert.match(unavailable, /Parent sign-in is currently unavailable/);
+    assert.doesNotMatch(unavailable, /id="parent-email"|src="\/international-parent\/signin\.js"/);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
 
 test('parent password reset sends only valid external addresses and does not reveal account existence', async () => {
   const nodes = new Map();

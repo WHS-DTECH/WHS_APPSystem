@@ -761,6 +761,33 @@ async function changeParentLink(auth, db, review, action, actorId, auditId) {
   });
 }
 
+function internationalParentWebConfig(env, live, webKeyHash) {
+  const apiEnabled = live
+    ? env.INTERNATIONAL_PARENT_API_LIVE_ENABLED === 'true' && env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true'
+    : env.INTERNATIONAL_PARENT_API_ENABLED === 'true';
+  const rawKey = live ? env.INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY : env.INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY;
+  const apiKey = typeof rawKey === 'string' ? rawKey.trim() : '';
+  const projectId = live ? 'whsinternational' : 'whs-international-test';
+  const webEnabled = live ? env.INTERNATIONAL_PARENT_WEB_LIVE_ENABLED : env.INTERNATIONAL_PARENT_WEB_ENABLED;
+  if (!apiEnabled || webEnabled !== 'true' ||
+      (!live && env.INTERNATIONAL_FIREBASE_PROJECT_ID !== projectId) || !apiKey ||
+      crypto.createHash('sha256').update(apiKey).digest('hex') !== webKeyHash) return null;
+  return { apiKey, authDomain: `${projectId}.firebaseapp.com`, projectId };
+}
+
+const parentPagePolicy = "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+function createInternationalHome({ env = process.env, webKeyHash = LIVE_WEB_KEY_SHA256 } = {}) {
+  return (req, res) => {
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': parentPagePolicy });
+    res.render('international-parent-signin', {
+      title: 'International App', activeRole: null, live: true, home: true,
+      parentAvailable: Boolean(internationalParentWebConfig(env, true, webKeyHash)),
+      contentEnabled: env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED === 'true'
+    });
+  };
+}
+
 function createInternationalParentRouter({ env = process.env, service, live = false, liveServiceFactory,
   webKeyHash = live ? LIVE_WEB_KEY_SHA256 : TEST_WEB_KEY_SHA256 } = {}) {
   const router = express.Router();
@@ -770,20 +797,7 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     : env.INTERNATIONAL_PARENT_API_ENABLED === 'true';
   if (live) router.use((req, res, next) =>
     env.INTERNATIONAL_PARENT_API_LIVE_ENABLED === 'true' ? next() : next('router'));
-  const webConfig = () => {
-    const rawKey = live ? env.INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY : env.INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY;
-    const apiKey = typeof rawKey === 'string' ? rawKey.trim() : '';
-    const projectId = live ? 'whsinternational' : 'whs-international-test';
-    const webEnabled = live ? env.INTERNATIONAL_PARENT_WEB_LIVE_ENABLED : env.INTERNATIONAL_PARENT_WEB_ENABLED;
-    if (!apiEnabled() || webEnabled !== 'true' ||
-        (!live && env.INTERNATIONAL_FIREBASE_PROJECT_ID !== projectId) || !apiKey ||
-        crypto.createHash('sha256').update(apiKey).digest('hex') !== webKeyHash) return null;
-    return {
-      apiKey,
-      authDomain: `${projectId}.firebaseapp.com`,
-      projectId
-    };
-  };
+  const webConfig = () => internationalParentWebConfig(env, live, webKeyHash);
   const contentEnabled = () => live
     ? env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED === 'true'
     : env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true' &&
@@ -795,9 +809,9 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     if (req.path === '/web-config') return res.json(config);
     if (req.path === '/signin.js') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.js'));
     if (req.path === '/signin.css') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.css'));
-    res.set('Content-Security-Policy', "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    res.set('Content-Security-Policy', parentPagePolicy);
     return res.render('international-parent-signin', { title: live ? 'International parent sign-in' : 'International parent sign-in (test)', activeRole: null, live,
-      contentEnabled: contentEnabled() });
+      home: false, parentAvailable: true, contentEnabled: contentEnabled() });
   });
   router.get('/content.js', (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
@@ -872,4 +886,4 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readAudienceAccess, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readAudienceAccess, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
