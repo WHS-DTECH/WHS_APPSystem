@@ -112,6 +112,27 @@ test('the form asks for a school email, not a student ID or personal email', asy
   assert.doesNotMatch(html, /kamarStudentId|contactEmail|creditName|githubUsername/);
 });
 
+test('an existing builder can be selected to edit their record instead of creating a duplicate', async () => {
+  const id = '12345678-1234-4234-8234-123456789abc';
+  rows.set(id, { id, full_name: 'Jonas Pinkerneil', school_email: 'j_pinkerneil@westlandhigh.school.nz',
+    credit_name: 'JPinkerneil', github_url: 'https://github.com/zomotokari-cpu/Roadworks',
+    status: 'left', projects: 'International App', permission_recorded_at: new Date(), first_year: null, notes: '' });
+  const form = await formSession();
+  const html = await (await fetch(base, { headers: { cookie: form.cookie } })).text();
+  assert.match(html, /name="existingBuilder"/);
+  assert.match(html, /Jonas Pinkerneil - JPinkerneil - left school/);
+
+  const response = await fetch(`${base}?existingBuilder=${id}`, {
+    headers: { cookie: form.cookie }, redirect: 'manual'
+  });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), `/admin/student-builders/${id}`);
+
+  const edit = await (await fetch(`${base}/${id}`, { headers: { cookie: form.cookie } })).text();
+  assert.match(edit, /Edit Jonas Pinkerneil/);
+  assert.match(edit, /<textarea name="projectsOther"[^>]*>International App<\/textarea>/);
+});
+
 test('saving derives the credit name and fills the single shared GitHub link from the DTECH Hub', async () => {
   hubLinks['s_example@westlandhigh.school.nz'] = [{ url: 'https://github.com/sample-dev/example-app', project: 'Senior App', yearLevel: '12' }];
   const form = await formSession();

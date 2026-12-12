@@ -1390,7 +1390,9 @@ ticking apps in a table of every shared GitHub link in the DTECH Hub task lists
 list (`INTEGRATION_KAMAR_DATABASE_URL`, matched on school email). Ticking an app
 fills in an empty name, school email and GitHub link. Additional projects or
 sites not in the DTECH Hub can be entered one per line, allowing one builder
-record to credit multiple apps. If the DTECH Hub cannot be read, the page shows
+record to credit multiple apps. On the add form, the **Student Builder** selector
+loads an existing record for editing, so another project or site can be added
+without creating a duplicate. If the DTECH Hub cannot be read, the page shows
 the reason.
 The handover form picks the student from that list; only the credit name and
 the GitHub link's owner are written to GitHub (Student Work label and
