@@ -4278,8 +4278,19 @@ approved for production. A temporary test-project account received and completed
 a real verification email; the page refreshed its verified state, and an
 unlinked account was denied reports. This local test verified the Firebase
 token signature but simulated the unlinked report lookup and did not check
-revocation. The temporary account was deleted afterwards. It does not replace
-an end-to-end test of the deployed service and real reviewed links.
+revocation. The temporary account was deleted afterwards.
+
+A separate isolated Render staging test used a real Firebase sign-in and
+verification email. An unlinked parent was denied; after a temporary link was
+created directly in test Firestore, the parent saw the linked child's submitted
+synthetic report, but not that child's draft or another child's submitted
+report. This did not test the staff link-review interface or a reviewed
+real-world relationship. The temporary link, two additional report documents,
+Firebase account and reader key were removed. The parent staging settings were
+removed and the web-config endpoint returned 503; the user confirmed deleting
+the downloaded key and known copies. The original synthetic report and parent
+link were retained. This limited isolation check does not establish production
+readiness.
 
 The existing passwords stored in the live database, account resets, reviewed
 identity links, staff access, and a complete International integration remain
@@ -4292,6 +4303,11 @@ ADMIN, International Lead Teachers and International Teachers to read test
 reports, including drafts. This staff endpoint does not provide report editing.
 The `/international-school/reports-view` page uses the same test-project and
 staff-role checks and loads reports only when requested.
+An isolated staging test with a real school sign-in and staging ADMIN role
+loaded one existing synthetic report. The temporary staff settings and reader
+key were removed and the staff endpoint was verified disabled. Staging uses
+separate Core and KAMAR fixture databases, so this does not verify production
+roles or access to production data.
 
 The separately disabled `INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_ENABLED`
 flag adds test reporting-period controls to that page. Global ADMIN,
