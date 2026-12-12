@@ -51,7 +51,7 @@
     event.preventDefault();
     clearReview();
     email.disabled = uid.disabled = submit.disabled = true;
-    status.textContent = 'Loading test records...';
+    status.textContent = 'Loading records...';
     try {
       const response = await fetch('/international-school/student-identity-review', {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
@@ -62,7 +62,7 @@
       if (response.status === 403) throw new Error('Your school account cannot review International identities.');
       if (response.status === 409) throw new Error('More than one school account matches this email. Resolve the ambiguity before review.');
       if (response.status === 400) throw new Error('Enter an exact school email and valid original student ID.');
-      if (!response.ok) throw new Error('The test records are temporarily unavailable. Please try again.');
+      if (!response.ok) throw new Error('The records are temporarily unavailable. Please try again.');
       const result = await response.json();
       const account = result?.schoolAccount;
       const kamarStudent = result?.kamarStudent;
@@ -88,7 +88,7 @@
           (student !== null && (typeof student !== 'object' || Array.isArray(student) ||
             student.uid !== uid.value.trim() || !optionalString(student.name) || !optionalString(student.email) ||
             !optionalString(student.role) || (student.isActive !== null && typeof student.isActive !== 'boolean')))) {
-        throw new Error('The test review response is invalid.');
+        throw new Error('The review response is invalid.');
       }
       school.textContent = account
         ? `Name: ${shown(account.displayName)}; email: ${shown(account.email)}; Core ID: ${shown(account.id)}; active: ${yesNo(account.isActive)}; recorded Student role: ${yesNo(account.hasStudentRole)}`
@@ -111,12 +111,12 @@
       actions.hidden = !token;
       actionsNote.textContent = token
         ? 'Changes are audited and this review expires in 10 minutes. Conflicting links must be resolved separately.'
-        : 'Read-only: test link changes are unavailable.';
+        : 'Read-only: link changes are unavailable.';
       review.hidden = false;
       status.textContent = 'Compare the records and verify identity independently.';
       updateButtons();
     } catch (error) {
-      status.textContent = error.message || 'The test records could not be reviewed.';
+      status.textContent = error.message || 'The records could not be reviewed.';
     } finally {
       email.disabled = uid.disabled = submit.disabled = false;
     }

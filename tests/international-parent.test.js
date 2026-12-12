@@ -2022,9 +2022,73 @@ test('live account review service requires the dedicated keyless configuration',
     assert.equal(firebaseApp.options.projectId, 'whsinternational');
     assert.equal(typeof service.accountReviewQueue, 'function');
     assert.equal(typeof service.changeAccountReview, 'function');
+    assert.equal(typeof service.studentRecord, 'function');
+    assert.equal(typeof service.studentIdentityLinks, 'function');
   } finally {
     const firebaseApp = getApps().find((item) => item.name === 'international-account-review-live');
     if (firebaseApp) await deleteApp(firebaseApp);
+  }
+});
+
+test('live student identity review is separately gated, read-only and restricted to International staff', async () => {
+  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true' };
+  let user = { id: 'staff-a', is_active: true };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let accountRows = [{ id: 'core-id', email: 'student@westlandhigh.school.nz',
+    display_name: 'Student', is_active: true, has_student_role: true }];
+  const firebase = {
+    studentRecord: async (uid) => ({ uid, name: 'Student', email: null, role: 'student', isActive: true }),
+    studentIdentityLinks: async (id) => ({ coreUserId: id, schoolLink: null, studentLink: null })
+  };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createLiveAccountReviewRouter({
+    env, authorise: async () => roles, service: firebase,
+    dbQuery: async () => ({ rows: accountRows }),
+    directoryQuery: async () => ({ rows: [{ id_number: '123', first_name: 'Test',
+      last_name: 'Student', email_school: 'student@westlandhigh.school.nz' }] })
+  }));
+  app.use('/international-school', (req, res) => res.status(418).end());
+  const server = await new Promise((resolve) => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const post = (body) => fetch(`${base}/student-identity-review`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const body = { schoolEmail: 'student@westlandhigh.school.nz', studentUid: 'student-a' };
+  try {
+    assert.equal((await post(body)).status, 418);
+    env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED = 'true';
+    const page = await fetch(`${base}/student-identity`);
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(await page.text(), /Test project only/);
+    assert.equal((await fetch(`${base}/student-identity.js`)).status, 200);
+    for (const role of [{ roles: ['ADMIN'], module_roles: [] },
+      { roles: [], module_roles: ['lead-teacher'] }, { roles: [], module_roles: ['teacher'] }]) {
+      roles = role;
+      const response = await post(body);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      const result = await response.json();
+      assert.equal(result.kamarStudent.status, 'matched');
+      assert.equal(result.student.uid, 'student-a');
+      assert.equal(Object.hasOwn(result, 'reviewToken'), false);
+    }
+    assert.equal((await post({ ...body, studentUid: '../other' })).status, 400);
+    assert.equal((await fetch(`${base}/student-identity-change`, { method: 'POST' })).status, 418);
+    accountRows = [{ id: 'one' }, { id: 'two' }];
+    assert.equal((await post(body)).status, 409);
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await post(body)).status, 403);
+    user = null;
+    assert.equal((await post(body)).status, 401);
+    assert.equal((await fetch(`${base}/student-identity`, { redirect: 'manual' })).status, 302);
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
+    assert.equal((await post(body)).status, 418);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 
@@ -2055,14 +2119,18 @@ test('live review routing preserves the separate test review and blocks live rep
   }
 });
 
-test('dashboard shows the review link only when it is available to the user', async () => {
-  const render = (accountReviewAvailable) => require('ejs').renderFile(
+test('dashboard shows review links only when they are available to the user', async () => {
+  const render = (accountReviewAvailable, identityReviewAvailable) => require('ejs').renderFile(
     path.join(__dirname, '..', 'views', 'dashboard.ejs'), {
       title: 'Dashboard', currentUser: { display_name: 'Staff' }, activeRole: 'Teacher',
-      isAdmin: false, modules: [], accountReviewAvailable
+      isAdmin: false, modules: [], accountReviewAvailable, identityReviewAvailable
     });
-  assert.match(await render(true), /href="\/international-school\/account-reviews"/);
-  assert.doesNotMatch(await render(false), /href="\/international-school\/account-reviews"/);
+  const shown = await render(true, true);
+  const hidden = await render(false, false);
+  assert.match(shown, /href="\/international-school\/account-reviews"/);
+  assert.match(shown, /href="\/international-school\/student-identity"/);
+  assert.doesNotMatch(hidden, /href="\/international-school\/account-reviews"/);
+  assert.doesNotMatch(hidden, /href="\/international-school\/student-identity"/);
 });
 
 test('account review page displays queued details as text and saves a selected decision', async () => {

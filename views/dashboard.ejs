@@ -14,6 +14,14 @@
   </section>
 <% } %>
 
+<% if (typeof identityReviewAvailable !== 'undefined' && identityReviewAvailable) { %>
+  <section class="panel">
+    <h2>International student identity review</h2>
+    <p>Compare school, KAMAR and International records without changing links.</p>
+    <a class="button" href="/international-school/student-identity">Open student identity review</a>
+  </section>
+<% } %>
+
 <% if (isAdmin && activeRole === 'ADMIN') { %>
   <% const moduleByKey = Object.fromEntries(modules.map((module) => [module.module_key, module])); %>
   <section class="admin-dashboard" aria-label="Administrator controls">

@@ -1,9 +1,9 @@
 <%- include('partials/header') %>
 
 <section class="page-title">
-  <p class="eyebrow">International &middot; Test project only</p>
+  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
   <h1>Review student identity</h1>
-  <p>This page compares a school account and current KAMAR student details with an exact test International record. It does not connect to the live International database or create links automatically.</p>
+  <p>This page compares a school account and current KAMAR student details with an exact<% if (!live) { %> test<% } %> International record. <% if (live) { %>It is read-only and does not create or change links.<% } else { %>It does not connect to the live International database or create links automatically.<% } %></p>
   <p>Historical details and recorded roles do not prove identity. Verify the match independently before any future approval.</p>
   <p><a href="/">Return to Global Control</a></p>
 </section>
@@ -14,7 +14,7 @@
       <input id="school-email" type="email" maxlength="254" autocomplete="off" required></p>
     <p><label for="student-uid">Original International student Firebase UID</label><br>
       <input id="student-uid" type="text" maxlength="128" autocomplete="off" required></p>
-    <button class="button button-primary" type="submit">Review test records</button>
+    <button class="button button-primary" type="submit">Review<% if (!live) { %> test<% } %> records</button>
   </form>
   <p id="identity-status" role="status" aria-live="polite"></p>
 </section>
@@ -24,7 +24,7 @@
   <p><strong>School account:</strong> <span id="identity-school"></span></p>
   <p><strong>Current KAMAR student:</strong> <span id="identity-kamar"></span></p>
   <p><strong>Historical International record:</strong> <span id="identity-international"></span></p>
-  <p><strong>Current test links:</strong> <span id="identity-links"></span></p>
+  <p><strong>Current<% if (!live) { %> test<% } %> links:</strong> <span id="identity-links"></span></p>
   <p id="identity-actions-note"></p>
   <div id="identity-actions" hidden>
     <p><label><input id="identity-verified" type="checkbox">
