@@ -4360,9 +4360,18 @@ changes. Each change rejects an outdated document version and records an audit
 entry in the same Firestore transaction. The audit is not tamper-proof against
 privileged Firebase administrators. Changing English text preserves existing
 translations but marks them stale; staff must not treat them as reviewed.
-Test writes require appropriate test-project Firestore permissions. Local
-translation, translation approval and parent/student content access are not
-implemented. All flags default off and the project guard prevents live use.
+With the additional `INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_ENABLED=true`
+flag, authorised staff can manually save a translation draft and separately
+confirm approval of the saved draft. Drafts do not change saved translations;
+approval copies the draft into the test translation and atomically audits the
+action. Review is tied to both the source and translated text. Source edits,
+including calendar date changes, invalidate approvals and mark drafts stale;
+historical translations are not automatically approved. Staff must reload
+after a conflicting document change. Test writes require appropriate
+test-project Firestore permissions. This manual review flow has automated
+tests but has not been exercised on staging. Automatic translation and
+parent/student content access are not implemented. All flags default off and
+the project guard prevents live use.
 
 On 12 December 2026, an isolated staging ADMIN session tested synthetic
 Information, Activities and Calendar entries against test Firestore. Content
