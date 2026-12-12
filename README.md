@@ -4305,6 +4305,12 @@ They do not include Firebase Authentication or Firestore Security Rules, which
 require separate recovery arrangements. Do not copy production data into the
 test project.
 
+For the remaining Information, Activities and Calendar integration, the
+intended translation workflow is local automatic translation with staff review
+before publication. First assess whether it can run safely within the existing
+Render service's memory limits. This workflow is not implemented or validated;
+do not send page content to the original external translation service.
+
 The experimental `/international-school/reports` endpoint is also disabled by
 default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABLED`
 set to `true`, it rechecks the signed-in school account and permits only Global
