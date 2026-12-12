@@ -268,7 +268,7 @@
       try {
         await request(profileUrl + '/school-account/auto', {});
         document.getElementById('school-account-link').hidden = true;
-        status.textContent = 'School account automatically linked using the matching KAMAR email.';
+        status.textContent = 'School email matched to KAMAR. The student must sign in with their school account for access.';
       } catch (error) {
         status.textContent = `School account not automatically linked: ${error.message}`;
       }

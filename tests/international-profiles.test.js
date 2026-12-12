@@ -157,11 +157,13 @@ test('Historical selections link once and preserve remaining choices after a fai
   assert.equal(monday.children[1].dataset.period, 'P1');
 });
 
-test('Automatic school-account linking requires unique current KAMAR and active Core student matches', async () => {
+test('Automatic school-account linking uses the unique KAMAR email and prepares an active Core account', async () => {
   const studentId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const actorId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   let matches = [{ id_number: '123' }];
-  let accounts = [{ id: actorId, is_active: true, has_student_role: true }];
+  const account = { id: actorId, email: 'student@westlandhigh.school.nz', is_active: true, has_student_role: true };
+  let accounts = [account];
+  const coreWrites = [];
   let profileEmail = 'student@westlandhigh.school.nz';
   const writes = [];
   const client = {
@@ -189,7 +191,14 @@ test('Automatic school-account linking requires unique current KAMAR and active 
   app.use('/international-school', createInternationalProfilesRouter({
     env: { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true', APP_BASE_URL: 'https://school.example' },
     authorise: async () => ({ module_roles: ['teacher'] }), directoryQuery,
-    dbQuery: async () => ({ rows: accounts }), pool
+    dbQuery: async (sql, params) => {
+      if (sql.includes('INSERT INTO users')) {
+        coreWrites.push(params);
+        accounts = [{ ...account, has_student_role: false }];
+        return { rows: [] };
+      }
+      return { rows: accounts };
+    }, pool
   }));
   const server = await new Promise(resolve => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
@@ -204,18 +213,23 @@ test('Automatic school-account linking requires unique current KAMAR and active 
     matches = [{ id_number: '456' }];
     assert.equal((await post()).status, 409);
     matches = [{ id_number: '123' }];
-    accounts = [{ id: actorId, is_active: false, has_student_role: true }];
+    accounts = [{ ...account, is_active: false }];
     assert.equal((await post()).status, 409);
-    accounts = [{ id: actorId, is_active: true, has_student_role: false }];
+    accounts = [account, { ...account, id: studentId }];
     assert.equal((await post()).status, 409);
-    accounts = [{ id: actorId, is_active: true, has_student_role: true }, { id: studentId }];
+    accounts = [{ ...account, email: 'Student@westlandhigh.school.nz' }];
     assert.equal((await post()).status, 409);
-    accounts = [{ id: actorId, is_active: true, has_student_role: true }];
+    accounts = [account];
     profileEmail = 'other@westlandhigh.school.nz';
     assert.equal((await post()).status, 409);
     assert.equal(writes.length, 0);
+    assert.equal(coreWrites.length, 0);
     profileEmail = 'student@westlandhigh.school.nz';
+    accounts = [{ ...account, has_student_role: false }];
     assert.equal((await post()).status, 200);
+    accounts = [];
+    assert.equal((await post()).status, 200);
+    assert.deepEqual(coreWrites, [['student@westlandhigh.school.nz', 'Sample Student']]);
     assert.ok(writes.some(item => /UPDATE international_students SET core_user_id/.test(item.sql)));
     assert.ok(writes.some(item => item.params?.includes('auto-link-school-account')));
   } finally {
