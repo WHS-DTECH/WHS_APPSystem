@@ -4569,25 +4569,22 @@ the existing parent and student pages. The user confirmed the original map is
 current on 12 December 2026. The app serves the map through authenticated
 routes, not its public static directory, and it can be opened for zooming.
 The map asset is also in this public Git repository, as it was in the original
-International repository, so the file itself is not confidential. In the test project audience content requires the respective parent or student access
-flags. To read audience content, a parent needs a verified Firebase sign-in and
-active parent link; a student needs an active Core student account and matching
-active International identity links. These checks and the content read occur on each
-request. Only translations reviewed against the current English source are
-shown; other languages fall back to English, without exposing drafts or review
-metadata. This audience feature has automated tests but has not been validated
-with real staging accounts. Separate default-off
+International repository, so the file itself is not confidential.
+
+On 12 December 2026 the user confirmed that International staff had reviewed
+the live English content and approved sharing Information, Events and
+Activities with all International audiences. These shared, read-only pages
+and the map are available to active school users assigned the app and verified
+parent accounts; administrators can open them in Student or Parent View
+without selecting a student or parent. They do not expose personal reports,
+translation drafts or review metadata. Only translations reviewed against the
+current English source are shown; other languages fall back to English.
+`INTERNATIONAL_SHARED_CONTENT_DISABLED=true` disables the shared content
+pages and API without affecting the map or reports. The separate legacy
 `INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED` and
-`INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED` flags prepare the same read-only
-content and map for the live project. They require the corresponding live
-student or parent access flags and do not enable those access paths. Staff
-should review the live English content before it is shown to users. Neither
-live audience flag has been enabled or verified in production; activation
-requires explicit approval and end-to-end testing. The school map is available
-separately from these content flags to active school users assigned the
-International app and to verified parent accounts. An administrator can open
-the map in Parent View without selecting a parent; it contains no parent data.
-Reports and other audience content remain subject to their own access checks.
+`INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED` flags continue to gate their
+identity-linked audience APIs. Real parent and student end-to-end access has
+not yet been verified.
 
 On 12 December 2026, an isolated staging ADMIN session tested synthetic
 Information, Activities and Calendar entries against test Firestore. Content
@@ -4769,8 +4766,8 @@ Teacher and Student views change the dashboard presentation, not the
 administrator's permissions. Student View is a layout preview and cannot
 access a student's data without that student's own authorised session.
 Parent View shows the dashboard immediately; selecting an exact parent email
-is required before accessing their data. It is read-only and does not sign in as the parent.
-Each selection and data read is recorded in the International Firestore
+is required before accessing their reports. It is read-only and does not sign in as the parent.
+Each selection and parent-specific data read is recorded in the International Firestore
 `international_parent_view_audit` collection; if auditing fails, access fails
 closed. The parent account, verification, active links, content flags and
 submitted-report restrictions are checked for the selected parent. Parent
@@ -4791,7 +4788,7 @@ sign-in page initialized, its web configuration returned HTTP 200, unsigned
 report requests returned HTTP 401, and the health check returned HTTP 200.
 No actual parent sign-in or report access was tested. Credential remediation,
 effective permissions, family-link review and real end-to-end testing remain
-outstanding. Live audience content remains disabled.
+outstanding.
 
 The International App menu and Launchpad card use the existing module access
 check before opening the public `/international/` sign-in homepage. Parents
@@ -4807,8 +4804,8 @@ Parent sign-in can be unavailable without blocking the school account option.
 The layouts are adapted from the original site, but the original workflows
 are not yet fully restored. The language setting is stored in this browser and
 selects available reviewed content translations; it does not yet translate
-the whole interface. Parent and student audience content remains subject to
-its separate live feature flags.
+the whole interface. Shared audience content is read-only; reports retain
+their separate identity, link and live feature checks.
 
 Each successful change and its audit entry in `international_parent_link_audit`
 are committed together in one Firestore transaction. Audit entries contain the

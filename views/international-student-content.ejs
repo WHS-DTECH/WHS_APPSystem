@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/international-dashboard.css">
   <link rel="stylesheet" href="/international-map.css">
 </head>
-<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col">
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col" data-content-base="<%= typeof sharedContent !== 'undefined' && sharedContent ? '/international' : '/international-student' %>">
   <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant">
     <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Students App</span>
     <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
@@ -62,7 +62,7 @@
   <script src="/international-language.js" defer></script>
   <script src="/international-content-text.js" defer></script>
   <script src="/international-map.js" defer></script>
-  <script src="/international-student/content.js" defer></script>
+  <script src="<%= typeof sharedContent !== 'undefined' && sharedContent ? '/international-audience-content.js' : '/international-student/content.js' %>" defer></script>
   <script src="/international-calendar.js" defer></script>
   <script src="/international-student-content.js" defer></script>
 </body>

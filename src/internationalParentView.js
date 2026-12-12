@@ -1,7 +1,8 @@
 const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
-const { validAudienceContentRequest, internationalParentLiveWebAvailable, parentPagePolicy } = require('./internationalParent');
+const { validAudienceContentRequest, internationalParentLiveWebAvailable, parentPagePolicy,
+  internationalSharedContentAvailable, sendSharedInternationalContent } = require('./internationalParent');
 const { createLiveAccountReviewService } = require('./internationalAccountReview');
 
 function createInternationalParentViewRouter({ env = process.env, service, serviceFactory = createLiveAccountReviewService,
@@ -27,11 +28,13 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
     res.set('Content-Security-Policy', parentPagePolicy);
     return res.render('international-home', {
       schoolUser: req.user, parentAvailable: true, parentPreview: true,
-      contentEnabled: env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED === 'true'
+      contentEnabled: internationalSharedContentAvailable(env)
     });
   });
   router.get('/shared-map', (req, res) =>
     res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false }));
+  router.get('/shared/content/:kind', (req, res) =>
+    sendSharedInternationalContent(req, res, getService, env));
   router.post('/select', async (req, res) => {
     if (!req.is('application/json') || (req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin')) {
       return res.status(403).json({ error: 'Parent selection requires a same-origin request.' });

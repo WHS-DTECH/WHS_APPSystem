@@ -31,6 +31,7 @@ function createFirebaseService(env) {
     reports: (uid) => readParentReports(getFirestore(app), uid),
     parentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'parent', uid, kind, language),
     studentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'student', uid, kind, language),
+    sharedContent: (kind, language) => readSharedContent(getFirestore(app), kind, language),
     audienceAccess: (audience, uid) => readAudienceAccess(getFirestore(app), audience, uid),
     staffReports: () => readStaffReports(getFirestore(app)),
     reportingTracker: () => readReportingTracker(getFirestore(app)),
@@ -600,6 +601,44 @@ async function readAudienceAccess(db, audience, uid) {
   return db.runTransaction(async (transaction) => Boolean(await audienceAccess(transaction, db, audience, uid)));
 }
 
+function projectAudienceContent(state, kind, language) {
+  return {
+    entries: state.entries.map((entry) => {
+      const reviewed = language !== 'en' && entry.reviewedLanguages.includes(language);
+      const text = reviewed ? entry.translations[language] : entry;
+      const item = { title: text.title, text: text.text, language: reviewed ? language : 'en' };
+      if (kind === 'calendar') {
+        item.start = entry.start;
+        item.end = entry.end;
+      }
+      return item;
+    })
+  };
+}
+
+async function readSharedContent(db, kind, language) {
+  if (!validAudienceContentRequest(kind, language)) throw new Error('Invalid International content request.');
+  const definition = internationalContentDefinition(kind);
+  const snapshot = await db.collection('app_content').doc(definition.document).get();
+  return projectAudienceContent(internationalContentState(snapshot, kind), kind, language);
+}
+
+function internationalSharedContentAvailable(env) {
+  return env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+    env.INTERNATIONAL_SHARED_CONTENT_DISABLED !== 'true';
+}
+
+async function sendSharedInternationalContent(req, res, getService, env) {
+  if (!internationalSharedContentAvailable(env)) return res.status(503).json({ error: 'International content is not available.' });
+  if (!validAudienceContentRequest(req.params.kind, req.query.language)) return res.status(400).json({ error: 'Select a valid content type and language.' });
+  try {
+    return res.json(await getService().sharedContent(req.params.kind, req.query.language));
+  } catch (error) {
+    console.error('[international] Unable to load shared content.');
+    return res.status(503).json({ error: 'International content is temporarily unavailable.' });
+  }
+}
+
 async function readAudienceContent(db, audience, uid, kind, language) {
   if (!['parent', 'student'].includes(audience) || !validAudienceContentRequest(kind, language)) {
     throw new Error('Invalid International content request.');
@@ -610,18 +649,7 @@ async function readAudienceContent(db, audience, uid, kind, language) {
     const definition = internationalContentDefinition(kind);
     const snapshot = await transaction.get(db.collection('app_content').doc(definition.document));
     const state = internationalContentState(snapshot, kind);
-    return {
-      entries: state.entries.map((entry) => {
-        const reviewed = language !== 'en' && entry.reviewedLanguages.includes(language);
-        const text = reviewed ? entry.translations[language] : entry;
-        const item = { title: text.title, text: text.text, language: reviewed ? language : 'en' };
-        if (kind === 'calendar') {
-          item.start = entry.start;
-          item.end = entry.end;
-        }
-        return item;
-      })
-    };
+    return projectAudienceContent(state, kind, language);
   });
 }
 
@@ -788,7 +816,7 @@ function createInternationalHome({ env = process.env, webKeyHash = LIVE_WEB_KEY_
       schoolUser: req.user || null,
       parentAvailable: Boolean(internationalParentWebConfig(env, true, webKeyHash)),
       parentPreview: false,
-      contentEnabled: env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED === 'true'
+      contentEnabled: internationalSharedContentAvailable(env)
     });
   };
 }
@@ -825,7 +853,7 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     }
     return res.sendFile(path.join(__dirname, '..', 'public', 'international-audience-content.js'));
   });
-  router.use(['/reports', '/content', '/map', '/shared-map'], async (req, res, next) => {
+  router.use(['/reports', '/content', '/map', '/shared-map', '/shared'], async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!apiEnabled()) {
       return res.status(503).json({ error: 'International parent access is not available.' });
@@ -860,6 +888,8 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
   });
   router.get('/shared-map', (req, res) =>
     res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false }));
+  router.get('/shared/content/:kind', (req, res) =>
+    sendSharedInternationalContent(req, res, () => firebase, live ? env : {}));
   router.get('/content/:kind', async (req, res) => {
     if (!contentEnabled()) {
       return res.status(503).json({ error: 'International content is not available.' });
@@ -893,4 +923,4 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
   return router;
 }
 
-module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, internationalParentLiveWebAvailable, parentPagePolicy, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readAudienceAccess, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, internationalParentLiveWebAvailable, parentPagePolicy, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readSharedContent, readAudienceAccess, validAudienceContentRequest, internationalSharedContentAvailable, sendSharedInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

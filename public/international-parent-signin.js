@@ -37,7 +37,7 @@ let user = null;
 let busy = false;
 const contentPanel = document.getElementById('audience-content');
 const contentViewer = contentPanel ? window.createInternationalContentViewer({
-  baseUrl: '/international-parent',
+  baseUrl: loginLayout ? '/international-parent/shared' : '/international-parent',
   sharedMapUrl: '/international-parent/shared-map',
   authorization: async () => {
     if (!user || !user.emailVerified) throw new Error('Verified parent sign-in required.');

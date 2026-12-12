@@ -8,7 +8,8 @@ const { accessibleModules, registeredModules } = require('./moduleAccess');
 const { appDestination } = require('./appAddresses');
 const { developmentProjects } = require('./developmentProjects');
 const { authorisedModuleUser } = require('./moduleIdentity');
-const { canReviewAccounts } = require('./internationalAccountReview');
+const { canReviewAccounts, createLiveAccountReviewService } = require('./internationalAccountReview');
+const { internationalSharedContentAvailable, sendSharedInternationalContent } = require('./internationalParent');
 const { canManageParentLinks } = require('./internationalSchool');
 const config = require('./config');
 
@@ -149,7 +150,8 @@ function createLaunchApp({ dbQuery = query } = {}) {
   };
 }
 
-function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, page = 'launch' } = {}) {
+function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, page = 'launch',
+  serviceFactory = createLiveAccountReviewService } = {}) {
   return async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!req.user) return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
@@ -181,10 +183,18 @@ function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, p
         if (page === 'map-image') return res.sendFile(path.join(__dirname, 'international-school-map.jpg'));
         return res.render('international-map');
       }
+      if (page === 'shared-content') {
+        return sendSharedInternationalContent(req, res, () => serviceFactory(env), env);
+      }
+      if (page === 'content-view') {
+        if (!internationalSharedContentAvailable(env)) return res.status(503).render('error', { title: 'Content unavailable', message: 'International content is not available.' });
+        if (!['information', 'activities', 'calendar'].includes(req.query.kind)) return res.status(400).render('error', { title: 'Invalid content', message: 'Select a valid content type.' });
+        return res.render('international-student-content', { contentKind: req.query.kind, sharedContent: true });
+      }
+      const staffContentAvailable = staff && live && env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true';
       return res.render('international-dashboard', {
-        staff, preview,
-        contentAvailable: live && (staff ? env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true'
-          : !preview && env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true' && env.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED === 'true'),
+        staff, preview, staffContentAvailable,
+        contentAvailable: staffContentAvailable || internationalSharedContentAvailable(env),
         reportsAvailable: live && (staff ? env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true'
           : !preview && env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true'),
         accountReviewAvailable: live && staff
