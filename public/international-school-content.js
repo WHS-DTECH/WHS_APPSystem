@@ -7,11 +7,61 @@
   const status = document.getElementById('content-status');
   const list = document.getElementById('content-list');
   const button = form.querySelector('button');
-  status.textContent = 'Load test content when ready.';
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
+  const editor = document.getElementById('content-editor');
+  let current = null;
+  let editing = null;
+
+  function resetEditor() {
+    editing = null;
+    if (!editor) return;
+    editor.reset();
+    document.getElementById('editor-title').textContent = 'Add test content';
+    document.getElementById('event-dates').hidden = !current || current.kind !== 'calendar';
+    document.getElementById('entry-start').required = Boolean(current && current.kind === 'calendar');
+  }
+  function control(label, onClick) {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.textContent = label;
+    element.addEventListener('click', onClick);
+    return element;
+  }
+  async function change(action, values = {}) {
+    if (!current || current.kind !== kind.value) {
+      status.textContent = 'Load the selected content before making changes.';
+      return;
+    }
+    if (!window.confirm(`Confirm ${action} for test ${current.kind} content?`)) return;
+    const selected = current;
+    current = null;
+    button.disabled = true;
+    kind.disabled = true;
+    language.disabled = true;
+    list.replaceChildren();
+    status.textContent = 'Saving test content...';
+    try {
+      const response = await fetch(`/international-school/content/${encodeURIComponent(selected.kind)}`, {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...values, action, revision: selected.revision, confirmed: true })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Test content could not be changed.');
+      if (data.changed !== true) throw new Error('The content change response is invalid.');
+      resetEditor();
+      await load();
+    } catch (error) {
+      status.textContent = `${error.message || 'Test content could not be changed.'} Load the content again.`;
+    } finally {
+      button.disabled = false;
+      kind.disabled = false;
+      language.disabled = false;
+    }
+  }
+  async function load() {
     const selectedKind = kind.value;
     const selectedLanguage = language.value;
+    current = null;
+    resetEditor();
     button.disabled = true;
     kind.disabled = true;
     language.disabled = true;
@@ -25,16 +75,20 @@
       if (response.status === 403) throw new Error('Your school account cannot review International content.');
       if (!response.ok) throw new Error('Test content is temporarily unavailable. Please try again.');
       const data = await response.json();
-      if (!Array.isArray(data.entries)) throw new Error('The test content response is invalid.');
+      if (!Array.isArray(data.entries) || !/^[0-9a-f]{64}$/.test(data.revision)) {
+        throw new Error('The test content response is invalid.');
+      }
       const fragment = document.createDocumentFragment();
-      for (const entry of data.entries) {
-        if (!entry || typeof entry.title !== 'string' || typeof entry.text !== 'string' ||
+      for (const [index, entry] of data.entries.entries()) {
+        if (!entry || typeof entry.id !== 'string' || typeof entry.title !== 'string' ||
+            typeof entry.text !== 'string' || typeof entry.translationsStale !== 'boolean' ||
             !entry.translations || typeof entry.translations !== 'object' || Array.isArray(entry.translations)) {
           throw new Error('The test content response is invalid.');
         }
         const translation = selectedLanguage === 'en' ? null : entry.translations[selectedLanguage];
         const display = translation || entry;
-        if (typeof display.title !== 'string' || typeof display.text !== 'string') {
+        if (typeof display.title !== 'string' || typeof display.text !== 'string' ||
+            (translation && typeof translation.incomplete !== 'boolean')) {
           throw new Error('The test content response is invalid.');
         }
         const article = document.createElement('article');
@@ -51,18 +105,39 @@
           date.textContent = entry.end ? `${entry.start} - ${entry.end}` : entry.start;
           article.append(date);
         }
-        if (translation && typeof translation.incomplete !== 'boolean') {
-          throw new Error('The test content response is invalid.');
-        }
-        if (selectedLanguage !== 'en' && (!translation || translation.incomplete)) {
+        if (selectedLanguage !== 'en' && (!translation || translation.incomplete || entry.translationsStale)) {
           const note = document.createElement('p');
-          note.textContent = 'A saved translation is missing or incomplete; English is shown where needed.';
+          note.textContent = entry.translationsStale
+            ? 'The saved translations are stale and must be reviewed.'
+            : 'A saved translation is missing or incomplete; English is shown where needed.';
           article.append(note);
         }
         article.append(text);
+        if (editor) {
+          article.append(control('Edit', () => {
+            editing = entry.id;
+            document.getElementById('editor-title').textContent = 'Edit test content';
+            document.getElementById('entry-title').value = entry.title;
+            document.getElementById('entry-text').value = entry.text;
+            if (selectedKind === 'calendar') {
+              document.getElementById('entry-start').value = entry.start;
+              document.getElementById('entry-end').value = entry.end || '';
+            }
+          }));
+          article.append(control('Delete', () => change('delete', { id: entry.id })));
+          if (selectedKind !== 'calendar') {
+            const up = control('Move up', () => change('up', { id: entry.id }));
+            const down = control('Move down', () => change('down', { id: entry.id }));
+            up.disabled = index === 0;
+            down.disabled = index === data.entries.length - 1;
+            article.append(up, down);
+          }
+        }
         fragment.append(article);
       }
       list.append(fragment);
+      current = { kind: selectedKind, revision: data.revision };
+      resetEditor();
       status.textContent = data.entries.length ? `Loaded ${data.entries.length} test item(s).` : 'No test content is available.';
     } catch (error) {
       status.textContent = error.message || 'Test content could not be loaded.';
@@ -71,5 +146,24 @@
       kind.disabled = false;
       language.disabled = false;
     }
-  });
+  }
+  status.textContent = 'Load test content when ready.';
+  form.addEventListener('submit', (event) => { event.preventDefault(); return load(); });
+  if (editor) {
+    document.getElementById('cancel-edit').addEventListener('click', resetEditor);
+    editor.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!editor.reportValidity()) return;
+      const values = {
+        title: document.getElementById('entry-title').value,
+        text: document.getElementById('entry-text').value
+      };
+      if (editing) values.id = editing;
+      if (current && current.kind === 'calendar') {
+        values.start = document.getElementById('entry-start').value;
+        values.end = document.getElementById('entry-end').value;
+      }
+      return change(editing ? 'edit' : 'add', values);
+    });
+  }
 })();

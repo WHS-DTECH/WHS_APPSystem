@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { authorisedModuleUser } = require('./moduleIdentity');
 const { query } = require('./db');
-const { createFirebaseService, reviewDigest, validReportingPeriod } = require('./internationalParent');
+const { createFirebaseService, reviewDigest, validReportingPeriod, validContentChange } = require('./internationalParent');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
@@ -63,7 +63,8 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International content review is not available.' });
     }
     return res.render('international-school-content', {
-      title: 'International content review (test)', activeRole: 'Teacher'
+      title: 'International content review (test)', activeRole: 'Teacher',
+      contentWriteEnabled: env.INTERNATIONAL_CONTENT_WRITE_ENABLED === 'true'
     });
   });
   router.get('/content-view.js', (req, res) => {
@@ -81,9 +82,28 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     }
     try {
       if (!firebase) firebase = createFirebaseService(env);
-      return res.json({ entries: await firebase.content(req.params.kind) });
+      return res.json(await firebase.content(req.params.kind));
     } catch (error) {
       console.error('[international-school] Unable to load content.');
+      return res.status(503).json({ error: 'International content is temporarily unavailable.' });
+    }
+  });
+  router.post('/content/:kind', async (req, res) => {
+    if (env.INTERNATIONAL_CONTENT_REVIEW_ENABLED !== 'true' || env.INTERNATIONAL_CONTENT_WRITE_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International content editing is not available.' });
+    }
+    if (!req.is('application/json') || !validContentChange(req.params.kind, req.body)) {
+      return res.status(400).json({ error: 'Review and confirm a valid International content change.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      await firebase.changeContent(req.params.kind, req.body, req.user.id);
+      return res.json({ changed: true });
+    } catch (error) {
+      if (error.code === 'link-review-conflict') {
+        return res.status(409).json({ error: 'The content changed. Reload it before trying again.' });
+      }
+      console.error('[international-school] Unable to change content.');
       return res.status(503).json({ error: 'International content is temporarily unavailable.' });
     }
   });
