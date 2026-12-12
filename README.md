@@ -4333,6 +4333,13 @@ Authentication. This does not establish whether passwords exist elsewhere,
 reset potentially exposed credentials, or remove passwords from the earlier
 export or recovery database.
 
+A read-only comparison on 12 December 2026 matched all 12 recovery `users`
+records with non-null password fields to Firebase Authentication accounts;
+all 12 accounts were enabled. The comparison did not examine password values
+or establish whether the credentials were changed after the export. No
+Authentication accounts were modified, so credential remediation remains
+necessary.
+
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
 before publication. This workflow is not implemented or validated; do not send
