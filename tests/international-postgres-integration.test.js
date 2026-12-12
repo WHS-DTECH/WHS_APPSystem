@@ -81,11 +81,27 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       'same-email': 'unlinked', 'already-linked': 'this-student', 'other-link': 'other-student',
       'same-name': 'unlinked', 'first-name': 'unlinked', 'partial-name': 'unlinked'
     });
+    await client.query(`CREATE TEMP TABLE users (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE NOT NULL,
+      display_name text NOT NULL, is_active boolean NOT NULL DEFAULT true, google_id text
+    )`);
+    await client.query('CREATE TEMP TABLE roles (id uuid PRIMARY KEY, name text NOT NULL)');
+    await client.query('CREATE TEMP TABLE user_roles (user_id uuid NOT NULL, role_id uuid NOT NULL)');
+    await client.query("UPDATE international_students SET school_email='other@westlandhigh.school.nz' WHERE id=$1", [other]);
     const app = express();
+    app.use(express.json());
     app.use((req, res, next) => { req.user = { id: core, is_active: true }; next(); });
     app.use('/international-school', createInternationalProfilesRouter({
-      env: { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true' },
-      authorise: async () => ({ roles: ['ADMIN'] }), pool
+      env: { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true', APP_BASE_URL: 'https://school.example' },
+      authorise: async () => ({ roles: ['ADMIN'] }), pool, dbQuery: (...args) => client.query(...args),
+      directoryQuery: async sql => {
+        if (sql.includes('SELECT id_number FROM')) return { rows: [{ id_number: 'other-kamar' }] };
+        if (sql.includes('student_details_upload')) return { rows: [{
+          id_number: 'other-kamar', first_name: 'Other', last_name: 'Student',
+          email_school: 'other@westlandhigh.school.nz', status: 'Current'
+        }] };
+        return { rows: [] };
+      }
     }));
     const server = await new Promise(resolve => {
       const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
@@ -97,11 +113,20 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       assert.equal(results.find(item => item.uid === 'already-linked').link_status, 'this-student');
       assert.equal(results.find(item => item.uid === 'other-link').link_status, 'other-student');
       assert.equal(results.find(item => item.uid === 'same-name').link_status, 'unlinked');
+      const auto = await fetch(`http://127.0.0.1:${server.address().port}/international-school/profiles/${other}/school-account/auto`, {
+        method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://school.example' }, body: '{}'
+      });
+      assert.equal(auto.status, 200);
+      const linked = await client.query('SELECT core_user_id FROM international_students WHERE id=$1', [other]);
+      const login = await client.query(`INSERT INTO users (google_id,email,display_name) VALUES ('google-test',$1,'Other Student')
+        ON CONFLICT (email) DO UPDATE SET google_id=EXCLUDED.google_id RETURNING id`, ['other@westlandhigh.school.nz']);
+      assert.equal(login.rows[0].id, linked.rows[0].core_user_id);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
     await client.query("DELETE FROM international_student_legacy_ids WHERE legacy_uid IN ('already-linked','other-link')");
     await client.query("DELETE FROM international_legacy_documents WHERE collection='users'");
+    await client.query('DELETE FROM international_profile_audit WHERE student_id=$1', [other]);
     await client.query('DELETE FROM international_students WHERE id=$1', [other]);
     const reporting = createInternationalReportingService(pool);
     const before = await reporting.reportingPeriod();

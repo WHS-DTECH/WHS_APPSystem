@@ -273,9 +273,18 @@ function createInternationalProfilesRouter({
         throw problem('The school email does not uniquely identify this current KAMAR student.');
       }
     }
-    const accounts = await schoolAccounts(dbQuery, email);
-    if (accounts.rows.length !== 1 || accounts.rows[0].is_active !== true || accounts.rows[0].has_student_role !== true) {
-      throw problem('The email must match exactly one active school account with the Student role.');
+    let accounts = await schoolAccounts(dbQuery, email);
+    if (automatic && accounts.rows.length === 0) {
+      await dbQuery(`INSERT INTO users (email,display_name) VALUES ($1,$2)
+        ON CONFLICT (email) DO NOTHING`, [email.toLowerCase(),
+        [student.firstName, student.lastName].filter(Boolean).join(' ') || email]);
+      accounts = await schoolAccounts(dbQuery, email);
+    }
+    if (accounts.rows.length !== 1 || accounts.rows[0].is_active !== true) {
+      throw problem('The school email must match one active Core account; contact an administrator if it is missing, inactive or duplicated.');
+    }
+    if (accounts.rows[0].email !== email.toLowerCase()) {
+      throw problem('The Core account email needs administrator review before it can be linked.');
     }
     const coreId = accounts.rows[0].id;
     await withTransaction(getPool(), async client => {

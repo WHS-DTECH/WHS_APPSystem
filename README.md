@@ -4357,8 +4357,11 @@ overview at `/international-school/postgres-students-view`. Global ADMINs,
 International Lead Teachers and International Teachers can select students
 from KAMAR and review profiles. On opening a profile, the app automatically
 links its school account only when the unchanged KAMAR school email uniquely
-matches that current KAMAR student and one active Core account with the
-Student role. Other cases remain unlinked for staff review. Links are audited.
+matches that current KAMAR student and one active Core account. If necessary,
+it creates a Core account record for that email; Google school sign-in is still
+required, and the Student role is synced from KAMAR at sign-in. Inactive,
+ambiguous or differently formatted Core accounts remain unlinked for review.
+Links are audited.
 Profiles suggest historical records using names or recorded email even before a
 school account is linked. Partial name matches are possible, so staff must
 independently verify and tick each identity before linking it; manual search
