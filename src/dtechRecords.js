@@ -58,7 +58,7 @@ function createDtechRecords({ env = process.env, pool = null } = {}) {
     try {
       const rows = (await target.query(
         `SELECT pi.project_id, pi.student_email, a.name, a.year_level, pi.evidence_steps::text AS evidence, pi.updated_at
-         FROM project_interests pi LEFT JOIN activities a ON a.id = pi.project_id
+         FROM project_interests pi LEFT JOIN activities a ON a.id::text = pi.project_id::text
          WHERE ${where} ORDER BY pi.updated_at DESC`, params
       )).rows;
       return { unavailable: false, links: collect(rows) };

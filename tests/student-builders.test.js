@@ -213,6 +213,7 @@ test('DTECH Hub lookup reads shared GitHub links from task-list evidence', async
   const pool = {
     query: async (sql, params) => {
       assert.match(sql, /FROM project_interests/);
+      assert.match(sql, /a\.id::text = pi\.project_id::text/);
       assert.equal(params[0], 's_example@westlandhigh.school.nz');
       return { rows: [
         { project_id: 'p1', name: 'Senior App', year_level: '12', evidence: JSON.stringify([{ standard: 'x', steps: [{ text: 'GITHUB_REPO_URL|https://github.com/sample-dev/app' }] }]) },
