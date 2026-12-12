@@ -14,6 +14,10 @@
 #content-list article, #audience-content-list article { overflow-wrap: anywhere; background: white; border: 1px solid #bfc9c3; border-radius: .75rem; padding: 1.5rem; }
 #content-list pre, #audience-content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 #content-list h2, #audience-content-list h3 { font-size: 1.25rem; font-weight: 700; color: #003527; }
+.international-content-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.international-content-actions button { padding: .35rem .65rem; border: 1px solid #bfc9c3; border-radius: .4rem; color: #003527; }
+.international-content-actions button:hover:not(:disabled) { background: #e6f0ec; }
+.international-content-actions button:disabled { opacity: .45; cursor: not-allowed; }
 #content-overview a { display: block; margin-bottom: .5rem; color: #404944; overflow-wrap: anywhere; }
 #content-overview a:hover { color: #003527; text-decoration: underline; }
 .international-content-link { color: #003527; font-weight: 600; text-decoration: underline; overflow-wrap: anywhere; }
