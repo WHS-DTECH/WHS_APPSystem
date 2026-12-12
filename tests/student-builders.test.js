@@ -4,7 +4,7 @@ const path = require('path');
 const express = require('express');
 const session = require('express-session');
 const { createStudentBuildersRouter } = require('../src/studentBuilders');
-const { createDtechRecords, creditFromEmail, githubOwner, normaliseRepoUrl } = require('../src/dtechRecords');
+const { createDtechRecords, creditFromEmail, formatGithubLinks, githubOwner, normaliseRepoUrl } = require('../src/dtechRecords');
 
 let server;
 let base;
@@ -89,8 +89,10 @@ test('credit names come from the school username without underscores', () => {
   assert.equal(githubOwner('https://github.com/student-one/app'), 'student-one');
   assert.equal(normaliseRepoUrl('https://www.github.com/a/b.git/'), 'https://github.com/a/b');
   assert.equal(normaliseRepoUrl('https://example.com/a/b'), null);
-  assert.equal(githubOwner('https://github.com/Student-One/app\nhttps://github.com/student-one/another-app'), 'Student-One');
+  assert.equal(githubOwner('App One | https://github.com/Student-One/app\nApp Two | https://github.com/student-one/another-app'), 'Student-One');
   assert.equal(githubOwner('https://github.com/student-one/app\nhttps://github.com/another-student/app'), null);
+  assert.equal(formatGithubLinks('Guidance Counsellor App | https://github.com/zomotokari-cpu/GuidanceCounsellorApp'),
+    'Guidance Counsellor App (zomotokari-cpu/GuidanceCounsellorApp)');
 });
 
 test('only administrators can view or record student builders', async () => {
@@ -135,7 +137,7 @@ test('an existing builder can be selected to edit their record instead of creati
   assert.match(edit, /<textarea name="projectsOther"[^>]*>International App<\/textarea>/);
 });
 
-test('saving derives the credit name and fills the single shared GitHub link from the DTECH Hub', async () => {
+test('saving derives the credit name and fills a project-link pair when the DTECH Hub has one link', async () => {
   hubLinks['s_example@westlandhigh.school.nz'] = [{ url: 'https://github.com/sample-dev/example-app', project: 'Senior App', yearLevel: '12' }];
   const form = await formSession();
   const response = await post('', { csrf: form.csrf, ...sam }, form.cookie);
@@ -143,7 +145,8 @@ test('saving derives the credit name and fills the single shared GitHub link fro
   const [row] = rows.values();
   assert.equal(row.school_email, 's_example@westlandhigh.school.nz');
   assert.equal(row.credit_name, 'SExample');
-  assert.equal(row.github_url, 'https://github.com/sample-dev/example-app');
+  assert.equal(row.github_url, 'Senior App | https://github.com/sample-dev/example-app');
+  assert.equal(row.projects, 'WHS-DTECH/example-app\nSenior App');
   assert.ok(row.permission_recorded_at);
 
   const html = await (await fetch(base, { headers: { cookie: form.cookie } })).text();
@@ -168,11 +171,17 @@ test('several Hub links are offered rather than guessed, and a typed link wins',
   assert.match(edit, /sample-dev\/one/);
   assert.match(edit, /sample-dev\/two/);
 
-  await post(`/${row.id}`, { csrf: form.csrf, ...sam, githubUrls: 'https://github.com/sample-dev/two/\nhttps://www.github.com/sample-dev/one.git\nhttps://github.com/sample-dev/two', permission: '' }, form.cookie);
-  assert.equal(rows.get(row.id).github_url, 'https://github.com/sample-dev/two\nhttps://github.com/sample-dev/one');
+  await post(`/${row.id}`, { csrf: form.csrf, ...sam,
+    githubUrls: 'Bus Controller | https://github.com/sample-dev/two/\nGuidance Counsellor App | https://www.github.com/sample-dev/one.git\nBus Controller | https://github.com/sample-dev/two',
+    permission: '' }, form.cookie);
+  assert.equal(rows.get(row.id).github_url,
+    'Bus Controller | https://github.com/sample-dev/two\nGuidance Counsellor App | https://github.com/sample-dev/one');
+  assert.equal(rows.get(row.id).projects, 'WHS-DTECH/example-app\nBus Controller\nGuidance Counsellor App');
   const list = await (await fetch(base, { headers: { cookie: form.cookie } })).text();
   assert.match(list, /href="https:\/\/github.com\/sample-dev\/two"/);
   assert.match(list, /href="https:\/\/github.com\/sample-dev\/one"/);
+  assert.match(list, /Projects and shared GitHub links/);
+  assert.match(list, /<strong>Guidance Counsellor App<\/strong>:\s*<a href="https:\/\/github\.com\/sample-dev\/one"/);
   assert.equal(rows.get(row.id).permission_recorded_at, null);
 });
 
@@ -193,13 +202,15 @@ test('DTECH Hub apps are listed with tick boxes, KAMAR names and saved as projec
   const form = await formSession();
   const html = await (await fetch(base, { headers: { cookie: form.cookie } })).text();
   assert.match(html, /name="projects" value="Bus App \(sample-dev\/bus-app\)" data-email="s_example@westlandhigh.school.nz" data-name="Sam Example"/);
+  assert.match(html, /data-project="Bus App"/);
   assert.match(html, /data-name="o_other"/);
   assert.match(html, /textarea name="projectsOther"/);
 
   await post('', { csrf: form.csrf, ...sam, projects: ['Bus App (sample-dev/bus-app)', 'Quiz (other-dev/quiz)'],
     projectsOther: 'Typed project\nInternational App' }, form.cookie);
   const [row] = rows.values();
-  assert.equal(row.projects, 'Bus App (sample-dev/bus-app)\nQuiz (other-dev/quiz)\nTyped project\nInternational App');
+  assert.equal(row.projects, 'Bus App (sample-dev/bus-app)\nQuiz (other-dev/quiz)\nTyped project\nInternational App\nBus App');
+  assert.equal(row.github_url, 'Bus App | https://github.com/sample-dev/bus-app');
 
   const edit = await (await fetch(`${base}/${row.id}`, { headers: { cookie: form.cookie } })).text();
   assert.match(edit, /value="Bus App \(sample-dev\/bus-app\)"[^>]*checked/);
@@ -210,7 +221,8 @@ test('DTECH Hub apps are listed with tick boxes, KAMAR names and saved as projec
 test('invalid details and duplicate school emails are rejected', async () => {
   const form = await formSession();
   for (const bad of [{ fullName: '' }, { schoolEmail: 'sam@gmail.com' }, { schoolEmail: '' },
-    { githubUrls: 'https://github.com/a/ok\nhttps://example.com/x/y' }, { firstYear: '99' }]) {
+    { githubUrls: 'Guidance Counsellor App | https://github.com/a/ok\nBus Controller | https://example.com/x/y' },
+    { githubUrls: '| https://github.com/a/ok' }, { firstYear: '99' }]) {
     const response = await post('', { csrf: form.csrf, ...sam, ...bad }, form.cookie);
     assert.equal(response.status, 400);
   }

@@ -2,7 +2,9 @@ const crypto = require('crypto');
 const express = require('express');
 const { query } = require('./db');
 const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
-const { createDtechRecords, creditFromEmail, githubOwner, normaliseRepoUrl, SCHOOL_EMAIL } = require('./dtechRecords');
+const {
+  createDtechRecords, creditFromEmail, githubOwner, normaliseRepoUrl, parseGithubLinks, SCHOOL_EMAIL
+} = require('./dtechRecords');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BASE = '/admin/student-builders';
@@ -65,20 +67,29 @@ function validate(form) {
   }
   form.creditName = creditFromEmail(form.schoolEmail);
   if (typeof form.githubUrls !== 'string' || form.githubUrls.length > 2000) {
-    throw new BuilderError('Enter shared GitHub links as https://github.com/owner/repository, one per line, up to 2000 characters.');
+    throw new BuilderError('Enter GitHub links one per line, optionally paired as Project name | https://github.com/owner/repository, up to 2000 characters.');
   }
-  const githubUrls = [];
-  const seenGithubUrls = new Set();
-  for (const value of form.githubUrls.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)) {
-    const url = normaliseRepoUrl(value);
-    if (!url) throw new BuilderError('Enter each shared GitHub link as https://github.com/owner/repository, one per line, or leave the field blank.');
-    const key = url.toLowerCase();
-    if (!seenGithubUrls.has(key)) {
-      seenGithubUrls.add(key);
-      githubUrls.push(url);
+  const githubLinks = [];
+  const seenGithubLinks = new Set();
+  for (const link of parseGithubLinks(form.githubUrls)) {
+    if (link.paired && !link.project) throw new BuilderError('Add a project name before the | in each project and GitHub link pair.');
+    if (link.project.length > 120) throw new BuilderError('Keep each project name next to its GitHub link under 120 characters.');
+    const url = normaliseRepoUrl(link.url);
+    if (!url) throw new BuilderError('Enter each shared GitHub link as a GitHub URL or Project name | GitHub URL, one per line, or leave the field blank.');
+    const key = `${link.project.toLowerCase()}|${url.toLowerCase()}`;
+    if (!seenGithubLinks.has(key)) {
+      seenGithubLinks.add(key);
+      githubLinks.push({ project: link.project, url });
     }
   }
-  form.githubUrls = githubUrls.join('\n');
+  form.githubUrls = githubLinks.map(({ project, url }) => project ? `${project} | ${url}` : url).join('\n');
+  const projects = new Map();
+  for (const project of [...form.projects.split('\n'), ...githubLinks.map((link) => link.project)]) {
+    const value = project.trim();
+    if (value && !projects.has(value.toLowerCase())) projects.set(value.toLowerCase(), value);
+  }
+  form.projects = [...projects.values()].join('\n');
+  if (form.projects.length > 2000) throw new BuilderError('Keep the project list under 2000 characters.');
   if (form.firstYear) {
     const year = Number(form.firstYear);
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new BuilderError('Enter the year they started building, for example 2025.');
@@ -132,11 +143,14 @@ function createStudentBuildersRouter({ dbQuery = query, dtech = createDtechRecor
     )).rows;
   }
 
-  // Fills a blank GitHub link when the DTECH Hub task lists hold exactly one shared repository.
+  // Fills a blank project/link pair when the DTECH Hub task lists hold exactly one shared repository.
   async function fillGithub(form) {
     if (form.githubUrls) return;
     const hub = await dtech.githubLinks(form.schoolEmail);
-    if (hub.links.length === 1) form.githubUrls = hub.links[0].url;
+    if (hub.links.length === 1) {
+      const link = hub.links[0];
+      form.githubUrls = link.project ? `${link.project} | ${link.url}` : link.url;
+    }
   }
 
   async function save(action) {
@@ -153,7 +167,9 @@ function createStudentBuildersRouter({ dbQuery = query, dtech = createDtechRecor
     const chosen = new Set(String(form.projects || '').split('\n').map((line) => line.trim()).filter(Boolean));
     const apps = all.links.map((link) => {
       const line = projectLine(link);
-      return { ...link, line, repo: repoPath(link.url), checked: chosen.delete(line),
+      const checkedLine = chosen.delete(line);
+      const checkedName = chosen.delete(link.project);
+      return { ...link, line, repo: repoPath(link.url), checked: checkedLine || checkedName,
         name: names.get(link.email) || link.email.split('@')[0], recordedAs: recorded.get(link.email) || '' };
     });
     apps.sort((a, b) => Number(b.email === email) - Number(a.email === email));
@@ -161,7 +177,9 @@ function createStudentBuildersRouter({ dbQuery = query, dtech = createDtechRecor
   }
 
   async function renderPage(req, res, { status = 200, error = null, form = null, editing = null, notice = null } = {}) {
-    const builders = await listBuilders(dbQuery);
+    const builders = (await listBuilders(dbQuery)).map((builder) => ({
+      ...builder, githubLinks: parseGithubLinks(builder.github_url)
+    }));
     const values = form || { status: 'current', permission: false };
     const email = editing?.school_email || (SCHOOL_EMAIL.test(values.schoolEmail || '') ? values.schoolEmail : '');
     const all = await dtech.allGithubLinks();
@@ -191,8 +209,8 @@ function createStudentBuildersRouter({ dbQuery = query, dtech = createDtechRecor
   router.post('/', async (req, res, next) => {
     const form = readForm(req.body);
     try {
-      validate(form);
       await fillGithub(form);
+      validate(form);
       await save(() => dbQuery(
         `INSERT INTO student_builders (id, full_name, school_email, credit_name, github_url, first_year, status, projects,
            permission_recorded_at, notes, created_by, updated_by)
@@ -220,8 +238,8 @@ function createStudentBuildersRouter({ dbQuery = query, dtech = createDtechRecor
     try {
       row = await load(req.params.id);
       if (!row) return res.status(404).render('error', { title: 'Not found', message: 'Student builder not found.' });
-      validate(form);
       await fillGithub(form);
+      validate(form);
       await save(() => dbQuery(
         `UPDATE student_builders SET full_name = $2, school_email = $3, credit_name = $4, github_url = $5, first_year = $6,
            status = $7, projects = $8,
