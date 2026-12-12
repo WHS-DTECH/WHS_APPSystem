@@ -9,7 +9,8 @@ const { query } = require('./db');
 const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
 const { readAccountReviewQueue, changeAccountReview, readStudentRecord, readStudentIdentityLinks,
   changeStudentIdentityLink, reviewDigest, readStaffReports, readInternationalStudents,
-  readReportingTracker } = require('./internationalParent');
+  readReportingTracker, readOwnStudentReports, submitOwnStudentReport,
+  readReportingPeriod, changeReportingPeriod, validReportingPeriod } = require('./internationalParent');
 const { readStudentIdentityReview } = require('./internationalStudentIdentity');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
@@ -41,6 +42,12 @@ function createLiveAccountReviewService(env) {
     staffReports: () => readStaffReports(getFirestore(app)),
     students: () => readInternationalStudents(getFirestore(app)),
     reportingTracker: () => readReportingTracker(getFirestore(app)),
+    reportingPeriod: () => readReportingPeriod(getFirestore(app)),
+    changeReportingPeriod: (action, period, revision, actorId) =>
+      changeReportingPeriod(getFirestore(app), action, period, revision, actorId),
+    studentReports: (coreUserId) => readOwnStudentReports(getFirestore(app), coreUserId),
+    submitStudentReport: (coreUserId, period, report) =>
+      submitOwnStudentReport(getFirestore(app), coreUserId, period, report),
     changeStudentIdentityLink: (review, action, actorId, auditId) =>
       changeStudentIdentityLink(getFirestore(app), review, action, actorId, auditId)
   };
@@ -78,12 +85,17 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
   const liveStaffOnly = (req, res, next) =>
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
     env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true' ? next() : next('route');
+  const livePeriodOnly = (req, res, next) =>
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+    env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true' &&
+    env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED === 'true' ? next() : next('route');
   const canRevoke = () => env.INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED === 'true';
   const canApprove = () => canRevoke() && env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED === 'true';
   router.get('/reports-view', liveStaffOnly, guard, (req, res) =>
     res.render('international-school-reports', {
       title: 'International reports', activeRole: 'Teacher', live: true,
-      periodManagementEnabled: false, contentReviewEnabled: false,
+      periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED === 'true',
+      contentReviewEnabled: false,
       studentDirectoryEnabled: true, accountReviewEnabled: true
     }));
   router.get('/reports-view.js', liveStaffOnly, guard, (req, res) =>
@@ -111,6 +123,34 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       }
     });
   }
+  router.get('/reporting-period', livePeriodOnly, guard, async (req, res) => {
+    try {
+      if (!firebase) firebase = createLiveAccountReviewService(env);
+      return res.json(await firebase.reportingPeriod());
+    } catch (error) {
+      console.error('[international-account-review] Unable to load reporting period.');
+      return res.status(503).json({ error: 'International reporting period is temporarily unavailable.' });
+    }
+  });
+  router.post('/reporting-period', livePeriodOnly, guard, async (req, res) => {
+    const body = req.body || {};
+    if (!req.is('application/json') || !['open', 'close'].includes(body.action) ||
+        body.confirmed !== true || typeof body.revision !== 'string' || !/^[0-9a-f]{64}$/.test(body.revision) ||
+        (body.action === 'open' && !validReportingPeriod(body.period))) {
+      return res.status(400).json({ error: 'Review and confirm a valid reporting period change.' });
+    }
+    try {
+      if (!firebase) firebase = createLiveAccountReviewService(env);
+      await firebase.changeReportingPeriod(body.action, body.period, body.revision, req.user.id);
+      return res.json({ changed: true });
+    } catch (error) {
+      if (error.code === 'link-review-conflict') {
+        return res.status(409).json({ error: 'The reporting period changed. Reload it before trying again.' });
+      }
+      console.error('[international-account-review] Unable to change reporting period.');
+      return res.status(503).json({ error: 'International reporting period is temporarily unavailable.' });
+    }
+  });
   router.get('/student-identity', liveIdentityOnly, guard, (req, res) =>
     res.render('international-student-identity', {
       title: 'International student identity review', activeRole: 'Teacher', live: true,

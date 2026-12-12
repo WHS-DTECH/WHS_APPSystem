@@ -3,7 +3,7 @@
 <section class="page-title">
   <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
   <h1>Review reports</h1>
-  <p><% if (live) { %>This read-only page shows International reports, including drafts.<% } else { %>This page shows test reports, including drafts. It does not connect to the live International database.<% } %></p>
+  <p><% if (live) { %>This <%= periodManagementEnabled ? 'page' : 'read-only page' %> shows International reports, including drafts.<% } else { %>This page shows test reports, including drafts. It does not connect to the live International database.<% } %></p>
   <p><a href="/">Return to Global Control</a></p>
   <% if (contentReviewEnabled) { %>
     <p><a href="/international-school/content-view">Review test Information, Activities and Calendar</a></p>
@@ -18,10 +18,10 @@
 
 <% if (periodManagementEnabled) { %>
 <section class="panel">
-  <h2>Test reporting period</h2>
+  <h2><%= live ? 'Reporting' : 'Test reporting' %> period</h2>
   <p>Opening a period does not create empty reports or notify students.</p>
   <button class="button" type="button" id="load-period">Load reporting period</button>
-  <p id="period-status" role="status" aria-live="polite">Load the current test period before making changes.</p>
+  <p id="period-status" role="status" aria-live="polite">Load the current <%= live ? '' : 'test ' %>period before making changes.</p>
   <form id="open-period" hidden>
     <p><label for="period-month">Month</label>
       <select id="period-month" required>
@@ -34,9 +34,9 @@
     <p><label for="period-year">Year</label>
       <input id="period-year" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required>
     </p>
-    <button class="button button-primary" type="submit">Open test period</button>
+    <button class="button button-primary" type="submit">Open <%= live ? '' : 'test ' %>period</button>
   </form>
-  <button class="button" type="button" id="close-period" hidden>Close test period</button>
+  <button class="button" type="button" id="close-period" hidden>Close <%= live ? '' : 'test ' %>period</button>
 </section>
 <% } %>
 

@@ -2,18 +2,35 @@ const express = require('express');
 const path = require('path');
 const { query } = require('./db');
 const { createFirebaseService, validAudienceContentRequest } = require('./internationalParent');
+const { createLiveAccountReviewService } = require('./internationalAccountReview');
 
 const relationships = ['Excellent', 'Good', 'Okay', 'Bad', 'Really bad'];
 const happinessValues = ['Really happy', 'Happy', 'Mostly happy', 'Okay', 'Really bad'];
 
 function createInternationalStudentRouter({ env = process.env, dbQuery = query, service } = {}) {
   const router = express.Router();
-  let firebase = service;
+  let testFirebase = service;
+  let liveFirebase = service;
+  const liveEnabled = () => env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+    env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true';
+  const testEnabled = () => env.INTERNATIONAL_SCHOOL_API_ENABLED === 'true' &&
+    env.INTERNATIONAL_STUDENT_REPORTS_ENABLED === 'true' &&
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID === 'whs-international-test';
+  const submissionEnabled = () => liveEnabled()
+    ? env.INTERNATIONAL_STUDENT_REPORT_WRITE_LIVE_ENABLED === 'true'
+    : env.INTERNATIONAL_STUDENT_REPORT_WRITE_ENABLED === 'true';
+  const contentEnabled = () => !liveEnabled() && env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true';
+  const getFirebase = () => {
+    if (liveEnabled()) {
+      if (!liveFirebase) liveFirebase = createLiveAccountReviewService(env);
+      return liveFirebase;
+    }
+    if (!testFirebase) testFirebase = createFirebaseService(env);
+    return testFirebase;
+  };
   router.use(async (req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-    if (env.INTERNATIONAL_SCHOOL_API_ENABLED !== 'true' ||
-        env.INTERNATIONAL_STUDENT_REPORTS_ENABLED !== 'true' ||
-        env.INTERNATIONAL_FIREBASE_PROJECT_ID !== 'whs-international-test') {
+    if (!liveEnabled() && !testEnabled()) {
       return res.status(503).json({ error: 'International student reports are not available.' });
     }
     if (!req.user?.id || req.user.is_active === false) {
@@ -35,27 +52,26 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
     }
   });
   router.get('/', (req, res) => res.render('international-student-reports', {
-    title: 'International student reports (test)', activeRole: 'Student',
-    contentEnabled: env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true'
+    title: liveEnabled() ? 'International student reports' : 'International student reports (test)',
+    activeRole: 'Student', live: liveEnabled(), contentEnabled: contentEnabled()
   }));
   router.get('/reports.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-student-reports.js')));
   router.get('/content.js', (req, res) => {
-    if (env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
+    if (!contentEnabled()) {
       return res.status(503).json({ error: 'International content is not available.' });
     }
     return res.sendFile(path.join(__dirname, '..', 'public', 'international-audience-content.js'));
   });
   router.get('/content/:kind', async (req, res) => {
-    if (env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
+    if (!contentEnabled()) {
       return res.status(503).json({ error: 'International content is not available.' });
     }
     if (!validAudienceContentRequest(req.params.kind, req.query.language)) {
       return res.status(400).json({ error: 'Select a valid content type and language.' });
     }
     try {
-      if (!firebase) firebase = createFirebaseService(env);
-      const content = await firebase.studentContent(req.user.id, req.params.kind, req.query.language);
+      const content = await getFirebase().studentContent(req.user.id, req.params.kind, req.query.language);
       if (!content) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
       return res.json(content);
     } catch (error) {
@@ -64,12 +80,11 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
     }
   });
   router.get('/map', async (req, res) => {
-    if (env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
+    if (!contentEnabled()) {
       return res.status(503).json({ error: 'International map is not available.' });
     }
     try {
-      if (!firebase) firebase = createFirebaseService(env);
-      if (!await firebase.audienceAccess('student', req.user.id)) {
+      if (!await getFirebase().audienceAccess('student', req.user.id)) {
         return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
       }
       return res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false });
@@ -80,17 +95,16 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
   });
   router.get('/reports', async (req, res) => {
     try {
-      if (!firebase) firebase = createFirebaseService(env);
-      const result = await firebase.studentReports(req.user.id);
+      const result = await getFirebase().studentReports(req.user.id);
       if (!result) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
-      return res.json({ ...result, submissionEnabled: env.INTERNATIONAL_STUDENT_REPORT_WRITE_ENABLED === 'true' });
+      return res.json({ ...result, submissionEnabled: submissionEnabled() });
     } catch (error) {
       console.error('[international-student] Unable to load reports.');
       return res.status(503).json({ error: 'International student reports are temporarily unavailable.' });
     }
   });
   router.post('/reports', async (req, res) => {
-    if (env.INTERNATIONAL_STUDENT_REPORT_WRITE_ENABLED !== 'true') {
+    if (!submissionEnabled()) {
       return res.status(503).json({ error: 'International report submission is not available.' });
     }
     const body = req.body || {};
@@ -114,8 +128,7 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
       ['Concerns', body.concerns.trim()]
     ].map(([label, answer]) => `**${label}:**\n${answer}`).join('\n\n');
     try {
-      if (!firebase) firebase = createFirebaseService(env);
-      const result = await firebase.submitStudentReport(req.user.id, { month: body.month, year: body.year }, report);
+      const result = await getFirebase().submitStudentReport(req.user.id, { month: body.month, year: body.year }, report);
       if (!result) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
       return res.json(result);
     } catch (error) {

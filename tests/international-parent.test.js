@@ -1229,6 +1229,73 @@ test('student report routes require current Core student eligibility and separat
   }
 });
 
+test('live student reports require separate live flags, current student eligibility and a link', async () => {
+  const env = {
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
+    INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED: 'true',
+    INTERNATIONAL_STUDENT_REPORT_WRITE_ENABLED: 'true',
+    INTERNATIONAL_AUDIENCE_CONTENT_ENABLED: 'true'
+  };
+  const core = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  let user = { id: core, is_active: true };
+  let eligible = true;
+  let linked = true;
+  let writes = 0;
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-student', createInternationalStudentRouter({
+    env, dbQuery: async () => ({ rows: eligible ? [{ id: core }] : [] }),
+    service: {
+      studentReports: async (id) => {
+        assert.equal(id, core);
+        return linked ? { period: null, submitted: false, reports: [] } : null;
+      },
+      submitStudentReport: async () => { writes++; return linked ? { submitted: true } : null; }
+    }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const root = `http://127.0.0.1:${server.address().port}/international-student`;
+  const body = { month: 'March', year: '2026', hostFamily: 'Good', hostSiblings: 'Good',
+    happiness: 'Happy', school: 'School', activities: 'Activities', friends: 'Friends', concerns: 'None' };
+  const post = () => fetch(`${root}/reports`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  try {
+    const page = await fetch(`${root}/`);
+    const html = await page.text();
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(html, /Test project only|test reports|id="audience-content"/);
+    assert.equal((await (await fetch(`${root}/reports`)).json()).submissionEnabled, false);
+    assert.equal((await post()).status, 503);
+    assert.equal((await fetch(`${root}/content.js`)).status, 503);
+    assert.equal((await fetch(`${root}/content/information?language=en`)).status, 503);
+    assert.equal((await fetch(`${root}/map`)).status, 503);
+    env.INTERNATIONAL_STUDENT_REPORT_WRITE_LIVE_ENABLED = 'true';
+    assert.equal((await post()).status, 200);
+    assert.equal(writes, 1);
+    linked = false;
+    assert.equal((await fetch(`${root}/reports`)).status, 403);
+    assert.equal((await post()).status, 403);
+    eligible = false;
+    assert.equal((await fetch(`${root}/reports`)).status, 403);
+    user = null;
+    assert.equal((await fetch(`${root}/reports`)).status, 401);
+    user = { id: core, is_active: true };
+    for (const flag of ['INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED', 'INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED']) {
+      env[flag] = 'false';
+      assert.equal((await fetch(`${root}/reports`)).status, 503);
+      env[flag] = 'true';
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('parent test sign-in requires both flags, the test project and the pinned test key', async () => {
   const key = 'synthetic-test-key';
   const webKeyHash = crypto.createHash('sha256').update(key).digest('hex');
@@ -2034,6 +2101,54 @@ test('live account review is isolated, authorizes every route and remains explic
     assert.equal((await fetch(`${base}/reports`)).status, 418);
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
     assert.equal((await fetch(`${base}/account-review-queue`)).status, 418);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('live reporting period controls require their own flag and authorised confirmed changes', async () => {
+  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STAFF_READ_LIVE_ENABLED: 'true' };
+  let user = { id: 'staff-a' };
+  let role = { roles: [], module_roles: ['teacher'] };
+  let conflict = false;
+  const changes = [];
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/international-school', createLiveAccountReviewRouter({
+    env, authorise: async () => role, service: {
+      reportingPeriod: async () => ({ period: null, revision: 'a'.repeat(64) }),
+      changeReportingPeriod: async (...args) => {
+        if (conflict) throw Object.assign(new Error('stale'), { code: 'link-review-conflict' });
+        changes.push(args);
+      }
+    }
+  }));
+  app.use('/international-school', (req, res) => res.status(418).end());
+  const server = await new Promise((resolve) => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  const url = `http://127.0.0.1:${server.address().port}/international-school/reporting-period`;
+  const body = { action: 'open', period: { month: 'March', year: '2026' }, revision: 'a'.repeat(64), confirmed: true };
+  const post = (value) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+  try {
+    assert.equal((await fetch(url)).status, 418);
+    env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED = 'true';
+    assert.equal((await fetch(url)).status, 200);
+    assert.equal((await post({ ...body, confirmed: false })).status, 400);
+    assert.equal((await post(body)).status, 200);
+    assert.deepEqual(changes, [['open', body.period, body.revision, 'staff-a']]);
+    conflict = true;
+    assert.equal((await post(body)).status, 409);
+    role = { roles: [], module_roles: ['technician'] };
+    assert.equal((await fetch(url)).status, 403);
+    assert.equal((await post(body)).status, 403);
+    user = null;
+    assert.equal((await post(body)).status, 401);
+    user = { id: 'staff-a' };
+    for (const flag of ['INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED', 'INTERNATIONAL_STAFF_READ_LIVE_ENABLED']) {
+      env[flag] = 'false';
+      assert.equal((await fetch(url)).status, 418);
+      env[flag] = 'true';
+    }
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
