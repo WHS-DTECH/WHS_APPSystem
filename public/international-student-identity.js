@@ -8,6 +8,7 @@
   const status = document.getElementById('identity-status');
   const review = document.getElementById('identity-review');
   const school = document.getElementById('identity-school');
+  const kamar = document.getElementById('identity-kamar');
   const international = document.getElementById('identity-international');
   const linksText = document.getElementById('identity-links');
   const actionsNote = document.getElementById('identity-actions-note');
@@ -23,6 +24,7 @@
   function clearReview() {
     review.hidden = true;
     school.textContent = '';
+    kamar.textContent = '';
     international.textContent = '';
     linksText.textContent = '';
     actions.hidden = true;
@@ -63,9 +65,15 @@
       if (!response.ok) throw new Error('The test records are temporarily unavailable. Please try again.');
       const result = await response.json();
       const account = result?.schoolAccount;
+      const kamarStudent = result?.kamarStudent;
       const student = result?.student;
       const links = result?.links;
       if (!result || !Object.hasOwn(result, 'schoolAccount') || !Object.hasOwn(result, 'student') ||
+          !kamarStudent || !['matched', 'not-found', 'ambiguous', 'incomplete'].includes(kamarStudent.status) ||
+          (kamarStudent.status === 'matched' &&
+            (typeof kamarStudent.studentId !== 'string' || !kamarStudent.studentId ||
+             typeof kamarStudent.firstName !== 'string' || typeof kamarStudent.lastName !== 'string' ||
+             typeof kamarStudent.email !== 'string')) ||
           !links || typeof links !== 'object' ||
           !(links.coreUserId === null || typeof links.coreUserId === 'string') ||
           (links.schoolLink !== null && (!links.schoolLink || links.schoolLink.active !== true ||
@@ -85,6 +93,13 @@
       school.textContent = account
         ? `Name: ${shown(account.displayName)}; email: ${shown(account.email)}; Core ID: ${shown(account.id)}; active: ${yesNo(account.isActive)}; recorded Student role: ${yesNo(account.hasStudentRole)}`
         : 'No school account found.';
+      kamar.textContent = kamarStudent.status === 'matched'
+        ? `Name: ${shown(`${kamarStudent.firstName} ${kamarStudent.lastName}`.trim())}; school email: ${shown(kamarStudent.email)}; student ID: ${kamarStudent.studentId}.`
+        : {
+          'not-found': 'No current KAMAR student matches this school email.',
+          ambiguous: 'More than one current KAMAR student matches this email. Resolve the ambiguity.',
+          incomplete: 'The current KAMAR record has no student ID. Review the record.'
+        }[kamarStudent.status];
       international.textContent = student
         ? `Name: ${shown(student.name)}; email: ${shown(student.email)}; Firebase UID: ${shown(student.uid)}; role: ${shown(student.role)}; active: ${yesNo(student.isActive)}`
         : 'No historical International student record found.';

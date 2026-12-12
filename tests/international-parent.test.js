@@ -1807,7 +1807,10 @@ test('test student identity review is read-only, exact and restricted to approve
   let rows = [{ id: 'core-id', email: 'student@westlandhigh.school.nz', display_name: 'Test Student',
     is_active: true, has_student_role: true, secret: 'not returned' }];
   let record = { uid: 'original-uid', name: 'Test Student', email: null, role: 'student', isActive: true };
+  let kamarRows = [{ id_number: '123', first_name: 'Test', last_name: 'Student',
+    email_school: 'student@westlandhigh.school.nz', secret: 'not returned' }];
   let failed = false;
+  let kamarFailed = false;
   let lookups = 0;
   const app = express();
   app.set('view engine', 'ejs');
@@ -1822,6 +1825,14 @@ test('test student identity review is read-only, exact and restricted to approve
       assert.deepEqual(params, ['Student@westlandhigh.school.nz']);
       if (failed) throw new Error('sensitive database failure');
       return { rows };
+    },
+    directoryQuery: async (sql, params) => {
+      assert.match(sql, /FROM student_details_upload/);
+      assert.match(sql, /status='Current'/);
+      assert.match(sql, /LOWER\(TRIM\(email_school\)\)=LOWER\(\$1\)/);
+      assert.deepEqual(params, ['Student@westlandhigh.school.nz']);
+      if (kamarFailed) throw new Error('sensitive KAMAR failure');
+      return { rows: kamarRows };
     },
     service: {
       studentRecord: async (uid) => { assert.equal(uid, 'original-uid'); return record; },
@@ -1850,9 +1861,23 @@ test('test student identity review is read-only, exact and restricted to approve
       assert.deepEqual(await response.json(), {
         schoolAccount: { id: 'core-id', email: 'student@westlandhigh.school.nz', displayName: 'Test Student',
           isActive: true, hasStudentRole: true },
+        kamarStudent: { status: 'matched', studentId: '123', firstName: 'Test', lastName: 'Student',
+          email: 'student@westlandhigh.school.nz' },
         student: record, links: { coreUserId: 'core-id', schoolLink: null, studentLink: null }
       });
     }
+    kamarRows = [];
+    assert.deepEqual((await (await post(body)).json()).kamarStudent, { status: 'not-found' });
+    kamarRows = [{ id_number: '123' }, { id_number: '456' }];
+    assert.deepEqual((await (await post(body)).json()).kamarStudent, { status: 'ambiguous' });
+    kamarRows = [{ id_number: '' }];
+    assert.deepEqual((await (await post(body)).json()).kamarStudent, { status: 'incomplete' });
+    kamarFailed = true;
+    const kamarFailure = await post(body);
+    assert.equal(kamarFailure.status, 503);
+    assert.doesNotMatch(await kamarFailure.text(), /sensitive KAMAR failure/);
+    kamarFailed = false;
+    kamarRows = [];
     const beforeInvalid = lookups;
     for (const invalid of [
       { ...body, schoolEmail: 'parent@example.org' },
@@ -1862,7 +1887,8 @@ test('test student identity review is read-only, exact and restricted to approve
     rows = [];
     record = null;
     assert.deepEqual(await (await post(body)).json(), {
-      schoolAccount: null, student: null, links: { coreUserId: null, schoolLink: null, studentLink: null }
+      schoolAccount: null, kamarStudent: { status: 'not-found' }, student: null,
+      links: { coreUserId: null, schoolLink: null, studentLink: null }
     });
     rows = [{ id: 'one' }, { id: 'two' }];
     assert.equal((await post(body)).status, 409);
@@ -1897,6 +1923,37 @@ test('test student identity review is read-only, exact and restricted to approve
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('student identity review displays KAMAR evidence without treating it as an identity link', async () => {
+  const ids = ['student-identity-form', 'school-email', 'student-uid', 'identity-status', 'identity-review',
+    'identity-school', 'identity-kamar', 'identity-international', 'identity-links', 'identity-actions-note',
+    'identity-actions', 'identity-verified', 'identity-approve', 'identity-revoke'];
+  const nodes = Object.fromEntries(ids.map((id) => [id, {
+    textContent: '', value: '', hidden: false, disabled: false, checked: false, handlers: {},
+    addEventListener(name, handler) { this.handlers[name] = handler; }
+  }]));
+  const submit = { disabled: false };
+  nodes['student-identity-form'].querySelector = () => submit;
+  nodes['school-email'].value = 'student@westlandhigh.school.nz';
+  nodes['student-uid'].value = 'student-a';
+  let kamarStudent = { status: 'matched', studentId: '123', firstName: 'Test',
+    lastName: '<Student>', email: 'student@westlandhigh.school.nz' };
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-identity.js'), 'utf8');
+  vm.runInNewContext(script, {
+    document: { getElementById: (id) => nodes[id] },
+    fetch: async () => ({ ok: true, json: async () => ({
+      schoolAccount: null, student: null, kamarStudent,
+      links: { coreUserId: null, schoolLink: null, studentLink: null }
+    }) })
+  });
+  const review = () => nodes['student-identity-form'].handlers.submit({ preventDefault() {} });
+  await review();
+  assert.match(nodes['identity-kamar'].textContent, /Test <Student>.*student ID: 123/);
+  assert.equal(nodes['identity-actions'].hidden, true);
+  kamarStudent = { status: 'ambiguous' };
+  await review();
+  assert.match(nodes['identity-kamar'].textContent, /More than one current KAMAR student/);
 });
 
 test('student identity links enforce one-to-one mappings and atomically audit changes', async () => {
@@ -1992,6 +2049,7 @@ test('student identity changes require fresh reviewed confirmation and recheck t
   app.use((req, res, next) => { req.user = user; req.session = session; next(); });
   app.use('/international-school', createInternationalSchoolRouter({
     env, authorise: async () => roles, dbQuery: async () => ({ rows: account ? [account] : [] }),
+    directoryQuery: async () => ({ rows: [] }),
     service: {
       studentRecord: async () => ({ uid: 'student-a', name: 'Student', email: null, role: 'student', isActive: true }),
       studentIdentityLinks: async () => links,

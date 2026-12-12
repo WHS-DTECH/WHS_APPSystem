@@ -4488,9 +4488,14 @@ For the same authorised staff, the independently disabled
 `/international-school/student-identity` test page and
 `POST /international-school/student-identity-review`. They compare an exact
 school email with an exact historical Firebase student UID and show existing
-test link state. Ambiguous school emails are rejected; neither names nor emails
-create matches automatically. Historical records and recorded roles are not
-proof of identity.
+test link state. They also look up that email in the current KAMAR student
+details, showing the student ID and name for a unique complete record or
+flagging missing, incomplete or ambiguous results. KAMAR is read-only and
+remains in its separate database; an unavailable directory makes the review
+unavailable. The KAMAR record confirms current student status, not that the
+selected International record belongs to that student. Ambiguous school
+accounts are rejected; neither names nor emails create links automatically.
+Historical records and recorded roles are not proof of identity.
 
 The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_ENABLED` flag
 permits Global ADMIN, International Lead Teachers and International Teachers to
