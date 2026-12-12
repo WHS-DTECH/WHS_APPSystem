@@ -29,6 +29,7 @@ function createFirebaseService(env) {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
     reports: (uid) => readParentReports(getFirestore(app), uid),
     staffReports: () => readStaffReports(getFirestore(app)),
+    content: (kind) => readInternationalContent(getFirestore(app), kind),
     studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
     studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
     studentReports: (coreUserId) => readOwnStudentReports(getFirestore(app), coreUserId),
@@ -81,6 +82,56 @@ async function readStaffReports(db) {
     const report = item.data();
     return { ...reportFields(report), submitted: report.abgegeben === true };
   });
+}
+
+const INTERNATIONAL_CONTENT = {
+  information: { document: 'information_page', field: 'paragraphs' },
+  activities: { document: 'activity_page', field: 'paragraphs' },
+  calendar: { document: 'calendar_page', field: 'events' }
+};
+
+async function readInternationalContent(db, kind) {
+  const definition = Object.hasOwn(INTERNATIONAL_CONTENT, kind) && INTERNATIONAL_CONTENT[kind];
+  if (!definition) throw new Error('Invalid International content type.');
+  const snapshot = await db.collection('app_content').doc(definition.document).get();
+  if (!snapshot.exists) return [];
+  const entries = snapshot.data()?.[definition.field];
+  if (!Array.isArray(entries)) throw new Error('Invalid International content.');
+  const result = entries.map((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+        typeof entry.title !== 'string' || typeof entry.text !== 'string' ||
+        (kind === 'calendar' && (typeof entry.start !== 'string' ||
+          (entry.end != null && typeof entry.end !== 'string')))) {
+      throw new Error('Invalid International content entry.');
+    }
+    const translations = {};
+    if (entry.translations != null) {
+      if (typeof entry.translations !== 'object' || Array.isArray(entry.translations)) {
+        throw new Error('Invalid International translations.');
+      }
+      for (const [language, translation] of Object.entries(entry.translations)) {
+        if (!/^[a-z]{2}$/.test(language) || !translation ||
+            typeof translation !== 'object' || Array.isArray(translation) ||
+            (translation.title != null && typeof translation.title !== 'string') ||
+            (translation.text != null && typeof translation.text !== 'string')) {
+          throw new Error('Invalid International translation.');
+        }
+        translations[language] = {
+          title: translation.title || entry.title,
+          text: translation.text || entry.text,
+          incomplete: !translation.title || !translation.text
+        };
+      }
+    }
+    const item = { title: entry.title, text: entry.text, translations };
+    if (kind === 'calendar') {
+      item.start = entry.start;
+      item.end = entry.end ?? null;
+    }
+    return item;
+  });
+  if (kind === 'calendar') result.sort((a, b) => a.start.localeCompare(b.start));
+  return result;
 }
 
 function studentFields(snapshot, uid) {
@@ -432,4 +483,4 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

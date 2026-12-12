@@ -4311,6 +4311,16 @@ before publication. First assess whether it can run safely within the existing
 Render service's memory limits. This workflow is not implemented or validated;
 do not send page content to the original external translation service.
 
+For isolated test-project use, `INTERNATIONAL_CONTENT_REVIEW_ENABLED=true`
+and `INTERNATIONAL_SCHOOL_API_ENABLED=true` enable the read-only staff page
+`/international-school/content-view`. Authorised International staff can
+inspect test Information, Activities and Calendar content and stored
+translations. Missing translations fall back to English; historical translations
+are not necessarily reviewed. The page makes no Firestore writes and does not
+translate content. Editing, local translation, review and parent/student
+access are not implemented. Both flags default off and the project guard
+prevents use with the live database.
+
 The experimental `/international-school/reports` endpoint is also disabled by
 default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABLED`
 set to `true`, it rechecks the signed-in school account and permits only Global

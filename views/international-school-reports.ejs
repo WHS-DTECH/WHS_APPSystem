@@ -5,6 +5,9 @@
   <h1>Review reports</h1>
   <p>This page shows test reports, including drafts. It does not connect to the live International database.</p>
   <p><a href="/">Return to Global Control</a></p>
+  <% if (contentReviewEnabled) { %>
+    <p><a href="/international-school/content-view">Review test Information, Activities and Calendar</a></p>
+  <% } %>
 </section>
 
 <% if (periodManagementEnabled) { %>
