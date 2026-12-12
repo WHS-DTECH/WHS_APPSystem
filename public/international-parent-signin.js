@@ -9,6 +9,7 @@ const passwordInput = document.getElementById('parent-password');
 const login = document.getElementById('parent-login');
 const resetPassword = document.getElementById('parent-reset-password');
 const signinPanel = document.getElementById('parent-signin');
+const live = signinPanel.dataset.live === 'true';
 const accountPanel = document.getElementById('parent-account');
 const emailDisplay = document.getElementById('parent-email-display');
 const verification = document.getElementById('parent-verification');
@@ -81,7 +82,7 @@ login.addEventListener('click', () => run(async () => {
   }
   const password = passwordInput.value;
   passwordInput.value = '';
-  status.textContent = 'Signing in to the test project...';
+  status.textContent = `Signing in${live ? '' : ' to the test project'}...`;
   const credential = await signInWithEmailAndPassword(auth, email, password);
   user = credential.user;
   const actualEmail = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
@@ -176,18 +177,18 @@ logout.addEventListener('click', () => run(async () => {
   passwordInput.value = '';
   clearReports();
   showAccount();
-  status.textContent = 'Signed out of the test parent account.';
+  status.textContent = `Signed out of the ${live ? '' : 'test '}parent account.`;
 }, 'Sign-out failed. Close this browser tab and try again.'));
 
 try {
   const response = await fetch('/international-parent/web-config', { cache: 'no-store', credentials: 'omit' });
-  if (!response.ok) throw new Error('Test configuration unavailable');
-  auth = getAuth(initializeApp(await response.json(), 'international-parent-test'));
+  if (!response.ok) throw new Error('Parent configuration unavailable');
+  auth = getAuth(initializeApp(await response.json(), live ? 'international-parent-live' : 'international-parent-test'));
   await setPersistence(auth, inMemoryPersistence);
-  status.textContent = 'Sign in with a test parent account.';
+  status.textContent = `Sign in with a ${live ? '' : 'test '}parent account.`;
   controls();
 } catch (error) {
   auth = null;
-  status.textContent = 'Test parent sign-in is unavailable. Please try again later.';
+  status.textContent = `${live ? 'Parent' : 'Test parent'} sign-in is unavailable. Please try again later.`;
   controls();
 }

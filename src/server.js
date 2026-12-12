@@ -48,7 +48,7 @@ const { createTypingAttendanceRouter } = require('./modules/typingAttendance');
 const { createBusControllerRouter, renderFirebaseUsers } = require('./busController');
 const { createInternationalParentRouter } = require('./internationalParent');
 const { createInternationalSchoolRouter } = require('./internationalSchool');
-const { createLiveAccountReviewRouter, canReviewAccounts } = require('./internationalAccountReview');
+const { createLiveAccountReviewRouter, createLiveAccountReviewService, canReviewAccounts } = require('./internationalAccountReview');
 const { createInternationalStudentRouter } = require('./internationalStudent');
 const { createTeacherPlannerMcpRouter } = require('./teacherPlannerMcp');
 const { createStudentTrackerMcpRouter } = require('./studentTrackerMcp');
@@ -104,7 +104,9 @@ app.use(createTechnologyHubMcpRouter());
 app.use(createDtechCatalogueMcpRouter({ readCatalogue: () => dtechHub.readPublishedCatalogue() }));
 app.use(createAssessmentManagerMcpRouter());
 app.use(createLearningAreaManagerMcpRouter());
-app.use('/international-parent', createInternationalParentRouter());
+app.use('/international-parent',
+  createInternationalParentRouter({ live: true, liveServiceFactory: createLiveAccountReviewService }),
+  createInternationalParentRouter());
 app.use('/international-school', createLiveAccountReviewRouter(), createInternationalSchoolRouter());
 app.use('/international-student', createInternationalStudentRouter());
 // Must come after the session middleware so it sees the response before the session writes the headers.

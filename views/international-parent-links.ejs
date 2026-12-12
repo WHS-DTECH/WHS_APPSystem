@@ -1,9 +1,9 @@
 <%- include('partials/header') %>
 
 <section class="page-title">
-  <p class="eyebrow">International &middot; Test project only</p>
+  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
   <h1>Review parent links</h1>
-  <p>This test page does not connect to the live International database.</p>
+  <p><%= live ? 'This page reviews live International accounts. Changes require explicit confirmation.' : 'This test page does not connect to the live International database.' %></p>
   <p><a href="/">Return to Global Control</a></p>
 </section>
 
@@ -11,7 +11,7 @@
   <h2>Find the exact accounts</h2>
   <p>Enter the Firebase parent UID and the original student UID. No matches are suggested.
     Historical student details are not proof of a relationship. Verify the relationship independently before approving.</p>
-  <form id="link-review-form">
+  <form id="link-review-form" data-live="<%= live ? 'true' : 'false' %>">
     <p><label for="parent-uid">Parent Firebase UID</label><br>
       <input id="parent-uid" name="parentUid" type="text" maxlength="128" autocomplete="off" required></p>
     <p><label for="student-uid">Original student Firebase UID</label><br>

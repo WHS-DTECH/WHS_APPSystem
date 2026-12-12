@@ -12,6 +12,7 @@ const AUTH_FAILURES = new Set([
 
 // Pin the test web API key fingerprint so a misconfigured key cannot target the live Firebase project.
 const TEST_WEB_KEY_SHA256 = 'fed27ded8dc2b4c17a3be0e78a8a3a2fb35be7cf0f48bb9042d4697668241c1b';
+const LIVE_WEB_KEY_SHA256 = '9566365b3d6864712fcc3efc7784d2a7a015d2c35871289a1a89454a13ecb415';
 
 function createFirebaseService(env) {
   const projectId = env.INTERNATIONAL_FIREBASE_PROJECT_ID;
@@ -759,49 +760,57 @@ async function changeParentLink(auth, db, review, action, actorId, auditId) {
   });
 }
 
-function createInternationalParentRouter({ env = process.env, service, webKeyHash = TEST_WEB_KEY_SHA256 } = {}) {
+function createInternationalParentRouter({ env = process.env, service, live = false, liveServiceFactory,
+  webKeyHash = live ? LIVE_WEB_KEY_SHA256 : TEST_WEB_KEY_SHA256 } = {}) {
   const router = express.Router();
   let firebase = service;
+  const apiEnabled = () => live
+    ? env.INTERNATIONAL_PARENT_API_LIVE_ENABLED === 'true' && env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true'
+    : env.INTERNATIONAL_PARENT_API_ENABLED === 'true';
+  if (live) router.use((req, res, next) =>
+    env.INTERNATIONAL_PARENT_API_LIVE_ENABLED === 'true' ? next() : next('router'));
   const webConfig = () => {
-    const apiKey = typeof env.INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY === 'string'
-      ? env.INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY.trim() : '';
-    if (env.INTERNATIONAL_PARENT_API_ENABLED !== 'true' || env.INTERNATIONAL_PARENT_WEB_ENABLED !== 'true' ||
-        env.INTERNATIONAL_FIREBASE_PROJECT_ID !== 'whs-international-test' || !apiKey ||
+    const rawKey = live ? env.INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY : env.INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY;
+    const apiKey = typeof rawKey === 'string' ? rawKey.trim() : '';
+    const projectId = live ? 'whsinternational' : 'whs-international-test';
+    const webEnabled = live ? env.INTERNATIONAL_PARENT_WEB_LIVE_ENABLED : env.INTERNATIONAL_PARENT_WEB_ENABLED;
+    if (!apiEnabled() || webEnabled !== 'true' ||
+        (!live && env.INTERNATIONAL_FIREBASE_PROJECT_ID !== projectId) || !apiKey ||
         crypto.createHash('sha256').update(apiKey).digest('hex') !== webKeyHash) return null;
     return {
       apiKey,
-      authDomain: 'whs-international-test.firebaseapp.com',
-      projectId: 'whs-international-test'
+      authDomain: `${projectId}.firebaseapp.com`,
+      projectId
     };
   };
   router.get(['/signin', '/signin.js', '/signin.css', '/web-config'], (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     const config = webConfig();
-    if (!config) return res.status(503).json({ error: 'International test sign-in is not available.' });
+    if (!config) return res.status(503).json({ error: 'International parent sign-in is not available.' });
     if (req.path === '/web-config') return res.json(config);
     if (req.path === '/signin.js') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.js'));
     if (req.path === '/signin.css') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.css'));
     res.set('Content-Security-Policy', "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-    return res.render('international-parent-signin', { title: 'International parent sign-in (test)', activeRole: null,
-      contentEnabled: env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true' });
+    return res.render('international-parent-signin', { title: live ? 'International parent sign-in' : 'International parent sign-in (test)', activeRole: null, live,
+      contentEnabled: !live && env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true' });
   });
   router.get('/content.js', (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-    if (!webConfig() || env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
+    if (live || !webConfig() || env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International content is not available.' });
     }
     return res.sendFile(path.join(__dirname, '..', 'public', 'international-audience-content.js'));
   });
   router.use(['/reports', '/content', '/map'], async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    if (env.INTERNATIONAL_PARENT_API_ENABLED !== 'true') {
+    if (!apiEnabled()) {
       return res.status(503).json({ error: 'International parent access is not available.' });
     }
     const match = /^Bearer ([^\s]+)$/.exec(req.get('Authorization') || '');
     if (!match) return res.status(401).json({ error: 'Parent sign-in required.' });
     let user;
     try {
-      if (!firebase) firebase = createFirebaseService(env);
+      if (!firebase) firebase = live ? liveServiceFactory(env) : createFirebaseService(env);
       user = await firebase.verifyToken(match[1]);
     } catch (error) {
       if (AUTH_FAILURES.has(error.code)) return res.status(401).json({ error: 'Parent sign-in is invalid or expired.' });
@@ -826,7 +835,7 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
     }
   });
   router.get('/content/:kind', async (req, res) => {
-    if (env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true' ||
+    if (live || env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true' ||
         env.INTERNATIONAL_FIREBASE_PROJECT_ID !== 'whs-international-test') {
       return res.status(503).json({ error: 'International content is not available.' });
     }
@@ -843,7 +852,7 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
     }
   });
   router.get('/map', async (req, res) => {
-    if (env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true' ||
+    if (live || env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true' ||
         env.INTERNATIONAL_FIREBASE_PROJECT_ID !== 'whs-international-test') {
       return res.status(503).json({ error: 'International map is not available.' });
     }
