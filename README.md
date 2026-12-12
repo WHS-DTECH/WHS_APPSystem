@@ -4383,6 +4383,17 @@ accounts, and a signed-out request to the queue was denied. Access with a
 signed-in unauthorised school account and live decision saving have not been
 verified.
 
+The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED`
+flag prepares a read-only student identity review for the same authorised
+staff and keyless account. It also requires
+`INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true`. It compares an exact school
+email and International Firebase UID with the Core account, current KAMAR
+student details, historical International record and existing identity links.
+Missing or ambiguous matches require review; the page never creates or
+changes links. This live feature has not been enabled or verified, and its
+activation requires separate approval. It does not enable student reports or
+external parent access.
+
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
 before publication. This workflow is not implemented or validated; do not send
