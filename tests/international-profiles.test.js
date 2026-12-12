@@ -83,6 +83,7 @@ test('Historical selections link once and preserve remaining choices after a fai
   nodes['international-profiles'].dataset = { profile: 'true' };
   const linked = new Set();
   let failSecond = true;
+  let autoSucceeds = false;
   const writes = [];
   const student = {
     id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', first_name: 'Synthetic', last_name: 'Student',
@@ -90,7 +91,9 @@ test('Historical selections link once and preserve remaining choices after a fai
     timetable: { mon_p1_1: 'Example class' }
   };
   const fetch = async (url, options) => {
-    if (url.endsWith('/school-account/auto')) return { ok: false, json: async () => ({ error: 'Account unavailable.' }) };
+    if (url.endsWith('/school-account/auto')) return autoSucceeds
+      ? { ok: true, json: async () => ({ linked: true }) }
+      : { ok: false, json: async () => ({ error: 'Account unavailable.' }) };
     if (options.method === 'POST') {
       const body = JSON.parse(options.body);
       writes.push(body);
@@ -155,6 +158,11 @@ test('Historical selections link once and preserve remaining choices after a fai
   assert.match(report.children[1].children[2].textContent, /<script>unsafe<\/script>/);
   const monday = nodes['profile-timetable'].children[0].children[1].children[0];
   assert.equal(monday.children[1].dataset.period, 'P1');
+  autoSucceeds = true;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'), context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes['school-account-link'].hidden, true);
+  assert.equal(nodes['profiles-status'].textContent, '');
 });
 
 test('Automatic school-account linking uses the unique KAMAR email and prepares an active Core account', async () => {
