@@ -89,6 +89,8 @@ test('credit names come from the school username without underscores', () => {
   assert.equal(githubOwner('https://github.com/student-one/app'), 'student-one');
   assert.equal(normaliseRepoUrl('https://www.github.com/a/b.git/'), 'https://github.com/a/b');
   assert.equal(normaliseRepoUrl('https://example.com/a/b'), null);
+  assert.equal(githubOwner('https://github.com/Student-One/app\nhttps://github.com/student-one/another-app'), 'Student-One');
+  assert.equal(githubOwner('https://github.com/student-one/app\nhttps://github.com/another-student/app'), null);
 });
 
 test('only administrators can view or record student builders', async () => {
@@ -108,7 +110,7 @@ test('forms require a valid CSRF token', async () => {
 test('the form asks for a school email, not a student ID or personal email', async () => {
   const html = await (await fetch(base)).text();
   assert.match(html, /name="schoolEmail"/);
-  assert.match(html, /name="githubUrl"/);
+  assert.match(html, /name="githubUrls"/);
   assert.doesNotMatch(html, /kamarStudentId|contactEmail|creditName|githubUsername/);
 });
 
@@ -166,8 +168,11 @@ test('several Hub links are offered rather than guessed, and a typed link wins',
   assert.match(edit, /sample-dev\/one/);
   assert.match(edit, /sample-dev\/two/);
 
-  await post(`/${row.id}`, { csrf: form.csrf, ...sam, githubUrl: 'https://github.com/sample-dev/two/', permission: '' }, form.cookie);
-  assert.equal(rows.get(row.id).github_url, 'https://github.com/sample-dev/two');
+  await post(`/${row.id}`, { csrf: form.csrf, ...sam, githubUrls: 'https://github.com/sample-dev/two/\nhttps://www.github.com/sample-dev/one.git\nhttps://github.com/sample-dev/two', permission: '' }, form.cookie);
+  assert.equal(rows.get(row.id).github_url, 'https://github.com/sample-dev/two\nhttps://github.com/sample-dev/one');
+  const list = await (await fetch(base, { headers: { cookie: form.cookie } })).text();
+  assert.match(list, /href="https:\/\/github.com\/sample-dev\/two"/);
+  assert.match(list, /href="https:\/\/github.com\/sample-dev\/one"/);
   assert.equal(rows.get(row.id).permission_recorded_at, null);
 });
 
@@ -204,7 +209,8 @@ test('DTECH Hub apps are listed with tick boxes, KAMAR names and saved as projec
 
 test('invalid details and duplicate school emails are rejected', async () => {
   const form = await formSession();
-  for (const bad of [{ fullName: '' }, { schoolEmail: 'sam@gmail.com' }, { schoolEmail: '' }, { githubUrl: 'https://example.com/x/y' }, { firstYear: '99' }]) {
+  for (const bad of [{ fullName: '' }, { schoolEmail: 'sam@gmail.com' }, { schoolEmail: '' },
+    { githubUrls: 'https://github.com/a/ok\nhttps://example.com/x/y' }, { firstYear: '99' }]) {
     const response = await post('', { csrf: form.csrf, ...sam, ...bad }, form.cookie);
     assert.equal(response.status, 400);
   }
