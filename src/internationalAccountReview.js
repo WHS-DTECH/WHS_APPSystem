@@ -37,8 +37,8 @@ function createLiveAccountReviewService(env) {
       changeAccountReview(getFirestore(app), uid, decision, revision, actorId),
     studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
     studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
-    changeStudentIdentityLink: (review, actorId, auditId) =>
-      changeStudentIdentityLink(getFirestore(app), review, 'approve', actorId, auditId)
+    changeStudentIdentityLink: (review, action, actorId, auditId) =>
+      changeStudentIdentityLink(getFirestore(app), review, action, actorId, auditId)
   };
 }
 
@@ -71,10 +71,12 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
   const liveIdentityOnly = (req, res, next) =>
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
     env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED === 'true' ? next() : next('route');
+  const canRevoke = () => env.INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED === 'true';
+  const canApprove = () => canRevoke() && env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED === 'true';
   router.get('/student-identity', liveIdentityOnly, guard, (req, res) =>
     res.render('international-student-identity', {
       title: 'International student identity review', activeRole: 'Teacher', live: true,
-      writeEnabled: env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED === 'true'
+      writeEnabled: canApprove(), revokeEnabled: canRevoke()
     }));
   router.get('/student-identity.js', liveIdentityOnly, guard, (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-student-identity.js')));
@@ -91,13 +93,17 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
         email, studentUid: req.body.studentUid, dbQuery, directoryQuery, firebase
       });
       const { schoolAccount, kamarStudent, student, links } = result;
-      if (env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED === 'true' &&
+      const approvalEligible = canApprove() &&
           schoolAccount?.isActive && schoolAccount.hasStudentRole && kamarStudent.status === 'matched' &&
-          student?.role === 'student' && student.isActive === true && !links.schoolLink && !links.studentLink) {
+          student?.role === 'student' && student.isActive === true && !links.schoolLink && !links.studentLink;
+      const revocationEligible = canRevoke() && links.coreUserId &&
+          links.schoolLink?.studentUid === req.body.studentUid && links.studentLink?.coreUserId === links.coreUserId;
+      if (approvalEligible || revocationEligible) {
         if (!req.session) return res.status(503).json({ error: 'International student identity review is temporarily unavailable.' });
         const token = crypto.randomBytes(32).toString('hex');
         req.session.internationalLiveStudentIdentityReview = {
-          token, actorId: req.user.id, email, coreUserId: schoolAccount.id, studentUid: req.body.studentUid,
+          token, action: approvalEligible ? 'approve' : 'revoke', actorId: req.user.id, email,
+          coreUserId: links.coreUserId, studentUid: req.body.studentUid,
           schoolAccountHash: reviewDigest(schoolAccount), kamarStudentHash: reviewDigest(kamarStudent),
           studentHash: reviewDigest(student), schoolLinkHash: reviewDigest(links.schoolLink),
           studentLinkHash: reviewDigest(links.studentLink), expiresAt: Date.now() + 10 * 60 * 1000
@@ -114,7 +120,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     }
   });
   router.post('/student-identity-change', liveIdentityOnly, guard, async (req, res) => {
-    if (env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED !== 'true') {
+    if (!canApprove() && !canRevoke()) {
       return res.status(503).json({ error: 'International student identity changes are not available.' });
     }
     const pending = req.session?.internationalLiveStudentIdentityReview;
@@ -124,31 +130,35 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     const expected = Buffer.from(pending?.token || '');
     if (!req.is('application/json') || !pending || pending.actorId !== req.user.id ||
         pending.expiresAt <= Date.now() || !expected.length || supplied.length !== expected.length ||
-        !crypto.timingSafeEqual(supplied, expected) || req.body.action !== 'approve' ||
-        req.body.confirmed !== true || req.body.identityVerified !== true) {
-      return res.status(403).json({ error: 'Review and explicitly confirm this student identity approval again.' });
+        !crypto.timingSafeEqual(supplied, expected) || req.body.action !== pending.action ||
+        !['approve', 'revoke'].includes(pending.action) || req.body.confirmed !== true ||
+        (pending.action === 'approve' && (!canApprove() || req.body.identityVerified !== true)) ||
+        (pending.action === 'revoke' && !canRevoke())) {
+      return res.status(403).json({ error: 'Review and explicitly confirm this student identity change again.' });
     }
     delete req.session.internationalLiveStudentIdentityReview;
     try {
       if (!firebase) firebase = createLiveAccountReviewService(env);
-      const current = await readStudentIdentityReview({
-        email: pending.email, studentUid: pending.studentUid, dbQuery, directoryQuery, firebase
-      });
-      if (!current.schoolAccount?.isActive || !current.schoolAccount.hasStudentRole ||
-          current.schoolAccount.id !== pending.coreUserId || current.kamarStudent.status !== 'matched' ||
-          reviewDigest(current.schoolAccount) !== pending.schoolAccountHash ||
-          reviewDigest(current.kamarStudent) !== pending.kamarStudentHash) {
-        return res.status(409).json({ error: 'The school account or KAMAR record changed. Review it again.' });
+      if (pending.action === 'approve') {
+        const current = await readStudentIdentityReview({
+          email: pending.email, studentUid: pending.studentUid, dbQuery, directoryQuery, firebase
+        });
+        if (!current.schoolAccount?.isActive || !current.schoolAccount.hasStudentRole ||
+            current.schoolAccount.id !== pending.coreUserId || current.kamarStudent.status !== 'matched' ||
+            reviewDigest(current.schoolAccount) !== pending.schoolAccountHash ||
+            reviewDigest(current.kamarStudent) !== pending.kamarStudentHash) {
+          return res.status(409).json({ error: 'The school account or KAMAR record changed. Review it again.' });
+        }
       }
       const auditId = crypto.createHash('sha256').update(pending.token).digest('hex');
-      const link = await firebase.changeStudentIdentityLink(pending, req.user.id, auditId);
+      const link = await firebase.changeStudentIdentityLink(pending, pending.action, req.user.id, auditId);
       return res.json({ link });
     } catch (error) {
       if (error.code === 'link-review-conflict' || error.code === 'ambiguous-school-account') {
         return res.status(409).json({ error: 'The records or identity link changed. Review them again.' });
       }
-      console.error('[international-account-review] Unable to approve student identity link.');
-      return res.status(503).json({ error: 'International student identity approval is temporarily unavailable.' });
+      console.error('[international-account-review] Unable to change student identity link.');
+      return res.status(503).json({ error: 'International student identity change is temporarily unavailable.' });
     }
   });
   router.get('/account-reviews', liveOnly, guard, (req, res) => res.render('international-account-reviews', {
