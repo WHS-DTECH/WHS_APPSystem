@@ -12,6 +12,7 @@ const { reviewDigest } = require('../src/internationalParent');
 const { captureSource, captureDigest } = require('../src/internationalLegacyCapture');
 const { prepareCutover } = require('../src/internationalCutover');
 const { createInternationalProfilesRouter, legacySuggestions } = require('../src/internationalProfiles');
+const { sendPendingNotifications } = require('../src/internationalPendingNotifications');
 
 test('International PostgreSQL reporting, content and parent links use isolated transactional data', {
   skip: process.env.INTERNATIONAL_POSTGRES_TEST !== 'true'
@@ -187,6 +188,51 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     } finally {
       await new Promise(resolve => pendingServer.close(resolve));
     }
+    const adminRole = '44444444-4444-4444-8444-444444444444';
+    const admin = '55555555-5555-4555-8555-555555555555';
+    const inactiveAdmin = '66666666-6666-4666-8666-666666666666';
+    await client.query("INSERT INTO roles(id,name) VALUES ($1,'ADMIN')", [adminRole]);
+    await client.query(`INSERT INTO users(id,email,display_name,is_active) VALUES
+      ($1,'admin@example.test','Admin',true),($2,'inactive@example.test','Inactive',false)`, [admin, inactiveAdmin]);
+    await client.query('INSERT INTO user_roles(user_id,role_id) VALUES ($1,$3),($2,$3)', [admin, inactiveAdmin, adminRole]);
+    await client.query("UPDATE international_pending_students SET first_name='<Future>' WHERE first_name='Future'");
+    const sent = [];
+    let deliveryOk = false;
+    const notifications = {
+      pool, dbQuery: (...args) => client.query(...args), baseUrl: 'https://school.example',
+      mail: async message => { sent.push(message); return deliveryOk ? { ok: true } : { ok: false, error: 'Test failure' }; }
+    };
+    await client.query("UPDATE international_pending_students SET created_at=now()-interval '61 minutes'");
+    await client.query("UPDATE international_pending_students SET created_at=now()-interval '59 minutes' WHERE first_name='<Future>'");
+    await sendPendingNotifications(notifications);
+    assert.equal(sent.length, 0);
+    await client.query("UPDATE international_pending_students SET created_at=now()-interval '61 minutes'");
+    const rival = new Client(databaseOptions());
+    await rival.connect();
+    try {
+      await rival.query("SELECT pg_advisory_lock(hashtext('international-pending-notifications'))");
+      await sendPendingNotifications(notifications);
+      assert.equal(sent.length, 0);
+    } finally {
+      await rival.end();
+    }
+    await client.query('UPDATE users SET is_active=false WHERE id=$1', [admin]);
+    await assert.rejects(() => sendPendingNotifications(notifications), /No active Global Admin/);
+    assert.equal(sent.length, 0);
+    await client.query('UPDATE users SET is_active=true WHERE id=$1', [admin]);
+    await assert.rejects(() => sendPendingNotifications(notifications), /Test failure/);
+    assert.equal((await client.query('SELECT count(*)::int AS count FROM international_pending_students WHERE notification_sent_at IS NOT NULL')).rows[0].count, 0);
+    deliveryOk = true;
+    await sendPendingNotifications(notifications);
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[1].to, ['admin@example.test']);
+    assert.match(sent[1].text, /<Future> Student/);
+    assert.match(sent[1].html, /&lt;Future&gt; Student/);
+    assert.doesNotMatch(sent[1].text, /Taylor|Twin|Other/);
+    assert.doesNotMatch(sent[1].logText, /Future|Ambiguous/);
+    assert.equal((await client.query('SELECT count(*)::int AS count FROM international_pending_students WHERE notification_sent_at IS NOT NULL')).rows[0].count, 2);
+    await sendPendingNotifications(notifications);
+    assert.equal(sent.length, 2);
     await client.query(`DELETE FROM international_profile_audit WHERE student_id IN
       (SELECT matched_student_id FROM international_pending_students WHERE matched_student_id IS NOT NULL)`);
     const promoted = (await client.query(`SELECT matched_student_id FROM international_pending_students
