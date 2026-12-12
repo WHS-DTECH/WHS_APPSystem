@@ -4554,9 +4554,13 @@ Separate default-off `INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED` and
 editing and translation review for live content. Both require the live preview;
 translation review also requires live content writing. They reuse the
 version-checked, confirmed and audited transaction described above. These
-flags do not enable audience access. They have not been activated or tested
-against live Firestore; activation requires explicit approval and verification
-of the live identity's effective Firestore permissions.
+flags do not enable audience access. With explicit approval, both flags were
+enabled on 12 December 2026 despite incomplete effective-permissions
+information. Render reported the deployment live; an authorised staff
+session loaded live Information and displayed the editing and translation
+review controls. No content was changed, so live writes and effective
+Firestore write permissions remain unverified. Signed-in unauthorised access
+also remains unverified.
 
 The separately disabled `INTERNATIONAL_AUDIENCE_CONTENT_ENABLED=true` flag
 adds read-only Information, Activities, Calendar and the original school map to
