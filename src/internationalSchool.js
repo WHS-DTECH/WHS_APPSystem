@@ -193,7 +193,7 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
       return res.status(503).json({ error: 'International account review is not available.' });
     }
     return res.render('international-account-reviews', {
-      title: 'International account review (test)', activeRole: 'Teacher'
+      title: 'International account review (test)', activeRole: 'Teacher', live: false
     });
   });
   router.get('/account-reviews.js', (req, res) => {

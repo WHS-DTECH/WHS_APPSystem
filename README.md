@@ -4349,10 +4349,25 @@ former student, parent or caregiver, other, or needs-further-review decision.
 Each confirmed decision checks the loaded document version and atomically
 records an audit entry in `international_account_review_audit`. Decisions do
 not modify accounts, passwords, links, or reports and do not resolve credential
-remediation. The queue is not populated automatically: the seven production
-accounts still require an explicitly approved, private queue setup. Do not copy
-production identities into the test project. This feature remains restricted
-to the test Firebase project and is not yet a live teacher-review page.
+remediation. On 12 December 2026 the user approved and ran an atomic setup in
+the live International database: seven pending queue entries were created
+and verified, using only the selected account IDs and a pending decision. No
+existing accounts or records were changed. Do not copy production identities
+into the test project. The wider International integration remains restricted
+to the test project.
+
+A separate, disabled-by-default live account-review route can be enabled with
+`INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED=true` and a dedicated
+`INTERNATIONAL_ACCOUNT_REVIEW_SERVICE_ACCOUNT` JSON credential pinned to
+`whsinternational`. It exposes only the account-review page and its queue and
+decision endpoints, rechecking Global ADMIN or International Lead Teacher or
+Teacher access on every request. It does not enable the other International
+routes. The live service account requires Firebase Authentication user-read
+and Firestore queue/user-read and review/audit-write permissions; Firestore
+IAM permissions may grant broader database access than these application
+operations. Review and explicitly approve the identity, IAM grants, credential
+storage and deployment before enabling it. This route has not yet been
+configured or verified against production.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review

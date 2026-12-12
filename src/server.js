@@ -31,7 +31,7 @@ const { createModuleBuilderRouter } = require('./moduleBuilder');
 const { createInfrastructureCostsRouter } = require('./infrastructureCosts');
 const { createSecurityNoticesRouter } = require('./securityNotices');
 const { createSystemDiagnostics, createSystemManagerRouter } = require('./systemManager');
-const { createModuleIdentityRouter } = require('./moduleIdentity');
+const { createModuleIdentityRouter, authorisedModuleUser } = require('./moduleIdentity');
 const { createContactRouter } = require('./contact');
 const { createHelpdeskRouters } = require('./helpdesk');
 const { createAdminUsersRouter } = require('./adminUsers');
@@ -48,6 +48,7 @@ const { createTypingAttendanceRouter } = require('./modules/typingAttendance');
 const { createBusControllerRouter, renderFirebaseUsers } = require('./busController');
 const { createInternationalParentRouter } = require('./internationalParent');
 const { createInternationalSchoolRouter } = require('./internationalSchool');
+const { createLiveAccountReviewRouter, canReviewAccounts } = require('./internationalAccountReview');
 const { createInternationalStudentRouter } = require('./internationalStudent');
 const { createTeacherPlannerMcpRouter } = require('./teacherPlannerMcp');
 const { createStudentTrackerMcpRouter } = require('./studentTrackerMcp');
@@ -104,7 +105,7 @@ app.use(createDtechCatalogueMcpRouter({ readCatalogue: () => dtechHub.readPublis
 app.use(createAssessmentManagerMcpRouter());
 app.use(createLearningAreaManagerMcpRouter());
 app.use('/international-parent', createInternationalParentRouter());
-app.use('/international-school', createInternationalSchoolRouter());
+app.use('/international-school', createLiveAccountReviewRouter(), createInternationalSchoolRouter());
 app.use('/international-student', createInternationalStudentRouter());
 // Must come after the session middleware so it sees the response before the session writes the headers.
 app.use(injectGlobalNav);
@@ -308,7 +309,9 @@ app.get('/dashboard', ensureAuthenticated, async (req, res, next) => {
       ...module, path: `/launchpad/apps/${encodeURIComponent(module.module_key)}`
     }));
 
-    res.render('dashboard', { modules, title: 'Dashboard' });
+    const accountReviewAvailable = process.env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+      canReviewAccounts(await authorisedModuleUser(req.user.id, 'international-app'));
+    res.render('dashboard', { modules, accountReviewAvailable, title: 'Dashboard' });
   } catch (error) {
     next(error);
   }
