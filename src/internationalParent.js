@@ -28,6 +28,8 @@ function createFirebaseService(env) {
   return {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
     reports: (uid) => readParentReports(getFirestore(app), uid),
+    parentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'parent', uid, kind, language),
+    studentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'student', uid, kind, language),
     staffReports: () => readStaffReports(getFirestore(app)),
     content: (kind) => readInternationalContent(getFirestore(app), kind),
     changeContent: (kind, change, actorId) => changeInternationalContent(getFirestore(app), kind, change, actorId),
@@ -58,13 +60,18 @@ function reportFields(report) {
   };
 }
 
-async function readParentReports(db, uid) {
-  const link = await db.collection('international_parent_links').doc(uid).get();
+function parentStudentIds(link) {
   if (!link.exists || link.data().active !== true) return null;
   const studentIds = link.data().studentIds;
   if (!Array.isArray(studentIds) || !studentIds.every((id) => typeof id === 'string' && id.length > 0)) {
     throw new Error('Invalid International parent link.');
   }
+  return studentIds;
+}
+
+async function readParentReports(db, uid) {
+  const studentIds = parentStudentIds(await db.collection('international_parent_links').doc(uid).get());
+  if (!studentIds) return null;
   const reports = [];
   for (const studentId of new Set(studentIds)) {
     const snapshot = await db.collection('reports').where('studentId', '==', studentId).get();
@@ -455,6 +462,38 @@ async function studentAccess(transaction, db, coreUserId) {
   return student;
 }
 
+function validAudienceContentRequest(kind, language) {
+  return Object.hasOwn(INTERNATIONAL_CONTENT, kind) &&
+    (language === 'en' || INTERNATIONAL_TRANSLATION_LANGUAGES.has(language));
+}
+
+async function readAudienceContent(db, audience, uid, kind, language) {
+  if (!['parent', 'student'].includes(audience) || !validAudienceContentRequest(kind, language)) {
+    throw new Error('Invalid International content request.');
+  }
+  return db.runTransaction(async (transaction) => {
+    const authorised = audience === 'parent'
+      ? parentStudentIds(await transaction.get(db.collection('international_parent_links').doc(uid)))
+      : await studentAccess(transaction, db, uid);
+    if (!authorised) return null;
+    const definition = internationalContentDefinition(kind);
+    const snapshot = await transaction.get(db.collection('app_content').doc(definition.document));
+    const state = internationalContentState(snapshot, kind);
+    return {
+      entries: state.entries.map((entry) => {
+        const reviewed = language !== 'en' && entry.reviewedLanguages.includes(language);
+        const text = reviewed ? entry.translations[language] : entry;
+        const item = { title: text.title, text: text.text, language: reviewed ? language : 'en' };
+        if (kind === 'calendar') {
+          item.start = entry.start;
+          item.end = entry.end;
+        }
+        return item;
+      })
+    };
+  });
+}
+
 async function readOwnStudentReports(db, coreUserId) {
   return db.runTransaction(async (transaction) => {
     const student = await studentAccess(transaction, db, coreUserId);
@@ -605,9 +644,17 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
     if (req.path === '/signin.js') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.js'));
     if (req.path === '/signin.css') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.css'));
     res.set('Content-Security-Policy', "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-    return res.render('international-parent-signin', { title: 'International parent sign-in (test)', activeRole: null });
+    return res.render('international-parent-signin', { title: 'International parent sign-in (test)', activeRole: null,
+      contentEnabled: env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true' });
   });
-  router.get('/reports', async (req, res) => {
+  router.get('/content.js', (req, res) => {
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    if (!webConfig() || env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International content is not available.' });
+    }
+    return res.sendFile(path.join(__dirname, '..', 'public', 'international-audience-content.js'));
+  });
+  router.use(['/reports', '/content'], async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (env.INTERNATIONAL_PARENT_API_ENABLED !== 'true') {
       return res.status(503).json({ error: 'International parent access is not available.' });
@@ -627,8 +674,12 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
     if (typeof user.uid !== 'string' || !user.uid || user.uid.includes('/') || user.email_verified !== true || !email || email.endsWith('@westlandhigh.school.nz')) {
       return res.status(403).json({ error: 'This account does not have parent access.' });
     }
+    req.internationalParentUid = user.uid;
+    return next();
+  });
+  router.get('/reports', async (req, res) => {
     try {
-      const reports = await firebase.reports(user.uid);
+      const reports = await firebase.reports(req.internationalParentUid);
       if (reports === null) return res.status(403).json({ error: 'This account does not have parent access.' });
       return res.json({ reports });
     } catch (error) {
@@ -636,7 +687,24 @@ function createInternationalParentRouter({ env = process.env, service, webKeyHas
       return res.status(503).json({ error: 'International parent reports are temporarily unavailable.' });
     }
   });
+  router.get('/content/:kind', async (req, res) => {
+    if (env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true' ||
+        env.INTERNATIONAL_FIREBASE_PROJECT_ID !== 'whs-international-test') {
+      return res.status(503).json({ error: 'International content is not available.' });
+    }
+    if (!validAudienceContentRequest(req.params.kind, req.query.language)) {
+      return res.status(400).json({ error: 'Select a valid content type and language.' });
+    }
+    try {
+      const content = await firebase.parentContent(req.internationalParentUid, req.params.kind, req.query.language);
+      if (!content) return res.status(403).json({ error: 'This account does not have parent access.' });
+      return res.json(content);
+    } catch (error) {
+      console.error('[international-parent] Unable to load content.');
+      return res.status(503).json({ error: 'International content is temporarily unavailable.' });
+    }
+  });
   return router;
 }
 
-module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, readAudienceContent, validAudienceContentRequest, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

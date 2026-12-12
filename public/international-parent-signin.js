@@ -21,6 +21,14 @@ const reportList = document.getElementById('parent-report-list');
 let auth;
 let user = null;
 let busy = false;
+const contentPanel = document.getElementById('audience-content');
+const contentViewer = contentPanel ? window.createInternationalContentViewer({
+  baseUrl: '/international-parent',
+  authorization: async () => {
+    if (!user || !user.emailVerified) throw new Error('Verified parent sign-in required.');
+    return user.getIdToken(true);
+  }
+}) : null;
 
 function controls() {
   login.disabled = !auth || busy;
@@ -32,6 +40,7 @@ function controls() {
 function clearReports() {
   reportList.replaceChildren();
   reportsPanel.hidden = true;
+  if (contentViewer) contentViewer.reset();
 }
 
 function showAccount() {
@@ -39,6 +48,7 @@ function showAccount() {
   accountPanel.hidden = !user;
   verification.hidden = !user || user.emailVerified === true;
   loadReports.hidden = !user || user.emailVerified !== true;
+  if (contentPanel) contentPanel.hidden = !user || user.emailVerified !== true;
   emailDisplay.textContent = user ? `Signed in: ${user.email}` : '';
   controls();
 }

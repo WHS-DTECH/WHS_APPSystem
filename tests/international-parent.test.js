@@ -8,6 +8,7 @@ const express = require('express');
 const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
+const { readAudienceContent } = require('../src/internationalParent');
 
 async function withRouter(options, run) {
   const app = express();
@@ -27,6 +28,163 @@ async function withRouter(options, run) {
 const parent = { uid: 'parent-1', email: 'parent@example.org', email_verified: true };
 const enabled = { INTERNATIONAL_PARENT_API_ENABLED: 'true' };
 const get = (url, token) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test('International audience content requires active links and exposes only reviewed translations', async () => {
+  const core = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const source = { title: 'Welcome', text: 'English', start: null, end: null };
+  const approval = reviewDigest({ source: reviewDigest(source), title: 'Bienvenue', text: 'Français' });
+  const records = new Map([
+    ['international_parent_links/parent-1', { active: true, studentIds: ['student-a'] }],
+    [`international_student_links_by_core/${core}`, { studentUid: 'student-a', active: true }],
+    ['international_student_links_by_student/student-a', { coreUserId: core, active: true }],
+    ['users/student-a', { name: 'Student', role: 'student', isActive: true }],
+    ['app_content/information_page', { paragraphs: [{
+      id: 'one', title: 'Welcome', text: 'English',
+      translations: { fr: { title: 'Bienvenue', text: 'Français' }, de: { title: 'Privat', text: 'Unreviewed' } },
+      translationReviewApprovals: { fr: approval }, secret: 'private'
+    }] }],
+    ['app_content/calendar_page', { events: [{ id: 'event', title: 'Meeting', text: 'Details',
+      start: '2026-12-12T10:00', end: null }] }]
+  ]);
+  const db = {
+    collection: (collection) => ({ doc: (id) => ({ key: `${collection}/${id}` }) }),
+    runTransaction: async (run) => run({ get: async (ref) => ({
+      exists: records.has(ref.key), data: () => records.get(ref.key),
+      updateTime: { seconds: 1, nanoseconds: 0 }
+    }) })
+  };
+  assert.deepEqual(await readAudienceContent(db, 'parent', 'parent-1', 'information', 'fr'), {
+    entries: [{ title: 'Bienvenue', text: 'Français', language: 'fr' }]
+  });
+  assert.deepEqual(await readAudienceContent(db, 'student', core, 'information', 'de'), {
+    entries: [{ title: 'Welcome', text: 'English', language: 'en' }]
+  });
+  records.get('app_content/information_page').paragraphs[0].text = 'Changed';
+  assert.deepEqual(await readAudienceContent(db, 'parent', 'parent-1', 'information', 'fr'), {
+    entries: [{ title: 'Welcome', text: 'Changed', language: 'en' }]
+  });
+  assert.deepEqual((await readAudienceContent(db, 'student', core, 'calendar', 'en')).entries, [{
+    title: 'Meeting', text: 'Details', language: 'en', start: '2026-12-12T10:00', end: null
+  }]);
+  records.get('international_parent_links/parent-1').active = false;
+  assert.equal(await readAudienceContent(db, 'parent', 'parent-1', 'information', 'en'), null);
+  records.get('international_student_links_by_student/student-a').coreUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  assert.equal(await readAudienceContent(db, 'student', core, 'information', 'en'), null);
+  await assert.rejects(readAudienceContent(db, 'parent', 'parent-1', 'information', 'xx'), /Invalid International content request/);
+});
+
+test('International content endpoints enforce audience authentication and feature guards', async () => {
+  const env = {
+    INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test',
+    INTERNATIONAL_PARENT_API_ENABLED: 'true', INTERNATIONAL_SCHOOL_API_ENABLED: 'true',
+    INTERNATIONAL_STUDENT_REPORTS_ENABLED: 'true', INTERNATIONAL_AUDIENCE_CONTENT_ENABLED: 'true',
+    INTERNATIONAL_PARENT_WEB_ENABLED: 'true', INTERNATIONAL_FIREBASE_TEST_WEB_API_KEY: 'test-key'
+  };
+  let parentUser = parent;
+  let linked = true;
+  let eligible = true;
+  let studentUser = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', is_active: true };
+  const result = { entries: [{ title: 'Welcome', text: 'English', language: 'en' }] };
+  const service = {
+    verifyToken: async () => parentUser,
+    parentContent: async () => linked ? result : null,
+    studentContent: async () => linked ? result : null
+  };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use('/parent', createInternationalParentRouter({
+    env, service, webKeyHash: crypto.createHash('sha256').update('test-key').digest('hex')
+  }));
+  app.use((req, res, next) => { req.user = studentUser; next(); });
+  app.use('/student', createInternationalStudentRouter({
+    env, service, dbQuery: async () => ({ rows: eligible ? [{ id: studentUser.id }] : [] })
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const root = `http://127.0.0.1:${server.address().port}`;
+  const parentUrl = `${root}/parent/content/information?language=en`;
+  const studentUrl = `${root}/student/content/information?language=en`;
+  try {
+    assert.equal((await get(parentUrl)).status, 401);
+    assert.deepEqual(await (await get(parentUrl, 'token')).json(), result);
+    assert.deepEqual(await (await get(studentUrl)).json(), result);
+    for (const route of ['/parent/signin', '/student/']) {
+      const html = await (await get(`${root}${route}`)).text();
+      assert.match(html, /id="audience-content-form"/);
+      assert.match(html, /\/content\.js/);
+    }
+    assert.equal((await get(`${root}/parent/content.js`)).status, 200);
+    assert.equal((await get(`${root}/student/content.js`)).status, 200);
+    assert.equal((await get(`${root}/parent/content/information?language=xx`, 'token')).status, 400);
+    assert.equal((await get(`${root}/student/content/unknown?language=en`)).status, 400);
+    linked = false;
+    assert.equal((await get(parentUrl, 'token')).status, 403);
+    assert.equal((await get(studentUrl)).status, 403);
+    linked = true;
+    parentUser = { ...parent, email_verified: false };
+    assert.equal((await get(parentUrl, 'token')).status, 403);
+    parentUser = parent;
+    eligible = false;
+    assert.equal((await get(studentUrl)).status, 403);
+    eligible = true;
+    studentUser = null;
+    assert.equal((await get(studentUrl)).status, 401);
+    studentUser = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', is_active: true };
+    env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED = 'false';
+    assert.equal((await get(parentUrl, 'token')).status, 503);
+    assert.equal((await get(studentUrl)).status, 503);
+    assert.doesNotMatch(await (await get(`${root}/parent/signin`)).text(), /id="audience-content-form"/);
+    assert.doesNotMatch(await (await get(`${root}/student/`)).text(), /id="audience-content-form"/);
+    env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED = 'true';
+    env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
+    assert.equal((await get(parentUrl, 'token')).status, 503);
+    assert.equal((await get(studentUrl)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('International audience viewer renders content as text and discards results after reset', async () => {
+  function element() {
+    return {
+      children: [], textContent: '', disabled: false,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; }
+    };
+  }
+  const form = element();
+  const button = element();
+  form.querySelector = () => button;
+  form.addEventListener = (name, listener) => { form.submit = listener; };
+  const nodes = {
+    'audience-content-form': form, 'audience-content-kind': { value: 'information', addEventListener() {} },
+    'audience-content-language': { value: 'fr', addEventListener() {} }, 'audience-content-status': element(),
+    'audience-content-list': element()
+  };
+  const document = { getElementById: (id) => nodes[id], createElement: element, createDocumentFragment: element };
+  const window = {};
+  let resolveFetch;
+  const fetch = () => new Promise((resolve) => { resolveFetch = resolve; });
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-audience-content.js'), 'utf8');
+  vm.runInNewContext(script, { document, window, fetch, encodeURIComponent });
+  const viewer = window.createInternationalContentViewer({ baseUrl: '/international-student' });
+  const response = { ok: true, json: async () => ({
+    entries: [{ title: '<script>not html</script>', text: 'English', language: 'en' }]
+  }) };
+  const pending = form.submit({ preventDefault() {} });
+  resolveFetch(response);
+  await pending;
+  const article = nodes['audience-content-list'].children[0].children[0];
+  assert.equal(article.children[0].textContent, '<script>not html</script>');
+  assert.match(article.children[1].textContent, /English is shown/);
+  const second = form.submit({ preventDefault() {} });
+  viewer.reset();
+  resolveFetch(response);
+  await second;
+  assert.equal(nodes['audience-content-list'].children.length, 0);
+});
 
 test('International content review projects only page fields and handles missing translations', async () => {
   const documents = {
