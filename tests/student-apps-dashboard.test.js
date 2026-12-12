@@ -25,6 +25,15 @@ test('hosted apps with no external URL have distinct Open app and Set up links',
   assert.doesNotMatch(html, /Not tested/);
 });
 
+test('Student Builders appears in the dashboard button set only for administrators', async () => {
+  const admin = await render([], true);
+  const actions = admin.match(/<div class="apps-actions">[\s\S]*?<\/div>/)[0];
+  assert.match(actions, /<a class="apps-button apps-secondary" href="\/admin\/student-builders">Student Builders<\/a>/);
+  assert.match(actions, /Handover student project/);
+  const nonAdmin = await render([], false);
+  assert.doesNotMatch(nonAdmin, /href="\/admin\/student-builders"/);
+});
+
 test('incomplete apps retain setup but do not advertise launch; verified external apps can open', async () => {
   for (const overrides of [{ status: 'pending' }, { roles_mapped_at: null }, { hosted: false }]) {
     const html = await render([{ ...app, ...overrides }]);

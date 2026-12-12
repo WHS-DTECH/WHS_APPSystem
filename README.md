@@ -1429,7 +1429,7 @@ history:
 
 The repeatable process is **Student Builders > Student App Transition >
 In Development > Production Integration Builder > Modules**.
-The shared left menu includes **Student Apps > Student Builders** for global
+The **APPs Dashboard** includes a **Student Builders** button for global
 administrators, linking directly to `/admin/student-builders`.
 Global administrators open **Administration > Student App Transition**
 (`/student-apps/transitions`), also available within the Student Apps handover page.

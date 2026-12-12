@@ -13,7 +13,7 @@ test('both shared navigation scripts place Launchpad between Dashboard and Profi
   assert.match(nav, /link\(nav, 'Dashboard', '\/dashboard'\);\s+link\(nav, 'Launchpad', '\/launchpad'\);\s+link\(nav, 'Profile', '\/profile'\)/);
 });
 
-test('Student Builders appears under Student Apps only for administrators in every shared menu', () => {
+test('Student Builders is not added to the shared sidebar menus', () => {
   for (const file of [
     ['public', 'global-nav.js'],
     ['src', 'legacy', 'teacher-planner', 'public', 'global-nav.js'],
@@ -28,13 +28,7 @@ test('Student Builders appears under Student Apps only for administrators in eve
       const entries = [];
       render({ modules: [], isAdmin }, { appendChild(node) { entries.push(node); } },
         (tag, attrs, text) => ({ text }), (nav, text, href) => entries.push({ text, href }));
-      const builders = entries.filter(entry => entry.href === '/admin/student-builders');
-      assert.equal(builders.length, isAdmin ? 1 : 0);
-      if (isAdmin) {
-        assert.equal(builders[0].text, 'Student Builders');
-        assert.ok(entries.indexOf(builders[0]) > entries.findIndex(entry => entry.text === 'Student Apps'));
-        assert.ok(entries.indexOf(builders[0]) > entries.findIndex(entry => entry.href === '/student-apps'));
-      }
+      assert.equal(entries.filter(entry => entry.href === '/admin/student-builders').length, 0);
     }
   }
 });
