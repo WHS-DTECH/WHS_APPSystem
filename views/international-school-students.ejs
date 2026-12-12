@@ -1,9 +1,9 @@
 <%- include('partials/header') %>
 
 <section class="page-title">
-  <p class="eyebrow">International &middot; Test project only</p>
+  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
   <h1>International students</h1>
-  <p>This overview uses the isolated test database. School accounts are managed through Global Control.</p>
+  <p><% if (!live) { %>This overview uses the isolated test database. <% } %>School accounts are managed through Global Control.</p>
   <p><a href="/international-school/reports-view">Return to International reports</a></p>
   <% if (identityReviewEnabled) { %>
     <p><a href="/international-school/student-identity">Review a student identity link</a></p>

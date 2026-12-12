@@ -93,7 +93,8 @@ async function readParentReports(db, uid) {
 }
 
 async function readStaffReports(db) {
-  const snapshot = await db.collection('reports').get();
+  const snapshot = await db.collection('reports')
+    .select('studentId', 'schuelerName', 'monat', 'jahr', 'report', 'timestamp', 'abgegeben').get();
   return snapshot.docs.map((item) => {
     const report = item.data();
     return { ...reportFields(report), submitted: report.abgegeben === true };

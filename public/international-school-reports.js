@@ -1,6 +1,8 @@
 'use strict';
 
 (() => {
+  const live = document.getElementById('load-reports').dataset?.live === 'true';
+  const scope = live ? '' : 'test ';
   const loadPeriod = document.getElementById('load-period');
   if (loadPeriod) {
     const periodStatus = document.getElementById('period-status');
@@ -76,7 +78,7 @@
   loadTracker.addEventListener('click', async () => {
     loadTracker.disabled = true;
     trackerList.replaceChildren();
-    trackerStatus.textContent = 'Loading test reporting tracker...';
+    trackerStatus.textContent = `Loading ${scope}reporting tracker...`;
     try {
       const response = await fetch('/international-school/reporting-tracker', { credentials: 'same-origin', cache: 'no-store' });
       if (!response.ok) throw new Error('The reporting tracker is unavailable. Please try again.');
@@ -86,7 +88,7 @@
         throw new Error('The reporting tracker response is invalid.');
       }
       if (!data.period) {
-        trackerStatus.textContent = 'No test reporting period is open.';
+        trackerStatus.textContent = `No ${scope}reporting period is open.`;
         return;
       }
       const labels = { submitted: 'Submitted', 'not-submitted': 'Not submitted', 'needs-review': 'Needs review' };
@@ -114,22 +116,22 @@
   const shown = (value) => typeof value === 'string' && value.trim() ? value : '(not recorded)';
   const period = (value) => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 
-  status.textContent = 'Load test reports when ready.';
+  status.textContent = `Load ${scope}reports when ready.`;
   load.addEventListener('click', async () => {
     load.disabled = true;
     list.replaceChildren();
-    status.textContent = 'Loading test reports...';
+    status.textContent = `Loading ${scope}reports...`;
     try {
       const response = await fetch('/international-school/reports', { credentials: 'same-origin', cache: 'no-store' });
       if (response.status === 401) throw new Error('Your school session has ended. Sign in again.');
       if (response.status === 403) throw new Error('Your school account cannot review International reports.');
-      if (!response.ok) throw new Error('Test reports are temporarily unavailable. Please try again.');
+      if (!response.ok) throw new Error(`${live ? 'Reports' : 'Test reports'} are temporarily unavailable. Please try again.`);
       const data = await response.json();
-      if (!Array.isArray(data.reports)) throw new Error('The test report response is invalid.');
+      if (!Array.isArray(data.reports)) throw new Error('The report response is invalid.');
       const fragment = document.createDocumentFragment();
       for (const report of data.reports) {
         if (!report || typeof report !== 'object' || Array.isArray(report) || typeof report.submitted !== 'boolean') {
-          throw new Error('The test report response is invalid.');
+          throw new Error('The report response is invalid.');
         }
         const article = document.createElement('article');
         const title = document.createElement('h2');
@@ -146,9 +148,9 @@
         fragment.append(article);
       }
       list.append(fragment);
-      status.textContent = data.reports.length ? `Loaded ${data.reports.length} test report(s).` : 'No test reports are available.';
+      status.textContent = data.reports.length ? `Loaded ${data.reports.length} ${scope}report(s).` : `No ${scope}reports are available.`;
     } catch (error) {
-      status.textContent = error.message || 'Test reports could not be loaded.';
+      status.textContent = error.message || 'Reports could not be loaded.';
     } finally {
       load.disabled = false;
     }

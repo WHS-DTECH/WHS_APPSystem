@@ -8,7 +8,8 @@ const { authorisedModuleUser } = require('./moduleIdentity');
 const { query } = require('./db');
 const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
 const { readAccountReviewQueue, changeAccountReview, readStudentRecord, readStudentIdentityLinks,
-  changeStudentIdentityLink, reviewDigest } = require('./internationalParent');
+  changeStudentIdentityLink, reviewDigest, readStaffReports, readInternationalStudents,
+  readReportingTracker } = require('./internationalParent');
 const { readStudentIdentityReview } = require('./internationalStudentIdentity');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
@@ -37,6 +38,9 @@ function createLiveAccountReviewService(env) {
       changeAccountReview(getFirestore(app), uid, decision, revision, actorId),
     studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
     studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
+    staffReports: () => readStaffReports(getFirestore(app)),
+    students: () => readInternationalStudents(getFirestore(app)),
+    reportingTracker: () => readReportingTracker(getFirestore(app)),
     changeStudentIdentityLink: (review, action, actorId, auditId) =>
       changeStudentIdentityLink(getFirestore(app), review, action, actorId, auditId)
   };
@@ -50,7 +54,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     if (!req.user?.id || req.user.is_active === false) {
       if (!req.user && req.method === 'GET' &&
-          ['/account-reviews', '/student-identity'].includes(req.path.replace(/\/$/, ''))) {
+          ['/account-reviews', '/student-identity', '/reports-view', '/students-view'].includes(req.path.replace(/\/$/, ''))) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -71,8 +75,42 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
   const liveIdentityOnly = (req, res, next) =>
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
     env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED === 'true' ? next() : next('route');
+  const liveStaffOnly = (req, res, next) =>
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+    env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true' ? next() : next('route');
   const canRevoke = () => env.INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED === 'true';
   const canApprove = () => canRevoke() && env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED === 'true';
+  router.get('/reports-view', liveStaffOnly, guard, (req, res) =>
+    res.render('international-school-reports', {
+      title: 'International reports', activeRole: 'Teacher', live: true,
+      periodManagementEnabled: false, contentReviewEnabled: false,
+      studentDirectoryEnabled: true, accountReviewEnabled: true
+    }));
+  router.get('/reports-view.js', liveStaffOnly, guard, (req, res) =>
+    res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
+  router.get('/students-view', liveStaffOnly, guard, (req, res) =>
+    res.render('international-school-students', {
+      title: 'International students', activeRole: 'Teacher', live: true,
+      identityReviewEnabled: env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED === 'true'
+    }));
+  router.get('/students-view.js', liveStaffOnly, guard, (req, res) =>
+    res.sendFile(path.join(__dirname, '..', 'public', 'international-school-students.js')));
+  for (const [route, method, field] of [
+    ['/reports', 'staffReports', 'reports'],
+    ['/students', 'students', 'students'],
+    ['/reporting-tracker', 'reportingTracker', null]
+  ]) {
+    router.get(route, liveStaffOnly, guard, async (req, res) => {
+      try {
+        if (!firebase) firebase = createLiveAccountReviewService(env);
+        const result = await firebase[method]();
+        return res.json(field ? { [field]: result } : result);
+      } catch (error) {
+        console.error('[international-account-review] Unable to load International staff data.');
+        return res.status(503).json({ error: 'International staff data is temporarily unavailable.' });
+      }
+    });
+  }
   router.get('/student-identity', liveIdentityOnly, guard, (req, res) =>
     res.render('international-student-identity', {
       title: 'International student identity review', activeRole: 'Teacher', live: true,
