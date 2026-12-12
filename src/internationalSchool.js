@@ -3,12 +3,13 @@ const crypto = require('crypto');
 const path = require('path');
 const { authorisedModuleUser } = require('./moduleIdentity');
 const { query } = require('./db');
+const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
 const { createFirebaseService, reviewDigest, validReportingPeriod, validContentChange } = require('./internationalParent');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
 
-function createInternationalSchoolRouter({ env = process.env, authorise = authorisedModuleUser, service, dbQuery = query } = {}) {
+function createInternationalSchoolRouter({ env = process.env, authorise = authorisedModuleUser, service, dbQuery = query, directoryQuery = kamarQuery } = {}) {
   const router = express.Router();
   let firebase = service;
   const schoolAccounts = (email) => dbQuery(`SELECT u.id, u.email, u.display_name, u.is_active,
@@ -212,16 +213,31 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
     }
     try {
       if (!firebase) firebase = createFirebaseService(env);
-      const [accounts, student] = await Promise.all([
+      const [accounts, student, kamar] = await Promise.all([
         schoolAccounts(email),
-        firebase.studentRecord(req.body.studentUid)
+        firebase.studentRecord(req.body.studentUid),
+        directoryQuery(`SELECT id_number,first_name,last_name,email_school FROM student_details_upload
+          WHERE status='Current' AND LOWER(TRIM(email_school))=LOWER($1) LIMIT 2`, [email])
       ]);
       if (accounts.rows.length > 1) {
         return res.status(409).json({ error: 'The school email matches more than one account. Resolve the ambiguity before review.' });
       }
       const schoolAccount = schoolAccountFields(accounts.rows[0]);
+      const kamarRow = kamar.rows[0];
+      let kamarStudent = { status: 'not-found' };
+      if (kamar.rows.length > 1) {
+        kamarStudent = { status: 'ambiguous' };
+      } else if (kamarRow) {
+        const studentId = String(kamarRow.id_number || '').trim();
+        kamarStudent = studentId ? {
+          status: 'matched', studentId,
+          firstName: String(kamarRow.first_name || '').trim(),
+          lastName: String(kamarRow.last_name || '').trim(),
+          email: String(kamarRow.email_school || '').trim()
+        } : { status: 'incomplete' };
+      }
       const links = await firebase.studentIdentityLinks(schoolAccount?.id || null, req.body.studentUid);
-      const result = { schoolAccount, student, links };
+      const result = { schoolAccount, kamarStudent, student, links };
       if (env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_ENABLED === 'true' && links.coreUserId) {
         if (!req.session) return res.status(503).json({ error: 'International student identity review is temporarily unavailable.' });
         const token = crypto.randomBytes(32).toString('hex');
