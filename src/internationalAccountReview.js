@@ -11,9 +11,9 @@ const { readAccountReviewQueue, changeAccountReview, readStudentRecord, readStud
   changeStudentIdentityLink, reviewDigest, readStaffReports, readInternationalStudents,
   readReportingTracker, readOwnStudentReports, submitOwnStudentReport,
   readReportingPeriod, changeReportingPeriod, validReportingPeriod, reviewParentLink, changeParentLink,
-  readParentReports } = require('./internationalParent');
+  readParentReports, readInternationalContent } = require('./internationalParent');
 const { readStudentIdentityReview } = require('./internationalStudentIdentity');
-const { registerParentLinkRoutes } = require('./internationalSchool');
+const { registerContentReviewRoutes, registerParentLinkRoutes } = require('./internationalSchool');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
@@ -46,6 +46,7 @@ function createLiveAccountReviewService(env) {
     staffReports: () => readStaffReports(getFirestore(app)),
     students: () => readInternationalStudents(getFirestore(app)),
     reportingTracker: () => readReportingTracker(getFirestore(app)),
+    content: (kind) => readInternationalContent(getFirestore(app), kind),
     reportingPeriod: () => readReportingPeriod(getFirestore(app)),
     changeReportingPeriod: (action, period, revision, actorId) =>
       changeReportingPeriod(getFirestore(app), action, period, revision, actorId),
@@ -68,7 +69,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     if (!req.user?.id || req.user.is_active === false) {
       if (!req.user && req.method === 'GET' &&
-          ['/account-reviews', '/student-identity', '/reports-view', '/students-view', '/parent-links'].includes(req.path.replace(/\/$/, ''))) {
+          ['/account-reviews', '/student-identity', '/reports-view', '/students-view', '/parent-links', '/content-view'].includes(req.path.replace(/\/$/, ''))) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -99,6 +100,20 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
   const liveParentLinkOnly = (req, res, next) =>
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
     env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true' ? next() : next('route');
+  const liveContentOnly = (req, res, next) =>
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+    env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true' ? next() : next('route');
+  registerContentReviewRoutes(router, {
+    enabled: () => env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true',
+    writeEnabled: () => false, translationReviewEnabled: () => false,
+    getFirebase: () => {
+      if (!firebase) firebase = createLiveAccountReviewService(env);
+      return firebase;
+    },
+    live: true, middleware: [liveContentOnly, guard]
+  });
+  router.post('/content/:kind', liveContentOnly, guard, (req, res) =>
+    res.status(503).json({ error: 'International content editing is not available.' }));
   registerParentLinkRoutes(router, {
     reviewEnabled: () => env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true',
     writeEnabled: () => env.INTERNATIONAL_PARENT_LINK_WRITE_LIVE_ENABLED === 'true',
@@ -114,7 +129,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     res.render('international-school-reports', {
       title: 'International reports', activeRole: 'Teacher', live: true,
       periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED === 'true',
-      contentReviewEnabled: false,
+      contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true',
       studentDirectoryEnabled: true, accountReviewEnabled: true,
       parentLinkReviewEnabled: env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true'
     }));

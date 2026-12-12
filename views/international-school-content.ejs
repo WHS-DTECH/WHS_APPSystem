@@ -1,14 +1,14 @@
 <%- include('partials/header') %>
 
 <section class="page-title">
-  <p class="eyebrow">International &middot; Test project only</p>
+  <p class="eyebrow">International<% if (!live) { %> &middot; Test project only<% } %></p>
   <h1>Review Information, Activities and Calendar</h1>
-  <p>This page uses the isolated test database. Saved translations are historical and have not necessarily been reviewed.</p>
+  <p><%= live ? 'This page reviews live International content and is read-only.' : 'This page uses the isolated test database.' %> Saved translations are historical and have not necessarily been reviewed.</p>
   <p><a href="/">Return to Global Control</a></p>
 </section>
 
 <section class="panel">
-  <form id="content-form">
+  <form id="content-form" data-live="<%= live ? 'true' : 'false' %>">
     <p><label for="content-kind">Content</label>
       <select id="content-kind">
         <option value="information">Information</option>
@@ -28,9 +28,9 @@
         <option value="ar">Arabic</option>
       </select>
     </p>
-    <button class="button button-primary" type="submit">Load test content</button>
+    <button class="button button-primary" type="submit">Load <%= live ? 'live' : 'test' %> content</button>
   </form>
-  <p id="content-status" role="status" aria-live="polite">JavaScript is required to load test content.</p>
+  <p id="content-status" role="status" aria-live="polite">JavaScript is required to load content.</p>
   <div id="content-list"></div>
 </section>
 
