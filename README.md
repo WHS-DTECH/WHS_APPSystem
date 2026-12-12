@@ -4272,8 +4272,8 @@ verified test-key fingerprint in the server; a rotated key requires review
 and a fingerprint update. Firebase web API keys are client-visible, not
 service-account credentials. Do not configure the live project's key.
 The browser sends the password directly to Firebase, keeps sign-in in memory,
-offers verification email and refresh, and requests reports only after email
-verification. This page is for test accounts only; it has not been
+offers password reset, verification email and refresh, and requests reports
+only after email verification. This page is for test accounts only; it has not been
 approved for production. A temporary test-project account received and completed
 a real verification email; the page refreshed its verified state, and an
 unlinked account was denied reports. This local test verified the Firebase
@@ -4295,6 +4295,10 @@ readiness.
 The existing passwords stored in the live database, account resets, reviewed
 identity links, staff access, and a complete International integration remain
 required before any cutover.
+
+On 12 December 2026, the live project's active Firestore ruleset was inspected
+in Google Cloud and denies all client reads and writes. This does not restrict
+privileged server or administrator access and is not an end-to-end access test.
 
 On 12 December 2026, the live International Firestore database was configured
 for daily backups with 30-day retention. A refresh at approximately 4:30 PM
