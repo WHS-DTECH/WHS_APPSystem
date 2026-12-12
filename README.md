@@ -4415,7 +4415,21 @@ authorised school account first. The API link workflow has been tested with
 synthetic accounts and real Firebase Auth lookups and Firestore transactions;
 the school session and parent token verification were simulated, and no
 verification email was sent. The interface was separately tested in a browser
-with synthetic data. Full end-to-end testing remains outstanding. The APIs
+with synthetic data. A later isolated Render staging test used a real school
+sign-in and an email-verified test parent account to review, approve and revoke
+a link to one synthetic student. The relationship attestation was simulated,
+not evidence of a real family relationship. Both audit entries were inspected;
+the revoked link was inactive with no student IDs. This test did not verify
+report access after revocation or production roles.
+
+The temporary student, parent link, audit entries, Firebase account and
+service-account key were removed, and the reader's temporary write role was
+removed while its original viewer roles were retained. The user confirmed
+deleting the downloaded key and copies and removing staging settings. After
+deployment, the staff link page, parent sign-in, web configuration and parent
+reports endpoints returned their expected disabled responses. The original
+synthetic parent link and report were preserved. Full end-to-end testing and
+production privacy and security remediation remain outstanding. The APIs
 require appropriately scoped Firebase Authentication user-read and Firestore
 permissions. Keep all three flags off outside isolated synthetic testing; do
 not enable production data or relax the live deny-all rules.
