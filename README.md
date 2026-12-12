@@ -4316,8 +4316,17 @@ On the same day, an approved one-off export of all collections completed at
 access is prevented, but project owners, editors and viewers can access bucket
 objects. The export includes existing plaintext passwords, may not be a
 consistent snapshot if writes occurred, and excludes Firebase Authentication,
-Security Rules and index definitions. A restore has not been tested; this
-export is not a verified scheduled snapshot.
+Security Rules and index definitions. At 5:26 PM NZDT, an import into the
+separate `international-recovery-check-20261212` database succeeded and
+reported 56 documents, matching the export operation's count. This is an
+import check, not a document-by-document comparison or a verified scheduled
+snapshot. The recovery database's client rules deny reads and writes, but
+privileged project and server access still applies.
+
+A read-only aggregate query of the live `users` collection at approximately
+5:15 PM NZDT reported 13 records, including 12 with a non-null `password`
+field. It did not inspect the values, count null fields, or check other
+collections. Removing stored fields alone would not reset Firebase passwords.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
