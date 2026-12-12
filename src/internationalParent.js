@@ -589,7 +589,8 @@ function validAudienceContentRequest(kind, language) {
 
 async function audienceAccess(transaction, db, audience, uid) {
   if (audience === 'parent') {
-    return parentStudentIds(await transaction.get(db.collection('international_parent_links').doc(uid)));
+    const students = parentStudentIds(await transaction.get(db.collection('international_parent_links').doc(uid)));
+    return students && students.length > 0 ? students : null;
   }
   if (audience === 'student') return studentAccess(transaction, db, uid);
   throw new Error('Invalid International audience.');
@@ -783,6 +784,10 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
       projectId
     };
   };
+  const contentEnabled = () => live
+    ? env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED === 'true'
+    : env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true' &&
+      env.INTERNATIONAL_FIREBASE_PROJECT_ID === 'whs-international-test';
   router.get(['/signin', '/signin.js', '/signin.css', '/web-config'], (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     const config = webConfig();
@@ -792,11 +797,11 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     if (req.path === '/signin.css') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.css'));
     res.set('Content-Security-Policy', "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     return res.render('international-parent-signin', { title: live ? 'International parent sign-in' : 'International parent sign-in (test)', activeRole: null, live,
-      contentEnabled: !live && env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true' });
+      contentEnabled: contentEnabled() });
   });
   router.get('/content.js', (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-    if (live || !webConfig() || env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
+    if (!webConfig() || !contentEnabled()) {
       return res.status(503).json({ error: 'International content is not available.' });
     }
     return res.sendFile(path.join(__dirname, '..', 'public', 'international-audience-content.js'));
@@ -835,8 +840,7 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     }
   });
   router.get('/content/:kind', async (req, res) => {
-    if (live || env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true' ||
-        env.INTERNATIONAL_FIREBASE_PROJECT_ID !== 'whs-international-test') {
+    if (!contentEnabled()) {
       return res.status(503).json({ error: 'International content is not available.' });
     }
     if (!validAudienceContentRequest(req.params.kind, req.query.language)) {
@@ -852,8 +856,7 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     }
   });
   router.get('/map', async (req, res) => {
-    if (live || env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true' ||
-        env.INTERNATIONAL_FIREBASE_PROJECT_ID !== 'whs-international-test') {
+    if (!contentEnabled()) {
       return res.status(503).json({ error: 'International map is not available.' });
     }
     try {

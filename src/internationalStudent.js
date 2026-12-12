@@ -19,7 +19,9 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
   const submissionEnabled = () => liveEnabled()
     ? env.INTERNATIONAL_STUDENT_REPORT_WRITE_LIVE_ENABLED === 'true'
     : env.INTERNATIONAL_STUDENT_REPORT_WRITE_ENABLED === 'true';
-  const contentEnabled = () => !liveEnabled() && env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true';
+  const contentEnabled = () => liveEnabled()
+    ? env.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED === 'true'
+    : env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true';
   const getFirebase = () => {
     if (liveEnabled()) {
       if (!liveFirebase) liveFirebase = createLiveAccountReviewService(env);

@@ -190,6 +190,9 @@ test('International audience content requires active links and exposes only revi
   }]);
   assert.equal(await readAudienceAccess(db, 'parent', 'parent-1'), true);
   assert.equal(await readAudienceAccess(db, 'student', core), true);
+  records.get('international_parent_links/parent-1').studentIds = [];
+  assert.equal(await readAudienceContent(db, 'parent', 'parent-1', 'information', 'en'), null);
+  assert.equal(await readAudienceAccess(db, 'parent', 'parent-1'), false);
   records.get('international_parent_links/parent-1').active = false;
   assert.equal(await readAudienceContent(db, 'parent', 'parent-1', 'information', 'en'), null);
   assert.equal(await readAudienceAccess(db, 'parent', 'parent-1'), false);
@@ -287,6 +290,71 @@ test('International content endpoints enforce audience authentication and featur
     assert.equal((await get(studentUrl)).status, 503);
     assert.equal((await get(`${root}/parent/map`, 'token')).status, 503);
     assert.equal((await get(`${root}/student/map`)).status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('live International audience content requires independent flags and active access', async () => {
+  const env = {
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED: 'true',
+    INTERNATIONAL_PARENT_API_LIVE_ENABLED: 'true', INTERNATIONAL_PARENT_WEB_LIVE_ENABLED: 'true',
+    INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY: 'test-key', INTERNATIONAL_AUDIENCE_CONTENT_ENABLED: 'true'
+  };
+  let linked = true;
+  let eligible = true;
+  let parentUser = parent;
+  const result = { entries: [{ title: 'Welcome', text: 'English', language: 'en' }] };
+  const service = {
+    verifyToken: async () => parentUser,
+    parentContent: async () => linked ? result : null,
+    studentContent: async () => linked ? result : null,
+    audienceAccess: async () => linked
+  };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use('/parent', createInternationalParentRouter({
+    env, service, live: true, webKeyHash: crypto.createHash('sha256').update('test-key').digest('hex')
+  }));
+  app.use((req, res, next) => { req.user = { id: 'student', is_active: true }; next(); });
+  app.use('/student', createInternationalStudentRouter({
+    env, service, dbQuery: async () => ({ rows: eligible ? [{ id: 'student' }] : [] })
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const root = `http://127.0.0.1:${server.address().port}`;
+  const parentUrl = `${root}/parent/content/information?language=en`;
+  const studentUrl = `${root}/student/content/information?language=en`;
+  try {
+    assert.equal((await get(parentUrl, 'token')).status, 503);
+    assert.equal((await get(studentUrl)).status, 503);
+    assert.doesNotMatch(await (await get(`${root}/student/`)).text(), /id="audience-content-form"/);
+    env.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED = 'true';
+    assert.deepEqual(await (await get(studentUrl)).json(), result);
+    assert.equal((await get(parentUrl, 'token')).status, 503);
+    assert.match(await (await get(`${root}/student/`)).text(), /id="audience-content-form"/);
+    env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED = 'true';
+    assert.equal((await get(parentUrl)).status, 401);
+    assert.deepEqual(await (await get(parentUrl, 'token')).json(), result);
+    assert.match(await (await get(`${root}/parent/signin`)).text(), /id="audience-content-form"/);
+    for (const [url, token] of [[`${root}/parent/map`, 'token'], [`${root}/student/map`, null]]) {
+      assert.equal((await get(url, token)).status, 200);
+    }
+    linked = false;
+    assert.equal((await get(parentUrl, 'token')).status, 403);
+    assert.equal((await get(studentUrl)).status, 403);
+    assert.equal((await get(`${root}/parent/map`, 'token')).status, 403);
+    assert.equal((await get(`${root}/student/map`)).status, 403);
+    linked = true;
+    parentUser = { ...parent, email_verified: false };
+    assert.equal((await get(parentUrl, 'token')).status, 403);
+    eligible = false;
+    assert.equal((await get(studentUrl)).status, 403);
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
+    assert.equal((await get(parentUrl, 'token')).status, 503);
+    assert.equal((await get(studentUrl)).status, 503);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
