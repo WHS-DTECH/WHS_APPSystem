@@ -4445,9 +4445,10 @@ submissions or parent access. Report queries select only report fields rather
 than unrelated document fields. On 12 December 2026 the flag was enabled in
 production with approval. The environment-updated deployment went live,
 `/healthz` returned 200, and signed-out requests to the staff APIs and scripts
-returned 401; the two staff pages redirected to school sign-in. Authorised and
-signed-in unauthorised school-account access still needs live verification;
-test-project results and signed-out checks do not prove those flows.
+returned 401; the two staff pages redirected to school sign-in. An authorised
+school user confirmed that both views loaded. Signed-in unauthorised
+school-account access still needs live verification; test-project results and
+signed-out checks do not prove that flow.
 
 On 12 December 2026 a uniquely named fictional student was used to test the
 shared link transaction against the separate test project's real Firestore.
