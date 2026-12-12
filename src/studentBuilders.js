@@ -167,6 +167,13 @@ function createStudentBuildersRouter({ dbQuery = query, dtech = createDtechRecor
 
   router.get('/', async (req, res, next) => {
     try {
+      if (req.query.existingBuilder !== undefined) {
+        const id = req.query.existingBuilder;
+        if (typeof id !== 'string' || !UUID.test(id)) {
+          return res.status(400).render('error', { title: 'Invalid student builder', message: 'Choose a student builder from the list.' });
+        }
+        return res.redirect(`${BASE}/${id}`);
+      }
       return await renderPage(req, res, { notice: { saved: 'Student builder saved.', deleted: 'Student builder removed.' }[req.query.done] || null });
     } catch (error) { return next(error); }
   });

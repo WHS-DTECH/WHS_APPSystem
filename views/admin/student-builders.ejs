@@ -41,6 +41,9 @@
   .sb-page td .sb-actions form { margin: 0; display: flex; }
   .sb-page td .button { padding: 6px 14px; }
   .sb-page .sb-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .sb-page .sb-existing-builder { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 16px; }
+  .sb-page .sb-existing-builder label { display: grid; gap: 6px; max-width: 640px; flex: 1 1 320px; }
+  .sb-page .sb-existing-builder select { width: 100%; }
 </style>
 <div class="sb-page">
 <section class="page-title">
@@ -54,6 +57,20 @@
 <% if (error) { %><section class="panel" role="alert"><strong><%= error %></strong></section><% } %>
 <section class="panel">
   <h2><%= editing ? `Edit ${editing.full_name}` : 'Add a student builder' %></h2>
+  <% if (!editing && builders.length) { %>
+    <p>Already listed? Select a student builder to edit their record and add another project or site without creating a duplicate.</p>
+    <form action="/admin/student-builders" method="get" class="sb-existing-builder">
+      <label for="sb-existing-builder">Student Builder
+        <select id="sb-existing-builder" name="existingBuilder" required>
+          <option value="" selected disabled>Choose an existing student builder</option>
+          <% builders.forEach((builder) => { %>
+            <option value="<%= builder.id %>"><%= builder.full_name %> - <%= builder.credit_name %><%= builder.status === 'left' ? ' - left school' : '' %></option>
+          <% }) %>
+        </select>
+      </label>
+      <button class="button secondary" type="submit">Load selected builder</button>
+    </form>
+  <% } %>
   <form action="/admin/student-builders<%= editing ? `/${editing.id}` : '' %>" method="post" class="stacked">
     <input type="hidden" name="csrf" value="<%= csrf %>">
     <label>Student's name (admin only)<input name="fullName" value="<%= form.fullName || '' %>" maxlength="120" required></label>
