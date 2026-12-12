@@ -4297,9 +4297,10 @@ identity links, staff access, and a complete International integration remain
 required before any cutover.
 
 On 12 December 2026, the live International Firestore database was configured
-for daily backups with 30-day retention. At that time, no completed snapshot was
-listed; verify a successful backup and its snapshot and expiration times before
-relying on it for recovery. Backups remain in the database's US location,
+for daily backups with 30-day retention. A refresh at approximately 4:30 PM
+NZDT that day still listed no completed snapshot; verify a successful backup
+and its snapshot and expiration times before relying on it for recovery.
+Backups remain in the database's US location,
 include the existing plaintext passwords, and incur storage and restore charges.
 They do not include Firebase Authentication or Firestore Security Rules, which
 require separate recovery arrangements. Do not copy production data into the
@@ -4370,8 +4371,10 @@ historical translations are not automatically approved. Staff must reload
 after a conflicting document change. Test writes require appropriate
 test-project Firestore permissions. On staging, an ADMIN session saved a
 fictional French draft for one Information item; the page displayed the draft
-and continued to show the existing translation as unreviewed. Approval and
-the corresponding audit records have not been verified on staging. Automatic
+and continued to show the existing translation as unreviewed. The test
+Firestore audit listing showed a confirmed French `translation-draft` entry,
+but no `translation-approve` entry when checked. Approval has not been
+verified on staging. Automatic
 translation and parent/student content access are not implemented. All flags
 default off and the project guard prevents live use.
 
