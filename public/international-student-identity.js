@@ -13,6 +13,7 @@
   const linksText = document.getElementById('identity-links');
   const actionsNote = document.getElementById('identity-actions-note');
   const actions = document.getElementById('identity-actions');
+  const live = actions.dataset?.live === 'true';
   const verified = document.getElementById('identity-verified');
   const approve = document.getElementById('identity-approve');
   const revoke = document.getElementById('identity-revoke');
@@ -36,7 +37,8 @@
     if (!current) return;
     const { account, student, links, token, studentUid } = current;
     const canApprove = account && account.isActive && account.hasStudentRole && student &&
-      student.role === 'student' && student.isActive === true && !links.schoolLink && !links.studentLink;
+      student.role === 'student' && student.isActive === true && !links.schoolLink && !links.studentLink &&
+      (!live || current.kamarStudent.status === 'matched');
     const canRevoke = links.schoolLink?.studentUid === studentUid &&
       links.studentLink?.coreUserId === links.coreUserId;
     approve.disabled = !token || !verified.checked || !canApprove;
@@ -107,11 +109,11 @@
         `school link student UID: ${shown(links.schoolLink?.studentUid)}; ` +
         `student link school account ID: ${shown(links.studentLink?.coreUserId)}.`;
       const token = typeof result.reviewToken === 'string' ? result.reviewToken : null;
-      current = { account, student, links, token, studentUid: uid.value.trim() };
+      current = { account, kamarStudent, student, links, token, studentUid: uid.value.trim() };
       actions.hidden = !token;
       actionsNote.textContent = token
         ? 'Changes are audited and this review expires in 10 minutes. Conflicting links must be resolved separately.'
-        : 'Read-only: link changes are unavailable.';
+        : live ? 'No approval is available: the feature is disabled or the records are not eligible.' : 'Read-only: link changes are unavailable.';
       review.hidden = false;
       status.textContent = 'Compare the records and verify identity independently.';
       updateButtons();
@@ -125,11 +127,11 @@
   async function change(action) {
     if (!current || (action === 'approve' && approve.disabled) || (action === 'revoke' && revoke.disabled)) return;
     const { token, links, studentUid } = current;
-    if (!window.confirm(`${action === 'approve' ? 'Approve' : 'Revoke'} the test link between school account ${links.coreUserId} and International student ${studentUid}?`)) return;
+    if (!window.confirm(`${action === 'approve' ? 'Approve' : 'Revoke'} the ${live ? 'live' : 'test'} link between school account ${links.coreUserId} and International student ${studentUid}?`)) return;
     const identityVerified = verified.checked;
     clearReview();
     email.disabled = uid.disabled = submit.disabled = true;
-    status.textContent = 'Saving the test identity change...';
+    status.textContent = `Saving the ${live ? 'live' : 'test'} identity change...`;
     try {
       const response = await fetch('/international-school/student-identity-change', {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
@@ -139,10 +141,10 @@
       if (response.status === 401) throw new Error('Your school session has ended. Sign in again.');
       if (response.status === 403) throw new Error('The review or your authority is no longer valid.');
       if (response.status === 409) throw new Error('The identity or link changed, or this action is not allowed.');
-      if (!response.ok) throw new Error('The test identity change is temporarily unavailable.');
+      if (!response.ok) throw new Error('The identity change is temporarily unavailable.');
       const result = await response.json();
-      if (result?.link?.active !== (action === 'approve')) throw new Error('The test identity response is invalid.');
-      status.textContent = 'Test identity link updated and audited. Review the records again to see the current state.';
+      if (result?.link?.active !== (action === 'approve')) throw new Error('The identity response is invalid.');
+      status.textContent = `${live ? 'Live' : 'Test'} identity link updated and audited. Review the records again to see the current state.`;
     } catch (error) {
       status.textContent = `${error.message || 'The test identity change failed.'} Review the records again before retrying.`;
     } finally {

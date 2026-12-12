@@ -2024,6 +2024,7 @@ test('live account review service requires the dedicated keyless configuration',
     assert.equal(typeof service.changeAccountReview, 'function');
     assert.equal(typeof service.studentRecord, 'function');
     assert.equal(typeof service.studentIdentityLinks, 'function');
+    assert.equal(typeof service.changeStudentIdentityLink, 'function');
   } finally {
     const firebaseApp = getApps().find((item) => item.name === 'international-account-review-live');
     if (firebaseApp) await deleteApp(firebaseApp);
@@ -2077,7 +2078,7 @@ test('live student identity review is separately gated, read-only and restricted
       assert.equal(Object.hasOwn(result, 'reviewToken'), false);
     }
     assert.equal((await post({ ...body, studentUid: '../other' })).status, 400);
-    assert.equal((await fetch(`${base}/student-identity-change`, { method: 'POST' })).status, 418);
+    assert.equal((await fetch(`${base}/student-identity-change`, { method: 'POST' })).status, 503);
     accountRows = [{ id: 'one' }, { id: 'two' }];
     assert.equal((await post(body)).status, 409);
     roles = { roles: [], module_roles: ['technician'] };
@@ -2087,6 +2088,105 @@ test('live student identity review is separately gated, read-only and restricted
     assert.equal((await fetch(`${base}/student-identity`, { redirect: 'manual' })).status, 302);
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED = 'false';
     assert.equal((await post(body)).status, 418);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('live student link approval is separately disabled, confirmed and rechecks school and KAMAR evidence', async () => {
+  const coreId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const env = {
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
+    INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED: 'true'
+  };
+  let user = { id: 'staff-1', is_active: true };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let account = { id: coreId, email: 'student@westlandhigh.school.nz',
+    display_name: 'Student', is_active: true, has_student_role: true };
+  let kamarRows = [{ id_number: '123', first_name: 'Test', last_name: 'Student',
+    email_school: 'student@westlandhigh.school.nz' }];
+  let student = { uid: 'student-a', name: 'Student', email: null, role: 'student', isActive: true };
+  let links = { coreUserId: coreId, schoolLink: null, studentLink: null };
+  const session = {};
+  const calls = [];
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; req.session = session; next(); });
+  app.use('/international-school', createLiveAccountReviewRouter({
+    env, authorise: async () => roles, dbQuery: async () => ({ rows: account ? [account] : [] }),
+    directoryQuery: async () => ({ rows: kamarRows }),
+    service: {
+      studentRecord: async () => student,
+      studentIdentityLinks: async () => links,
+      changeStudentIdentityLink: async (pending, actorId, auditId) => {
+        calls.push({ pending, actorId, auditId });
+        return { active: true };
+      }
+    }
+  }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/international-school`;
+  const post = (route, body) => fetch(base + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const review = async () => (await (await post('/student-identity-review', {
+    schoolEmail: 'student@westlandhigh.school.nz', studentUid: 'student-a'
+  })).json()).reviewToken;
+  const change = (token, extra = {}) => post('/student-identity-change', {
+    reviewToken: token, action: 'approve', confirmed: true, identityVerified: true, ...extra
+  });
+  try {
+    assert.equal(await review(), undefined);
+    assert.equal((await change('invalid')).status, 503);
+    env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED = 'true';
+    const writePage = await fetch(`${base}/student-identity`);
+    assert.match(await writePage.text(), /Links require independent verification and explicit approval/);
+    for (const rows of [[], [kamarRows[0], kamarRows[0]], [{ ...kamarRows[0], id_number: '' }]]) {
+      const original = kamarRows;
+      kamarRows = rows;
+      assert.equal(await review(), undefined);
+      kamarRows = original;
+    }
+    student = { ...student, isActive: false };
+    assert.equal(await review(), undefined);
+    student = { ...student, isActive: true };
+    links = { ...links, studentLink: { coreUserId: coreId, active: true } };
+    assert.equal(await review(), undefined);
+    links = { ...links, studentLink: null };
+    let token = await review();
+    assert.match(token, /^[0-9a-f]{64}$/);
+    assert.equal((await change(token, { identityVerified: false })).status, 403);
+    assert.equal((await change(token, { confirmed: false })).status, 403);
+    assert.equal((await change(token, { action: 'revoke' })).status, 403);
+    roles = { roles: [], module_roles: ['technician'] };
+    assert.equal((await change(token)).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    user = { id: 'other-staff' };
+    assert.equal((await change(token)).status, 403);
+    user = { id: 'staff-1' };
+    kamarRows = [{ ...kamarRows[0], last_name: 'Changed' }];
+    assert.equal((await change(token)).status, 409);
+    assert.equal(calls.length, 0);
+    token = await review();
+    account = { ...account, has_student_role: false };
+    assert.equal((await change(token)).status, 409);
+    account = { ...account, has_student_role: true };
+    token = await review();
+    session.internationalLiveStudentIdentityReview.expiresAt = Date.now() - 1;
+    assert.equal((await change(token)).status, 403);
+    token = await review();
+    assert.equal((await post('/student-identity-review', { schoolEmail: 'invalid', studentUid: 'student-a' })).status, 400);
+    assert.equal((await change(token)).status, 403);
+    token = await review();
+    assert.equal((await change(token)).status, 200);
+    assert.equal(calls[0].actorId, 'staff-1');
+    assert.match(calls[0].auditId, /^[0-9a-f]{64}$/);
+    assert.equal((await change(token)).status, 403);
+    assert.equal(calls.length, 1);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -2345,6 +2445,50 @@ test('student identity review displays KAMAR evidence without treating it as an 
   kamarStudent = { status: 'ambiguous' };
   await review();
   assert.match(nodes['identity-kamar'].textContent, /More than one current KAMAR student/);
+});
+
+test('live student identity page confirms and submits only an independently verified approval', async () => {
+  const ids = ['student-identity-form', 'school-email', 'student-uid', 'identity-status', 'identity-review',
+    'identity-school', 'identity-kamar', 'identity-international', 'identity-links', 'identity-actions-note',
+    'identity-actions', 'identity-verified', 'identity-approve', 'identity-revoke'];
+  const nodes = Object.fromEntries(ids.map((id) => [id, {
+    textContent: '', value: '', hidden: false, disabled: false, checked: false, handlers: {},
+    addEventListener(name, handler) { this.handlers[name] = handler; }
+  }]));
+  nodes['identity-actions'].dataset = { live: 'true' };
+  nodes['student-identity-form'].querySelector = () => ({ disabled: false });
+  nodes['school-email'].value = 'student@westlandhigh.school.nz';
+  nodes['student-uid'].value = 'student-a';
+  const requests = [];
+  let confirmation;
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-identity.js'), 'utf8');
+  vm.runInNewContext(script, {
+    document: { getElementById: (id) => nodes[id] },
+    window: { confirm: (message) => { confirmation = message; return true; } },
+    fetch: async (url, options) => {
+      requests.push({ url, body: JSON.parse(options.body) });
+      return { ok: true, json: async () => url.endsWith('-review') ? {
+        schoolAccount: { id: 'core-id', email: 'student@westlandhigh.school.nz', displayName: 'Student',
+          isActive: true, hasStudentRole: true },
+        kamarStudent: { status: 'matched', studentId: '123', firstName: 'Test',
+          lastName: 'Student', email: 'student@westlandhigh.school.nz' },
+        student: { uid: 'student-a', name: 'Student', email: null, role: 'student', isActive: true },
+        links: { coreUserId: 'core-id', schoolLink: null, studentLink: null }, reviewToken: 'token'
+      } : { link: { active: true } } };
+    }
+  });
+  await nodes['student-identity-form'].handlers.submit({ preventDefault() {} });
+  assert.equal(nodes['identity-actions'].hidden, false);
+  assert.equal(nodes['identity-approve'].disabled, true);
+  nodes['identity-verified'].checked = true;
+  nodes['identity-verified'].handlers.change();
+  assert.equal(nodes['identity-approve'].disabled, false);
+  await nodes['identity-approve'].handlers.click();
+  assert.match(confirmation, /Approve the live link/);
+  assert.equal(requests[1].url, '/international-school/student-identity-change');
+  assert.equal(requests[1].body.identityVerified, true);
+  assert.equal(requests[1].body.action, 'approve');
+  assert.match(nodes['identity-status'].textContent, /Live identity link updated and audited/);
 });
 
 test('student identity links enforce one-to-one mappings and atomically audit changes', async () => {
