@@ -3,6 +3,7 @@
 (() => {
   const form = document.getElementById('link-review-form');
   const live = form.dataset.live === 'true';
+  const postgres = form.dataset.postgres === 'true';
   const parentInput = document.getElementById('parent-uid');
   const studentInput = document.getElementById('student-uid');
   const status = document.getElementById('link-status');
@@ -92,7 +93,7 @@
         : 'No historical user record.');
       text('review-student', data.student
         ? `Name: ${shown(data.student.name)}; email: ${shown(data.student.email)}; role: ${shown(data.student.role)}; active: ${yesNo(data.student.isActive)}`
-        : 'No historical student record found.');
+        : postgres ? 'No International student profile found.' : 'No historical student record found.');
       text('review-link', data.currentLink
         ? `${data.currentLink.active ? 'Active' : 'Inactive'}; student UIDs: ${data.currentLink.studentIds.join(', ') || '(none)'}`
         : 'No existing link.');

@@ -10,6 +10,8 @@
 #reports-list article, #parent-report-list article, #students-list article { overflow-wrap: anywhere; background: #fff; border: 1px solid #bfc9c3; border-radius: .75rem; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 #reports-list article + article, #parent-report-list article + article, #students-list article + article { margin-top: 1rem; }
 #reports-list h2, #reports-list h3, #parent-report-list h3, #students-list h2 { font-weight: 700; color: #003527; }
+#profile-timetable { overflow-x: auto; }
+#profile-timetable th, #profile-timetable td { border: 1px solid #bfc9c3; padding: .5rem; text-align: left; }
 #reports-list pre, #parent-report-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 #content-list article, #audience-content-list article { overflow-wrap: anywhere; background: white; border: 1px solid #bfc9c3; border-radius: .75rem; padding: 1.5rem; }
 #content-list pre, #audience-content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }

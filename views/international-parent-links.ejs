@@ -9,12 +9,12 @@
 
 <section class="panel">
   <h2>Find the exact accounts</h2>
-  <p>Enter the Firebase parent UID and the original student UID. No matches are suggested.
-    Historical student details are not proof of a relationship. Verify the relationship independently before approving.</p>
-  <form id="link-review-form" data-live="<%= live ? 'true' : 'false' %>">
+  <p>Enter the Firebase parent UID and the <%= studentIdsInPostgres ? 'International profile ID' : 'original student UID' %>. No matches are suggested.
+    Student details are not proof of a relationship. Verify the relationship independently before approving.</p>
+  <form id="link-review-form" data-live="<%= live ? 'true' : 'false' %>" data-postgres="<%= studentIdsInPostgres ? 'true' : 'false' %>">
     <p><label for="parent-uid">Parent Firebase UID</label><br>
       <input id="parent-uid" name="parentUid" type="text" maxlength="128" autocomplete="off" required></p>
-    <p><label for="student-uid">Original student Firebase UID</label><br>
+    <p><label for="student-uid"><%= studentIdsInPostgres ? 'International profile ID' : 'Original student Firebase UID' %></label><br>
       <input id="student-uid" name="studentUid" type="text" maxlength="128" autocomplete="off" required></p>
     <button class="button button-primary" type="submit">Review these accounts</button>
   </form>
@@ -27,7 +27,7 @@
   <p><strong>Parent account:</strong> <span id="review-parent"></span></p>
   <p><strong>Parent historical record:</strong> <span id="review-parent-record"></span></p>
   <p><strong>Student UID:</strong> <span id="review-student-uid"></span></p>
-  <p><strong>Student historical record:</strong> <span id="review-student"></span></p>
+  <p><strong>Student record:</strong> <span id="review-student"></span></p>
   <p><strong>Current link:</strong> <span id="review-link"></span></p>
   <p id="link-actions-note"></p>
   <div id="link-actions" hidden>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= profile ? 'Student profile' : 'Student Management' %> | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+</head>
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col">
+  <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant gap-2">
+    <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Student App</span>
+    <a href="<%= profile ? studentsUrl : '/international/dashboard' %>">
+      <%= profile ? 'Back to students' : 'Back to Dashboard' %>
+    </a>
+  </header>
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12" id="international-profiles" data-profile="<%= profile ? 'true' : 'false' %>">
+    <% if (!profile) { %>
+    <h1 class="font-headline-md text-2xl md:text-3xl font-bold text-primary">Student Management</h1>
+    <p>Search KAMAR to add international students, then open a student to view their profile.</p>
+    <form id="kamar-search-form" class="my-6">
+      <label for="kamar-search">Find a KAMAR student</label>
+      <input id="kamar-search" type="search" minlength="2" maxlength="100" required>
+      <button class="international-control" type="submit">Search KAMAR</button>
+    </form>
+    <div id="kamar-results" class="space-y-4"></div>
+    <div class="my-6">
+      <label for="student-filter">Filter international students</label>
+      <input id="student-filter" type="search" autocomplete="off">
+    </div>
+    <div id="students-list" class="space-y-4"></div>
+    <% } else { %>
+    <h1 id="profile-name" class="font-headline-md text-2xl md:text-3xl font-bold text-primary">Student profile</h1>
+    <div id="profile-details" hidden>
+      <p id="profile-school-email"></p>
+      <p id="profile-kamar-id"></p>
+      <p id="profile-international-id"></p>
+      <p id="profile-refreshed"></p>
+      <p id="profile-school-account"></p>
+      <div id="school-account-link" hidden>
+        <p><label><input id="school-account-verified" type="checkbox">
+          I have independently verified that this is the student's school account.</label></p>
+        <button id="link-school-account" class="international-control" type="button">Link school account</button>
+      </div>
+      <p id="profile-legacy"></p>
+      <div id="legacy-link-section" hidden>
+        <form id="legacy-search-form">
+          <label for="legacy-search">Find a historical International record</label>
+          <input id="legacy-search" type="search" minlength="2" maxlength="100" required>
+          <button class="international-control" type="submit">Search history</button>
+        </form>
+        <p><label><input id="legacy-verified" type="checkbox">
+          I have independently verified the selected historical record belongs to this student.</label></p>
+        <div id="legacy-results"></div>
+      </div>
+      <form id="personal-email-form" class="my-6">
+        <label for="personal-email">Personal email</label>
+        <input id="personal-email" type="email" maxlength="254" autocomplete="off">
+        <button class="international-control" type="submit">Save email</button>
+      </form>
+      <button id="refresh-kamar" class="international-control" type="button">Refresh from KAMAR</button>
+      <h2 class="font-bold text-primary mt-6">Timetable</h2>
+      <div id="profile-timetable"></div>
+      <h2 class="font-bold text-primary mt-6">Monthly reports</h2>
+      <div id="profile-reports"></div>
+    </div>
+    <% } %>
+    <p id="profiles-status" role="status" aria-live="polite" class="my-4"></p>
+  </main>
+  <footer class="w-full py-6 text-center text-xs text-on-surface-variant">International Student App</footer>
+  <script src="/international-school/profiles.js" defer></script>
+</body>
+</html>

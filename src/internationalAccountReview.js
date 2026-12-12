@@ -15,6 +15,12 @@ const { readAccountReviewQueue, changeAccountReview, readStudentRecord, readStud
   changeInternationalContent } = require('./internationalParent');
 const { readStudentIdentityReview } = require('./internationalStudentIdentity');
 const { registerContentReviewRoutes, registerParentLinkRoutes, requireParentLinkAdmin } = require('./internationalSchool');
+const { createInternationalPool, requireCutover } = require('./internationalDatabase');
+const { createInternationalReportingService } = require('./internationalReporting');
+const { createInternationalParentLinkService } = require('./internationalParentLinks');
+const { createInternationalStudentsStore } = require('./internationalStudentsStore');
+const { createInternationalContentStore } = require('./internationalContentStore');
+const { createInternationalAccountReviewStore } = require('./internationalAccountReviewStore');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
@@ -57,54 +63,113 @@ function createLiveAccountReviewService(env) {
       env.GCP_SERVICE_ACCOUNT_EMAIL !== 'international-account-review@whsinternational.iam.gserviceaccount.com') {
     throw new Error('International account review is not configured.');
   }
+  const postgresReports = env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true';
+  const postgresContent = env.INTERNATIONAL_POSTGRES_CONTENT_ENABLED === 'true';
+  if (postgresReports !== postgresContent ||
+      (postgresReports && env.INTERNATIONAL_POSTGRES_PROFILES_ENABLED !== 'true')) {
+    throw new Error('International PostgreSQL cutover flags must be enabled together.');
+  }
   const name = 'international-account-review-live';
   const app = getApps().find((item) => item.name === name)
     || initializeApp({ credential: applicationDefault(), projectId: 'whsinternational' }, name);
+  let reporting, database, parentLinks, studentsStore, contentStore, accountStore;
+  const getDatabase = () => {
+    if (!database) database = requireCutover(createInternationalPool(env));
+    return database;
+  };
+  const getReporting = () => {
+    if (!reporting) reporting = createInternationalReportingService(getDatabase());
+    return reporting;
+  };
+  const getParentLinks = () => {
+    if (!parentLinks) parentLinks = createInternationalParentLinkService(getDatabase(), getAuth(app));
+    return parentLinks;
+  };
+  const getStudents = () => {
+    if (!studentsStore) studentsStore = createInternationalStudentsStore(getDatabase(), getReporting());
+    return studentsStore;
+  };
+  const getContent = () => {
+    if (!contentStore) contentStore = createInternationalContentStore(getDatabase());
+    return contentStore;
+  };
+  const getAccountStore = () => {
+    if (!accountStore) accountStore = createInternationalAccountReviewStore(getDatabase(), getAuth(app));
+    return accountStore;
+  };
   return {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
     parentViewAccountByEmail: (email) => getAuth(app).getUserByEmail(email),
     parentViewAccount: (uid) => getAuth(app).getUser(uid),
-    auditParentView: (actorId, parentUid, action, studentUid = null) =>
-      getFirestore(app).collection('international_parent_view_audit').doc().create({
+    auditParentView: (actorId, parentUid, action, studentUid = null) => postgresReports
+      ? getDatabase().query(`INSERT INTO international_reporting_audit(actor_id,action,student_id,details)
+          VALUES ($1,$2,$3,$4)`, [actorId, 'parent-view:' + action, studentUid, JSON.stringify({ parentUid })])
+      : getFirestore(app).collection('international_parent_view_audit').doc().create({
         actorId, parentUid, studentUid, action, createdAt: FieldValue.serverTimestamp()
       }),
-    auditStudentView: (actorId, studentUid, action) =>
-      getFirestore(app).collection('international_student_view_audit').doc().create({
+    auditStudentView: (actorId, studentUid, action) => postgresReports
+      ? getDatabase().query(`INSERT INTO international_reporting_audit(actor_id,action,student_id)
+          VALUES ($1,$2,$3)`, [actorId, 'student-view:' + action, studentUid])
+      : getFirestore(app).collection('international_student_view_audit').doc().create({
         actorId, studentUid, action, createdAt: FieldValue.serverTimestamp()
       }),
-    parentViewCandidates: (studentUid) => parentViewCandidates(getFirestore(app), getAuth(app), studentUid),
+    parentViewCandidates: (studentUid) => postgresReports
+      ? getParentLinks().parentViewCandidates(studentUid) : parentViewCandidates(getFirestore(app), getAuth(app), studentUid),
     parentViewLinked: async (uid, studentUid) => {
+      if (postgresReports) return getParentLinks().parentViewLinked(uid, studentUid);
       const link = await getFirestore(app).collection('international_parent_links').doc(uid).get();
       const data = link.exists ? link.data() : null;
       return data?.active === true && Array.isArray(data.studentIds) && data.studentIds.includes(studentUid);
     },
-    reports: (uid, requiredStudentUid) => readParentReports(getFirestore(app), uid, requiredStudentUid),
-    accountReviewQueue: () => readAccountReviewQueue(getAuth(app), getFirestore(app)),
+    reports: (uid, requiredStudentUid) => postgresReports
+      ? getReporting().parentReports(uid, requiredStudentUid)
+      : readParentReports(getFirestore(app), uid, requiredStudentUid),
+    accountReviewQueue: () => postgresReports
+      ? getAccountStore().accountReviewQueue() : readAccountReviewQueue(getAuth(app), getFirestore(app)),
     changeAccountReview: (uid, decision, revision, actorId) =>
-      changeAccountReview(getFirestore(app), uid, decision, revision, actorId),
-    studentRecord: (uid) => readStudentRecord(getFirestore(app), uid),
-    studentIdentityLinks: (coreUserId, uid) => readStudentIdentityLinks(getFirestore(app), coreUserId, uid),
-    staffReports: () => readStaffReports(getFirestore(app)),
-    students: () => readInternationalStudents(getFirestore(app)),
-    studentPreview: (uid) => readStudentPreviewRecord(getFirestore(app), uid),
-    reportingTracker: () => readReportingTracker(getFirestore(app)),
-    content: (kind) => readInternationalContent(getFirestore(app), kind),
-    sharedContent: (kind, language) => readSharedContent(getFirestore(app), kind, language),
-    changeContent: (kind, change, actorId) => changeInternationalContent(getFirestore(app), kind, change, actorId),
-    parentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'parent', uid, kind, language),
-    studentContent: (uid, kind, language) => readAudienceContent(getFirestore(app), 'student', uid, kind, language),
-    audienceAccess: (audience, uid) => readAudienceAccess(getFirestore(app), audience, uid),
-    reportingPeriod: () => readReportingPeriod(getFirestore(app)),
+      postgresReports ? getAccountStore().changeAccountReview(uid, decision, revision, actorId)
+        : changeAccountReview(getFirestore(app), uid, decision, revision, actorId),
+    studentRecord: (uid) => postgresReports ? getStudents().studentRecord(uid) : readStudentRecord(getFirestore(app), uid),
+    studentIdentityLinks: (coreUserId, uid) => {
+      if (postgresReports) throw new Error('Use International student profiles to manage school account links.');
+      return readStudentIdentityLinks(getFirestore(app), coreUserId, uid);
+    },
+    staffReports: () => postgresReports ? getReporting().staffReports() : readStaffReports(getFirestore(app)),
+    students: () => postgresReports ? getStudents().students() : readInternationalStudents(getFirestore(app)),
+    studentPreview: (uid) => postgresReports ? getStudents().studentPreview(uid) : readStudentPreviewRecord(getFirestore(app), uid),
+    reportingTracker: () => postgresReports ? getReporting().reportingTracker() : readReportingTracker(getFirestore(app)),
+    content: (kind) => postgresContent ? getContent().content(kind) : readInternationalContent(getFirestore(app), kind),
+    sharedContent: (kind, language) => postgresContent
+      ? getContent().sharedContent(kind, language) : readSharedContent(getFirestore(app), kind, language),
+    changeContent: (kind, change, actorId) => postgresContent
+      ? getContent().changeContent(kind, change, actorId) : changeInternationalContent(getFirestore(app), kind, change, actorId),
+    parentContent: (uid, kind, language) => postgresContent
+      ? getContent().audienceContent('parent', uid, kind, language)
+      : readAudienceContent(getFirestore(app), 'parent', uid, kind, language),
+    studentContent: (uid, kind, language) => postgresContent
+      ? getContent().audienceContent('student', uid, kind, language)
+      : readAudienceContent(getFirestore(app), 'student', uid, kind, language),
+    audienceAccess: (audience, uid) => postgresContent
+      ? getContent().audienceAccess(audience, uid) : readAudienceAccess(getFirestore(app), audience, uid),
+    reportingPeriod: () => postgresReports ? getReporting().reportingPeriod() : readReportingPeriod(getFirestore(app)),
     changeReportingPeriod: (action, period, revision, actorId) =>
-      changeReportingPeriod(getFirestore(app), action, period, revision, actorId),
-    reviewParentLink: (parentUid, studentUid) => reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid),
+      postgresReports ? getReporting().changeReportingPeriod(action, period, revision, actorId)
+        : changeReportingPeriod(getFirestore(app), action, period, revision, actorId),
+    reviewParentLink: (parentUid, studentUid) => postgresReports
+      ? getParentLinks().reviewParentLink(parentUid, studentUid)
+      : reviewParentLink(getAuth(app), getFirestore(app), parentUid, studentUid),
     changeParentLink: (review, action, actorId, auditId) =>
-      changeParentLink(getAuth(app), getFirestore(app), review, action, actorId, auditId),
-    studentReports: (coreUserId) => readOwnStudentReports(getFirestore(app), coreUserId),
+      postgresReports ? getParentLinks().changeParentLink(review, action, actorId, auditId)
+        : changeParentLink(getAuth(app), getFirestore(app), review, action, actorId, auditId),
+    studentReports: (coreUserId) => postgresReports
+      ? getReporting().studentReports(coreUserId) : readOwnStudentReports(getFirestore(app), coreUserId),
     submitStudentReport: (coreUserId, period, report) =>
-      submitOwnStudentReport(getFirestore(app), coreUserId, period, report),
-    changeStudentIdentityLink: (review, action, actorId, auditId) =>
-      changeStudentIdentityLink(getFirestore(app), review, action, actorId, auditId)
+      postgresReports ? getReporting().submitStudentReport(coreUserId, period, report)
+        : submitOwnStudentReport(getFirestore(app), coreUserId, period, report),
+    changeStudentIdentityLink: (review, action, actorId, auditId) => {
+      if (postgresReports) throw new Error('Use International student profiles to manage school account links.');
+      return changeStudentIdentityLink(getFirestore(app), review, action, actorId, auditId);
+    }
   };
 }
 
@@ -137,6 +202,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' ? next() : next('route');
   const liveIdentityOnly = (req, res, next) =>
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+    env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED !== 'true' &&
     env.INTERNATIONAL_STUDENT_IDENTITY_REVIEW_LIVE_ENABLED === 'true' ? next() : next('route');
   const liveStaffOnly = (req, res, next) =>
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
@@ -169,7 +235,9 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       if (!firebase) firebase = createLiveAccountReviewService(env);
       return firebase;
     },
-    sessionKey: 'internationalLiveLinkReview', live: true, middleware: [liveParentLinkOnly, guard, requireParentLinkAdmin]
+    sessionKey: 'internationalLiveLinkReview', live: true,
+    studentIdsInPostgres: () => env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true',
+    middleware: [liveParentLinkOnly, guard, requireParentLinkAdmin]
   });
   const canRevoke = () => env.INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED === 'true';
   const canApprove = () => canRevoke() && env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED === 'true';

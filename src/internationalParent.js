@@ -241,63 +241,69 @@ function validContentChange(kind, change) {
     (validDate(change.end) && change.end >= change.start));
 }
 
+function applyInternationalContentChange(kind, change, sourceEntries) {
+  const newId = crypto.randomUUID();
+  const entries = [...sourceEntries];
+  const index = change.action === 'add' ? -1 : entries.findIndex((entry) => entry.id === change.id);
+  if (change.action !== 'add' && index < 0) throw linkConflict();
+  let id = change.id;
+  if (change.action === 'add' || change.action === 'edit') {
+    const previous = index < 0 ? null : entries[index];
+    id = previous ? previous.id : newId;
+    const entry = { ...previous, id, title: change.title.trim(), text: change.text.trim() };
+    if (kind === 'calendar') {
+      entry.start = change.start;
+      entry.end = change.end || null;
+    }
+    if (previous && contentSourceDigest(previous) !== contentSourceDigest(entry)) {
+      entry.translationsStale = true;
+      if (previous.translationReviewApprovals) entry.translationReviewApprovals = {};
+      if (previous.translationReviewDrafts) {
+        entry.translationReviewDrafts = Object.fromEntries(Object.entries(previous.translationReviewDrafts)
+          .map(([language, draft]) => [language, { ...draft, sourceChanged: true }]));
+      }
+    }
+    if (!previous) entry.translations = {};
+    if (previous) entries[index] = entry;
+    else entries.push(entry);
+  } else if (change.action === 'translation-draft') {
+    const entry = entries[index];
+    entries[index] = { ...entry, translationReviewDrafts: {
+      ...entry.translationReviewDrafts,
+      [change.language]: { title: change.title.trim(), text: change.text.trim(), sourceDigest: contentSourceDigest(entry) }
+    } };
+  } else if (change.action === 'translation-approve') {
+    const entry = entries[index];
+    const draft = entry.translationReviewDrafts?.[change.language];
+    if (!draft || draft.sourceChanged === true || draft.sourceDigest !== contentSourceDigest(entry)) throw linkConflict();
+    const drafts = { ...entry.translationReviewDrafts };
+    delete drafts[change.language];
+    entries[index] = { ...entry,
+      translations: { ...entry.translations, [change.language]: { title: draft.title, text: draft.text } },
+      translationReviewDrafts: drafts,
+      translationReviewApprovals: { ...entry.translationReviewApprovals, [change.language]: contentApprovalDigest(entry, draft) }
+    };
+  } else if (change.action === 'delete') {
+    entries.splice(index, 1);
+  } else {
+    const target = index + (change.action === 'up' ? -1 : 1);
+    if (target < 0 || target >= entries.length) throw linkConflict();
+    [entries[index], entries[target]] = [entries[target], entries[index]];
+  }
+  return { entries, id };
+}
+
 async function changeInternationalContent(db, kind, change, actorId) {
   if (!validContentChange(kind, change)) throw new Error('Invalid International content change.');
   const definition = internationalContentDefinition(kind);
   const ref = db.collection('app_content').doc(definition.document);
   const auditRef = db.collection('international_content_audit').doc();
-  const newId = crypto.randomUUID();
   await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
     const state = internationalContentState(snapshot, kind);
     if (state.revision !== change.revision) throw linkConflict();
-    const entries = snapshot.exists ? [...snapshot.data()[definition.field]] : [];
-    const index = change.action === 'add' ? -1 : entries.findIndex((entry) => entry.id === change.id);
-    if (change.action !== 'add' && index < 0) throw linkConflict();
-    let id = change.id;
-    if (change.action === 'add' || change.action === 'edit') {
-      const previous = index < 0 ? null : entries[index];
-      id = previous ? previous.id : newId;
-      const entry = { ...previous, id, title: change.title.trim(), text: change.text.trim() };
-      if (kind === 'calendar') {
-        entry.start = change.start;
-        entry.end = change.end || null;
-      }
-      if (previous && contentSourceDigest(previous) !== contentSourceDigest(entry)) {
-        entry.translationsStale = true;
-        if (previous.translationReviewApprovals) entry.translationReviewApprovals = {};
-        if (previous.translationReviewDrafts) {
-          entry.translationReviewDrafts = Object.fromEntries(Object.entries(previous.translationReviewDrafts)
-            .map(([language, draft]) => [language, { ...draft, sourceChanged: true }]));
-        }
-      }
-      if (!previous) entry.translations = {};
-      if (previous) entries[index] = entry;
-      else entries.push(entry);
-    } else if (change.action === 'translation-draft') {
-      const entry = entries[index];
-      entries[index] = { ...entry, translationReviewDrafts: {
-        ...entry.translationReviewDrafts,
-        [change.language]: { title: change.title.trim(), text: change.text.trim(), sourceDigest: contentSourceDigest(entry) }
-      } };
-    } else if (change.action === 'translation-approve') {
-      const entry = entries[index];
-      const draft = entry.translationReviewDrafts?.[change.language];
-      if (!draft || draft.sourceChanged === true || draft.sourceDigest !== contentSourceDigest(entry)) throw linkConflict();
-      const drafts = { ...entry.translationReviewDrafts };
-      delete drafts[change.language];
-      entries[index] = { ...entry,
-        translations: { ...entry.translations, [change.language]: { title: draft.title, text: draft.text } },
-        translationReviewDrafts: drafts,
-        translationReviewApprovals: { ...entry.translationReviewApprovals, [change.language]: contentApprovalDigest(entry, draft) }
-      };
-    } else if (change.action === 'delete') {
-      entries.splice(index, 1);
-    } else {
-      const target = index + (change.action === 'up' ? -1 : 1);
-      if (target < 0 || target >= entries.length) throw linkConflict();
-      [entries[index], entries[target]] = [entries[target], entries[index]];
-    }
+    const { entries, id } = applyInternationalContentChange(kind, change,
+      snapshot.exists ? snapshot.data()[definition.field] : []);
     transaction.set(ref, { [definition.field]: entries }, { merge: true });
     const audit = {
       actorId, kind, action: change.action, entryId: id, confirmed: true,
@@ -936,4 +942,4 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
   return router;
 }
 
-module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, internationalParentLiveWebAvailable, parentPagePolicy, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readSharedContent, readAudienceAccess, validAudienceContentRequest, internationalSharedContentAvailable, sendSharedInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readInternationalStudents, readStudentPreviewRecord, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, internationalParentLiveWebAvailable, parentPagePolicy, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readSharedContent, readAudienceAccess, validAudienceContentRequest, internationalSharedContentAvailable, sendSharedInternationalContent, changeInternationalContent, validContentChange, internationalContentState, projectAudienceContent, applyInternationalContentChange, readStudentRecord, readInternationalStudents, readStudentPreviewRecord, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

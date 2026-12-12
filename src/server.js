@@ -52,6 +52,7 @@ const { createLiveAccountReviewRouter, createLiveAccountReviewService, canReview
 const { createInternationalStudentRouter } = require('./internationalStudent');
 const { createInternationalParentViewRouter } = require('./internationalParentView');
 const { createInternationalStudentViewRouter } = require('./internationalStudentView');
+const { createInternationalProfilesRouter } = require('./internationalProfiles');
 const { createTeacherPlannerMcpRouter } = require('./teacherPlannerMcp');
 const { createStudentTrackerMcpRouter } = require('./studentTrackerMcp');
 const { createTechnologyHubMcpRouter } = require('./technologyHubMcp');
@@ -113,7 +114,7 @@ app.get('/international-home.css', (req, res) => res.sendFile(path.join(__dirnam
 app.use('/international-parent',
   createInternationalParentRouter({ live: true, liveServiceFactory: createLiveAccountReviewService }),
   createInternationalParentRouter());
-app.use('/international-school', createLiveAccountReviewRouter(), createInternationalSchoolRouter());
+app.use('/international-school', createInternationalProfilesRouter(), createLiveAccountReviewRouter(), createInternationalSchoolRouter());
 app.use('/international-student', createInternationalStudentRouter());
 app.use('/international-parent-view', createInternationalParentViewRouter());
 app.use('/international-student-view', createInternationalStudentViewRouter());
