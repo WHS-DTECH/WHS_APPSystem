@@ -4753,18 +4753,22 @@ the teacher must independently verify each relationship. These flags do not
 enable parent sign-in or parent report access. No live parent links have been
 created or changed as part of this preparation.
 
-Live parent sign-in and submitted-report access are prepared but remain off.
+Live parent sign-in and submitted-report access are enabled by approved
+production configuration.
 `INTERNATIONAL_PARENT_API_LIVE_ENABLED` independently gates the live bearer
 API and requires `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED`. The sign-in page
 also requires `INTERNATIONAL_PARENT_WEB_LIVE_ENABLED` and
 `INTERNATIONAL_FIREBASE_LIVE_WEB_API_KEY`. Its key fingerprint is pinned to
-the configuration found in the original International web service; confirm
-that configuration is still current before activation. Test flags and keys
+the configuration found in the original International web service, which was
+confirmed against the live Firebase web app before activation. Test flags and keys
 cannot activate the live API. Tokens are verified with revocation checks;
 only verified external accounts with a staff-approved active link can read
 submitted reports. Parent sign-in includes a user-initiated password reset
 option, but no password was reset in preparing it. The live parent API and web
-flags require explicit approval before enabling; credential remediation,
+flags required explicit approval before enabling. After deployment, the parent
+sign-in page initialized, its web configuration returned HTTP 200, unsigned
+report requests returned HTTP 401, and the health check returned HTTP 200.
+No actual parent sign-in or report access was tested. Credential remediation,
 effective permissions, family-link review and real end-to-end testing remain
 outstanding. Live audience content remains disabled.
 
