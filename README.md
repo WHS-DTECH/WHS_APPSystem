@@ -4373,10 +4373,11 @@ test-project Firestore permissions. On staging, an ADMIN session saved a
 fictional French draft for one Information item; the page displayed the draft
 and continued to show the existing translation as unreviewed. The test
 Firestore audit listing showed a confirmed French `translation-draft` entry,
-but no `translation-approve` entry when checked. Approval has not been
-verified on staging. Automatic
-translation and parent/student content access are not implemented. All flags
-default off and the project guard prevents live use.
+followed by a confirmed `translation-approve` entry for the same item. After
+approval, the page displayed the new French translation as reviewed. This
+checks one fictional Information item and does not establish production
+readiness. Automatic translation and parent/student content access are not
+implemented. All flags default off and the project guard prevents live use.
 
 On 12 December 2026, an isolated staging ADMIN session tested synthetic
 Information, Activities and Calendar entries against test Firestore. Content
@@ -4384,8 +4385,8 @@ creation, editing, Information ordering and deletion were checked, including
 the corresponding audit records. A fictional French translation was seeded
 directly in test Firestore; after a simulated fresh baseline, an English edit
 preserved it and marked it stale. An edit using the previous document version
-was rejected. This did not test automatic translation, translation approval,
-or all staff roles. The temporary test credential, elevated Firestore role,
+was rejected. This did not test automatic translation or all staff roles.
+The temporary test credential, elevated Firestore role,
 staging settings and synthetic content remain pending separately approved cleanup.
 
 The experimental `/international-school/reports` endpoint is also disabled by
