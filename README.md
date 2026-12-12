@@ -4307,9 +4307,28 @@ test project.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
-before publication. First assess whether it can run safely within the existing
-Render service's memory limits. This workflow is not implemented or validated;
-do not send page content to the original external translation service.
+before publication. This workflow is not implemented or validated; do not send
+page content to the original external translation service.
+
+On 12 December 2026, a local Windows benchmark used Transformers.js 4.3.2 and
+the q8 ONNX conversion `Xenova/m2m100_418M` to translate one fictional sentence
+into French, Japanese and Arabic. Node 22.14.0 used one ONNX thread: model
+loading, including downloading, took 222 seconds; the three translations took
+1.5-1.8 seconds each. Process RSS was 1,086 MiB after loading and peaked at
+1,614 MiB during the translations. The encoder and merged decoder files totalled
+632 MB. The upstream [M2M100 model card](https://huggingface.co/facebook/m2m100_418M)
+lists an MIT licence and covers the configured languages; the
+[conversion card](https://huggingface.co/Xenova/m2m100_418M) identifies its base
+model but does not state a licence. Confirm conversion provenance and licensing
+before deployment. The small synthetic sample does not establish translation
+quality or cover all languages.
+
+This Windows result is not a Render benchmark. It substantially exceeds the
+staging free instance's 512 MB memory limit and leaves uncertain headroom on
+the production 2 GB service shared with the rest of the app. Do not deploy this
+model into either service without representative platform-specific resource
+tests and a safe resource plan. A smaller model or separately sized private
+worker may be needed; staff review must precede publication.
 
 For isolated test-project use, `INTERNATIONAL_CONTENT_REVIEW_ENABLED=true`
 and `INTERNATIONAL_SCHOOL_API_ENABLED=true` enable the staff page
