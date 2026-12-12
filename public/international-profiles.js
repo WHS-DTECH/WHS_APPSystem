@@ -99,6 +99,52 @@
   const profileUrl = endpoint + '/' + encodeURIComponent(id);
   const details = document.getElementById('profile-details');
   const email = document.getElementById('personal-email');
+  async function linkHistoricalRecord(uid) {
+    const result = await request(profileUrl + '/legacy', {
+      legacyUid: uid, confirmed: true, identityVerified: true
+    });
+    try { await loadProfile(); }
+    catch { throw new Error('Record linked, but the profile could not refresh. Reload the page.'); }
+    status.textContent = `Historical record linked: ${result.reports} report(s), ${result.parents} parent link(s).`;
+  }
+  async function loadSuggestions() {
+    const results = document.getElementById('legacy-suggestions');
+    results.textContent = 'Loading possible historical records...';
+    const data = await request(profileUrl + '/legacy-suggestions');
+    results.replaceChildren();
+    if (!data.students.length) {
+      results.textContent = 'No matching historical records found. You can search below.';
+      return;
+    }
+    for (const student of data.students) {
+      const row = document.createElement('p');
+      const label = document.createElement('label');
+      const text = `${student.name || 'Name not recorded'} - ${student.email || 'Email not recorded'} - ${student.uid} - ${student.active === true ? 'Active' : student.active === false ? 'Inactive' : 'Status unknown'}`;
+      if (student.link_status !== 'unlinked') {
+        label.textContent = `${text} - ${student.link_status === 'this-student' ? 'Already linked to this student' : 'Already linked to another student'}`;
+        row.append(label);
+      } else {
+        const verified = document.createElement('input');
+        const button = document.createElement('button');
+        verified.type = 'checkbox';
+        label.append(verified, document.createTextNode(` I verified this record belongs to this student: ${text}`));
+        button.type = 'button';
+        button.className = 'international-control';
+        button.textContent = 'Link record';
+        button.addEventListener('click', async () => {
+          if (!verified.checked) {
+            status.textContent = 'Verify this historical identity before linking it.';
+            return;
+          }
+          button.disabled = true;
+          try { await linkHistoricalRecord(student.uid); }
+          catch (error) { button.disabled = false; showError(error); }
+        });
+        row.append(label, document.createTextNode(' '), button);
+      }
+      results.append(row);
+    }
+  }
   function renderTimetable(timetable) {
     const container = document.getElementById('profile-timetable');
     container.replaceChildren();
@@ -146,6 +192,7 @@
       ? `${student.legacy_uids.length} historical International record(s) linked.`
       : 'No historical International record linked.';
     document.getElementById('legacy-link-section').hidden = false;
+    document.getElementById('legacy-suggestions-section').hidden = !student.core_user_id;
     email.value = student.personal_email || '';
     renderTimetable(student.timetable);
     const reportList = document.getElementById('profile-reports');
@@ -162,11 +209,16 @@
     if (!reports.length) reportList.textContent = 'No reports recorded.';
     details.hidden = false;
     status.textContent = '';
+    if (student.core_user_id) await loadSuggestions();
   }
   document.getElementById('personal-email-form').addEventListener('submit', async event => {
     event.preventDefault();
     try {
       await request(profileUrl + '/personal-email', { personalEmail: email.value });
+      if (!document.getElementById('legacy-suggestions-section').hidden) {
+        try { await loadSuggestions(); }
+        catch { throw new Error('Email saved, but suggestions could not refresh. Reload the page.'); }
+      }
       status.textContent = 'Personal email saved.';
     } catch (error) { showError(error); }
   });
@@ -179,7 +231,8 @@
     button.disabled = true;
     try {
       await request(profileUrl + '/school-account', { confirmed: true, identityVerified: true });
-      await loadProfile();
+      try { await loadProfile(); }
+      catch { throw new Error('School account linked, but the profile could not refresh. Reload the page.'); }
       status.textContent = 'School account linked.';
     } catch (error) { showError(error); }
     finally { button.disabled = false; }
@@ -208,13 +261,9 @@
           if (!window.confirm('Link this historical record and its reports and active parent links to this student?')) return;
           button.disabled = true;
           try {
-            const result = await request(profileUrl + '/legacy', {
-              legacyUid: student.uid, confirmed: true, identityVerified: true
-            });
-            await loadProfile();
+            await linkHistoricalRecord(student.uid);
             document.getElementById('legacy-verified').checked = false;
             results.replaceChildren();
-            status.textContent = `Historical record linked: ${result.reports} report(s), ${result.parents} parent link(s).`;
           } catch (error) {
             button.disabled = false;
             showError(error);

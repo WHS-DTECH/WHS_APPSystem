@@ -4358,6 +4358,10 @@ International Lead Teachers and International Teachers can select students
 from KAMAR, review profiles, and explicitly link verified school accounts and
 historical identities. Linking a historical identity copies its reports and
 active parent links into staging; ambiguous identities must not be guessed.
+After a school account is linked, the profile suggests historical records
+with a matching full name or recorded email. Staff must independently verify
+and tick each suggested identity before linking it; manual search remains
+available for records that do not match.
 
 Do not enable `INTERNATIONAL_POSTGRES_REPORTS_ENABLED` or
 `INTERNATIONAL_POSTGRES_CONTENT_ENABLED` during review. Before cutover, stop

@@ -39,6 +39,26 @@ async function kamarStudent(directoryQuery, id) {
   };
 }
 
+async function legacySuggestions(query, student) {
+  const name = student.first_name?.trim() && student.last_name?.trim()
+    ? `${student.first_name} ${student.last_name}`.trim().replace(/\s+/g, ' ').toLowerCase() : null;
+  const emails = [student.school_email, student.personal_email]
+    .filter(email => typeof email === 'string' && email.trim())
+    .map(email => email.trim().toLowerCase());
+  const result = await query(`SELECT d.document_id AS uid,d.payload->>'name' AS name,
+      d.payload->>'email' AS email,d.payload->'isActive' AS active,
+      CASE WHEN l.student_id=$1 THEN 'this-student'
+        WHEN l.student_id IS NOT NULL THEN 'other-student' ELSE 'unlinked' END AS link_status
+    FROM international_legacy_documents d
+    LEFT JOIN international_student_legacy_ids l ON l.legacy_uid=d.document_id
+    WHERE d.collection='users' AND d.payload->>'role'='student'
+      AND (($2::text IS NOT NULL AND
+        regexp_replace(lower(trim(d.payload->>'name')), '[[:space:]]+', ' ', 'g')=$2)
+        OR lower(trim(d.payload->>'email'))=ANY($3::text[]))
+    ORDER BY lower(d.payload->>'name'),d.document_id`, [student.id, name, emails]);
+  return result.rows;
+}
+
 function createInternationalProfilesRouter({
   env = process.env, authorise = authorisedModuleUser, directoryQuery = kamarQuery, dbQuery = coreQuery, pool
 } = {}) {
@@ -179,6 +199,14 @@ function createInternationalProfilesRouter({
     if (!existing.rows.length) throw problem('Student profile not found.', 404);
     res.json({ reports: await createInternationalReportingService(getPool()).staffReports(req.params.id) });
   }));
+  router.get('/profiles/:id/legacy-suggestions', handle(async (req, res) => {
+    if (!uuid(req.params.id)) throw problem('Invalid student profile.', 400);
+    const result = await getPool().query(`SELECT id,first_name,last_name,school_email,personal_email,core_user_id
+      FROM international_students WHERE id=$1`, [req.params.id]);
+    if (!result.rows.length) throw problem('Student profile not found.', 404);
+    if (!result.rows[0].core_user_id) throw problem('Link the school account before reviewing suggested records.');
+    res.json({ students: await legacySuggestions(getPool().query.bind(getPool()), result.rows[0]) });
+  }));
   router.post('/profiles/:id/personal-email', handle(async (req, res) => {
     if (!uuid(req.params.id) || typeof req.body?.personalEmail !== 'string') throw problem('Enter a valid email address.', 400);
     const email = req.body.personalEmail.trim();
@@ -307,4 +335,4 @@ function createInternationalProfilesRouter({
   return router;
 }
 
-module.exports = { createInternationalProfilesRouter, kamarStudent };
+module.exports = { createInternationalProfilesRouter, kamarStudent, legacySuggestions };
