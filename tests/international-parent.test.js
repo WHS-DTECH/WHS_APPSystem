@@ -29,6 +29,56 @@ const parent = { uid: 'parent-1', email: 'parent@example.org', email_verified: t
 const enabled = { INTERNATIONAL_PARENT_API_ENABLED: 'true' };
 const get = (url, token) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 
+test('parent password reset sends only valid external addresses and does not reveal account existence', async () => {
+  const nodes = new Map();
+  const document = { getElementById: (id) => {
+    if (id === 'audience-content') return null;
+    if (!nodes.has(id)) nodes.set(id, {
+      value: '', disabled: false, hidden: false, textContent: '',
+      addEventListener(name, listener) { this[name] = listener; },
+      checkValidity() { return this.value.includes('@'); },
+      replaceChildren() {}
+    });
+    return nodes.get(id);
+  } };
+  let failure;
+  const sent = [];
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-signin.js'), 'utf8')
+    .replace(/import[\s\S]*?from 'https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.0\/firebase-app\.js';/, '')
+    .replace(/import[\s\S]*?from 'https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.0\/firebase-auth\.js';/, '');
+  const context = {
+    document, window: {}, initializeApp: () => ({}), getAuth: () => ({}),
+    setPersistence: async () => {}, inMemoryPersistence: {},
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    sendPasswordResetEmail: async (auth, email) => {
+      sent.push(email);
+      if (failure) throw { code: failure };
+    }
+  };
+  await vm.runInNewContext(`(async () => { ${script} })()`, context);
+  const email = nodes.get('parent-email');
+  const reset = nodes.get('parent-reset-password');
+  const status = nodes.get('parent-status');
+  assert.equal(reset.disabled, false);
+  email.value = 'invalid';
+  await reset.click();
+  assert.match(status.textContent, /valid email/);
+  email.value = 'student@westlandhigh.school.nz';
+  await reset.click();
+  assert.match(status.textContent, /Global Control/);
+  assert.equal(sent.length, 0);
+  email.value = ' parent@example.org ';
+  await reset.click();
+  assert.deepEqual(sent, ['parent@example.org']);
+  const generic = status.textContent;
+  failure = 'auth/user-not-found';
+  await reset.click();
+  assert.equal(status.textContent, generic);
+  failure = 'auth/network-request-failed';
+  await reset.click();
+  assert.match(status.textContent, /could not be completed/);
+});
+
 test('International student overview projects only student identity fields', async () => {
   const docs = [
     { id: 'student-b', exists: true, data: () => ({ name: 'Zoe', role: 'student', isActive: false,

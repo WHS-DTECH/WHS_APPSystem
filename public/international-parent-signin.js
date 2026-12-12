@@ -1,12 +1,13 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import {
   getAuth, setPersistence, inMemoryPersistence, signInWithEmailAndPassword,
-  sendEmailVerification, reload, signOut
+  sendEmailVerification, sendPasswordResetEmail, reload, signOut
 } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 const emailInput = document.getElementById('parent-email');
 const passwordInput = document.getElementById('parent-password');
 const login = document.getElementById('parent-login');
+const resetPassword = document.getElementById('parent-reset-password');
 const signinPanel = document.getElementById('parent-signin');
 const accountPanel = document.getElementById('parent-account');
 const emailDisplay = document.getElementById('parent-email-display');
@@ -32,6 +33,7 @@ const contentViewer = contentPanel ? window.createInternationalContentViewer({
 
 function controls() {
   login.disabled = !auth || busy;
+  resetPassword.disabled = !auth || busy;
   emailInput.disabled = busy || Boolean(user);
   passwordInput.disabled = busy || Boolean(user);
   for (const button of [sendVerification, checkVerification, loadReports, logout]) button.disabled = busy;
@@ -96,6 +98,24 @@ login.addEventListener('click', () => run(async () => {
     ? 'Your email is verified. Load submitted reports when ready.'
     : 'Your email is not verified yet.';
 }, 'Sign-in failed. Check your details or try again later.'));
+
+resetPassword.addEventListener('click', () => run(async () => {
+  const email = emailInput.value.trim();
+  if (!email || !emailInput.checkValidity()) {
+    status.textContent = 'Enter a valid email address.';
+    return;
+  }
+  if (email.toLowerCase().endsWith('@westlandhigh.school.nz')) {
+    status.textContent = 'School accounts must use Global Control.';
+    return;
+  }
+  try {
+    await sendPasswordResetEmail(auth, email);
+  } catch (error) {
+    if (error.code !== 'auth/user-not-found') throw error;
+  }
+  status.textContent = 'If this address has an account, a password reset email will be sent.';
+}, 'The password reset request could not be completed. Please try again later.'));
 
 for (const input of [emailInput, passwordInput]) {
   input.addEventListener('keydown', (event) => {
