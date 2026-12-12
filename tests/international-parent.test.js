@@ -267,7 +267,7 @@ test('parent password reset sends only valid external addresses and does not rev
   assert.match(status.textContent, /valid email/);
   email.value = 'student@westlandhigh.school.nz';
   await reset.click();
-  assert.match(status.textContent, /Global Control/);
+  assert.match(status.textContent, /school Google sign-in/);
   assert.equal(sent.length, 0);
   email.value = ' parent@example.org ';
   await reset.click();
@@ -2604,7 +2604,9 @@ test('live account review is isolated, authorizes every route and remains explic
   try {
     const page = await fetch(`${base}/account-reviews`);
     assert.equal(page.status, 200);
-    assert.doesNotMatch(await page.text(), /Test project only/);
+    const pageHtml = await page.text();
+    assert.doesNotMatch(pageHtml, /Test project only|Global Control/);
+    assert.match(pageHtml, /href="\/international\/dashboard">Back to International dashboard/);
     assert.equal(page.headers.get('cache-control'), 'no-store');
     assert.equal((await fetch(`${base}/account-reviews.js`)).status, 200);
     assert.equal((await fetch(`${base}/account-review-queue`)).status, 200);
@@ -3202,7 +3204,8 @@ test('account review page displays queued details as text and saves a selected d
       return { ok: true };
     }
   });
-  await nodes['load-account-reviews'].handlers.click();
+  await new Promise(setImmediate);
+  assert.equal(requests.filter((entry) => entry.url.endsWith('queue')).length, 1);
   const article = nodes['account-review-list'].children[0];
   assert.equal(article.children[0].textContent, '<Student>');
   const form = article.children[3];
@@ -3213,6 +3216,28 @@ test('account review page displays queued details as text and saves a selected d
   assert.deepEqual(JSON.parse(request.options.body), {
     uid: 'account-a', decision: 'former-student', revision: 'a'.repeat(64), confirmed: true
   });
+});
+
+test('account review queue reports automatic load errors and can be reloaded', async () => {
+  const element = () => ({
+    children: [], handlers: {}, textContent: '', disabled: false,
+    addEventListener(name, callback) { this.handlers[name] = callback; },
+    replaceChildren(...children) { this.children = children; }
+  });
+  const nodes = { 'load-account-reviews': element(), 'account-review-status': element(),
+    'account-review-list': element() };
+  let attempts = 0;
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-account-reviews.js'), 'utf8');
+  vm.runInNewContext(script, {
+    document: { getElementById: (id) => nodes[id] },
+    fetch: async () => (++attempts === 1 ? { ok: false } : { ok: true, json: async () => ({ accounts: [] }) })
+  });
+  await new Promise(setImmediate);
+  assert.match(nodes['account-review-status'].textContent, /unavailable/);
+  assert.equal(nodes['load-account-reviews'].disabled, false);
+  await nodes['load-account-reviews'].handlers.click();
+  assert.equal(attempts, 2);
+  assert.match(nodes['account-review-status'].textContent, /No accounts/);
 });
 
 test('student identity lookup projects only selected historical fields', async () => {

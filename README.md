@@ -4347,6 +4347,7 @@ International Lead Teachers and Teachers. It reads explicitly queued Firebase
 UIDs from `international_account_reviews`, displays the Firebase account and
 selected historical identity fields, and saves the teacher's current student,
 former student, parent or caregiver, other, or needs-further-review decision.
+The review queue loads when the page opens and can be reloaded if needed.
 Each confirmed decision checks the loaded document version and atomically
 records an audit entry in `international_account_review_audit`. Decisions do
 not modify accounts, passwords, links, or reports and do not resolve credential

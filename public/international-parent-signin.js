@@ -103,7 +103,7 @@ login.addEventListener('click', () => run(async () => {
     return;
   }
   if (email.toLowerCase().endsWith('@westlandhigh.school.nz')) {
-    status.textContent = 'School accounts must use Global Control.';
+    status.textContent = 'School accounts must use school Google sign-in.';
     return;
   }
   const password = passwordInput.value;
@@ -184,7 +184,7 @@ resetPassword.addEventListener('click', () => run(async () => {
     return;
   }
   if (email.toLowerCase().endsWith('@westlandhigh.school.nz')) {
-    status.textContent = 'School accounts must use Global Control.';
+    status.textContent = 'School accounts must use school Google sign-in.';
     return;
   }
   try {

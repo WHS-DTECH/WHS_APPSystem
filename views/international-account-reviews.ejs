@@ -5,11 +5,11 @@
   <h1>Accounts for teacher review</h1>
   <p>Review the listed accounts and save a decision for follow-up. Decisions do not change logins, passwords or student links.</p>
   <% if (!live) { %><p>This page does not connect to the live International database.</p><% } %>
-  <p><a href="/">Return to Global Control</a></p>
+  <p><a href="/international/dashboard">Back to International dashboard</a></p>
 </section>
 <section class="panel">
-  <button class="button" type="button" id="load-account-reviews">Load accounts</button>
-  <p id="account-review-status" role="status" aria-live="polite">Load the review queue to begin.</p>
+  <button class="button" type="button" id="load-account-reviews">Reload accounts</button>
+  <p id="account-review-status" role="status" aria-live="polite">Loading account reviews...</p>
   <div id="account-review-list"></div>
 </section>
 <style>
