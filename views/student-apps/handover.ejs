@@ -52,27 +52,13 @@
       <button class="button" type="submit">Put back in Student Apps</button>
     </form>
   <% } else { %>
-    <p>Once the school maintains this project, take its registered app out of the Student Apps menu and the APPs Dashboard so it only shows under In Development. Access, roles and Launchpad cards are unchanged, and you can put it back.</p>
-    <% const available = studentApps.filter((app) => !app.moved_to_development_at); %>
-    <% if (!available.length) { %>
-      <p>No registered student apps are waiting to move.</p>
-    <% } else { %>
-    <form action="<%= base %>/move-app" method="post" class="stacked">
-      <input type="hidden" name="csrf" value="<%= csrf %>">
-      <label>Registered student app
-        <select name="studentApp" required>
-          <option value="">Choose the app</option>
-          <% available.forEach((app) => { %><option value="<%= app.slug %>" <%= app.slug === suggestedApp ? 'selected' : '' %>><%= app.name %></option><% }) %>
-        </select>
-      </label>
-      <button class="button" type="submit">Move out of Student Apps</button>
-    </form>
-    <% } %>
+    <p>Moving an app is now a separate, checked process. Existing access, roles, services and separate databases are unchanged.</p>
+    <a class="button" href="/student-apps/transitions">Check identification and transition apps</a>
   <% } %>
   <% if (developmentMatches.length) { %>
     <p>In Development: <% developmentMatches.forEach((project, index) => { %><%= index ? ', ' : '' %><a href="/module-builder/<%= project.id %>"><%= project.name %></a><% }) %>.</p>
   <% } else { %>
-    <p>No matching In Development project was found. <a href="/module-builder/new">Create one in Module Builder</a> so it appears under In Development.</p>
+    <p>No matching Module Builder project was found. Transitioned registered apps also appear under In Development without creating another project or service.</p>
   <% } %>
 </section>
 

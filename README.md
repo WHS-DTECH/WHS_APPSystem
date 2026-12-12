@@ -1425,24 +1425,39 @@ history:
    (they must accept GitHub's email within one day), confirm it was deleted in
    GitHub, or keep it frozen. Deletion is never performed by the app.
 
-**Move to In Development** (any time during a handover): choose the registered
-student app and it leaves the **Student Apps** menu section and the APPs
-Dashboard (listed there under "Moved to In Development"), so it shows only under
-**In Development** (a Module Builder project). It sets
-`student_apps.moved_to_development_at`; nothing is deleted and access, roles and
-Launchpad cards are unchanged. **Put back in Student Apps** reverses it.
-Existing independently hosted student apps registered in Module Builder (for
-example the International App) carry `module_builder_projects.listed_as_student_app`
-so they stay under Student Apps; the same step clears that flag to move them.
+### Student App Transition
 
-For an original student-built app that is already maintained inside WHS_APPSystem
-and has no separate student source repository, an administrator can use the
-separate audited legacy transition on the handover page. It requires a unique
-matching Student Builder record and recorded permission, plus an explicit
-confirmation. It only clears `listed_as_student_app` so the app appears in In
-Development; it does not claim a GitHub handover, deploy code, suspend a service
-or merge a database. The app must still pass the Production Integration Builder
-before it can be moved into Modules.
+The repeatable process is **Student Builders > Student App Transition >
+In Development > Production Integration Builder > Modules**.
+Global administrators open **Administration > Student App Transition**
+(`/student-apps/transitions`), also linked from Student Apps and handovers.
+It lists registered Student Apps and Module Builder projects marked as student
+apps, whether or not they have a separate repository.
+
+Identification must match exactly one Student Builder by app name, app key,
+explicit project/link label or the project's recorded GitHub repository.
+The builder needs a name, school email, credit name and recorded permission;
+ambiguous or incomplete records are disabled with an explanation. Released,
+archived or operation-locked projects cannot transition.
+Tick one or several eligible apps and confirm. The server rechecks identification
+and current state, then moves the entire selected batch atomically, recording
+app names, builder credits, administrator and time in `student_app_transitions`.
+Stale or ineligible selections move nothing.
+
+This sets `student_apps.moved_to_development_at` and/or clears
+`module_builder_projects.listed_as_student_app`. Both registrations are updated
+when they share an app key. Transitioned apps appear in the ADMIN **In Development**
+menu without requiring a new Module Builder project; registered app launch routes
+are preserved, including International's integrated `/international/` route.
+No app code, sign-in, roles, service, destination or separate database is changed.
+The old handover move and repo-less legacy forms lead to this checklist instead.
+Existing handover records retain their historical **Put back in Student Apps**
+control.
+
+Transition is not repository handover, integration readiness, production approval
+or permission to suspend an original service. Repository ownership and archiving
+remain separate handover work. Use Production Integration Builder only after the
+app's development and web-service integration checks are complete.
 
 Set `STUDENT_HANDOVER_GITHUB_TOKEN` to a GitHub token for the owner with
 **Administration** and **Contents: Read and write**; if it is not set the

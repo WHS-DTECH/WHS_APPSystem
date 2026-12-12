@@ -318,80 +318,51 @@ test('due handovers are highlighted on the list', async () => {
   assert.match(html, /Due 2026-11-01/);
 });
 
-test('a handed-over app can move out of Student Apps into In Development and be put back', async () => {
+test('handover move forms lead to the identification checklist without bypassing it', async () => {
   const form = await formSession();
   const id = await start(form);
-  let html = await (await fetch(`${base}/${id}`, { headers: { cookie: form.cookie } })).text();
-  assert.match(html, /<option value="bus-controller" selected>Bus Controller App<\/option>/);
+  const html = await (await fetch(`${base}/${id}`, { headers: { cookie: form.cookie } })).text();
+  assert.match(html, /href="\/student-apps\/transitions"/);
   assert.match(html, /href="\/module-builder\/p1">Bus Controller App<\/a>/);
   assert.doesNotMatch(html, /module-builder\/p2/);
-  assert.equal((await post(`/${id}/move-app`, { csrf: form.csrf, studentApp: 'bus-controller' }, form.cookie)).status, 303);
-  assert.ok(apps.get('bus-controller').moved_to_development_at);
+  const response = await post(`/${id}/move-app`, { csrf: form.csrf, studentApp: 'bus-controller' }, form.cookie);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), '/student-apps/transitions');
+  assert.equal(apps.get('bus-controller').moved_to_development_at, null);
   assert.equal(apps.get('international').moved_to_development_at, null);
-  assert.equal(rows.get(id).student_app_slug, 'bus-controller');
-  assert.equal(rows.get(id).history.at(-1).action, 'Moved out of Student Apps into In Development');
-  const again = await post(`/${id}/move-app`, { csrf: form.csrf, studentApp: 'international' }, form.cookie);
-  assert.equal(again.status, 409);
-  html = await (await fetch(`${base}/${id}`, { headers: { cookie: form.cookie } })).text();
-  assert.match(html, /Put back in Student Apps/);
+  assert.equal(rows.get(id).student_app_slug, undefined);
+  rows.get(id).student_app_slug = 'bus-controller';
+  apps.get('bus-controller').moved_to_development_at = new Date();
   assert.equal((await post(`/${id}/move-app/undo`, { csrf: form.csrf }, form.cookie)).status, 303);
   assert.equal(apps.get('bus-controller').moved_to_development_at, null);
   assert.equal(rows.get(id).student_app_slug, null);
 });
 
-test('an existing student app registered in Module Builder stays in Student Apps until its handover moves it', async () => {
+test('legacy Module Builder move forms also lead to the checklist; historical undo remains available', async () => {
   const form = await formSession();
   const id = await start(form);
-  let html = await (await fetch(`${base}/${id}`, { headers: { cookie: form.cookie } })).text();
-  assert.match(html, /<option value="project:international-app" >International App<\/option>/);
+  const html = await (await fetch(`${base}/${id}`, { headers: { cookie: form.cookie } })).text();
+  assert.match(html, /href="\/student-apps\/transitions"/);
   assert.doesNotMatch(html, /module-builder\/p2/);
   assert.equal((await post(`/${id}/move-app`, { csrf: form.csrf, studentApp: 'project:international-app' }, form.cookie)).status, 303);
-  assert.equal(projects.get('international-app').listed, false);
-  assert.equal(rows.get(id).student_app_slug, 'project:international-app');
-  html = await (await fetch(`${base}/${id}`, { headers: { cookie: form.cookie } })).text();
-  assert.match(html, /Moved out of Student Apps: International App/);
+  assert.equal(projects.get('international-app').listed, true);
+  assert.equal(rows.get(id).student_app_slug, undefined);
+  projects.get('international-app').listed = false;
+  rows.get(id).student_app_slug = 'project:international-app';
   assert.equal((await post(`/${id}/move-app/undo`, { csrf: form.csrf }, form.cookie)).status, 303);
   assert.equal(projects.get('international-app').listed, true);
-  assert.equal((await post(`/${id}/move-app`, { csrf: form.csrf, studentApp: 'project:../x' }, form.cookie)).status, 409);
 });
 
-test('a credited repo-less legacy app moves to In Development only with explicit confirmation and an audit record', async () => {
+test('repo-less legacy forms redirect to the unified checklist and never show an unearned success banner', async () => {
   const form = await formSession();
-  assert.match(form.html, /Already-integrated legacy apps without a separate repository/);
-  assert.match(form.html, /International App/);
-
-  let response = await post('/legacy-transition', {
-    csrf: form.csrf, builderId: BUILDER, projectSlug: 'international-app', confirm: 'international-app'
-  }, form.cookie);
-  assert.equal(response.status, 400);
-  assert.equal(projects.get('international-app').listed, true);
-  assert.equal(legacyOperations.length, 0);
-
-  response = await post('/legacy-transition', {
-    csrf: form.csrf, builderId: BUILDER, projectSlug: 'international-app',
-    confirm: 'international-app', noRepository: 'yes'
-  }, form.cookie);
-  assert.equal(response.status, 303);
-  assert.equal(response.headers.get('location'), '/student-apps/handovers?legacy=international-app');
-  assert.equal(projects.get('international-app').listed, false);
-  assert.deepEqual(legacyOperations, [{
-    projectSlug: 'international-app', kind: 'legacy-student-app-transition',
-    status: 'succeeded', actorId: 'admin', databaseMerged: false, serviceSuspended: false
-  }]);
-
-  const completed = await (await fetch(base + '?legacy=international-app', { headers: { cookie: form.cookie } })).text();
-  assert.match(completed, /no service was suspended and no database was changed/i);
-});
-
-test('the legacy transition is unavailable when an app repository is recorded', async () => {
-  projects.get('international-app').repository = 'WHS-DTECH/international-app';
-  const form = await formSession();
-  assert.doesNotMatch(form.html, /name="projectSlug" value="international-app"/);
+  assert.doesNotMatch(form.html, /The legacy app is now listed in In Development/);
+  assert.match(form.html, /Student App Transition/);
   const response = await post('/legacy-transition', {
     csrf: form.csrf, builderId: BUILDER, projectSlug: 'international-app',
     confirm: 'international-app', noRepository: 'yes'
   }, form.cookie);
-  assert.equal(response.status, 409);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), '/student-apps/transitions');
   assert.equal(projects.get('international-app').listed, true);
   assert.equal(legacyOperations.length, 0);
 });
