@@ -4743,9 +4743,12 @@ its overall result was Unknown because organisation Principal Access Boundary
 policies were not visible; effective permissions were not fully verified.
 After deployment, health returned 200, signed-out review requests were denied,
 and an authorised staff review of nonexistent IDs returned no accounts or link
-and confirmed changes were disabled. Link writes remain off and require
-explicit approval and verification of effective permissions. Live and test
-reviews use separate session tokens and the same reviewed transaction;
+and confirmed changes were disabled. With separate approval, link writes were
+enabled on 12 December 2026 despite incomplete effective-permissions
+information. After deployment, an authorised staff review of nonexistent IDs
+returned no accounts or link and did not offer approval. No real link write or
+signed-in unauthorised access was tested; effective write permissions remain
+unverified. Live and test reviews use separate session tokens and the same reviewed transaction;
 the teacher must independently verify each relationship. These flags do not
 enable parent sign-in or parent report access. No live parent links have been
 created or changed as part of this preparation.
