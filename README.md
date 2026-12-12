@@ -4709,7 +4709,7 @@ Real student and teacher write flows, signed-in unauthorised access and
 credential remediation remain unverified.
 
 For synthetic test-project review only, the independently disabled
-`INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the staff-only read-only
+`INTERNATIONAL_LINK_REVIEW_ENABLED` flag also enables the admin-only read-only
 `POST /international-school/parent-link-review`. It requires the school API
 flag and exact parent and student Firebase IDs in JSON. It returns the parent
 Firebase account status, historical parent role, selected student identity fields and current link,
@@ -4721,7 +4721,7 @@ reviewed for revocation.
 
 The separately disabled `INTERNATIONAL_LINK_WRITE_ENABLED` flag adds a
 10-minute, session-bound `reviewToken` to the review response. A school
-administrator, International Lead Teacher or International Teacher may then
+Global ADMIN or International Lead Teacher may then
 send JSON to `POST /international-school/parent-link-change` with that token,
 `action` of `approve` or `revoke`, and `confirmed: true`. Approval additionally
 requires `relationshipVerified: true`: this is the staff member's explicit
@@ -4733,7 +4733,9 @@ matches the review, an expired token or a changed staff role prevents a change.
 Approval also rechecks the parent and student details; approving an inactive
 link cannot reactivate other children.
 
-The equivalent live staff review is separately gated by
+The equivalent live review is available from International Settings to Global
+ADMINs and International Lead Teachers only. All parent-link review and change
+routes enforce those roles on every request. It is separately gated by
 `INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED` and
 `INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED`. Live changes additionally require
 `INTERNATIONAL_PARENT_LINK_WRITE_LIVE_ENABLED`. Both live parent-link flags

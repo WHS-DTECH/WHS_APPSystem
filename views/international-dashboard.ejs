@@ -35,10 +35,9 @@
         <% if (tile.enabled) { %></a><% } else { %></div><% } %>
       <% } %>
     </div>
-    <% if (accountReviewAvailable || parentLinkAvailable) { %>
+    <% if (accountReviewAvailable) { %>
       <div class="international-review-links">
-        <% if (accountReviewAvailable) { %><a href="/international-school/account-reviews">Review accounts needing teacher review</a><% } %>
-        <% if (parentLinkAvailable) { %><a href="/international-school/parent-links">Review parent links</a><% } %>
+        <a href="/international-school/account-reviews">Review accounts needing teacher review</a>
       </div>
     <% } %>
   </main>

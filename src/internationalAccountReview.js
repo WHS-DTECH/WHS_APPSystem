@@ -14,7 +14,7 @@ const { readAccountReviewQueue, changeAccountReview, readStudentRecord, readStud
   readParentReports, readInternationalContent, readAudienceContent, readAudienceAccess,
   changeInternationalContent } = require('./internationalParent');
 const { readStudentIdentityReview } = require('./internationalStudentIdentity');
-const { registerContentReviewRoutes, registerParentLinkRoutes } = require('./internationalSchool');
+const { registerContentReviewRoutes, registerParentLinkRoutes, requireParentLinkAdmin } = require('./internationalSchool');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
@@ -84,6 +84,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       if (!canReviewAccounts(user)) {
         return res.status(403).json({ error: 'Your school account cannot access International account reviews.' });
       }
+      res.locals.internationalSchoolUser = user;
       return next();
     } catch (error) {
       console.error('[international-account-review] Unable to verify access.');
@@ -126,7 +127,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       if (!firebase) firebase = createLiveAccountReviewService(env);
       return firebase;
     },
-    sessionKey: 'internationalLiveLinkReview', live: true, middleware: [liveParentLinkOnly, guard]
+    sessionKey: 'internationalLiveLinkReview', live: true, middleware: [liveParentLinkOnly, guard, requireParentLinkAdmin]
   });
   const canRevoke = () => env.INTERNATIONAL_STUDENT_IDENTITY_LINK_REVOKE_LIVE_ENABLED === 'true';
   const canApprove = () => canRevoke() && env.INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED === 'true';
@@ -135,8 +136,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       title: 'International reports', activeRole: 'Teacher', live: true,
       periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED === 'true',
       contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true',
-      studentDirectoryEnabled: true, accountReviewEnabled: true,
-      parentLinkReviewEnabled: env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED === 'true'
+      studentDirectoryEnabled: true, accountReviewEnabled: true
     }));
   router.get('/reports-view.js', liveStaffOnly, guard, (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));

@@ -168,7 +168,7 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
   app.get('/international/school', createInternationalSchoolLaunch({ dbQuery }));
   const internationalEnv = {
     INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STAFF_READ_LIVE_ENABLED: 'true',
-    INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED: 'true'
+    INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED: 'true'
   };
   app.get('/international/dashboard', createInternationalSchoolLaunch({ dbQuery, page: 'dashboard', env: internationalEnv }));
   app.get('/international/map', createInternationalSchoolLaunch({ dbQuery, page: 'map', env: {
@@ -177,7 +177,7 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
   app.get('/international/map-image', createInternationalSchoolLaunch({ dbQuery, page: 'map-image', env: {
     INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED: 'true'
   } }));
-  app.get('/international/settings', createInternationalSchoolLaunch({ dbQuery, page: 'settings' }));
+  app.get('/international/settings', createInternationalSchoolLaunch({ dbQuery, page: 'settings', env: internationalEnv }));
   app.use(createModuleAccessGuard({ dbQuery }));
   app.use('/admin/launchpad', createLaunchpadAdminRouter({ dbQuery }));
   app.get(['/example/', '/inactive/'], (req, res) => res.send('App content'));
@@ -247,6 +247,8 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.match(internationalDashboard, /href="\/international\/map"/);
     assert.match(internationalDashboard, /href="\/international-school\/students-view"/);
     assert.match(internationalDashboard, /src="\/global-nav\.js"/);
+    assert.doesNotMatch(internationalDashboard, /href="\/international-school\/parent-links"/);
+    assert.match(await (await call('/international/settings')).text(), /href="\/international-school\/parent-links"/);
     const mapPage = await call('/international/map');
     assert.equal(mapPage.status, 200);
     assert.match(await mapPage.text(), /src="\/international-map\.js"/);
@@ -272,7 +274,9 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.match(internationalDashboard, /href="\/international-student\/"/);
     const settingsPage = await call('/international/settings');
     assert.equal(settingsPage.status, 200);
-    assert.match(await settingsPage.text(), /id="languageSwitcher"/);
+    const studentSettings = await settingsPage.text();
+    assert.match(studentSettings, /id="languageSwitcher"/);
+    assert.doesNotMatch(studentSettings, /href="\/international-school\/parent-links"/);
     internationalEnv.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED = 'false';
     assert.equal((await call('/international/map')).status, 403);
     assert.equal((await call('/international/map-image')).status, 403);
@@ -281,6 +285,13 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     user = { id: 'teacher-fixture', roles: ['Teacher'], internationalRoles: ['lead-teacher'], is_active: true };
     assert.equal((await call('/launchpad/apps/international-app')).headers.get('location'), '/international/');
     assert.equal((await call('/international/school')).headers.get('location'), '/international/dashboard');
+    assert.match(await (await call('/international/settings')).text(), /href="\/international-school\/parent-links"/);
+    user.internationalRoles = ['teacher'];
+    assert.doesNotMatch(await (await call('/international/settings')).text(), /href="\/international-school\/parent-links"/);
+    user.internationalRoles = ['lead-teacher'];
+    internationalEnv.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED = 'false';
+    assert.doesNotMatch(await (await call('/international/settings')).text(), /href="\/international-school\/parent-links"/);
+    internationalEnv.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED = 'true';
     user = { id: 'staff-fixture', roles: ['Staff'], is_active: true };
     assert.equal((await call('/launchpad/apps/international-app')).headers.get('location'), '/international/');
     assert.equal((await call('/international/school')).status, 403);

@@ -2071,7 +2071,7 @@ test('link review requires approved school roles, both test-only flags and exact
     INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
   };
   let schoolUser = { id: 'staff-1' };
-  let roles = { roles: [], module_roles: ['teacher'] };
+  let roles = { roles: [], module_roles: ['lead-teacher'] };
   let calls = 0;
   let failure;
   const app = express();
@@ -2093,8 +2093,7 @@ test('link review requires approved school roles, both test-only flags and exact
   const post = (body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const valid = { parentUid: 'parent-1', studentUid: 'student-1' };
   try {
-    for (const role of [{ roles: [], module_roles: ['teacher'] }, { roles: [], module_roles: ['lead-teacher'] },
-      { roles: ['ADMIN'], module_roles: [] }]) {
+    for (const role of [{ roles: [], module_roles: ['lead-teacher'] }, { roles: ['ADMIN'], module_roles: [] }]) {
       roles = role;
       const response = await post(valid);
       assert.equal(response.status, 200);
@@ -2103,12 +2102,14 @@ test('link review requires approved school roles, both test-only flags and exact
         parent: { uid: 'parent-1' }, parentRecord: null, student: { uid: 'student-1' }, currentLink: null
       });
     }
+    roles = { roles: [], module_roles: ['teacher'] };
+    assert.equal((await post(valid)).status, 403);
     roles = { roles: [], module_roles: ['technician'] };
     assert.equal((await post(valid)).status, 403);
     schoolUser = null;
     assert.equal((await post(valid)).status, 401);
     schoolUser = { id: 'staff-1' };
-    roles = { roles: [], module_roles: ['teacher'] };
+    roles = { roles: [], module_roles: ['lead-teacher'] };
     for (const id of ['', '../student', '.', '__reserved__', 'x'.repeat(129), 'a\u0000b']) {
       assert.equal((await post({ ...valid, studentUid: id })).status, 400);
     }
@@ -2121,7 +2122,7 @@ test('link review requires approved school roles, both test-only flags and exact
     env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whs-international-test';
     env.INTERNATIONAL_SCHOOL_API_ENABLED = 'false';
     assert.equal((await post(valid)).status, 503);
-    assert.equal(calls, 3);
+    assert.equal(calls, 2);
     env.INTERNATIONAL_SCHOOL_API_ENABLED = 'true';
     failure = Object.assign(new Error('private details'), { code: 'auth/user-not-found' });
     assert.equal((await post(valid)).status, 503);
@@ -2243,7 +2244,7 @@ test('link change requires a fresh session-bound review, role, explicit confirma
     INTERNATIONAL_LINK_WRITE_ENABLED: 'true', INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
   };
   let user = { id: 'staff-1' };
-  let roles = { roles: [], module_roles: ['teacher'] };
+  let roles = { roles: [], module_roles: ['lead-teacher'] };
   const session = {};
   const calls = [];
   const app = express();
@@ -2274,7 +2275,7 @@ test('link change requires a fresh session-bound review, role, explicit confirma
     assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, reviewToken: token })).status, 403);
     roles = { roles: [], module_roles: ['technician'] };
     assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, relationshipVerified: true, reviewToken: token })).status, 403);
-    roles = { roles: [], module_roles: ['teacher'] };
+    roles = { roles: [], module_roles: ['lead-teacher'] };
     user = { id: 'different-staff' };
     assert.equal((await post('/parent-link-change', { action: 'approve', confirmed: true, relationshipVerified: true, reviewToken: token })).status, 403);
     user = { id: 'staff-1' };
@@ -2300,7 +2301,7 @@ test('link change requires a fresh session-bound review, role, explicit confirma
 test('live parent link review is separately gated and requires an authorised, fresh confirmed review', async () => {
   const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true' };
   let user = { id: 'staff-1', is_active: true };
-  let roles = { roles: [], module_roles: ['teacher'] };
+  let roles = { roles: [], module_roles: ['lead-teacher'] };
   const session = {};
   const calls = [];
   const app = express();
@@ -2327,6 +2328,15 @@ test('live parent link review is separately gated and requires an authorised, fr
   try {
     assert.equal((await review()).status, 418);
     env.INTERNATIONAL_PARENT_LINK_REVIEW_LIVE_ENABLED = 'true';
+    roles = { roles: [], module_roles: ['teacher'] };
+    for (const route of ['/parent-links', '/parent-links.js']) {
+      assert.equal((await fetch(`${base}${route}`)).status, 403);
+    }
+    assert.equal((await review()).status, 403);
+    assert.equal((await post('/parent-link-change', {})).status, 403);
+    roles = { roles: ['ADMIN'], module_roles: [] };
+    assert.equal((await fetch(`${base}/parent-links`)).status, 200);
+    roles = { roles: [], module_roles: ['lead-teacher'] };
     const page = await fetch(`${base}/parent-links`);
     assert.equal(page.status, 200);
     assert.match(await page.text(), /reviews live International accounts/);
@@ -2342,7 +2352,7 @@ test('live parent link review is separately gated and requires an authorised, fr
     assert.equal((await post('/parent-link-change', { reviewToken: token, action: 'approve', confirmed: true })).status, 403);
     roles = { roles: [], module_roles: ['technician'] };
     assert.equal((await post('/parent-link-change', { reviewToken: token, action: 'approve', confirmed: true, relationshipVerified: true })).status, 403);
-    roles = { roles: [], module_roles: ['teacher'] };
+    roles = { roles: [], module_roles: ['lead-teacher'] };
     await post('/parent-link-review', { parentUid: '../invalid', studentUid: 'student-1' });
     assert.equal((await post('/parent-link-change', { reviewToken: token, action: 'approve', confirmed: true, relationshipVerified: true })).status, 403);
     const newToken = (await (await review()).json()).reviewToken;
@@ -2364,7 +2374,7 @@ test('test review page requires approved staff, review flag and test project', a
     INTERNATIONAL_FIREBASE_PROJECT_ID: 'whs-international-test'
   };
   let user = { id: 'staff-1' };
-  let roles = { roles: [], module_roles: ['teacher'] };
+  let roles = { roles: [], module_roles: ['lead-teacher'] };
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', require('path').join(__dirname, '..', 'views'));
@@ -2380,6 +2390,9 @@ test('test review page requires approved staff, review flag and test project', a
     assert.equal(page.headers.get('cache-control'), 'no-store');
     assert.match(await page.text(), /independently verified/);
     assert.equal((await fetch(`${base}/parent-links.js`)).status, 200);
+    roles = { roles: [], module_roles: ['teacher'] };
+    assert.equal((await fetch(`${base}/parent-links`)).status, 403);
+    assert.equal((await fetch(`${base}/parent-links.js`)).status, 403);
     roles = { roles: [], module_roles: ['technician'] };
     assert.equal((await fetch(`${base}/parent-links`)).status, 403);
     assert.equal((await fetch(`${base}/parent-links.js`)).status, 403);
@@ -2388,7 +2401,7 @@ test('test review page requires approved staff, review flag and test project', a
     assert.equal(signIn.status, 302);
     assert.match(signIn.headers.get('location'), /^\/auth\/google\?next=/);
     user = { id: 'staff-1' };
-    roles = { roles: [], module_roles: ['teacher'] };
+    roles = { roles: [], module_roles: ['lead-teacher'] };
     env.INTERNATIONAL_LINK_REVIEW_ENABLED = 'false';
     assert.equal((await fetch(`${base}/parent-links`)).status, 503);
     env.INTERNATIONAL_LINK_REVIEW_ENABLED = 'true';
