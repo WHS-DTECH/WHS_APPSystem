@@ -26,10 +26,14 @@
   }
 
   if (root.dataset.profile !== 'true') {
-    const list = document.getElementById('students-list');
-    const filter = document.getElementById('student-filter');
+    const list = document.getElementById('profile-students-list');
+    const filter = document.getElementById('profile-student-filter');
     const searchForm = document.getElementById('kamar-search-form');
     const searchResults = document.getElementById('kamar-results');
+    function profileLink(id) {
+      return '/international-school/profile-view?id=' + encodeURIComponent(id) +
+        (root.dataset.returnTo === 'overview' ? '&returnTo=overview' : '');
+    }
     let students = [];
     function render() {
       const term = filter.value.trim().toLowerCase();
@@ -42,7 +46,7 @@
         const link = document.createElement('a');
         const heading = document.createElement('h2');
         const details = document.createElement('p');
-        link.href = '/international-school/profile-view?id=' + encodeURIComponent(student.id);
+        link.href = profileLink(student.id);
         heading.textContent = studentName(student);
         details.textContent = student.school_email || 'School email not recorded';
         link.append(heading, details);
@@ -77,7 +81,7 @@
             add.disabled = true;
             try {
               const added = await request(endpoint, { kamarId: String(student.id_number) });
-              window.location.href = '/international-school/profile-view?id=' + encodeURIComponent(added.id);
+              window.location.href = profileLink(added.id);
             } catch (error) {
               add.disabled = false;
               showError(error);

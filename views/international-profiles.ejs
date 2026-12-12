@@ -17,18 +17,7 @@
   <main class="flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12 <%= profile ? 'international-profile' : '' %>" id="international-profiles" data-profile="<%= profile ? 'true' : 'false' %>">
     <% if (!profile) { %>
     <h1 class="font-headline-md text-2xl md:text-3xl font-bold text-primary">Student Management</h1>
-    <p>Search KAMAR to add international students, then open a student to view their profile.</p>
-    <form id="kamar-search-form" class="my-6">
-      <label for="kamar-search">Find a KAMAR student</label>
-      <input id="kamar-search" type="search" minlength="2" maxlength="100" required>
-      <button class="international-control" type="submit">Search KAMAR</button>
-    </form>
-    <div id="kamar-results" class="space-y-4"></div>
-    <div class="my-6">
-      <label for="student-filter">Filter international students</label>
-      <input id="student-filter" type="search" autocomplete="off">
-    </div>
-    <div id="students-list" class="space-y-4"></div>
+    <%- include('international-kamar-students') %>
     <% } else { %>
     <div class="profile-heading">
       <p class="profile-eyebrow">International student profile</p>
@@ -101,8 +90,8 @@
         </div>
       </details>
     </div>
-    <% } %>
     <p id="profiles-status" role="status" aria-live="polite" class="my-4"></p>
+    <% } %>
   </main>
   <footer class="w-full py-6 text-center text-xs text-on-surface-variant">International Student App</footer>
   <script src="/international-content-text.js" defer></script>
