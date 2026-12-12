@@ -4,3 +4,4 @@
 #parent-report-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 #parent-report-list article + article { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
 #audience-content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+#audience-content-list .international-school-map { max-width: 100%; height: auto; }

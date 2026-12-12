@@ -63,6 +63,21 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
       return res.status(503).json({ error: 'International content is temporarily unavailable.' });
     }
   });
+  router.get('/map', async (req, res) => {
+    if (env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'International map is not available.' });
+    }
+    try {
+      if (!firebase) firebase = createFirebaseService(env);
+      if (!await firebase.audienceAccess('student', req.user.id)) {
+        return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+      }
+      return res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false });
+    } catch (error) {
+      console.error('[international-student] Unable to load map.');
+      return res.status(503).json({ error: 'International map is temporarily unavailable.' });
+    }
+  });
   router.get('/reports', async (req, res) => {
     try {
       if (!firebase) firebase = createFirebaseService(env);

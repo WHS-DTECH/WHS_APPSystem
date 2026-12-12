@@ -8,7 +8,7 @@ const express = require('express');
 const { createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
-const { readAudienceContent, readInternationalStudents } = require('../src/internationalParent');
+const { readAudienceContent, readAudienceAccess, readInternationalStudents } = require('../src/internationalParent');
 
 async function withRouter(options, run) {
   const app = express();
@@ -136,10 +136,15 @@ test('International audience content requires active links and exposes only revi
   assert.deepEqual((await readAudienceContent(db, 'student', core, 'calendar', 'en')).entries, [{
     title: 'Meeting', text: 'Details', language: 'en', start: '2026-12-12T10:00', end: null
   }]);
+  assert.equal(await readAudienceAccess(db, 'parent', 'parent-1'), true);
+  assert.equal(await readAudienceAccess(db, 'student', core), true);
   records.get('international_parent_links/parent-1').active = false;
   assert.equal(await readAudienceContent(db, 'parent', 'parent-1', 'information', 'en'), null);
+  assert.equal(await readAudienceAccess(db, 'parent', 'parent-1'), false);
   records.get('international_student_links_by_student/student-a').coreUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   assert.equal(await readAudienceContent(db, 'student', core, 'information', 'en'), null);
+  assert.equal(await readAudienceAccess(db, 'student', core), false);
+  await assert.rejects(readAudienceAccess(db, 'staff', core), /Invalid International audience/);
   await assert.rejects(readAudienceContent(db, 'parent', 'parent-1', 'information', 'xx'), /Invalid International content request/);
 });
 
@@ -158,7 +163,8 @@ test('International content endpoints enforce audience authentication and featur
   const service = {
     verifyToken: async () => parentUser,
     parentContent: async () => linked ? result : null,
-    studentContent: async () => linked ? result : null
+    studentContent: async () => linked ? result : null,
+    audienceAccess: async () => linked
   };
   const app = express();
   app.set('view engine', 'ejs');
@@ -180,6 +186,15 @@ test('International content endpoints enforce audience authentication and featur
     assert.equal((await get(parentUrl)).status, 401);
     assert.deepEqual(await (await get(parentUrl, 'token')).json(), result);
     assert.deepEqual(await (await get(studentUrl)).json(), result);
+    for (const [url, token] of [[`${root}/parent/map`, 'token'], [`${root}/student/map`, null]]) {
+      const response = await get(url, token);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /^image\/jpeg/);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.ok(Buffer.from(await response.arrayBuffer()).equals(
+        fs.readFileSync(path.join(__dirname, '..', 'src', 'international-school-map.jpg'))));
+    }
+    assert.equal((await get(`${root}/parent/map`)).status, 401);
     for (const route of ['/parent/signin', '/student/']) {
       const html = await (await get(`${root}${route}`)).text();
       assert.match(html, /id="audience-content-form"/);
@@ -192,28 +207,86 @@ test('International content endpoints enforce audience authentication and featur
     linked = false;
     assert.equal((await get(parentUrl, 'token')).status, 403);
     assert.equal((await get(studentUrl)).status, 403);
+    assert.equal((await get(`${root}/parent/map`, 'token')).status, 403);
+    assert.equal((await get(`${root}/student/map`)).status, 403);
     linked = true;
     parentUser = { ...parent, email_verified: false };
     assert.equal((await get(parentUrl, 'token')).status, 403);
+    assert.equal((await get(`${root}/parent/map`, 'token')).status, 403);
     parentUser = parent;
     eligible = false;
     assert.equal((await get(studentUrl)).status, 403);
+    assert.equal((await get(`${root}/student/map`)).status, 403);
     eligible = true;
     studentUser = null;
     assert.equal((await get(studentUrl)).status, 401);
+    assert.equal((await get(`${root}/student/map`)).status, 401);
     studentUser = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', is_active: true };
     env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED = 'false';
     assert.equal((await get(parentUrl, 'token')).status, 503);
     assert.equal((await get(studentUrl)).status, 503);
+    assert.equal((await get(`${root}/parent/map`, 'token')).status, 503);
+    assert.equal((await get(`${root}/student/map`)).status, 503);
     assert.doesNotMatch(await (await get(`${root}/parent/signin`)).text(), /id="audience-content-form"/);
     assert.doesNotMatch(await (await get(`${root}/student/`)).text(), /id="audience-content-form"/);
     env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED = 'true';
     env.INTERNATIONAL_FIREBASE_PROJECT_ID = 'whsinternational';
     assert.equal((await get(parentUrl, 'token')).status, 503);
     assert.equal((await get(studentUrl)).status, 503);
+    assert.equal((await get(`${root}/parent/map`, 'token')).status, 503);
+    assert.equal((await get(`${root}/student/map`)).status, 503);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('International map viewer uses authenticated requests and revokes images on reset', async () => {
+  function element() {
+    return {
+      children: [], textContent: '', disabled: false,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; }
+    };
+  }
+  const form = element();
+  form.querySelector = () => element();
+  form.addEventListener = (name, listener) => { form.submit = listener; };
+  const nodes = {
+    'audience-content-form': form, 'audience-content-kind': { value: 'map', addEventListener() {} },
+    'audience-content-language': { value: 'en', addEventListener() {} }, 'audience-content-status': element(),
+    'audience-content-list': element()
+  };
+  const document = { getElementById: (id) => nodes[id], createElement: element };
+  const window = {};
+  const revoked = [];
+  const URL = { createObjectURL: () => 'blob:map', revokeObjectURL: (url) => revoked.push(url) };
+  let resolveFetch;
+  let requested;
+  const fetch = (url, options) => {
+    requested = { url, options };
+    return new Promise((resolve) => { resolveFetch = resolve; });
+  };
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-audience-content.js'), 'utf8');
+  vm.runInNewContext(script, { document, window, fetch, URL, encodeURIComponent });
+  const viewer = window.createInternationalContentViewer({ baseUrl: '/parent', authorization: async () => 'token' });
+  const response = { ok: true, blob: async () => ({ type: 'image/jpeg' }) };
+  const first = form.submit({ preventDefault() {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(requested.url, '/parent/map');
+  assert.equal(requested.options.headers.Authorization, 'Bearer token');
+  assert.equal(requested.options.credentials, 'omit');
+  resolveFetch(response);
+  await first;
+  assert.equal(nodes['audience-content-list'].children[0].children[0].src, 'blob:map');
+  viewer.reset();
+  assert.deepEqual(revoked, ['blob:map']);
+  const second = form.submit({ preventDefault() {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  viewer.reset();
+  resolveFetch(response);
+  await second;
+  assert.equal(nodes['audience-content-list'].children.length, 0);
+  assert.deepEqual(revoked, ['blob:map']);
 });
 
 test('International audience viewer renders content as text and discards results after reset', async () => {
