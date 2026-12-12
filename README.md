@@ -4390,12 +4390,33 @@ staff and keyless account. It also requires
 email and International Firebase UID with the Core account, current KAMAR
 student details, historical International record and existing identity links.
 Missing or ambiguous matches require review; the page never creates or
-changes links. On 12 December 2026 this feature was enabled after approval.
+changes links while the separate live approval flag below is disabled. On
+12 December 2026 this feature was enabled after approval.
 An administrator opened the live page and checked a nonexistent school email
 and UID; Core, KAMAR and International each returned no matching record.
 Signed-out lookup was denied. A matching student comparison and a signed-in
 unauthorised school-account check remain unverified. It does not enable
 student reports or external parent access.
+
+The separately disabled `INTERNATIONAL_STUDENT_IDENTITY_LINK_WRITE_LIVE_ENABLED`
+flag prepares live student link approvals. It requires both live review flags
+above and the same authorised staff. Approval requires a fresh, session-bound
+review, an active Core Student account, a unique complete current KAMAR match,
+an active historical International student, no conflicting links and an
+explicit independent identity-verification attestation. KAMAR status does not
+prove that the International record belongs to the student. Core and KAMAR
+are rechecked before the Firestore transaction; cross-database checks are not
+atomic. Firestore rechecks the historical record and both link indexes and
+atomically creates both indexes and an audit entry. The existing Firebase UID
+and reports are unchanged. The audit is not tamper-proof against privileged
+Firebase administrators.
+
+This flag is not enabled. Live revocation is not provided; establish and
+approve a safe correction process before enabling approvals. Verify service
+account permissions and test the complete authorised and unauthorised flows
+before enabling, without expanding live IAM or changing production records
+without separate approval. This feature does not itself enable student or
+parent access.
 
 For the remaining Information, Activities and Calendar integration, the
 intended translation workflow is local automatic translation with staff review
