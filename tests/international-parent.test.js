@@ -1965,12 +1965,14 @@ test('live account review service requires the dedicated keyless configuration',
     INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
     GCP_WORKLOAD_IDENTITY_PROVIDER: 'projects/123/locations/global/workloadIdentityPools/render/providers/render',
     GCP_SERVICE_ACCOUNT_EMAIL: 'international-account-review@whsinternational.iam.gserviceaccount.com',
+    GOOGLE_CLOUD_PROJECT: 'whsinternational',
     GOOGLE_APPLICATION_CREDENTIALS: '/render/oidc-credentials.json'
   };
   assert.throws(() => createLiveAccountReviewService({}));
   for (const change of [
     { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'false' },
     { GOOGLE_APPLICATION_CREDENTIALS: '' },
+    { GOOGLE_CLOUD_PROJECT: 'whs-international-test' },
     { GCP_WORKLOAD_IDENTITY_PROVIDER: 'invalid' },
     { GCP_SERVICE_ACCOUNT_EMAIL: 'other@whsinternational.iam.gserviceaccount.com' }
   ]) {

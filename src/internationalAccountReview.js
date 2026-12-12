@@ -17,6 +17,7 @@ function canReviewAccounts(user) {
 function createLiveAccountReviewService(env) {
   if (env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED !== 'true' ||
       !env.GOOGLE_APPLICATION_CREDENTIALS ||
+      env.GOOGLE_CLOUD_PROJECT !== 'whsinternational' ||
       !/^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(
         env.GCP_WORKLOAD_IDENTITY_PROVIDER || '') ||
       env.GCP_SERVICE_ACCOUNT_EMAIL !== 'international-account-review@whsinternational.iam.gserviceaccount.com') {
