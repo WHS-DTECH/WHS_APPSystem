@@ -572,7 +572,10 @@ verify that these have happened.
 
 Select a project, review the target path and current active account assignments,
 confirm each readiness check, and supply the deployed Core commit and rollback
-plan. The review displays the access consequences; explicit consent and the
+plan. The project record's intended production mount can be corrected to the
+actual deployed single-segment path; saving it does not change navigation. Record
+existing Render resource names exactly alongside their IDs; newly created resource
+names remain restricted to lowercase letters, digits and hyphens. The review displays the access consequences; explicit consent and the
 project key are required for cutover. It atomically registers the embedded
 destination or changes an existing module from its recorded development URL,
 marks the project released, and automatically suspends the recorded Render

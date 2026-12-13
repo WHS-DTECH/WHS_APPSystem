@@ -1,14 +1,14 @@
 const crypto = require('crypto');
 const express = require('express');
 const { query } = require('./db');
-const { BuilderError, createBuilderProviders } = require('./moduleBuilderProviders');
+const { BuilderError, createBuilderProviders, validateNewResourceName } = require('./moduleBuilderProviders');
 const { httpsAppUrl } = require('./appAddresses');
 const { developmentPolicyError } = require('./developmentPolicy');
 const { testerDirectory, newAppInput, newAppApproval, setupFingerprint, nextSetupAction } = require('./newDevelopmentApp');
 const { currentDirectory } = require('./kamarDirectory');
 const config = require('./config');
 const { chatGptMcpCallback } = require('./teacherPlannerMcp');
-const { createProductionIntegrationRouter } = require('./productionIntegration');
+const { createProductionIntegrationRouter, targetPath } = require('./productionIntegration');
 const { refreshRenderCosts } = require('./infrastructureCosts');
 
 const ROOT = '/module-builder';
@@ -49,13 +49,17 @@ function appUrl(value) {
 }
 function environmentInput(body) {
   const result = {};
-  for (const key of ['serviceName', 'databaseName']) {
-    result[key] = text(body[key], key, 63, true);
-    if (!/^[a-z][a-z0-9-]{2,62}$/.test(result[key])) throw new BuilderError(`${key} needs 3-63 lowercase letters, digits or hyphens.`);
-  }
   for (const [key, prefix] of [['serviceId', 'srv'], ['databaseId', 'dpg']]) {
     result[key] = text(body[key], key, 80);
     if (result[key] && !new RegExp(`^${prefix}-[a-z0-9-]+$`).test(result[key])) throw new BuilderError(`Check ${key}.`);
+  }
+  for (const [key, id] of [['serviceName', 'serviceId'], ['databaseName', 'databaseId']]) {
+    result[key] = text(body[key], key, 63, true);
+    if (result[id]) {
+      if (!/^[A-Za-z][A-Za-z0-9_-]{2,62}$/.test(result[key])) throw new BuilderError(`Check ${key} for the existing resource.`);
+    } else {
+      validateNewResourceName(result[key], key);
+    }
   }
   result.appUrl = appUrl(body.appUrl);
   result.region = option(body.region, REGIONS, 'region');
@@ -348,12 +352,15 @@ function createModuleBuilderRouter({ dbQuery = query, providers = createBuilderP
     if (project.repository_managed && repository !== project.repository) throw new BuilderError('A wizard-created repository cannot be replaced in project records.');
     const branch = text(req.body.branch, 'branch', 100, true);
     if (!/^[A-Za-z0-9][A-Za-z0-9/_-]*$/.test(branch)) throw new BuilderError('Use a simple GitHub branch name.');
+    const mountPath = targetPath({ mount_path: text(req.body.mountPath, 'mount path', 82, true) });
+    if (String(project.revision) !== req.body.revision) throw new BuilderError('Project changed. Refresh before editing.', 409);
     const saved = await dbQuery(`UPDATE module_builder_projects SET name=$2, description=$3, repository=$4,
-      branch=$5, deployment_type=$6, stage=$7, updated_by=$8, updated_at=NOW(), revision=revision+1 WHERE id=$1 AND active_operation IS NULL RETURNING id`,
+      branch=$5, deployment_type=$6, stage=$7, updated_by=$8, mount_path=$9, updated_at=NOW(), revision=revision+1
+      WHERE id=$1 AND active_operation IS NULL AND revision=$10 RETURNING id`,
     [project.id, text(req.body.name, 'name', 100, true), text(req.body.description, 'description', 1500),
       repository, branch, option(req.body.deploymentType, ['embedded', 'independent'], 'deployment type'),
-      option(req.body.stage, STAGES, 'stage'), req.user.id]);
-    if (!saved.rows.length) throw new BuilderError('Project is locked by an operation. Refresh before editing.', 409);
+      option(req.body.stage, STAGES, 'stage'), req.user.id, mountPath, project.revision]);
+    if (!saved.rows.length) throw new BuilderError('Project changed or is locked by an operation. Refresh before editing.', 409);
     res.redirect(`${ROOT}/${project.id}`);
   }));
   router.post('/:id/environment/:kind', wrap(async (req, res) => {

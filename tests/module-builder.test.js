@@ -64,6 +64,19 @@ test('wizard accepts metadata, but rejects secret URLs, unsafe links and malform
   }
 });
 
+test('existing Render names require IDs and new resource creation keeps strict name rules', async () => {
+  const valid = { ...settings, serviceId: 'srv-existing', databaseId: 'dpg-existing',
+    serviceName: 'WHS_International', databaseName: 'WHS_Internationa-db', environmentVariables: '' };
+  assert.equal(environmentInput(valid).serviceName, 'WHS_International');
+  assert.equal(environmentInput(valid).databaseName, 'WHS_Internationa-db');
+  assert.throws(() => environmentInput({ ...valid, serviceId: '' }), /lowercase/);
+  assert.throws(() => environmentInput({ ...valid, databaseId: '' }), /lowercase/);
+  assert.throws(() => environmentInput({ ...valid, serviceName: 'bad/name' }), BuilderError);
+  const providers = createBuilderProviders({ env, fetchImpl: async () => { throw new Error('Unexpected provider request'); } });
+  await assert.rejects(providers.service(project, valid), /lowercase/);
+  await assert.rejects(providers.database(project, valid), /lowercase/);
+});
+
 test('GitHub creates a private org repository, never rewrites an existing unrelated repository', async () => {
   const calls = [];
   const providers = createBuilderProviders({ env, fetchImpl: async (url, init) => {

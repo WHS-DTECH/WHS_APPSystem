@@ -11,6 +11,12 @@ class BuilderError extends Error {
   }
 }
 
+function validateNewResourceName(name, label) {
+  if (typeof name !== 'string' || !/^[a-z][a-z0-9-]{2,62}$/.test(name)) {
+    throw new BuilderError(`${label} needs 3-63 lowercase letters, digits or hyphens for new resources.`);
+  }
+}
+
 function createBuilderProviders({ env = process.env, fetchImpl = fetch } = {}) {
   const githubOwner = env.MODULE_BUILDER_GITHUB_OWNER || 'WHS-DTECH';
   const ownerId = env.MODULE_BUILDER_RENDER_OWNER_ID || '';
@@ -127,6 +133,7 @@ function createBuilderProviders({ env = process.env, fetchImpl = fetch } = {}) {
   }
 
   async function database(project, settings) {
+    validateNewResourceName(settings.databaseName, 'databaseName');
     if (!ownerId) throw new BuilderError('Render workspace ID is not configured.', 503);
     const policyError = developmentPolicyError(settings);
     if (policyError) throw new BuilderError(policyError);
@@ -176,6 +183,7 @@ function createBuilderProviders({ env = process.env, fetchImpl = fetch } = {}) {
   }
 
   async function service(project, settings, checkpoint = async () => {}) {
+    validateNewResourceName(settings.serviceName, 'serviceName');
     const policyError = developmentPolicyError(settings);
     if (policyError) throw new BuilderError(policyError);
     if (!settings.databaseId) throw new BuilderError('Create or record a separate development database first.');
@@ -361,4 +369,4 @@ function createBuilderProviders({ env = process.env, fetchImpl = fetch } = {}) {
   return { configuration, preflight, setupStatus, repository, scaffold: (project, settings) => scaffold(project, settings), upgrade: (project, settings) => scaffold(project, settings, true), database, service, verify, inspectDevelopmentService, suspendDevelopmentService };
 }
 
-module.exports = { BuilderError, createBuilderProviders };
+module.exports = { BuilderError, createBuilderProviders, validateNewResourceName };

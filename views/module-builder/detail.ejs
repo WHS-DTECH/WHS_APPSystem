@@ -18,13 +18,15 @@
   <h2>Project record</h2>
   <form action="/module-builder/<%= project.id %>/project" method="post" class="mb-form">
     <input type="hidden" name="csrf" value="<%= csrf %>">
+    <input type="hidden" name="revision" value="<%= project.revision %>">
     <label>Name<input name="name" value="<%= project.name %>" maxlength="100" required></label>
     <label>Repository<input name="repository" value="<%= project.repository %>" <%= project.repository_managed ? 'readonly' : '' %> placeholder="owner/repository"></label>
     <label>Branch<input name="branch" value="<%= project.branch %>" required></label>
+    <label>Intended production mount<input name="mountPath" value="<%= project.mount_path %>" maxlength="82" required></label>
     <label>Intended hosting<select name="deploymentType"><% ['embedded','independent'].forEach((value) => { %><option value="<%= value %>" <%= project.deployment_type === value ? 'selected' : '' %>><%= value %></option><% }) %></select></label>
     <label>Stage (record only)<select name="stage"><% stages.forEach((value) => { %><option value="<%= value %>" <%= project.stage === value ? 'selected' : '' %>><%= value %></option><% }) %></select></label>
     <label class="mb-wide">Purpose / owner notes (no secrets)<textarea name="description" maxlength="1500" rows="3"><%= project.description %></textarea></label>
-    <p class="mb-wide">Changing stage does not deploy or integrate an app. Archiving hides its launch link but never deletes resources.</p>
+    <p class="mb-wide">The mount is a recorded single-segment path such as /example-app/. Changing it does not deploy code or change navigation; confirm the actual integration path before production review. Changing stage does not deploy or integrate an app. Archiving hides its launch link but never deletes resources.</p>
     <button class="button button-primary" type="submit" <%= project.active_operation ? 'disabled' : '' %>>Save project record</button>
   </form>
 </section>
@@ -64,7 +66,7 @@
    const verified = record.verification || {}; const names = verified.environmentVariableNames || []; %>
 <details class="panel mb-environment" <%= kind === 'development' ? 'open' : '' %>>
   <summary><strong><%= kind.toUpperCase() %></strong> — <%= config.serviceId || 'No web service recorded' %></summary>
-  <p>Recorded configuration is not proof that a service is healthy or its permissions work.</p>
+  <p>Recorded configuration is not proof that a service is healthy or its permissions work. For an existing Render resource, enter its exact name and ID; new resource names must use lowercase letters, digits and hyphens.</p>
   <div class="mb-actions">
     <% if (config.appUrl) { %><a class="button" href="<%= config.appUrl %>">Open app</a><% } %>
     <% if (config.serviceId) { %><a class="button" href="https://dashboard.render.com/web/<%= config.serviceId %>" target="_blank" rel="noopener noreferrer">Render web service ↗</a><% } %>
