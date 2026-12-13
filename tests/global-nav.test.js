@@ -33,6 +33,24 @@ test('Student Builders is not added to the shared sidebar menus', () => {
   }
 });
 
+test('Module Builder is available in Core Administration but excluded from the sidebar', async () => {
+  let body;
+  await navData(async sql => {
+    if (sql.includes('FROM modules m')) return { rows: [
+      { module_key: 'core', display_name: 'Core Administration', path: '/admin', is_active: true, has_access: true },
+      { module_key: 'module-builder', display_name: 'Module Builder', path: '/module-builder', is_active: true, has_access: true }
+    ] };
+    return { rows: [] };
+  }, async () => false, async () => null)(
+    { user: { id: 'admin', roles: ['ADMIN'] }, query: {} },
+    { locals: { isAdmin: true }, set() {}, json(value) { body = value; } },
+    error => { throw error; }
+  );
+  assert.deepEqual(body.modules.map(module => module.name), ['Core Administration']);
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'views', 'admin', 'index.ejs'), 'utf8');
+  assert.match(admin, /href="\/module-builder"><strong>Module Builder<\/strong>/);
+});
+
 test('shared account header includes fault reporting next to login/sign-out, even while loading or unavailable', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'global-nav.js'), 'utf8');
   const fragment = source.slice(source.indexOf('  function buildAccount('), source.indexOf('  function buildSearch('));
