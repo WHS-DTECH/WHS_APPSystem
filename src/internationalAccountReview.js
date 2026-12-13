@@ -57,9 +57,9 @@ function canReviewAccounts(user) {
     user.module_roles?.some((role) => ['lead-teacher', 'teacher'].includes(role))));
 }
 
-async function addKamarProfiles(accounts, pool, directoryQuery = kamarQuery) {
+async function excludeCurrentKamarProfiles(accounts, pool, directoryQuery = kamarQuery) {
   if (!accounts.length) return accounts;
-  const { rows } = await pool.query(`SELECT l.legacy_uid,s.id,s.kamar_id,s.first_name,s.last_name
+  const { rows } = await pool.query(`SELECT l.legacy_uid,s.kamar_id
     FROM international_student_legacy_ids l JOIN international_students s ON s.id=l.student_id
     WHERE l.legacy_uid=ANY($1::text[]) AND s.kamar_status='Current'`, [accounts.map(account => account.uid)]);
   if (!rows.length) return accounts;
@@ -68,11 +68,9 @@ async function addKamarProfiles(accounts, pool, directoryQuery = kamarQuery) {
     FROM student_details_upload WHERE status='Current' AND lower(trim(id_number))=ANY($1::text[])`, [ids]);
   const counts = new Map();
   for (const row of current.rows) counts.set(row.kamar_id, (counts.get(row.kamar_id) || 0) + 1);
-  const profiles = new Map(rows.filter(row => counts.get(row.kamar_id.trim().toLowerCase()) === 1)
-    .map(row => [row.legacy_uid, {
-      id: row.id, name: [row.first_name, row.last_name].filter(Boolean).join(' ')
-    }]));
-  return accounts.map(account => ({ ...account, kamarProfile: profiles.get(account.uid) || null }));
+  const confirmed = new Set(rows.filter(row => counts.get(row.kamar_id.trim().toLowerCase()) === 1)
+    .map(row => row.legacy_uid));
+  return accounts.filter(account => !confirmed.has(account.uid));
 }
 
 function createLiveAccountReviewService(env) {
@@ -211,7 +209,7 @@ function createLiveAccountReviewService(env) {
       const accounts = postgresReports
         ? await getAccountStore().accountReviewQueue() : await readAccountReviewQueue(getAuth(app), getFirestore(app));
       return env.INTERNATIONAL_POSTGRES_PROFILES_ENABLED === 'true'
-        ? addKamarProfiles(accounts, postgresReports ? getDatabase() : getRawDatabase()) : accounts;
+        ? excludeCurrentKamarProfiles(accounts, postgresReports ? getDatabase() : getRawDatabase()) : accounts;
     },
     changeAccountReview: (uid, decision, revision, actorId) =>
       postgresReports ? getAccountStore().changeAccountReview(uid, decision, revision, actorId)
@@ -529,4 +527,4 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
 }
 
 module.exports = { createLiveAccountReviewRouter, createLiveAccountReviewService, canReviewAccounts,
-  addKamarProfiles, parentViewCandidates, validInternationalUid: validUid };
+  excludeCurrentKamarProfiles, parentViewCandidates, validInternationalUid: validUid };
