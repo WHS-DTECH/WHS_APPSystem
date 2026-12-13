@@ -4,10 +4,15 @@
   const load = document.getElementById('load-reports');
   const form = document.getElementById('report-form');
   const submit = document.getElementById('submit-report');
+  const save = document.getElementById('save-draft');
   const status = document.getElementById('reports-status');
   const list = document.getElementById('reports-list');
+  const draftsSection = document.getElementById('drafts-section');
+  const draftsList = document.getElementById('drafts-list');
   const test = document.getElementById('student-reports').dataset.live === 'true' ? '' : 'test ';
   let period = null;
+  let draftRevision = 0;
+  let dirty = false;
   const fields = ['hostFamily', 'hostSiblings', 'happiness', 'school', 'activities', 'friends', 'concerns'];
   if (document.getElementById('audience-content')) {
     window.createInternationalContentViewer({ baseUrl: '/international-student' });
@@ -17,6 +22,11 @@
     load.disabled = true;
     form.hidden = true;
     period = null;
+    draftRevision = 0;
+    save.hidden = true;
+    draftsSection.hidden = true;
+    draftsList.replaceChildren();
+    form.reset();
     list.replaceChildren();
     status.textContent = `Loading ${test}reports...`;
     try {
@@ -44,6 +54,40 @@
         list.append(article);
       }
       period = data.period;
+      if (data.draftsEnabled === true) {
+        const draftResponse = await fetch('/international-student/drafts', { credentials: 'same-origin', cache: 'no-store' });
+        if (!draftResponse.ok) throw new Error('Drafts could not be loaded. Copy any unsaved work and try again.');
+        const draftData = await draftResponse.json();
+        if (!Array.isArray(draftData.drafts)) throw new Error('The draft response is invalid.');
+        for (const draft of draftData.drafts) {
+          if (!draft || !Array.isArray(draft.versions)) throw new Error('The draft response is invalid.');
+          const article = document.createElement('article');
+          const heading = document.createElement('h3');
+          const content = document.createElement('pre');
+          heading.textContent = `${[draft.month, draft.year].filter(Boolean).join(' ') || 'Period not recorded'} - ${draft.revision ? 'Draft' : 'Historical draft (read-only)'}`;
+          window.renderInternationalContentText(content,
+            typeof draft.report === 'string' ? draft.report : 'Draft content is unavailable.', { bold: true });
+          article.append(heading, content);
+          for (const version of draft.versions) {
+            const details = document.createElement('details');
+            const summary = document.createElement('summary');
+            const text = document.createElement('pre');
+            summary.textContent = `Version ${version.revision} - ${version.savedAt || 'date unavailable'}`;
+            window.renderInternationalContentText(text, version.report, { bold: true });
+            details.append(summary, text);
+            article.append(details);
+          }
+          draftsList.append(article);
+          if (period && !data.submitted && draft.month === period.month && draft.year === period.year &&
+              Number.isSafeInteger(draft.revision) && draft.revision > 0 && draft.fields) {
+            draftRevision = draft.revision;
+            for (const field of fields) document.getElementById(field).value = draft.fields[field];
+          }
+        }
+        if (!draftData.drafts.length) draftsList.textContent = 'No drafts are available.';
+        draftsSection.hidden = false;
+        save.hidden = !data.submissionEnabled;
+      }
       if (!period) status.textContent = 'There is no active reporting window.';
       else if (data.submitted) status.textContent = `Your report for ${period.month} ${period.year} has been submitted.`;
       else if (!data.submissionEnabled) status.textContent = 'Report submission is not enabled.';
@@ -62,12 +106,48 @@
   }
 
   status.textContent = `Load your ${test}reports when ready.`;
-  load.addEventListener('click', loadReports);
+  form.addEventListener('input', () => { dirty = true; });
+  form.addEventListener('change', () => { dirty = true; });
+  load.addEventListener('click', () => {
+    if (dirty && !window.confirm('Reloading will discard unsaved changes. Continue?')) return;
+    dirty = false;
+    return loadReports();
+  });
+  save.addEventListener('click', async () => {
+    if (!period) return;
+    save.disabled = true;
+    submit.disabled = true;
+    load.disabled = true;
+    for (const field of fields) document.getElementById(field).disabled = true;
+    status.textContent = 'Saving draft...';
+    try {
+      const values = {};
+      for (const field of fields) values[field] = document.getElementById(field).value;
+      const response = await fetch('/international-student/drafts', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ period, fields: values, revision: draftRevision })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Draft could not be saved.');
+      if (data.saved !== true || !Number.isSafeInteger(data.revision)) throw new Error('The draft response is invalid.');
+      dirty = false;
+      await loadReports();
+    } catch (error) {
+      status.textContent = error.message || 'Draft could not be saved.';
+    } finally {
+      for (const field of fields) document.getElementById(field).disabled = false;
+      save.disabled = false;
+      submit.disabled = false;
+      load.disabled = false;
+    }
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!period || !form.reportValidity()) return;
     submit.disabled = true;
+    save.disabled = true;
     load.disabled = true;
+    for (const field of fields) document.getElementById(field).disabled = true;
     status.textContent = `Submitting ${test}report...`;
     try {
       const body = { ...period };
@@ -79,11 +159,14 @@
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Report submission failed.');
       if (data.submitted !== true) throw new Error('The submission response is invalid.');
+      dirty = false;
       form.reset();
       await loadReports();
     } catch (error) {
       status.textContent = error.message || 'Report submission failed.';
     } finally {
+      for (const field of fields) document.getElementById(field).disabled = false;
+      save.disabled = false;
       submit.disabled = false;
       load.disabled = false;
     }

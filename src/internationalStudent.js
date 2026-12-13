@@ -1,13 +1,14 @@
 const express = require('express');
 const path = require('path');
 const { query } = require('./db');
-const { createFirebaseService, validAudienceContentRequest } = require('./internationalParent');
+const { createFirebaseService, validAudienceContentRequest, validReportingPeriod } = require('./internationalParent');
 const { createLiveAccountReviewService } = require('./internationalAccountReview');
+const { draftFields } = require('./internationalDrafts');
 
 const relationships = ['Excellent', 'Good', 'Okay', 'Bad', 'Really bad'];
 const happinessValues = ['Really happy', 'Happy', 'Mostly happy', 'Okay', 'Really bad'];
 
-function createInternationalStudentRouter({ env = process.env, dbQuery = query, service } = {}) {
+function createInternationalStudentRouter({ env = process.env, dbQuery = query, service, studentEligibility } = {}) {
   const router = express.Router();
   let testFirebase = service;
   let liveFirebase = service;
@@ -22,6 +23,8 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
   const contentEnabled = () => liveEnabled()
     ? env.INTERNATIONAL_STUDENT_CONTENT_LIVE_ENABLED === 'true'
     : env.INTERNATIONAL_AUDIENCE_CONTENT_ENABLED === 'true';
+  const draftsEnabled = () => liveEnabled() && env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true' &&
+    env.INTERNATIONAL_POSTGRES_CONTENT_ENABLED === 'true';
   const getFirebase = () => {
     if (liveEnabled()) {
       if (!liveFirebase) liveFirebase = createLiveAccountReviewService(env);
@@ -57,6 +60,11 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
         }
       } else if (result.rows.length !== 1) {
         return res.status(403).json({ error: 'Your school account cannot access student reports.' });
+      } else if (draftsEnabled()) {
+        const eligible = studentEligibility || require('./internationalStudentAccess').approvedInternationalStudent;
+        if (!await eligible(req.user.id)) {
+          return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+        }
       }
       return next();
     } catch (error) {
@@ -117,10 +125,52 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
     try {
       const result = await getFirebase().studentReports(req.user.id);
       if (!result) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
-      return res.json({ ...result, submissionEnabled: submissionEnabled() });
+      return res.json({ ...result, submissionEnabled: submissionEnabled(), draftsEnabled: draftsEnabled() });
     } catch (error) {
       console.error('[international-student] Unable to load reports.');
       return res.status(503).json({ error: 'International student reports are temporarily unavailable.' });
+    }
+  });
+  router.get('/drafts', async (req, res) => {
+    if (!draftsEnabled()) return res.status(503).json({ error: 'International drafts are not available.' });
+    try {
+      const drafts = await getFirebase().studentDrafts(req.user.id);
+      if (!drafts) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+      return res.json({ drafts });
+    } catch (error) {
+      console.error('[international-student] Unable to load drafts.');
+      return res.status(503).json({ error: 'International drafts are temporarily unavailable.' });
+    }
+  });
+  router.post('/drafts', async (req, res) => {
+    if (!draftsEnabled() || !submissionEnabled()) {
+      return res.status(503).json({ error: 'Saving International drafts is not available.' });
+    }
+    const baseUrl = env.APP_BASE_URL || env.RENDER_EXTERNAL_URL;
+    let origin;
+    try { origin = new URL(baseUrl).origin; }
+    catch {
+      console.error('[international-student] Draft origin is not configured.');
+      return res.status(503).json({ error: 'Saving International drafts is temporarily unavailable.' });
+    }
+    if (!req.is('application/json') || req.get('origin') !== origin ||
+        (req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin')) {
+      return res.status(403).json({ error: 'Save drafts from the International app.' });
+    }
+    const { period, fields, revision } = req.body || {};
+    if (!validReportingPeriod(period) || !draftFields(fields) || !Number.isSafeInteger(revision) || revision < 0) {
+      return res.status(400).json({ error: 'The draft details are invalid.' });
+    }
+    try {
+      const result = await getFirebase().saveStudentDraft(req.user.id, period, fields, revision);
+      if (!result) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+      return res.json(result);
+    } catch (error) {
+      if (error.code === 'link-review-conflict') {
+        return res.status(409).json({ error: 'The draft or reporting period changed. Copy your work and reload before saving.' });
+      }
+      console.error('[international-student] Unable to save draft.');
+      return res.status(503).json({ error: 'International drafts are temporarily unavailable.' });
     }
   });
   router.post('/reports', async (req, res) => {

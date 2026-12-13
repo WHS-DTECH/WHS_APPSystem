@@ -4385,7 +4385,12 @@ students. It does not change Firebase review decisions or enable student sign-in
 Separate drafts for the same student and period remain separate records.
 PostgreSQL report submission adds a submitted record without overwriting those
 drafts; multiple submitted records for a period are flagged for staff review.
-This preservation does not switch student access or add draft editing.
+After report cutover and migration `012_draft_versions.sql`, students can save
+incomplete answers as a draft for the open period. Each save retains a version;
+the student and International staff can view its history. Historical drafts
+remain separate and read-only, and parents can see submitted reports only.
+Saving a draft does not submit it. Stale edits are rejected rather than
+overwriting another version.
 
 When staged profiles are enabled, the ADMIN-only Parent View student selector
 uses the International KAMAR profiles. Before cutover, parent choices and
@@ -4460,6 +4465,10 @@ cannot sign in without a school account.
 
 The previously identified unassigned historical draft must remain unassigned
 and inaccessible to parents during reconciliation; do not guess its owner.
+The staging helper accepts only an unsubmitted draft whose historical owner
+does not exist in the capture; it preserves the source and records the actor.
+Before cutover, a Global ADMIN can stage a reviewed draft with
+`node src/internationalUnassignedDraft.js <historical-report-id> <admin-core-id>`.
 
 On 12 December 2026, the live project's active Firestore ruleset was inspected
 in Google Cloud and denies all client reads and writes. This does not restrict

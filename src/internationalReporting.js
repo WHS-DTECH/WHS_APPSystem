@@ -48,11 +48,15 @@ function createInternationalReportingService(pool) {
     });
   }
 
-  async function staffReports(studentId) {
-    const result = await pool.query(`SELECT student_id,student_name,month,year,report,reported_at,submitted
-      FROM international_reports WHERE ($1::uuid IS NULL OR student_id=$1)
-      ORDER BY reported_at DESC NULLS LAST,id`, [studentId || null]);
-    return result.rows.map(row => ({ ...reportFields(row), submitted: row.submitted }));
+  async function staffReports(studentId, { includeDraftVersions = true } = {}) {
+    const result = await pool.query(`SELECT r.student_id,r.student_name,r.month,r.year,r.report,r.reported_at,r.submitted,
+      ${includeDraftVersions
+    ? `COALESCE((SELECT jsonb_agg(jsonb_build_object('revision',v.revision,'report',v.report,'savedAt',v.saved_at)
+        ORDER BY v.revision DESC) FROM international_draft_versions v WHERE v.report_id=r.id), '[]'::jsonb)`
+    : "'[]'::jsonb"} AS versions
+      FROM international_reports r WHERE ($1::uuid IS NULL OR r.student_id=$1)
+      ORDER BY r.reported_at DESC NULLS LAST,r.id`, [studentId || null]);
+    return result.rows.map(row => ({ ...reportFields(row), submitted: row.submitted, versions: row.versions }));
   }
 
   async function reportingTracker() {
