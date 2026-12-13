@@ -4381,6 +4381,13 @@ independently verify and tick each identity before linking it; manual search
 remains available. Linking a historical identity copies its reports and active
 parent links into staging; ambiguous identities must not be guessed.
 
+When staged profiles are enabled, the ADMIN-only Parent View student selector
+uses the International KAMAR profiles. Before cutover, parent choices and
+reports are resolved only through explicitly linked historical student IDs and
+the live Firebase parent permissions; unlinked profiles have no parent options.
+The marked test student uses its separately authorised Render parent link.
+After cutover, Parent View uses the reviewed Render parent links and reports.
+
 Do not enable `INTERNATIONAL_POSTGRES_REPORTS_ENABLED` or
 `INTERNATIONAL_POSTGRES_CONTENT_ENABLED` during review. Before cutover, stop
 all Firebase source writes, including the external International app and

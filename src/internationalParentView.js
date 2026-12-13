@@ -38,7 +38,7 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
     sendSharedInternationalContent(req, res, getService, env));
   router.get('/students', async (req, res) => {
     try {
-      const students = await getService().students();
+      const students = await getService().parentViewStudents();
       await getService().auditStudentView(req.user.id, null, 'parent-student-list');
       return res.json({ students });
     } catch (error) {
@@ -117,7 +117,7 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
   router.get('/data/:token/reports', async (req, res) => {
     try {
       await getService().auditParentView(req.user.id, req.internationalPreviewUid, 'reports', req.session.internationalParentView.studentUid);
-      const reports = await getService().reports(req.internationalPreviewUid, req.session.internationalParentView.studentUid, req.internationalPreviewEmail);
+      const reports = await getService().parentViewReports(req.internationalPreviewUid, req.session.internationalParentView.studentUid, req.internationalPreviewEmail);
       if (reports === null) return res.status(403).json({ error: 'This account does not have parent access.' });
       return res.json({ reports });
     } catch (error) {
