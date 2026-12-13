@@ -17,6 +17,7 @@ const { readStudentIdentityReview } = require('./internationalStudentIdentity');
 const { registerContentReviewRoutes, registerParentLinkRoutes, requireParentLinkAdmin } = require('./internationalSchool');
 const { createInternationalPool, requireCutover } = require('./internationalDatabase');
 const { createInternationalReportingService } = require('./internationalReporting');
+const { createInternationalDraftsService } = require('./internationalDrafts');
 const { createInternationalParentLinkService } = require('./internationalParentLinks');
 const { createInternationalPendingParentService } = require('./internationalPendingParents');
 const { createInternationalTestStudentService } = require('./internationalTestStudents');
@@ -91,7 +92,7 @@ function createLiveAccountReviewService(env) {
   const name = 'international-account-review-live';
   const app = getApps().find((item) => item.name === name)
     || initializeApp({ credential: applicationDefault(), projectId: 'whsinternational' }, name);
-  let reporting, rawDatabase, database, parentLinks, pendingParentLinks, testStudents, studentsStore, contentStore, accountStore, parentViewProfiles;
+  let reporting, drafts, rawDatabase, database, parentLinks, pendingParentLinks, testStudents, studentsStore, contentStore, accountStore, parentViewProfiles;
   const getRawDatabase = () => {
     if (!rawDatabase) rawDatabase = createInternationalPool(env);
     return rawDatabase;
@@ -103,6 +104,11 @@ function createLiveAccountReviewService(env) {
   const getReporting = () => {
     if (!reporting) reporting = createInternationalReportingService(getDatabase());
     return reporting;
+  };
+  const getDrafts = () => {
+    if (!postgresReports) throw new Error('International draft history requires PostgreSQL cutover.');
+    if (!drafts) drafts = createInternationalDraftsService(getDatabase());
+    return drafts;
   };
   const getParentLinks = () => {
     if (!parentLinks) parentLinks = createInternationalParentLinkService(getDatabase(), getAuth(app), {
@@ -247,6 +253,9 @@ function createLiveAccountReviewService(env) {
       postgresReports ? getParentLinks().changeParentLink(review, action, actorId, auditId)
         : changeParentLink(getAuth(app), getFirestore(app), review, action, actorId, auditId),
     isTestStudent,
+    studentDrafts: async coreUserId => getDrafts().studentDrafts(coreUserId, await isTestStudent(coreUserId)),
+    saveStudentDraft: async (coreUserId, period, fields, revision) =>
+      getDrafts().saveDraft(coreUserId, period, fields, revision, await isTestStudent(coreUserId)),
     studentReports: async coreUserId => {
       if (await isTestStudent(coreUserId)) {
         return getTestStudents().studentReports(coreUserId, (await getPeriod()).period);

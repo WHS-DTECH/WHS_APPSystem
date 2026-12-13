@@ -8,6 +8,7 @@ const { createInternationalPool, withTransaction } = require('./internationalDat
 const { createInternationalReportingService } = require('./internationalReporting');
 const { query: coreQuery } = require('./db');
 const { schoolAccounts } = require('./internationalStudentIdentity');
+const { legacyReportFields } = require('./internationalLegacyReport');
 
 const uuid = value => typeof value === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -380,7 +381,9 @@ function createInternationalProfilesRouter({
     if (!uuid(req.params.id)) throw problem('Invalid student profile.', 400);
     const existing = await getPool().query('SELECT id FROM international_students WHERE id=$1', [req.params.id]);
     if (!existing.rows.length) throw problem('Student profile not found.', 404);
-    res.json({ reports: await createInternationalReportingService(getPool()).staffReports(req.params.id) });
+    res.json({ reports: await createInternationalReportingService(getPool()).staffReports(req.params.id, {
+      includeDraftVersions: env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true'
+    }) });
   }));
   router.get('/profiles/:id/legacy-suggestions', handle(async (req, res) => {
     if (!uuid(req.params.id)) throw problem('Invalid student profile.', 400);
@@ -507,15 +510,12 @@ function createInternationalProfilesRouter({
         WHERE collection='reports' AND payload->>'studentId'=$1`, [legacyUid]);
       for (const row of reports.rows) {
         const report = row.payload;
-        const month = ['string', 'number'].includes(typeof report.monat) ? String(report.monat) : null;
-        const year = ['string', 'number'].includes(typeof report.jahr) ? String(report.jahr) : null;
+        const fields = legacyReportFields(report);
         await client.query(`INSERT INTO international_reports
           (id,student_id,legacy_student_uid,legacy_report_id,legacy_payload,student_name,month,year,report,submitted,reported_at)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [crypto.randomUUID(), req.params.id,
           legacyUid, row.document_id, JSON.stringify(report),
-          typeof report.schuelerName === 'string' ? report.schuelerName : null, month, year,
-          typeof report.report === 'string' ? report.report : null, report.abgegeben === true,
-          Number.isSafeInteger(report.timestamp) ? report.timestamp : null]);
+          fields.name, fields.month, fields.year, fields.report, fields.submitted, fields.reportedAt]);
       }
       const parents = await client.query(`SELECT document_id,payload FROM international_legacy_documents
         WHERE collection='international_parent_links' AND payload->'studentIds' @> $1::jsonb ORDER BY document_id`,

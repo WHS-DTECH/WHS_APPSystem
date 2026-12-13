@@ -400,6 +400,17 @@
       window.renderInternationalContentText(content,
         typeof report.report === 'string' && report.report ? report.report : 'Report content is unavailable.', { bold: true });
       item.append(title, content);
+      if (Array.isArray(report.versions)) {
+        for (const version of report.versions) {
+          const history = document.createElement('details');
+          const label = document.createElement('summary');
+          const text = document.createElement('pre');
+          label.textContent = `Version ${version.revision} - ${version.savedAt || 'date unavailable'}`;
+          window.renderInternationalContentText(text, version.report, { bold: true });
+          history.append(label, text);
+          item.append(history);
+        }
+      }
       reportList.append(item);
     }
     if (!reports.length) reportList.textContent = 'No reports recorded.';

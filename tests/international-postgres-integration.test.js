@@ -6,6 +6,8 @@ const express = require('express');
 const { Client } = require('pg');
 const { databaseOptions, requireCutover } = require('../src/internationalDatabase');
 const { createInternationalReportingService } = require('../src/internationalReporting');
+const { createInternationalDraftsService } = require('../src/internationalDrafts');
+const { stageUnassignedDraft } = require('../src/internationalUnassignedDraft');
 const { createInternationalContentStore } = require('../src/internationalContentStore');
 const { createInternationalParentLinkService } = require('../src/internationalParentLinks');
 const { createInternationalPendingParentService } = require('../src/internationalPendingParents');
@@ -164,12 +166,17 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       await assert.rejects(() => testStudents.submitStudentReport(testCore, march, 'Test', true),
         { code: 'link-review-conflict' });
       await client.query("UPDATE international_reporting_period SET month='March',year='2026' WHERE singleton=true");
+      const testDrafts = createInternationalDraftsService(pool);
+      const testFields = { hostFamily: '', hostSiblings: '', happiness: '', school: 'Test draft',
+        activities: '', friends: '', concerns: '' };
+      assert.deepEqual(await testDrafts.saveDraft(testCore, march, testFields, 0, true), { saved: true, revision: 1 });
+      assert.equal(await testDrafts.studentDrafts(testCore, false), null);
       await client.query(`INSERT INTO international_reports(id,student_id,month,year,report,submitted)
         VALUES ('11111111-1111-4111-8111-111111111112',$1,'March','2026','Earlier draft',false),
           ('11111111-1111-4111-8111-111111111113',$1,'March','2026','Later draft',false)`, [testId]);
       assert.deepEqual(await testStudents.submitStudentReport(testCore, march, 'Test report', true), { submitted: true });
       assert.equal((await client.query(`SELECT count(*)::int AS count FROM international_reports
-        WHERE student_id=$1 AND submitted=false`, [testId])).rows[0].count, 2);
+        WHERE student_id=$1 AND submitted=false`, [testId])).rows[0].count, 3);
       await assert.rejects(() => testStudents.submitStudentReport(testCore, march, 'Duplicate', true),
         { code: 'link-review-conflict' });
       assert.equal((await testStudents.studentReports(testCore, march)).submitted, true);
@@ -183,6 +190,7 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       await client.query("UPDATE international_parent_students SET active=true WHERE parent_uid='test-parent'");
       await client.query('UPDATE international_test_students SET enabled=false WHERE student_id=$1', [testId]);
       assert.equal(await testStudents.isStudent(testCore), false);
+      assert.equal(await testDrafts.studentDrafts(testCore, true), null);
       assert.equal(await testStudents.studentReports(testCore, march), null);
       assert.equal(await testStudents.parentReports('test-parent', 'parent@example.test'), null);
       await client.query('ROLLBACK TO SAVEPOINT test_student_fixture');
@@ -378,10 +386,28 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     await client.query(`INSERT INTO international_reports(id,student_id,month,year,report,submitted)
       VALUES ('11111111-1111-4111-8111-111111111112',$1,'May','2026','First draft',false),
         ('11111111-1111-4111-8111-111111111113',$1,'May','2026','Second draft',false)`, [student]);
+    const drafts = createInternationalDraftsService(pool);
+    const fields = { hostFamily: 'Good', hostSiblings: '', happiness: '', school: 'First',
+      activities: '', friends: '', concerns: '' };
+    const may = { month: 'May', year: '2026' };
+    assert.deepEqual(await drafts.saveDraft(core, may, fields, 0), { saved: true, revision: 1 });
+    assert.deepEqual(await drafts.saveDraft(core, may, { ...fields, school: 'Second' }, 1),
+      { saved: true, revision: 2 });
+    await assert.rejects(() => drafts.saveDraft(core, may, fields, 1), { code: 'link-review-conflict' });
+    assert.equal(await drafts.studentDrafts('99999999-9999-4999-8999-999999999999'), null);
+    const savedDrafts = await drafts.studentDrafts(core);
+    assert.equal(savedDrafts.length, 3);
+    assert.equal(savedDrafts.filter(row => row.revision === null).length, 2);
+    const savedDraft = savedDrafts.find(row => row.revision === 2);
+    assert.equal(savedDraft.fields.school, 'Second');
+    assert.match(savedDraft.versions[1].report, /First/);
+    assert.equal((await reporting.staffReports(student)).find(row => row.versions.length).versions.length, 2);
     assert.equal((await reporting.reportingTracker()).students.find(row => row.uid === student).status, 'not-submitted');
     assert.deepEqual(await reporting.submitStudentReport(core, { month: 'May', year: '2026' }, 'Synthetic report'), { submitted: true });
     assert.deepEqual((await client.query(`SELECT report FROM international_reports WHERE student_id=$1
-      AND submitted=false ORDER BY report`, [student])).rows.map(row => row.report), ['First draft', 'Second draft']);
+      AND submitted=false AND id<>$2 ORDER BY report`, [student, savedDraft.id])).rows.map(row => row.report),
+    ['First draft', 'Second draft']);
+    await assert.rejects(() => drafts.saveDraft(core, may, fields, 2), { code: 'link-review-conflict' });
     assert.equal((await reporting.reportingTracker()).students.find(row => row.uid === student).status, 'submitted');
     await client.query('SAVEPOINT duplicate_submissions');
     await client.query(`INSERT INTO international_reports(id,student_id,month,year,report,submitted)
@@ -467,6 +493,7 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     await inviteLinks.revokeProfileParent(student, 'new-parent', core);
     assert.equal(await reporting.parentStudents('new-parent', null, 'parent@example.test'), null);
 
+    await client.query("UPDATE international_parent_students SET active=false WHERE parent_uid='legacy-parent'");
     await client.query('DELETE FROM international_cutover_ready');
     let version = 1;
     let parentLink = { active: true, studentIds: [] };
@@ -486,6 +513,39 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     await client.query('INSERT INTO international_legacy_import DEFAULT VALUES');
     await client.query(`INSERT INTO international_legacy_documents(collection,document_id,payload,source_version)
       VALUES ('international_parent_links','legacy-parent',$1,'1:0')`, [JSON.stringify(parentLink)]);
+    await client.query('SAVEPOINT cutover_report_fixture');
+    await client.query(`INSERT INTO international_student_legacy_ids(legacy_uid,student_id,linked_by)
+      VALUES ('source-student',$1,$2)`, [student, core]);
+    const historicalReport = { studentId: 'source-student', report: 'Original', abgegeben: false };
+    await client.query(`INSERT INTO international_legacy_documents(collection,document_id,payload,source_version)
+      VALUES ('reports','source-report',$1,'1:0')`, [JSON.stringify(historicalReport)]);
+    await client.query(`INSERT INTO international_reports
+      (id,student_id,legacy_student_uid,legacy_report_id,legacy_payload,report,submitted)
+      VALUES ('77777777-7777-4777-8777-777777777777',$1,'source-student','source-report',$2,'Altered',false)`,
+    [student, JSON.stringify(historicalReport)]);
+    await assert.rejects(() => prepareCutover(source, pool), /"reports":1/);
+    await client.query("UPDATE international_reports SET report='Original' WHERE legacy_report_id='source-report'");
+    await assert.rejects(() => prepareCutover(source, pool), /"parent_links":1/);
+    await client.query('ROLLBACK TO SAVEPOINT cutover_report_fixture');
+    await client.query('RELEASE SAVEPOINT cutover_report_fixture');
+    await client.query('SAVEPOINT unassigned_draft_fixture');
+    await client.query(`INSERT INTO international_legacy_documents(collection,document_id,payload,source_version)
+      VALUES ('reports','orphan-report',$1,'1:0')`,
+    [JSON.stringify({ studentId: 'missing-student', report: 'Unassigned draft', abgegeben: false })]);
+    assert.deepEqual(await stageUnassignedDraft(pool, 'orphan-report', core, {}), { staged: true });
+    const orphan = await client.query("SELECT student_id,submitted,report FROM international_reports WHERE legacy_report_id='orphan-report'");
+    assert.equal(orphan.rows[0].student_id, null);
+    assert.equal(orphan.rows[0].submitted, false);
+    assert.equal(orphan.rows[0].report, 'Unassigned draft');
+    await assert.rejects(() => prepareCutover(source, pool), /"parent_links":1/);
+    await client.query(`INSERT INTO international_legacy_documents(collection,document_id,payload,source_version)
+      VALUES ('users','missing-student',$1,'1:0')`, [JSON.stringify({ role: 'student' })]);
+    await assert.rejects(() => prepareCutover(source, pool), /"reports":1/);
+    await assert.rejects(() => stageUnassignedDraft(pool, 'orphan-report', core, {
+      INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true'
+    }), /after cutover/);
+    await client.query('ROLLBACK TO SAVEPOINT unassigned_draft_fixture');
+    await client.query('RELEASE SAVEPOINT unassigned_draft_fixture');
     await assert.rejects(() => prepareCutover(source, pool), /"parent_links":1/);
     version = 2;
     await assert.rejects(() => prepareCutover(source, pool), /changed/);
@@ -494,6 +554,16 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       [JSON.stringify(parentLink)]);
     await client.query('UPDATE international_legacy_capture SET source_digest=$1',
       [captureDigest(await captureSource(source))]);
+    await client.query("UPDATE international_parent_students SET active=true WHERE parent_uid='legacy-parent'");
+    await assert.rejects(() => prepareCutover(source, pool), /"parent_links":1/);
+    await client.query("UPDATE international_parent_students SET active=false WHERE parent_uid='legacy-parent'");
+    await client.query('SAVEPOINT cutover_review_fixture');
+    await client.query(`INSERT INTO international_legacy_documents(collection,document_id,payload,source_version)
+      VALUES ('international_account_reviews','review-user',$1,'1:0')`, [JSON.stringify({ decision: 'former-student' })]);
+    await client.query("INSERT INTO international_account_reviews(uid,decision) VALUES ('review-user','current-student')");
+    await assert.rejects(() => prepareCutover(source, pool), /"account_reviews":1/);
+    await client.query('ROLLBACK TO SAVEPOINT cutover_review_fixture');
+    await client.query('RELEASE SAVEPOINT cutover_review_fixture');
     assert.deepEqual(await prepareCutover(source, pool), { ready: true });
   } finally {
     await client.query('ROLLBACK');

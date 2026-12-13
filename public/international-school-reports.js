@@ -141,13 +141,24 @@
         const content = document.createElement('pre');
         title.textContent = shown(report.studentName);
         details.textContent = [
-          `Student UID: ${shown(report.studentId)}`,
+          report.studentId ? `Student UID: ${shown(report.studentId)}` : 'Unassigned - identity not confirmed',
           [period(report.month), period(report.year)].filter(Boolean).join(' ') || 'Period not recorded',
           report.submitted === true ? 'Submitted' : 'Draft'
         ].join(' | ');
         window.renderInternationalContentText(content,
           typeof report.report === 'string' ? report.report : 'Report content is unavailable.', { bold: true });
         article.append(title, details, content);
+        if (Array.isArray(report.versions)) {
+          for (const version of report.versions) {
+            const history = document.createElement('details');
+            const summary = document.createElement('summary');
+            const text = document.createElement('pre');
+            summary.textContent = `Version ${version.revision} - ${version.savedAt || 'date unavailable'}`;
+            window.renderInternationalContentText(text, version.report, { bold: true });
+            history.append(summary, text);
+            article.append(history);
+          }
+        }
         fragment.append(article);
       }
       list.append(fragment);

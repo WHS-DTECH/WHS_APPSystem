@@ -2,7 +2,7 @@ const { query } = require('./db');
 const { appDestination } = require('./appAddresses');
 const path = require('node:path');
 
-async function registeredModules(user, dbQuery = query) {
+async function registeredModules(user, dbQuery = query, { env = process.env, studentEligibility } = {}) {
   const { rows } = await dbQuery(`SELECT m.*, s.moved_to_development_at AS app_moved_to_development_at,
     (u.is_active=true AND (
       EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.name='ADMIN')
@@ -22,6 +22,12 @@ async function registeredModules(user, dbQuery = query) {
   const tracker = rows.find(module => module.module_key === 'whs-techstudent-tracker' && module.is_active && !module.has_access);
   if (tracker && user?.id && user.is_active !== false) {
     tracker.has_access = Boolean(await require('./studentTracker').approvedTrackerUser(user.id, dbQuery));
+  }
+  const international = rows.find(module => module.module_key === 'international-app' && module.is_active && !module.has_access);
+  if (international && user?.id && user.is_active !== false && user.roles?.includes('Student') &&
+      env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true' && env.INTERNATIONAL_POSTGRES_CONTENT_ENABLED === 'true') {
+    const eligible = studentEligibility || require('./internationalStudentAccess').approvedInternationalStudent;
+    international.has_access = await eligible(user.id);
   }
   return rows;
 }

@@ -1818,15 +1818,59 @@ test('live staff report view renders drafts as text without test-project labels'
   const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
   vm.runInNewContext(script, {
     document, window: {}, fetch: async () => ({ ok: true, json: async () => ({
-      reports: [{ studentId: 'student-a', studentName: '<Student>', report: '<Draft>', submitted: false }]
+      reports: [{ studentId: 'student-a', studentName: '<Student>', report: '<Draft>', submitted: false,
+        versions: [{ revision: 1, report: '<Earlier draft>', savedAt: '2026-01-01' }] }]
     }) })
   });
   await nodes.get('load-reports').click();
   const report = nodes.get('reports-list').children[0];
   assert.equal(report.children[0].textContent, '<Student>');
   assert.equal(report.children[2].textContent, '<Draft>');
+  assert.equal(report.children[3].children[1].textContent, '<Earlier draft>');
   assert.match(report.children[1].textContent, /Draft/);
   assert.equal(nodes.get('reports-status').textContent, 'Loaded 1 report(s).');
+});
+
+test('student drafts restore saved answers and display separate historical versions', async () => {
+  const nodes = new Map();
+  const element = () => ({
+    dataset: {}, children: [], value: '', hidden: false, disabled: false,
+    addEventListener(name, callback) { this[name] = callback; },
+    replaceChildren() { this.children = []; },
+    append(...children) { this.children.push(...children); },
+    reset() {}
+  });
+  const document = {
+    getElementById(id) {
+      if (id === 'audience-content') return null;
+      if (!nodes.has(id)) nodes.set(id, element());
+      if (id === 'student-reports') nodes.get(id).dataset.live = 'true';
+      return nodes.get(id);
+    },
+    createElement: element
+  };
+  const values = { hostFamily: 'Good', hostSiblings: '', happiness: '', school: 'Saved answer',
+    activities: '', friends: '', concerns: '' };
+  const requests = [];
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-reports.js'), 'utf8'), {
+    document, window: { renderInternationalContentText: (node, text) => { node.textContent = text; } },
+    fetch: async url => {
+      requests.push(url);
+      return { ok: true, json: async () => url.endsWith('/drafts') ? { drafts: [
+        { month: 'March', year: '2026', report: 'Saved draft', revision: 2, fields: values,
+          versions: [{ revision: 1, report: 'Earlier draft', savedAt: '2026-01-01' }] },
+        { month: 'March', year: '2026', report: 'Historical', revision: null, versions: [] }
+      ] } : { period: { month: 'March', year: '2026' }, submitted: false, reports: [],
+        submissionEnabled: true, draftsEnabled: true } };
+    }
+  });
+  await nodes.get('load-reports').click();
+  assert.deepEqual(requests, ['/international-student/reports', '/international-student/drafts']);
+  assert.equal(nodes.get('school').value, 'Saved answer');
+  assert.equal(nodes.get('drafts-list').children.length, 2);
+  assert.equal(nodes.get('drafts-list').children[0].children[2].children[1].textContent, 'Earlier draft');
+  assert.match(nodes.get('drafts-list').children[1].children[0].textContent, /read-only/);
+  assert.equal(nodes.get('save-draft').hidden, false);
 });
 
 test('International report and student pages load their authorised data on opening', async () => {
@@ -1839,6 +1883,7 @@ test('International report and student pages load their authorised data on openi
     const element = () => ({
       dataset: {}, children: [], value: '', hidden: false,
       addEventListener(name, callback) { this[name] = callback; },
+      reset() {},
       replaceChildren() { this.children = []; },
       append(...children) { this.children.push(...children); }
     });
@@ -2076,6 +2121,54 @@ test('student report routes require current Core student eligibility and separat
     }
   } finally {
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('student drafts require cutover, a verified student, same-origin writes and a current revision', async () => {
+  const core = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const env = {
+    APP_BASE_URL: 'https://school.example',
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED: 'true',
+    INTERNATIONAL_STUDENT_REPORT_WRITE_LIVE_ENABLED: 'true',
+    INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true', INTERNATIONAL_POSTGRES_CONTENT_ENABLED: 'true'
+  };
+  let allowed = true, conflict = false;
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: core, is_active: true }; next(); });
+  app.use('/student', createInternationalStudentRouter({
+    env, dbQuery: async () => ({ rows: [{ id: core }] }), studentEligibility: async () => allowed,
+    service: {
+      studentDrafts: async () => [],
+      saveStudentDraft: async (id, period, fields, revision) => {
+        assert.equal(id, core);
+        assert.equal(revision, 0);
+        if (conflict) throw Object.assign(new Error('stale'), { code: 'link-review-conflict' });
+        return { saved: true, revision: 1 };
+      }
+    }
+  }));
+  const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  const url = `http://127.0.0.1:${server.address().port}/student/drafts`;
+  const body = { period: { month: 'March', year: '2026' }, revision: 0,
+    fields: { hostFamily: '', hostSiblings: '', happiness: '', school: '', activities: '', friends: '', concerns: '' } };
+  const post = (value, origin = 'https://school.example') => fetch(url, {
+    method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify(value)
+  });
+  try {
+    assert.deepEqual(await (await fetch(url)).json(), { drafts: [] });
+    assert.equal((await post(body)).status, 200);
+    assert.equal((await post(body, 'https://other.example')).status, 403);
+    assert.equal((await post({ ...body, fields: { ...body.fields, school: 'x'.repeat(4001) } })).status, 400);
+    conflict = true;
+    assert.equal((await post(body)).status, 409);
+    allowed = false;
+    assert.equal((await fetch(url)).status, 403);
+    allowed = true;
+    env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED = 'false';
+    assert.equal((await fetch(url)).status, 503);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
   }
 });
 

@@ -17,7 +17,32 @@ async function prepareCutover(db, pool) {
           AND NOT EXISTS (SELECT 1 FROM international_student_legacy_ids l WHERE l.legacy_uid=d.document_id)) AS students,
       (SELECT count(*) FROM international_legacy_documents d
         WHERE d.collection='reports'
-          AND NOT EXISTS (SELECT 1 FROM international_reports r WHERE r.legacy_report_id=d.document_id)) AS reports,
+          AND NOT EXISTS (
+            SELECT 1 FROM international_reports r
+            LEFT JOIN international_student_legacy_ids l ON l.legacy_uid=d.payload->>'studentId'
+            WHERE r.legacy_report_id=d.document_id AND r.legacy_student_uid=d.payload->>'studentId'
+              AND r.legacy_payload=d.payload
+              AND (r.student_id=l.student_id OR (
+                r.student_id IS NULL AND l.legacy_uid IS NULL AND r.submitted=false
+                AND d.payload->'abgegeben'='false'::jsonb
+                AND NOT EXISTS (SELECT 1 FROM international_legacy_documents u
+                  WHERE u.collection='users' AND u.document_id=d.payload->>'studentId')
+              ))
+              AND r.student_name IS NOT DISTINCT FROM CASE WHEN jsonb_typeof(d.payload->'schuelerName')='string'
+                THEN d.payload->>'schuelerName' END
+              AND r.month IS NOT DISTINCT FROM CASE WHEN jsonb_typeof(d.payload->'monat') IN ('string','number')
+                THEN d.payload->>'monat' END
+              AND r.year IS NOT DISTINCT FROM CASE WHEN jsonb_typeof(d.payload->'jahr') IN ('string','number')
+                THEN d.payload->>'jahr' END
+              AND r.report IS NOT DISTINCT FROM CASE WHEN jsonb_typeof(d.payload->'report')='string'
+                THEN d.payload->>'report' END
+              AND r.submitted=COALESCE(d.payload->'abgegeben'='true'::jsonb,false)
+              AND r.reported_at IS NOT DISTINCT FROM CASE
+                WHEN jsonb_typeof(d.payload->'timestamp')='number'
+                  AND (d.payload->>'timestamp')::numeric BETWEEN -9007199254740991 AND 9007199254740991
+                  AND trunc((d.payload->>'timestamp')::numeric)=(d.payload->>'timestamp')::numeric
+                THEN (d.payload->>'timestamp')::numeric::bigint END
+          )) AS reports,
       (SELECT count(*) FROM international_students s
         WHERE s.kamar_status='Current' AND s.core_user_id IS NULL) AS school_accounts,
       (SELECT count(*) FROM international_legacy_documents d
@@ -38,9 +63,25 @@ async function prepareCutover(db, pool) {
               WHERE l.student_id IS NULL OR p.student_id IS NULL
             )
           ))
-        )) AS parent_links`);
+        )) + (SELECT count(*) FROM international_parent_students p
+          JOIN international_students s ON s.id=p.student_id
+          WHERE p.active=true AND p.authorised_email IS NULL AND s.kamar_status IS DISTINCT FROM 'Test'
+            AND NOT EXISTS (
+              SELECT 1 FROM international_student_legacy_ids l
+              JOIN international_legacy_documents d ON d.collection='international_parent_links'
+                AND d.document_id=p.parent_uid AND d.payload->'active'='true'::jsonb
+                AND d.payload->'studentIds' @> to_jsonb(ARRAY[l.legacy_uid])
+              WHERE l.student_id=p.student_id
+            )) AS parent_links,
+      (SELECT count(*) FROM international_legacy_documents d
+        LEFT JOIN international_account_reviews r ON r.uid=d.document_id
+        WHERE d.collection='international_account_reviews'
+          AND r.decision IS DISTINCT FROM d.payload->>'decision')
+      + (SELECT count(*) FROM international_account_reviews r
+        WHERE NOT EXISTS (SELECT 1 FROM international_legacy_documents d
+          WHERE d.collection='international_account_reviews' AND d.document_id=r.uid)) AS account_reviews`);
     const counts = Object.fromEntries(Object.entries(unresolved.rows[0]).map(([key, value]) => [key, Number(value)]));
-    if (Object.keys(counts).length !== 4 || Object.values(counts).some(count => !Number.isSafeInteger(count) || count < 0)) {
+    if (Object.keys(counts).length !== 5 || Object.values(counts).some(count => !Number.isSafeInteger(count) || count < 0)) {
       throw new Error('Migration review counts are invalid. Do not switch access.');
     }
     if (Object.values(counts).some(count => count > 0)) {

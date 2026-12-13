@@ -53,8 +53,14 @@
           <label class="block">Friends<textarea id="friends" class="w-full rounded-lg border-outline-variant" rows="3" maxlength="4000" required></textarea></label>
           <label class="block">Concerns<textarea id="concerns" class="w-full rounded-lg border-outline-variant" rows="3" maxlength="4000" required></textarea></label>
         </div>
+        <button class="international-control" type="button" id="save-draft" hidden>Save draft</button>
         <button class="international-control" type="submit" id="submit-report">Submit <%= live ? '' : 'test ' %>report</button>
       </form>
+      <section id="drafts-section" hidden>
+        <h2 class="font-headline-md text-lg md:text-xl font-bold text-primary">Drafts and version history</h2>
+        <p>Historical drafts are read-only. Parents cannot see drafts.</p>
+        <div id="drafts-list"></div>
+      </section>
       <h2 class="font-headline-md text-lg md:text-xl font-bold text-primary">Report Archive</h2>
       <div id="reports-list"></div>
       <% if (contentEnabled) { %><%- include('partials/international-audience-content', { initiallyHidden: false }) %><% } %>
