@@ -15,6 +15,7 @@
     <div class="mb-8 md:mb-12 text-center">
       <h1 class="text-2xl md:text-display-lg font-bold text-primary mb-3 px-2">Dashboard</h1>
       <p class="text-sm md:text-body-lg text-on-surface-variant max-w-2xl mx-auto px-4">Welcome to the Westland High International Students App. Access your reports and information below.</p>
+      <% if (typeof testStudent !== 'undefined' && testStudent) { %><p>International test student account.</p><% } %>
       <% if (preview === 'student') { %><p>Read-only Student View. Access is recorded.</p><% } %>
       <% if (preview === 'teacher') { %><p>Teacher view preview.</p><% } %>
     </div>

@@ -46,7 +46,18 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
         WHERE u.id=$1 AND u.is_active=true
           AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
             WHERE ur.user_id=u.id AND r.name='Student')`, [req.user.id]);
-      if (result.rows.length !== 1) return res.status(403).json({ error: 'Your school account cannot access student reports.' });
+      const testCandidate = liveEnabled() && env.INTERNATIONAL_TEST_STUDENT_ENABLED === 'true' &&
+        req.user.id === env.INTERNATIONAL_TEST_STUDENT_CORE_ID;
+      if (testCandidate) {
+        if (!req.user.roles?.includes('ADMIN')) return res.status(403).json({ error: 'Your school account cannot access student reports.' });
+        const admin = await dbQuery(`SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id
+          JOIN roles r ON r.id=ur.role_id WHERE u.id=$1 AND u.is_active=true AND r.name='ADMIN'`, [req.user.id]);
+        if (admin.rows.length !== 1 || !await getFirebase().isTestStudent(req.user.id)) {
+          return res.status(403).json({ error: 'Your school account cannot access student reports.' });
+        }
+      } else if (result.rows.length !== 1) {
+        return res.status(403).json({ error: 'Your school account cannot access student reports.' });
+      }
       return next();
     } catch (error) {
       console.error('[international-student] Unable to verify school account.');

@@ -51,7 +51,7 @@
         const heading = document.createElement('h2');
         const details = document.createElement('p');
         link.href = profileLink(student.id);
-        heading.textContent = studentName(student);
+        heading.textContent = studentName(student) + (student.kamar_status === 'Test' ? ' (test student)' : '');
         details.textContent = student.school_email || 'School email not recorded';
         link.append(heading, details);
         article.append(link);
@@ -369,7 +369,9 @@
     const [{ student }, { reports }] = await Promise.all([
       request(profileUrl), request(profileUrl + '/reports')
     ]);
-    document.getElementById('profile-name').textContent = studentName(student);
+    document.getElementById('profile-name').textContent = studentName(student) +
+      (student.kamar_status === 'Test' ? ' (test student)' : '');
+    document.getElementById('profile-kamar-refresh').hidden = student.kamar_status === 'Test';
     document.getElementById('profile-school-email').textContent = `School email: ${student.school_email || 'Not recorded'}`;
     const waitingRecord = document.getElementById('profile-waiting-record');
     const waitingLink = document.getElementById('profile-waiting-link');

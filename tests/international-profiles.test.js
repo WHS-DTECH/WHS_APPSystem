@@ -179,7 +179,7 @@ test('Historical selections link once and preserve remaining choices after a fai
     'school-account-link', 'profile-legacy', 'legacy-link-section',
     'legacy-suggestions-section', 'legacy-suggestions', 'legacy-suggestions-notice', 'profile-timetable', 'profile-reports',
     'personal-email-form', 'link-school-account', 'school-account-verified', 'legacy-search-form',
-    'legacy-results', 'legacy-search', 'link-legacy-records', 'refresh-kamar'];
+    'legacy-results', 'legacy-search', 'link-legacy-records', 'refresh-kamar', 'profile-kamar-refresh'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
   nodes['international-profiles'].dataset = { profile: 'true' };
   const linked = new Set();
@@ -188,7 +188,7 @@ test('Historical selections link once and preserve remaining choices after a fai
   const writes = [];
   const student = {
     id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', first_name: 'Synthetic', last_name: 'Student',
-    kamar_status: 'Current', kamar_refreshed_at: '2026-01-01', core_user_id: null, legacy_uids: [],
+    kamar_status: 'Test', kamar_refreshed_at: '2026-01-01', core_user_id: null, legacy_uids: [],
     timetable: { mon_p1_1: 'Example class' }
   };
   const fetch = async (url, options) => {
@@ -228,6 +228,8 @@ test('Historical selections link once and preserve remaining choices after a fai
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-content-text.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes['profile-name'].textContent, 'Synthetic Student (test student)');
+  assert.equal(nodes['profile-kamar-refresh'].hidden, true);
   assert.equal(nodes['legacy-suggestions-section'].hidden, false);
   assert.match(nodes['profiles-status'].textContent, /Account unavailable/);
   assert.equal(nodes['legacy-suggestions'].children.length, 2);

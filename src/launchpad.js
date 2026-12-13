@@ -153,6 +153,7 @@ function createLaunchApp({ dbQuery = query } = {}) {
 
 function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, page = 'launch',
   serviceFactory = createLiveAccountReviewService } = {}) {
+  let testService;
   return async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!req.user) return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
@@ -172,9 +173,16 @@ function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, p
       if (page === 'dashboard' && isAdmin && ['admin', 'teacher', 'student'].includes(req.query.view) && req.session) {
         req.session.internationalView = req.query.view;
       }
-      const preview = isAdmin && ['teacher', 'student'].includes(req.session?.internationalView)
+      let testStudent = false;
+      if (isAdmin && req.session?.internationalView === 'student' &&
+          env.INTERNATIONAL_TEST_STUDENT_ENABLED === 'true' &&
+          req.user.id === env.INTERNATIONAL_TEST_STUDENT_CORE_ID) {
+        if (!testService) testService = serviceFactory(env);
+        testStudent = await testService.isTestStudent(req.user.id);
+      }
+      const preview = !testStudent && isAdmin && ['teacher', 'student'].includes(req.session?.internationalView)
         ? req.session.internationalView : null;
-      const staff = actualStaff && preview !== 'student';
+      const staff = actualStaff && preview !== 'student' && !testStudent;
       const live = env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true';
       if (page === 'settings') return res.render('international-settings', {
         parentLinkAvailable: live && !preview && canManageParentLinks(internationalUser) &&
@@ -194,7 +202,7 @@ function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, p
       }
       const staffContentAvailable = staff && live && env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true';
       return res.render('international-dashboard', {
-        staff, preview, staffContentAvailable,
+        staff, preview, testStudent, staffContentAvailable,
         contentAvailable: staffContentAvailable || internationalSharedContentAvailable(env),
         reportsAvailable: live && (staff ? env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true'
           : !preview && env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true'),
