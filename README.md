@@ -4380,6 +4380,10 @@ school account is linked. Partial name matches are possible, so staff must
 independently verify and tick each identity before linking it; manual search
 remains available. Linking a historical identity copies its reports and active
 parent links into staging; ambiguous identities must not be guessed.
+Separate drafts for the same student and period remain separate records.
+PostgreSQL report submission adds a submitted record without overwriting those
+drafts; multiple submitted records for a period are flagged for staff review.
+This preservation does not switch student access or add draft editing.
 
 When staged profiles are enabled, the ADMIN-only Parent View student selector
 uses the International KAMAR profiles. Before cutover, parent choices and

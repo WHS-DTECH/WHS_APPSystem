@@ -164,7 +164,12 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       await assert.rejects(() => testStudents.submitStudentReport(testCore, march, 'Test', true),
         { code: 'link-review-conflict' });
       await client.query("UPDATE international_reporting_period SET month='March',year='2026' WHERE singleton=true");
+      await client.query(`INSERT INTO international_reports(id,student_id,month,year,report,submitted)
+        VALUES ('11111111-1111-4111-8111-111111111112',$1,'March','2026','Earlier draft',false),
+          ('11111111-1111-4111-8111-111111111113',$1,'March','2026','Later draft',false)`, [testId]);
       assert.deepEqual(await testStudents.submitStudentReport(testCore, march, 'Test report', true), { submitted: true });
+      assert.equal((await client.query(`SELECT count(*)::int AS count FROM international_reports
+        WHERE student_id=$1 AND submitted=false`, [testId])).rows[0].count, 2);
       await assert.rejects(() => testStudents.submitStudentReport(testCore, march, 'Duplicate', true),
         { code: 'link-review-conflict' });
       assert.equal((await testStudents.studentReports(testCore, march)).submitted, true);
@@ -370,7 +375,20 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     await reporting.changeReportingPeriod('open', { month: 'May', year: '2026' }, before.revision, core);
     await assert.rejects(() => reporting.changeReportingPeriod('open', { month: 'June', year: '2026' }, before.revision, core),
       { code: 'link-review-conflict' });
+    await client.query(`INSERT INTO international_reports(id,student_id,month,year,report,submitted)
+      VALUES ('11111111-1111-4111-8111-111111111112',$1,'May','2026','First draft',false),
+        ('11111111-1111-4111-8111-111111111113',$1,'May','2026','Second draft',false)`, [student]);
+    assert.equal((await reporting.reportingTracker()).students.find(row => row.uid === student).status, 'not-submitted');
     assert.deepEqual(await reporting.submitStudentReport(core, { month: 'May', year: '2026' }, 'Synthetic report'), { submitted: true });
+    assert.deepEqual((await client.query(`SELECT report FROM international_reports WHERE student_id=$1
+      AND submitted=false ORDER BY report`, [student])).rows.map(row => row.report), ['First draft', 'Second draft']);
+    assert.equal((await reporting.reportingTracker()).students.find(row => row.uid === student).status, 'submitted');
+    await client.query('SAVEPOINT duplicate_submissions');
+    await client.query(`INSERT INTO international_reports(id,student_id,month,year,report,submitted)
+      VALUES ('11111111-1111-4111-8111-111111111114',$1,'May','2026','Conflicting submission',true)`, [student]);
+    assert.equal((await reporting.reportingTracker()).students.find(row => row.uid === student).status, 'needs-review');
+    await client.query('ROLLBACK TO SAVEPOINT duplicate_submissions');
+    await client.query('RELEASE SAVEPOINT duplicate_submissions');
     await assert.rejects(() => reporting.submitStudentReport(core, { month: 'May', year: '2026' }, 'Duplicate'),
       { code: 'link-review-conflict' });
     assert.equal((await reporting.studentReports(core)).reports.length, 1);

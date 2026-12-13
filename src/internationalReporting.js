@@ -61,7 +61,6 @@ function createInternationalReportingService(pool) {
         'SELECT month,year,revision FROM international_reporting_period WHERE singleton=true FOR SHARE')).rows[0]);
       if (!state.period) return { period: null, students: [] };
       const { rows } = await client.query(`SELECT s.id,s.first_name,s.last_name,
-          count(r.id)::int AS report_count,
           count(r.id) FILTER (WHERE r.submitted=true)::int AS submitted_count
         FROM international_students s LEFT JOIN international_reports r ON r.student_id=s.id
           AND r.month=$1 AND r.year=$2
@@ -73,7 +72,7 @@ function createInternationalReportingService(pool) {
         students: rows.map(row => ({
           uid: row.id,
           name: [row.first_name, row.last_name].filter(Boolean).join(' '),
-          status: row.report_count > 1 ? 'needs-review' : row.submitted_count === 1 ? 'submitted' : 'not-submitted'
+          status: row.submitted_count > 1 ? 'needs-review' : row.submitted_count === 1 ? 'submitted' : 'not-submitted'
         }))
       };
     });
@@ -112,17 +111,12 @@ function createInternationalReportingService(pool) {
       const previous = await client.query(`SELECT id,submitted FROM international_reports
         WHERE student_id=$1 AND month=$2 AND year=$3 FOR UPDATE`,
       [student.id, state.period.month, state.period.year]);
-      if (previous.rows.length > 1 || previous.rows[0]?.submitted === true) throw conflict();
+      if (previous.rows.some(row => row.submitted === true)) throw conflict();
       const name = [student.first_name, student.last_name].filter(Boolean).join(' ') || 'Student';
-      if (previous.rows.length) {
-        await client.query(`UPDATE international_reports SET student_name=$2,report=$3,submitted=true,reported_at=$4
-          WHERE id=$1`, [previous.rows[0].id, name, report, Date.now()]);
-      } else {
-        await client.query(`INSERT INTO international_reports
-          (id,student_id,student_name,month,year,report,submitted,reported_at)
-          VALUES ($1,$2,$3,$4,$5,$6,true,$7)`,
-        [crypto.randomUUID(), student.id, name, state.period.month, state.period.year, report, Date.now()]);
-      }
+      await client.query(`INSERT INTO international_reports
+        (id,student_id,student_name,month,year,report,submitted,reported_at)
+        VALUES ($1,$2,$3,$4,$5,$6,true,$7)`,
+      [crypto.randomUUID(), student.id, name, state.period.month, state.period.year, report, Date.now()]);
       await client.query(`INSERT INTO international_reporting_audit(actor_id,action,student_id,details)
         VALUES ($1,'submit-report',$2,$3)`, [coreUserId, student.id, JSON.stringify(state.period)]);
       return { submitted: true };
