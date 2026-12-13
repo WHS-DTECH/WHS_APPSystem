@@ -4252,11 +4252,15 @@ The handed-over student Bus Controller is served unchanged at `/bus-controller/`
 uses its own Firebase project (`whsbuscontroller`) for routes, hazards and its
 user records; nothing is copied into Core.
 
-Migration 050 points the In Development sidebar link, the Launchpad card and
-the module address at `https://whs-appsystem.onrender.com/bus-controller/`.
-The address is stored as a full URL, not `/bus-controller/`. A local path would
-put the public parent map behind the module sign-in guard and remove the app
-from In Development.
+Migration 074 promotes the already embedded app from In Development to Modules
+at `/bus-controller/`, preserving its assignments and separate Firebase data.
+The public map, Westroad sign-in and their shared assets remain public; staff
+pages and Firebase tokens retain their role checks. Deactivating the module
+blocks staff access without taking the public map or Westroad sign-in offline.
+The migration does not suspend any service or attest to production testing;
+review the original service separately before changing it. For rollback, restore
+the previous registry destination and project stage, and resume the original
+service if needed. No Firebase data is moved.
 
 | Who | How they get in | Page |
 |---|---|---|

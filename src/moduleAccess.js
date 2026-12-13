@@ -59,6 +59,10 @@ function createModuleAccessGuard({ dbQuery = query } = {}) {
       }).sort((a, b) => b.path.length - a.path.length);
       const module = matching[0];
       if (!module) return next();
+      if (module.module_key === 'bus-controller-app' &&
+          /^\/bus-controller(?:\/(?:index\.html|parent\.html|westroad\.html|map\.html|app\.js|style\.css|core-session\.js|api\/firebase-token)?)?$/.test(requestPath)) {
+        return next();
+      }
       res.set('Cache-Control', 'no-store');
       const embeddedApi = /^\/(?:teacher-planner|whs-assessment-manager|relief-plan)\/api(?:\/|$)/.test(requestPath);
       if (!req.user && embeddedApi) return res.status(401).json({ error: 'School sign-in required. Copy unsaved work before signing in again.' });
