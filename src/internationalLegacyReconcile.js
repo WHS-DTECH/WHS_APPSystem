@@ -30,6 +30,7 @@ async function reconcileSource(db, pool, actorId, env = process.env) {
     const old = await client.query('SELECT collection,document_id,payload,source_version FROM international_legacy_documents FOR UPDATE');
     const existing = new Map(old.rows.map(row => [key(row.collection, row.document_id), row]));
     let audits = 0, reviews = 0;
+    const unchangedSettings = [];
     for (const item of source) {
       const id = key(item.collection, item.id);
       const previous = existing.get(id);
@@ -39,6 +40,15 @@ async function reconcileSource(db, pool, actorId, env = process.env) {
         continue;
       }
       if (previous?.source_version === item.version) continue;
+      if (previous && item.collection === 'system_settings' && item.id === 'reports_config') {
+        const same = await client.query(`UPDATE international_legacy_documents SET source_version=$3
+          WHERE collection=$1 AND document_id=$2 AND payload=$4::jsonb RETURNING document_id`,
+        [item.collection, item.id, item.version, JSON.stringify(item.payload)]);
+        if (same.rowCount === 1) {
+          unchangedSettings.push({ previousVersion: previous.source_version, sourceVersion: item.version });
+          continue;
+        }
+      }
       if (!previous && auditCollections.has(item.collection)) {
         await client.query(`INSERT INTO international_legacy_documents(collection,document_id,payload,source_version)
           VALUES ($1,$2,$3,$4)`, [item.collection, item.id, JSON.stringify(item.payload), item.version]);
@@ -66,8 +76,8 @@ async function reconcileSource(db, pool, actorId, env = process.env) {
     await client.query('UPDATE international_legacy_capture SET source_digest=$1,captured_at=now() WHERE singleton=true', [digest]);
     await client.query('DELETE FROM international_cutover_ready WHERE singleton=true');
     await client.query(`INSERT INTO international_reporting_audit(actor_id,action,details)
-      VALUES ($1,'reconcile-source',$2)`, [actorId, JSON.stringify({ audits, reviews })]);
-    return { audits, reviews };
+      VALUES ($1,'reconcile-source',$2)`, [actorId, JSON.stringify({ audits, reviews, unchangedSettings })]);
+    return { audits, reviews, unchanged: unchangedSettings.length };
   });
 }
 
@@ -80,7 +90,7 @@ if (require.main === module) {
       JOIN roles r ON r.id=ur.role_id WHERE u.id=$1 AND u.is_active=true AND r.name='ADMIN'`, [actorId]);
     if (admin.rows.length !== 1) throw new Error('An active Global ADMIN is required.');
     const result = await reconcileSource(firebaseDatabase(process.env), pool, actorId);
-    console.log(`Source reconciled: ${result.audits} audit records and ${result.reviews} account reviews.`);
+    console.log(`Source reconciled: ${result.audits} audit records, ${result.reviews} account reviews and ${result.unchanged} unchanged records.`);
   })().catch(error => {
     console.error('[international] Source reconciliation failed:', error.message);
     process.exitCode = 1;

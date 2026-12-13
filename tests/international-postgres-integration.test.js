@@ -570,6 +570,7 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     await client.query('SAVEPOINT reconcile_fixture');
     await client.query('DELETE FROM international_legacy_documents');
     await client.query('DELETE FROM international_account_reviews');
+    let reportingConfig = { id: 'reports_config', version: 1, data: { reports_active: false } };
     let captured = {
       international_account_reviews: [{ id: 'review-user', version: 1, data: { decision: 'pending' } }]
     };
@@ -577,7 +578,11 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       collection: name => ({ select: () => ({ name, query: true }), doc: id => ({ name, id }) }),
       runTransaction: callback => callback({
         async get(ref) {
-          if (!ref.query) return { exists: false };
+          if (!ref.query) {
+            if (ref.name !== 'system_settings') return { exists: false };
+            return { exists: true, updateTime: { seconds: reportingConfig.version, nanoseconds: 0 },
+              data: () => reportingConfig.data };
+          }
           return { docs: (captured[ref.name] || []).map(item => ({
             id: item.id, updateTime: { seconds: item.version, nanoseconds: 0 }, data: () => item.data
           })) };
@@ -595,7 +600,7 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       international_account_reviews: [{ id: 'review-user', version: 2, data: { decision: 'current-student' } }],
       international_parent_view_audit: [{ id: 'audit-1', version: 1, data: { action: 'select' } }]
     };
-    assert.deepEqual(await reconcileSource(changingSource, pool, core, {}), { audits: 1, reviews: 1 });
+    assert.deepEqual(await reconcileSource(changingSource, pool, core, {}), { audits: 1, reviews: 1, unchanged: 0 });
     assert.equal((await client.query("SELECT decision FROM international_account_reviews WHERE uid='review-user'")).rows[0].decision,
       'current-student');
     assert.equal((await client.query('SELECT source_digest FROM international_legacy_capture')).rows[0].source_digest,
@@ -604,6 +609,15 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     await assert.rejects(() => reconcileSource(changingSource, pool, core, {}), /reports.*manual review/);
     assert.equal((await client.query("SELECT count(*)::int AS count FROM international_legacy_documents WHERE collection='reports'")).rows[0].count, 0);
     delete captured.reports;
+    reportingConfig.version = 2;
+    assert.deepEqual(await reconcileSource(changingSource, pool, core, {}), { audits: 0, reviews: 0, unchanged: 1 });
+    const history = await client.query(`SELECT details FROM international_reporting_audit
+      WHERE action='reconcile-source' ORDER BY id DESC LIMIT 1`);
+    assert.deepEqual(history.rows[0].details.unchangedSettings,
+      [{ previousVersion: '1:0', sourceVersion: '2:0' }]);
+    reportingConfig = { id: 'reports_config', version: 3, data: { reports_active: true } };
+    await assert.rejects(() => reconcileSource(changingSource, pool, core, {}), /system_settings.*manual review/);
+    reportingConfig = { id: 'reports_config', version: 2, data: { reports_active: false } };
     captured.international_parent_view_audit.push({ id: 'audit-2', version: 1, data: { action: 'record' } });
     let captures = 0;
     const racingSource = {
