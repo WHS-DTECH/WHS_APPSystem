@@ -122,6 +122,8 @@
         nav.appendChild(views);
       }
       var modules = data.modules || [];
+      var projects = modules.filter(function (module) { return module.isProject; });
+      modules = modules.filter(function (module) { return !module.isProject; });
       var used = {};
       function section(title, order, match, rename, headLink) {
         nav.appendChild(el('div', { 'class': 'gn-head' }, title));
@@ -146,6 +148,11 @@
         used[module.path] = true;
         link(nav, module.name, module.launchPath || module.path);
       });
+      nav.appendChild(el('div', { 'class': 'gn-head' }, 'Projects'));
+      projects.forEach(function (project) {
+        link(nav, project.name, project.launchPath || project.path);
+      });
+      if (!projects.length) nav.appendChild(el('div', { 'class': 'gn-empty' }, 'None yet'));
       if (data.isAdmin) {
         nav.appendChild(el('div', { 'class': 'gn-head' }, 'In Development'));
         (data.developmentProjects || []).forEach(function (project) {
