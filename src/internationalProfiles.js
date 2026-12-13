@@ -74,7 +74,8 @@ async function legacySuggestions(query, student) {
 }
 
 function createInternationalProfilesRouter({
-  env = process.env, authorise = authorisedModuleUser, directoryQuery = kamarQuery, dbQuery = coreQuery, pool
+  env = process.env, authorise = authorisedModuleUser, directoryQuery = kamarQuery, dbQuery = coreQuery, pool,
+  parentService
 } = {}) {
   const router = express.Router();
   let database = pool;
@@ -134,6 +135,7 @@ function createInternationalProfilesRouter({
       await callback(req, res);
     } catch (error) {
       if (error.status) return res.status(error.status).json({ error: error.message });
+      if (error.code === 'link-review-conflict') return res.status(409).json({ error: 'The parent or student details changed. Reload and review them again.' });
       if (error.code === '23505') {
         const message = error.constraint === 'international_student_legacy_ids_pkey'
           ? 'This historical record is already linked to a student.'
@@ -148,12 +150,20 @@ function createInternationalProfilesRouter({
   };
   const studentsUrl = env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true'
     ? '/international-school/students-view' : '/international-school/postgres-students-view';
+  const parentInvitesEnabled = () => env.INTERNATIONAL_PARENT_PROFILE_ENABLED === 'true' &&
+    env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true' &&
+    env.INTERNATIONAL_POSTGRES_CONTENT_ENABLED === 'true';
+  const getParentService = () => {
+    if (!parentService) parentService = require('./internationalAccountReview').createLiveAccountReviewService(env);
+    return parentService;
+  };
   router.get('/students-view', (req, res, next) => env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true'
     ? res.render('international-profiles', { profile: false, studentsUrl }) : next('route'));
   router.get('/postgres-students-view', (req, res) =>
     res.render('international-profiles', { profile: false, studentsUrl }));
   router.get('/profile-view', (req, res) => res.render('international-profiles', {
     profile: true,
+    parentInvitesEnabled: parentInvitesEnabled(),
     studentsUrl: req.query.returnTo === 'overview' &&
       env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
       env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true'
@@ -165,6 +175,25 @@ function createInternationalProfilesRouter({
     const result = await getPool().query(`SELECT id,first_name,last_name,school_email,kamar_id,kamar_status
       FROM international_students ORDER BY lower(last_name),lower(first_name),id`);
     res.json({ students: result.rows });
+  }));
+  router.get('/profiles/:id/parents', handle(async (req, res) => {
+    if (!parentInvitesEnabled()) throw problem('Parent invitations are not available.', 503);
+    const parents = await getParentService().profileParents(req.params.id);
+    if (!parents) throw problem('Student profile not found.', 404);
+    res.json({ parents });
+  }));
+  router.post('/profiles/:id/parents', handle(async (req, res) => {
+    if (!parentInvitesEnabled()) throw problem('Parent invitations are not available.', 503);
+    if (req.body?.relationshipVerified !== true || req.body?.confirmed !== true) {
+      throw problem('Verify and confirm the parent relationship before inviting them.', 400);
+    }
+    res.json(await getParentService().inviteProfileParent(req.params.id, req.body?.email, req.user.id));
+  }));
+  router.post('/profiles/:id/parents/revoke', handle(async (req, res) => {
+    if (!parentInvitesEnabled()) throw problem('Parent invitations are not available.', 503);
+    if (req.body?.confirmed !== true) throw problem('Confirm the parent link to remove.', 400);
+    await getParentService().revokeProfileParent(req.params.id, req.body?.parentUid, req.user.id);
+    res.json({ revoked: true });
   }));
   router.get('/profiles/pending', handle(async (req, res) => {
     const result = await getPool().query(`SELECT id,first_name,last_name FROM international_pending_students

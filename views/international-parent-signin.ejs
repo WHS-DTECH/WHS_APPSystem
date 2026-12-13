@@ -43,6 +43,9 @@
     <button class="button" id="parent-check-verification" type="button">I've verified my email</button>
   </div>
   <button class="button" id="parent-load-reports" type="button" hidden>Load submitted reports</button>
+  <% if (typeof parentProfilesEnabled !== 'undefined' && parentProfilesEnabled) { %>
+  <button class="button" id="parent-load-students" type="button" hidden>View student details</button>
+  <% } %>
   <button class="button" id="parent-signout" type="button">Sign out</button>
   <% if (contentEnabled) { %>
     <%- include('partials/international-audience-content', { initiallyHidden: true }) %>
@@ -54,6 +57,10 @@
   <h2>Submitted reports</h2>
   <div id="parent-report-list"></div>
 </section>
+<% if (typeof parentProfilesEnabled !== 'undefined' && parentProfilesEnabled) { %>
+<section class="panel" id="parent-student-view" hidden><h2>Student details</h2><div id="parent-students-list"></div></section>
+<script src="/international-parent-students.js" defer></script>
+<% } %>
 
 <link rel="stylesheet" href="/international-parent/signin.css">
 <script src="/international-content-text.js" defer></script>

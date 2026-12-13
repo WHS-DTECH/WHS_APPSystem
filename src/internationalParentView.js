@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
 const { validAudienceContentRequest, internationalParentLiveWebAvailable, parentPagePolicy,
-  internationalSharedContentAvailable, sendSharedInternationalContent } = require('./internationalParent');
+  internationalSharedContentAvailable, internationalParentProfilesEnabled, sendSharedInternationalContent } = require('./internationalParent');
 const { createLiveAccountReviewService, validInternationalUid } = require('./internationalAccountReview');
 
 function createInternationalParentViewRouter({ env = process.env, service, serviceFactory = createLiveAccountReviewService,
@@ -28,6 +28,7 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
     res.set('Content-Security-Policy', parentPagePolicy);
     return res.render('international-home', {
       schoolUser: req.user, parentAvailable: true, parentPreview: true,
+      parentProfilesEnabled: internationalParentProfilesEnabled(env),
       contentEnabled: internationalSharedContentAvailable(env)
     });
   });
@@ -101,10 +102,11 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
           !email || email.endsWith('@westlandhigh.school.nz')) {
         return res.status(403).json({ error: 'This account does not have verified parent access.' });
       }
-      if (view.studentUid && !await getService().parentViewLinked(view.uid, view.studentUid)) {
+      if (view.studentUid && !await getService().parentViewLinked(view.uid, view.studentUid, email)) {
         return res.status(403).json({ error: 'The parent is no longer linked to the selected student.' });
       }
       req.internationalPreviewUid = view.uid;
+      req.internationalPreviewEmail = email;
       return next();
     } catch (error) {
       if (error.code === 'auth/user-not-found') return res.status(403).json({ error: 'This account does not have verified parent access.' });
@@ -115,7 +117,7 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
   router.get('/data/:token/reports', async (req, res) => {
     try {
       await getService().auditParentView(req.user.id, req.internationalPreviewUid, 'reports', req.session.internationalParentView.studentUid);
-      const reports = await getService().reports(req.internationalPreviewUid, req.session.internationalParentView.studentUid);
+      const reports = await getService().reports(req.internationalPreviewUid, req.session.internationalParentView.studentUid, req.internationalPreviewEmail);
       if (reports === null) return res.status(403).json({ error: 'This account does not have parent access.' });
       return res.json({ reports });
     } catch (error) {
@@ -123,12 +125,25 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
       return res.status(503).json({ error: 'International parent reports are temporarily unavailable.' });
     }
   });
+  router.get('/data/:token/students', async (req, res) => {
+    if (!internationalParentProfilesEnabled(env)) return res.status(503).json({ error: 'Parent student profiles are not available.' });
+    try {
+      const studentUid = req.session.internationalParentView.studentUid;
+      await getService().auditParentView(req.user.id, req.internationalPreviewUid, 'students', studentUid);
+      const students = await getService().parentStudents(req.internationalPreviewUid, studentUid, req.internationalPreviewEmail);
+      if (!students) return res.status(403).json({ error: 'This account does not have parent access.' });
+      return res.json({ students });
+    } catch (error) {
+      console.error('[international-parent-view] Unable to load student profile.');
+      return res.status(503).json({ error: 'Student profiles are temporarily unavailable.' });
+    }
+  });
   router.get('/data/:token/content/:kind', async (req, res) => {
     if (env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED !== 'true') return res.status(503).json({ error: 'International content is not available.' });
     if (!validAudienceContentRequest(req.params.kind, req.query.language)) return res.status(400).json({ error: 'Select a valid content type and language.' });
     try {
       await getService().auditParentView(req.user.id, req.internationalPreviewUid, `content:${req.params.kind}`);
-      const content = await getService().parentContent(req.internationalPreviewUid, req.params.kind, req.query.language);
+      const content = await getService().parentContent(req.internationalPreviewUid, req.params.kind, req.query.language, req.internationalPreviewEmail);
       if (!content) return res.status(403).json({ error: 'This account does not have parent access.' });
       return res.json(content);
     } catch (error) {
@@ -140,7 +155,7 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
     if (env.INTERNATIONAL_PARENT_CONTENT_LIVE_ENABLED !== 'true') return res.status(503).json({ error: 'International map is not available.' });
     try {
       await getService().auditParentView(req.user.id, req.internationalPreviewUid, 'map');
-      if (!await getService().audienceAccess('parent', req.internationalPreviewUid)) return res.status(403).json({ error: 'This account does not have parent access.' });
+      if (!await getService().audienceAccess('parent', req.internationalPreviewUid, req.internationalPreviewEmail)) return res.status(403).json({ error: 'This account does not have parent access.' });
       return res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false });
     } catch (error) {
       console.error('[international-parent-view] Unable to load map.');

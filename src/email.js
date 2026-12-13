@@ -52,7 +52,7 @@ function buildMessage({ to, subject, text, html, from, bcc, replyTo }) {
   return headers.concat(['', body]).join('\r\n');
 }
 
-async function deliverEmail({ to, subject, text, html, from, bcc, cc, replyTo, attachments } = {}) {
+async function deliverEmail({ to, subject, text, html, from, bcc, cc, replyTo, attachments, redactErrors = false } = {}) {
   const recipients = (Array.isArray(to) ? to : [to]).filter(Boolean);
   const defaultRecipients = config.email.gmail.defaultRecipients;
   const targetRecipients = recipients.length ? recipients : defaultRecipients;
@@ -106,11 +106,12 @@ async function deliverEmail({ to, subject, text, html, from, bcc, cc, replyTo, a
       status: response.status
     };
   } catch (error) {
-    console.error('Failed to send Gmail message:', error);
+    if (redactErrors) console.error('Failed to send sensitive Gmail message.');
+    else console.error('Failed to send Gmail message:', error);
 
     return {
       ok: false,
-      error: error.message || 'Unknown Gmail API error'
+      error: redactErrors ? 'Sensitive email delivery failed.' : error.message || 'Unknown Gmail API error'
     };
   }
 }

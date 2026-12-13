@@ -262,8 +262,17 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       parentHash: reviewDigest(review.parent), parentRecordHash: reviewDigest(review.parentRecord),
       studentHash: reviewDigest(review.student), linkHash: reviewDigest(review.currentLink)
     }, 'approve', core, 'synthetic-audit');
-    assert.equal((await reporting.parentReports('synthetic-parent'))[0].report, 'Synthetic report');
-    assert.equal(await reporting.parentReports('synthetic-parent', '33333333-3333-4333-8333-333333333333'), null);
+    assert.equal((await reporting.parentReports('synthetic-parent', null, 'parent@example.test'))[0].report, 'Synthetic report');
+    assert.equal(await reporting.parentReports('synthetic-parent', null, 'changed@example.test'), null);
+    assert.equal(await reporting.parentReports('synthetic-parent', '33333333-3333-4333-8333-333333333333', 'parent@example.test'), null);
+    assert.equal((await reporting.parentStudents('synthetic-parent', null, 'parent@example.test'))[0].id, student);
+    assert.equal(await reporting.parentStudents('synthetic-parent', null, 'changed@example.test'), null);
+    assert.equal(await reporting.parentStudents('synthetic-parent', other, 'parent@example.test'), null);
+    assert.equal(await links.parentViewLinked('synthetic-parent', student, 'changed@example.test'), false);
+    assert.equal(await links.parentViewLinked('synthetic-parent', student, 'parent@example.test'), true);
+    await client.query(`INSERT INTO international_parent_students(parent_uid,student_id,active)
+      VALUES ('legacy-parent',$1,true)`, [student]);
+    assert.equal((await reporting.parentStudents('legacy-parent', null, 'legacy@example.test'))[0].id, student);
 
     const content = createInternationalContentStore(pool);
     const initial = await content.content('information');
@@ -274,9 +283,49 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     await assert.rejects(() => content.changeContent('information', {
       action: 'add', title: 'Stale', text: 'Stale', revision: initial.revision, confirmed: true
     }, core), { code: 'link-review-conflict' });
-    assert.equal((await content.audienceContent('parent', 'synthetic-parent', 'information', 'en')).entries[0].title,
+    assert.equal((await content.audienceContent('parent', 'synthetic-parent', 'information', 'en', 'parent@example.test')).entries[0].title,
       'Synthetic title');
+    assert.equal(await content.audienceContent('parent', 'synthetic-parent', 'information', 'en', 'changed@example.test'), null);
     assert.equal(await content.audienceContent('parent', 'unlinked-parent', 'information', 'en'), null);
+
+    let account;
+    let delivery = false;
+    const messages = [];
+    const inviteAuth = {
+      async getUserByEmail() {
+        if (!account) throw Object.assign(new Error('Missing'), { code: 'auth/user-not-found' });
+        return account;
+      },
+      async createUser(input) {
+        account = { uid: 'new-parent', email: input.email, emailVerified: false, disabled: false };
+        assert.ok(input.password.length >= 32);
+        return account;
+      },
+      async getUser() { return account; },
+      async generatePasswordResetLink() { return 'https://auth.example.test/reset?secret=test'; }
+    };
+    const inviteLinks = createInternationalParentLinkService(pool, inviteAuth, {
+      baseUrl: 'https://school.example',
+      mail: async message => { messages.push(message); return { ok: delivery }; }
+    });
+    await assert.rejects(() => inviteLinks.inviteParent(student, 'student@westlandhigh.school.nz', core), /external parent/);
+    await assert.rejects(() => inviteLinks.inviteParent(student, 'PARENT@example.test', core), /link was saved/);
+    assert.equal(await reporting.parentReports('new-parent', null, 'changed@example.test'), null);
+    assert.equal((await inviteLinks.profileParents(student)).find(row => row.uid === 'new-parent').verified, false);
+    assert.doesNotMatch(messages[0].logText, /secret/);
+    assert.equal(messages[0].redactErrors, true);
+    delivery = true;
+    assert.deepEqual(await inviteLinks.inviteParent(student, 'parent@example.test', core), { invited: true });
+    assert.equal((await reporting.parentReports('new-parent', null, 'parent@example.test'))[0].report, 'Synthetic report');
+    account.disabled = true;
+    await assert.rejects(() => inviteLinks.inviteParent(student, 'parent@example.test', core), /disabled/);
+    account.disabled = false;
+    const throwingMail = createInternationalParentLinkService(pool, inviteAuth, {
+      baseUrl: 'https://school.example', mail: async () => { throw new Error('Delivery unavailable'); }
+    });
+    await assert.rejects(() => throwingMail.inviteParent(student, 'parent@example.test', core), /link was saved/);
+    await inviteLinks.revokeProfileParent(student, 'new-parent', core);
+    assert.equal(await reporting.parentStudents('new-parent', null, 'parent@example.test'), null);
 
     await client.query('DELETE FROM international_cutover_ready');
     let version = 1;

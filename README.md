@@ -4396,6 +4396,26 @@ with the profiles flag and verify the deployed school and parent flows.
 Changing back to Firebase after PostgreSQL writes have occurred requires
 reconciliation; simply disabling the flags would omit those new writes.
 
+Parent invitations and parent student profiles are separately staged behind
+`INTERNATIONAL_PARENT_PROFILE_ENABLED=true`; leave it unset until the report
+and content cutover above has completed. Apply all International migrations,
+including `009_parent_authorised_email.sql`, before enabling PostgreSQL access.
+After cutover, International Teachers, Lead Teachers and Global ADMINs can
+verify a parent relationship, invite an external email and remove its access
+from the student's profile. Firebase Authentication remains the external
+parent identity provider. The authorised email must be verified and must
+match the link before the parent can view linked students, their timetables
+and submitted reports; changing the email requires a new reviewed invitation.
+Existing imported links without a recorded authorised email retain their
+previous access rules. Invitations use Firebase account creation and password
+reset links plus the configured Gmail sender. Verify the dedicated Firebase
+service account has the necessary Auth permissions and test invitation delivery
+with an approved test account before enabling the feature. If delivery fails
+after a link is saved, staff can retry the invitation.
+
+The previously identified unassigned historical draft must remain unassigned
+and inaccessible to parents during reconciliation; do not guess its owner.
+
 On 12 December 2026, the live project's active Firestore ruleset was inspected
 in Google Cloud and denies all client reads and writes. This does not restrict
 privileged server or administrator access and is not an end-to-end access test.

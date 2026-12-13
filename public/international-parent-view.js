@@ -102,6 +102,8 @@
       document.getElementById('parent-send-verification').hidden = true;
       document.getElementById('parent-check-verification').hidden = true;
       document.getElementById('parent-load-reports').disabled = !result.verified;
+      const studentButton = document.getElementById('parent-load-students');
+      if (studentButton) studentButton.disabled = !result.verified;
       if (!result.verified) {
         output.textContent = 'This parent email is not verified; reports are unavailable.';
       }
@@ -172,5 +174,30 @@
       output.textContent = error.message || 'Reports could not be loaded.';
     }
   });
+  const studentButton = document.getElementById('parent-load-students');
+  if (studentButton) {
+    const studentView = document.getElementById('parent-student-view');
+    const studentList = document.getElementById('parent-students-list');
+    document.getElementById('parent-students-back').addEventListener('click', () => {
+      studentView.hidden = true;
+      studentList.replaceChildren();
+      tiles.hidden = false;
+    });
+    studentButton.addEventListener('click', async () => {
+      output.textContent = 'Loading student details...';
+      try {
+        const response = await fetch(`${baseUrl}/students`, { credentials: 'same-origin', cache: 'no-store' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Student details could not be loaded.');
+        if (!Array.isArray(result.students)) throw new Error('Invalid student response.');
+        window.renderInternationalParentStudents(studentList, result.students);
+        tiles.hidden = true;
+        studentView.hidden = false;
+        output.textContent = 'Student details loaded.';
+      } catch (error) {
+        output.textContent = error.message || 'Student details could not be loaded.';
+      }
+    });
+  }
   loadStudents();
 })();

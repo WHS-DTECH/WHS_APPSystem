@@ -826,6 +826,12 @@ function internationalParentLiveWebAvailable(env) {
   return Boolean(internationalParentWebConfig(env, true, LIVE_WEB_KEY_SHA256));
 }
 
+function internationalParentProfilesEnabled(env) {
+  return env.INTERNATIONAL_PARENT_PROFILE_ENABLED === 'true' &&
+    env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true' &&
+    env.INTERNATIONAL_POSTGRES_CONTENT_ENABLED === 'true';
+}
+
 const parentPagePolicy = "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' https://*.googleusercontent.com data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function createInternationalHome({ env = process.env, webKeyHash = LIVE_WEB_KEY_SHA256 } = {}) {
@@ -835,6 +841,7 @@ function createInternationalHome({ env = process.env, webKeyHash = LIVE_WEB_KEY_
       schoolUser: req.user || null,
       parentAvailable: Boolean(internationalParentWebConfig(env, true, webKeyHash)),
       parentPreview: false,
+      parentProfilesEnabled: internationalParentProfilesEnabled(env),
       contentEnabled: internationalSharedContentAvailable(env)
     });
   };
@@ -863,7 +870,8 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     if (req.path === '/signin.css') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.css'));
     res.set('Content-Security-Policy', parentPagePolicy);
     return res.render('international-parent-signin', { title: live ? 'International parent sign-in' : 'International parent sign-in (test)', activeRole: null, live,
-      home: false, parentAvailable: true, contentEnabled: contentEnabled() });
+      home: false, parentAvailable: true, contentEnabled: contentEnabled(),
+      parentProfilesEnabled: live && internationalParentProfilesEnabled(env) });
   });
   router.get('/content.js', (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
@@ -872,7 +880,7 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     }
     return res.sendFile(path.join(__dirname, '..', 'public', 'international-audience-content.js'));
   });
-  router.use(['/reports', '/content', '/map', '/shared-map', '/shared'], async (req, res, next) => {
+  router.use(['/reports', '/students', '/content', '/map', '/shared-map', '/shared'], async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!apiEnabled()) {
       return res.status(503).json({ error: 'International parent access is not available.' });
@@ -893,16 +901,30 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
       return res.status(403).json({ error: 'This account does not have parent access.' });
     }
     req.internationalParentUid = user.uid;
+    req.internationalParentEmail = email;
     return next();
   });
   router.get('/reports', async (req, res) => {
     try {
-      const reports = await firebase.reports(req.internationalParentUid);
+      const reports = await firebase.reports(req.internationalParentUid, null, req.internationalParentEmail);
       if (reports === null) return res.status(403).json({ error: 'This account does not have parent access.' });
       return res.json({ reports });
     } catch (error) {
       console.error('[international-parent] Unable to load parent reports.');
       return res.status(503).json({ error: 'International parent reports are temporarily unavailable.' });
+    }
+  });
+  router.get('/students', async (req, res) => {
+    if (!live || !internationalParentProfilesEnabled(env)) {
+      return res.status(503).json({ error: 'Parent student profiles are not available.' });
+    }
+    try {
+      const students = await firebase.parentStudents(req.internationalParentUid, null, req.internationalParentEmail);
+      if (!students) return res.status(403).json({ error: 'This account does not have parent access.' });
+      return res.json({ students });
+    } catch (error) {
+      console.error('[international-parent] Unable to load parent student profiles.');
+      return res.status(503).json({ error: 'Student profiles are temporarily unavailable.' });
     }
   });
   router.get('/shared-map', (req, res) =>
@@ -917,7 +939,7 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
       return res.status(400).json({ error: 'Select a valid content type and language.' });
     }
     try {
-      const content = await firebase.parentContent(req.internationalParentUid, req.params.kind, req.query.language);
+      const content = await firebase.parentContent(req.internationalParentUid, req.params.kind, req.query.language, req.internationalParentEmail);
       if (!content) return res.status(403).json({ error: 'This account does not have parent access.' });
       return res.json(content);
     } catch (error) {
@@ -930,7 +952,7 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
       return res.status(503).json({ error: 'International map is not available.' });
     }
     try {
-      if (!await firebase.audienceAccess('parent', req.internationalParentUid)) {
+      if (!await firebase.audienceAccess('parent', req.internationalParentUid, req.internationalParentEmail)) {
         return res.status(403).json({ error: 'This account does not have parent access.' });
       }
       return res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false });
@@ -942,4 +964,4 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
   return router;
 }
 
-module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, internationalParentLiveWebAvailable, parentPagePolicy, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readSharedContent, readAudienceAccess, validAudienceContentRequest, internationalSharedContentAvailable, sendSharedInternationalContent, changeInternationalContent, validContentChange, internationalContentState, projectAudienceContent, applyInternationalContentChange, readStudentRecord, readInternationalStudents, readStudentPreviewRecord, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };
+module.exports = { createInternationalHome, createInternationalParentRouter, createFirebaseService, internationalParentLiveWebAvailable, internationalParentProfilesEnabled, parentPagePolicy, readParentReports, readStaffReports, readReportingTracker, readInternationalContent, readAudienceContent, readSharedContent, readAudienceAccess, validAudienceContentRequest, internationalSharedContentAvailable, sendSharedInternationalContent, changeInternationalContent, validContentChange, internationalContentState, projectAudienceContent, applyInternationalContentChange, readStudentRecord, readInternationalStudents, readStudentPreviewRecord, readAccountReviewQueue, changeAccountReview, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, validReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest };

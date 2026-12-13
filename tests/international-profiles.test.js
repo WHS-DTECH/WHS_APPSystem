@@ -26,6 +26,48 @@ test('Student profiles prioritize timetable and reports while keeping management
   }
 });
 
+test('Parent invitations require the cutover flags, an authorised teacher and explicit relationship confirmation', async () => {
+  const env = { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true', APP_BASE_URL: 'https://school.example' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  const calls = [];
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: 'teacher', is_active: true }; next(); });
+  app.use('/international-school', createInternationalProfilesRouter({
+    env, authorise: async () => roles,
+    pool: { query: async () => ({ rows: [{}] }) },
+    parentService: {
+      profileParents: async () => [],
+      inviteProfileParent: async (...args) => { calls.push(args); return { invited: true }; },
+      revokeProfileParent: async (...args) => { calls.push(args); }
+    }
+  }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const url = `http://127.0.0.1:${server.address().port}/international-school/profiles/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/parents`;
+  const post = (body, origin = 'https://school.example', path = '') => fetch(url + path, {
+    method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify(body)
+  });
+  try {
+    assert.equal((await post({ confirmed: true, relationshipVerified: true })).status, 503);
+    env.INTERNATIONAL_PARENT_PROFILE_ENABLED = 'true';
+    env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED = 'true';
+    assert.equal((await post({ confirmed: true, relationshipVerified: true })).status, 503);
+    env.INTERNATIONAL_POSTGRES_CONTENT_ENABLED = 'true';
+    assert.equal((await post({ confirmed: true }, 'https://school.example')).status, 400);
+    assert.equal((await post({ confirmed: true, relationshipVerified: true }, 'https://other.example')).status, 403);
+    roles = { roles: [], module_roles: [] };
+    assert.equal((await post({ confirmed: true, relationshipVerified: true })).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    assert.equal((await post({ email: 'parent@example.test', confirmed: true, relationshipVerified: true })).status, 200);
+    assert.deepEqual(calls[0], ['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'parent@example.test', 'teacher']);
+    assert.equal((await post({ parentUid: 'parent', confirmed: true }, 'https://school.example', '/revoke')).status, 200);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('Standalone KAMAR overview retains its controls and status', async () => {
   const html = await ejs.renderFile(path.join(__dirname, '..', 'views', 'international-profiles.ejs'),
     { profile: false, studentsUrl: '/students' });
