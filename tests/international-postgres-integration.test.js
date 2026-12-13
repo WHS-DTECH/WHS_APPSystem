@@ -8,6 +8,7 @@ const { databaseOptions, requireCutover } = require('../src/internationalDatabas
 const { createInternationalReportingService } = require('../src/internationalReporting');
 const { createInternationalDraftsService } = require('../src/internationalDrafts');
 const { stageUnassignedDraft } = require('../src/internationalUnassignedDraft');
+const { reconcileSource } = require('../src/internationalLegacyReconcile');
 const { createInternationalContentStore } = require('../src/internationalContentStore');
 const { createInternationalParentLinkService } = require('../src/internationalParentLinks');
 const { createInternationalPendingParentService } = require('../src/internationalPendingParents');
@@ -565,6 +566,58 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     await client.query('ROLLBACK TO SAVEPOINT cutover_review_fixture');
     await client.query('RELEASE SAVEPOINT cutover_review_fixture');
     assert.deepEqual(await prepareCutover(source, pool), { ready: true });
+
+    await client.query('SAVEPOINT reconcile_fixture');
+    await client.query('DELETE FROM international_legacy_documents');
+    await client.query('DELETE FROM international_account_reviews');
+    let captured = {
+      international_account_reviews: [{ id: 'review-user', version: 1, data: { decision: 'pending' } }]
+    };
+    const changingSource = {
+      collection: name => ({ select: () => ({ name, query: true }), doc: id => ({ name, id }) }),
+      runTransaction: callback => callback({
+        async get(ref) {
+          if (!ref.query) return { exists: false };
+          return { docs: (captured[ref.name] || []).map(item => ({
+            id: item.id, updateTime: { seconds: item.version, nanoseconds: 0 }, data: () => item.data
+          })) };
+        }
+      })
+    };
+    const initialCapture = await captureSource(changingSource);
+    for (const item of initialCapture.filter(item => item.payload !== null)) {
+      await client.query(`INSERT INTO international_legacy_documents(collection,document_id,payload,source_version)
+        VALUES ($1,$2,$3,$4)`, [item.collection, item.id, JSON.stringify(item.payload), item.version]);
+    }
+    await client.query('UPDATE international_legacy_capture SET source_digest=$1', [captureDigest(initialCapture)]);
+    await client.query("INSERT INTO international_account_reviews(uid,decision) VALUES ('review-user','pending')");
+    captured = {
+      international_account_reviews: [{ id: 'review-user', version: 2, data: { decision: 'current-student' } }],
+      international_parent_view_audit: [{ id: 'audit-1', version: 1, data: { action: 'select' } }]
+    };
+    assert.deepEqual(await reconcileSource(changingSource, pool, core, {}), { audits: 1, reviews: 1 });
+    assert.equal((await client.query("SELECT decision FROM international_account_reviews WHERE uid='review-user'")).rows[0].decision,
+      'current-student');
+    assert.equal((await client.query('SELECT source_digest FROM international_legacy_capture')).rows[0].source_digest,
+      captureDigest(await captureSource(changingSource)));
+    captured.reports = [{ id: 'new-report', version: 1, data: { studentId: 'unknown' } }];
+    await assert.rejects(() => reconcileSource(changingSource, pool, core, {}), /reports.*manual review/);
+    assert.equal((await client.query("SELECT count(*)::int AS count FROM international_legacy_documents WHERE collection='reports'")).rows[0].count, 0);
+    delete captured.reports;
+    captured.international_parent_view_audit.push({ id: 'audit-2', version: 1, data: { action: 'record' } });
+    let captures = 0;
+    const racingSource = {
+      collection: changingSource.collection,
+      runTransaction: callback => {
+        captures++;
+        if (captures === 2) captured.international_parent_view_audit[1].version = 2;
+        return changingSource.runTransaction(callback);
+      }
+    };
+    await assert.rejects(() => reconcileSource(racingSource, pool, core, {}), /changed during reconciliation/);
+    assert.equal((await client.query("SELECT count(*)::int AS count FROM international_legacy_documents WHERE document_id='audit-2'")).rows[0].count, 0);
+    await client.query('ROLLBACK TO SAVEPOINT reconcile_fixture');
+    await client.query('RELEASE SAVEPOINT reconcile_fixture');
   } finally {
     await client.query('ROLLBACK');
     await client.end();

@@ -4414,6 +4414,12 @@ with the profiles flag and verify the deployed school and parent flows.
 Changing back to Firebase after PostgreSQL writes have occurred requires
 reconciliation; simply disabling the flags would omit those new writes.
 
+With all source writes frozen, run
+`node src/internationalLegacyReconcile.js <admin-core-id>` to reconcile newly appended audit records and changed
+account-review decisions if the staged decisions are untouched. It refuses
+changed reports, content, parent links, deleted records or conflicting staged
+reviews. Verify the source again and resolve any refusal before cutover.
+
 An explicitly provisioned International test student uses migration
 `011_test_students.sql`, a marked International-only profile and the normal
 International report and parent-link tables. It does not create a KAMAR entry
