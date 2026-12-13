@@ -26,4 +26,13 @@ function appDestination(value) {
   return url.href;
 }
 
-module.exports = { httpsAppUrl, appDestination };
+function launchDestination(moduleKey, path) {
+  if (moduleKey === 'international-app') return '/international/';
+  const destination = appDestination(path);
+  if (destination === '/' || /^\/(?:launchpad|auth)(?:[/?#]|$)/i.test(destination)) {
+    throw new Error('The registered app destination points to Global Control sign-in or the Launchpad.');
+  }
+  return destination;
+}
+
+module.exports = { httpsAppUrl, appDestination, launchDestination };

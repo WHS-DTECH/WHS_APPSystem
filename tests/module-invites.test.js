@@ -13,18 +13,25 @@ test('module invitation preview and emails direct users to the Launchpad and rec
   const actor = { id: crypto.randomUUID(), email: 'admin@fixture.test' };
   const user = { id: crypto.randomUUID(), email: 'teacher@fixture.test', display_name: 'Ema Fixture' };
   let destination = 'https://old-planner.fixture.test/';
+  let busDestination = '/bus-controller/';
+  let busActive = true;
   let draft;
   const calls = [];
   const dbQuery = async (sql, params) => {
     if (sql.includes('FROM users WHERE')) return { rows: [user] };
     if (sql.includes('FROM user_hub_roles')) return { rows: [{ role_key: 'teacher', display_name: 'Teacher' }] };
-    if (sql.includes('FROM modules')) return { rows: params[0] === 'custom-module'
-      ? [{ display_name: 'Food & Hospitality', description: 'Teaching resources.', path: '/food/', is_active: true }]
-      : [] };
+    if (sql.includes('FROM modules')) {
+      if (params[0] === 'custom-module') return { rows: [{ display_name: 'Food & Hospitality', description: 'Teaching resources.', path: '/food/', is_active: true }] };
+      if (params[0] === 'international-app') return { rows: [{ display_name: 'International App', path: '/international/', is_active: true }] };
+      if (params[0] === 'bus-controller-app') return { rows: [{ display_name: 'Bus Controller App', path: busDestination, is_active: busActive }] };
+      return { rows: [] };
+    }
     if (sql.includes('FROM student_apps')) return { rows: [] };
-    if (sql.includes('FROM module_builder_projects')) return { rows: params[0] === 'teacher-planner' ? [{
-      name: 'Teacher Planner', stage: 'development', app_url: destination
-    }] : [] };
+    if (sql.includes('FROM module_builder_projects')) {
+      if (params[0] === 'teacher-planner') return { rows: [{ name: 'Teacher Planner', stage: 'development', app_url: destination }] };
+      if (['international-app', 'bus-controller-app'].includes(params[0])) return { rows: [{ name: 'Project', stage: 'released', app_url: null }] };
+      return { rows: [] };
+    }
     if (sql.includes('INSERT INTO module_invitations')) {
       draft = { id: crypto.randomUUID(), actor_id: params[0], user_id: params[1], module_key: params[2],
         snapshot: JSON.parse(params[3]), valid: true, status: 'prepared' };
@@ -95,6 +102,28 @@ test('module invitation preview and emails direct users to the Launchpad and rec
     assert.equal(draft.snapshot.moduleUrl, 'https://core.fixture.test/food/');
     assert.match(draft.snapshot.html, /then select Food &amp; Hospitality from your Launchpad/);
     assert.doesNotMatch(draft.snapshot.text, /core\.fixture\.test\/food\//);
+
+    response = await post('/admin/users/invites', { module: 'international-app', userId: user.id });
+    assert.equal(response.status, 302);
+    assert.equal(draft.snapshot.name, 'International App');
+    assert.equal(draft.snapshot.moduleUrl, 'https://core.fixture.test/international/');
+
+    response = await post('/admin/users/invites', { module: 'bus-controller-app', userId: user.id });
+    assert.equal(response.status, 302);
+    assert.equal(draft.snapshot.moduleUrl, 'https://core.fixture.test/bus-controller/');
+    const busInvite = response.headers.get('location');
+    busDestination = '/new-bus/';
+    assert.equal((await post(busInvite + '/test', {})).status, 409);
+    assert.equal(calls.length, 2);
+
+    for (const invalid of ['//evil.fixture.test/', '/launchpad', '/auth/google', '/bad/../path', 'http://example.test/']) {
+      busDestination = invalid;
+      assert.equal((await post('/admin/users/invites', { module: 'bus-controller-app', userId: user.id })).status, 409);
+    }
+    busDestination = '/bus-controller/';
+    busActive = false;
+    assert.equal((await post('/admin/users/invites', { module: 'bus-controller-app', userId: user.id })).status, 409);
+    assert.equal(calls.length, 2);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
@@ -119,7 +148,9 @@ test('combined invitations select assigned modules and recheck each before one c
       if (params[0] === 'inactive-module') return { rows: [{ display_name: 'Inactive', path: '/inactive/', is_active: false }] };
       return { rows: [] };
     }
-    if (sql.includes('FROM student_apps') || sql.includes('FROM module_builder_projects')) return { rows: [] };
+    if (sql.includes('FROM student_apps')) return { rows: [] };
+    if (sql.includes('FROM module_builder_projects')) return { rows: params[0] === 'teacher-planner'
+      ? [{ name: 'Teacher Planner', stage: 'released', app_url: null }] : [] };
     if (sql.includes('INSERT INTO module_invitations')) {
       draft = { id: crypto.randomUUID(), actor_id: params[0], user_id: params[1], module_key: params[2],
         snapshot: JSON.parse(params[3]), valid: true, status: 'prepared' };
@@ -451,6 +482,16 @@ test('module invitations require a Tech-only test and one-use confirmed delivery
     html = await (await call(draft)).text();
     assert.doesNotMatch(html, /<img src=x/);
     assert.match(html, /&lt;img/);
+
+    await db.query(`UPDATE module_builder_projects SET stage='released' WHERE slug='teacher-planner';
+      INSERT INTO modules(module_key,display_name,path) VALUES ('teacher-planner','Teacher Planner','/teacher-planner/')`);
+    draft = await create();
+    const saved = (await db.query('SELECT snapshot FROM module_invitations WHERE id=$1', [draft.split('/').pop()])).rows[0].snapshot;
+    assert.equal(saved.moduleUrl, 'https://core.fixture.test/teacher-planner/');
+    await db.query("UPDATE modules SET path='/new-planner/' WHERE module_key='teacher-planner'");
+    const countBeforeDestinationChange = calls.length;
+    assert.equal((await call(draft + '/test', { csrf })).status, 409);
+    assert.equal(calls.length, countBeforeDestinationChange);
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     await db.query('SET search_path TO public');
