@@ -1,0 +1,28 @@
+<%- include('../partials/header') %>
+
+<section class="page-title">
+  <p class="eyebrow">Core Administration</p>
+  <h1>Project Transition</h1>
+  <p>Move an eligible module between Modules and Projects in the navigation. Authorised users retain the same access, destinations and data.</p>
+  <p><a href="/admin">Administration</a></p>
+</section>
+
+<% if (saved) { %><section class="panel" role="status"><%= saved %></section><% } %>
+<section class="panel">
+  <p>Released embedded apps and existing teaching modules can be moved. Development apps, Hubs, Student Apps and Core administration are managed separately.</p>
+  <% if (!modules.length) { %><p>No eligible modules.</p><% } %>
+  <% modules.forEach((module) => { const project = module.navigation_category === 'project'; %>
+    <article class="module-row">
+      <div><strong><%= module.display_name %></strong><span><%= module.module_key %> &middot; <%= project ? 'Projects' : 'Modules' %> &middot; <%= module.is_active ? 'Active' : 'Inactive' %></span></div>
+      <form method="post" action="/admin/project-transition">
+        <input type="hidden" name="csrf" value="<%= csrf %>">
+        <input type="hidden" name="moduleKey" value="<%= module.module_key %>">
+        <input type="hidden" name="from" value="<%= module.navigation_category %>">
+        <input type="hidden" name="to" value="<%= project ? 'module' : 'project' %>">
+        <button class="button" type="submit">Move to <%= project ? 'Modules' : 'Projects' %></button>
+      </form>
+    </article>
+  <% }) %>
+</section>
+
+<%- include('../partials/footer') %>

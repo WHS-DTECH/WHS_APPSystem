@@ -103,7 +103,8 @@ function navData(query, canManageHubRoles, datasetManagerUrl, canManageCourses =
     try {
       const user = req.user;
       const modules = await accessibleModules(user, query);
-      const developmentProjects = await listDevelopmentProjects(user, query);
+      const developmentProjects = (await listDevelopmentProjects(user, query))
+        .filter((project) => !modules.some((module) => module.module_key === project.slug && module.navigation_category === 'project'));
       const releasedProjects = user ? (await query(`SELECT slug FROM module_builder_projects
         WHERE stage='released' AND deployment_type='embedded' AND NOT listed_as_student_app`)).rows : [];
       const releasedSlugs = new Set(releasedProjects.map((project) => project.slug));
@@ -206,13 +207,14 @@ function navData(query, canManageHubRoles, datasetManagerUrl, canManageCourses =
           deployed: Boolean(project.app_url)
         })),
         modules: modules.filter((module) => module.module_key !== 'module-builder'
-          && !module.app_moved_to_development_at
+          && (!module.app_moved_to_development_at || releasedSlugs.has(module.module_key) || module.navigation_category === 'project')
           // Already listed under In Development, so not repeated under Student Apps.
           && !developmentProjects.some((project) => project.slug === module.module_key))
           .map((module) => ({
             name: module.display_name, path: module.path,
             launchPath: `/launchpad/apps/${encodeURIComponent(module.module_key)}`,
-            productionIntegration: releasedSlugs.has(module.module_key)
+            productionIntegration: releasedSlugs.has(module.module_key),
+            ...(module.navigation_category === 'project' ? { isProject: true } : {})
           }))
       });
     } catch (error) {

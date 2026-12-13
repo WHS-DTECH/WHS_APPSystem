@@ -422,6 +422,14 @@ as drafts for administrator review.
 
 Cards use stable relative `/launchpad/apps/<module-key>` links. These recheck
 current access and resolve the latest destination from App Module Management.
+The **Projects** navigation section appears between Modules and In Development.
+It shows each signed-in user only their authorised, active projects; moving an
+app does not change Launchpad cards, assignments, destinations, databases or
+its release stage. Global ADMINs can use **Project Transition** in Core
+Administration (`/admin/project-transition`) to move released embedded apps or
+existing teaching modules between Modules and Projects and back. Core, Hubs,
+Student Apps and development apps have separate workflows. International App
+and Bus Controller App start in Projects.
 Use local paths for integrated apps; retain HTTPS destinations for apps awaiting
 migration. Migration 038 registers the existing Teacher Planner, International
 and Bus Controller destinations from their development records without changing
