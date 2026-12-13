@@ -4,7 +4,9 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
+const { Pool } = require('pg');
 const { createBusControllerRouter, createFirebase, staffAccess } = require('../src/busController');
+const { createModuleAccessGuard } = require('../src/moduleAccess');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'src', 'legacy', 'bus-controller', 'public');
 let server;
@@ -12,11 +14,17 @@ let base;
 let hubRoles;
 let updates;
 let configured;
+let moduleActive;
 
 const dbQuery = async (sql, params) => {
+  if (sql.includes('FROM modules m') && sql.includes('AS has_access')) {
+    const user = Object.values(users).find((item) => item.id === params[0]);
+    return { rows: [{ module_key: 'bus-controller-app', path: '/bus-controller/',
+      is_active: moduleActive, has_access: Boolean(user && (user.roles.includes('ADMIN') || (hubRoles[user.id] || []).length)) }] };
+  }
   assert.match(sql, /FROM user_hub_roles/);
   assert.deepEqual(params.slice(1), ['bus-controller-app']);
-  return { rows: (hubRoles[params[0]] || []).map((role_key) => ({ role_key })) };
+  return { rows: [{ is_active: moduleActive, roles: hubRoles[params[0]] || [] }] };
 };
 
 const firebase = {
@@ -41,6 +49,7 @@ test.before(async () => {
     res.locals.activeRole = 'Staff';
     next();
   });
+  app.use(createModuleAccessGuard({ dbQuery }));
   app.use('/bus-controller', createBusControllerRouter({ dbQuery, firebase }));
   app.use((error, req, res, next) => res.status(500).send(error.message));
   server = await new Promise((resolve) => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
@@ -51,6 +60,7 @@ test.beforeEach(() => {
   hubRoles = { l1: ['lead-teacher'], t1: ['tester'], p1: ['teacher'] };
   updates = [];
   configured = true;
+  moduleActive = true;
 });
 
 const get = (route, user) => fetch(base + route, { redirect: 'manual', headers: user ? { 'x-user': user } : {} });
@@ -135,6 +145,71 @@ test('removed access also removes the Firebase role', async () => {
   assert.equal(response.status, 403);
   assert.deepEqual(updates, [{ uid: 'core-l1', record: { role: 'none' } }]);
   assert.equal((await get('/api/firebase-token?page=other', 'admin')).status, 403);
+});
+
+test('disabling the module blocks staff tokens and pages without blocking public access', async () => {
+  moduleActive = false;
+  for (const route of ['/staff', '/principal.html', '/admin.html']) {
+    assert.equal((await get(route, 'admin')).status, 403, route);
+  }
+  assert.equal((await get('/api/firebase-token?page=principal', 'lead')).status, 403);
+  assert.deepEqual(updates, [{ uid: 'core-l1', record: { role: 'none' } }]);
+  assert.equal((await get('/api/firebase-token?page=admin', 'admin')).status, 403);
+  for (const route of ['/', '/parent.html', '/westroad.html', '/app.js', '/style.css', '/core-session.js']) {
+    assert.equal((await get(route)).status, 200, route);
+  }
+});
+
+test('module promotion preserves assignments and refuses unsafe destinations', {
+  skip: !process.env.MODULE_BUILDER_TEST_DATABASE_URL
+}, async () => {
+  const pool = new Pool({ connectionString: process.env.MODULE_BUILDER_TEST_DATABASE_URL, ssl: false });
+  const client = await pool.connect();
+  const schema = `bus_cutover_${crypto.randomUUID().replaceAll('-', '')}`;
+  try {
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    await client.query(`SET search_path TO "${schema}", public`);
+    await client.query(`
+      CREATE TABLE modules (id integer PRIMARY KEY, module_key text UNIQUE, path text, is_active boolean, updated_at timestamptz);
+      CREATE TABLE module_builder_projects (slug text PRIMARY KEY, stage text, listed_as_student_app boolean,
+        active_operation uuid, mount_path text, deployment_type text, revision integer, updated_at timestamptz);
+      CREATE TABLE launchpad_links (module_key text, url text);
+      CREATE TABLE teacher_module_assignments (user_id text, module_id integer);
+      CREATE TABLE hub_roles (id integer PRIMARY KEY, hub_key text, role_key text);
+      CREATE TABLE user_hub_roles (user_id text, hub_role_id integer, area_key text);
+      INSERT INTO modules VALUES (1,'bus-controller-app','https://whs-appsystem.onrender.com/bus-controller/',true,NOW());
+      INSERT INTO module_builder_projects VALUES ('bus-controller-app','development',false,NULL,
+        '/bus-controller-app/','independent',1,NOW());
+      INSERT INTO launchpad_links VALUES ('bus-controller-app','https://whs-appsystem.onrender.com/bus-controller/');
+      INSERT INTO teacher_module_assignments VALUES ('fixture-user',1);
+      INSERT INTO hub_roles VALUES (1,'bus-controller-app','lead-teacher'),(2,'bus-controller-app','tester');
+      INSERT INTO user_hub_roles VALUES ('l1',1,NULL),('p1',2,'area-only');
+    `);
+    const migration = fs.readFileSync(path.join(__dirname, '..', 'migrations', '074_bus_controller_module.sql'), 'utf8');
+    await client.query(migration);
+    assert.deepEqual((await client.query('SELECT path,is_active FROM modules WHERE id=1')).rows[0],
+      { path: '/bus-controller/', is_active: true });
+    assert.deepEqual((await client.query('SELECT stage,mount_path,deployment_type FROM module_builder_projects')).rows[0],
+      { stage: 'released', mount_path: '/bus-controller/', deployment_type: 'embedded' });
+    assert.equal((await client.query('SELECT url FROM launchpad_links')).rows[0].url, '/bus-controller/');
+    assert.equal((await client.query('SELECT count(*)::int AS count FROM teacher_module_assignments WHERE module_id=1')).rows[0].count, 1);
+    assert.deepEqual(await staffAccess(users.lead, (sql, params) => client.query(sql, params)), { principal: 'principal' });
+    assert.deepEqual(await staffAccess(users.teacher, (sql, params) => client.query(sql, params)), {});
+    for (const setup of [
+      "UPDATE modules SET path='https://custom.example.test/' WHERE id=1",
+      "UPDATE modules SET path='/bus-controller/',is_active=false WHERE id=1",
+      "UPDATE modules SET is_active=true WHERE id=1; INSERT INTO modules VALUES (2,'other','/bus-controller/nested/',true,NOW())"
+    ]) {
+      await client.query("UPDATE module_builder_projects SET stage='development',mount_path='/bus-controller-app/'");
+      await client.query(setup);
+      await client.query(migration);
+      assert.equal((await client.query('SELECT stage FROM module_builder_projects')).rows[0].stage, 'development');
+    }
+  } finally {
+    await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    client.release();
+    await pool.end();
+  }
 });
 
 test('access ignores inactive users and area-only roles', async () => {

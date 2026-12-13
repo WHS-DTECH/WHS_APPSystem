@@ -119,10 +119,14 @@ function createFirebase({ env = process.env, fetchImpl = (...args) => fetch(...a
 // Maps Global Control access to the Bus Controller page and Firebase role it may use.
 async function staffAccess(user, dbQuery = query) {
   if (!user || !user.id || user.is_active === false) return {};
-  const roles = (await dbQuery(
-    `SELECT r.role_key FROM user_hub_roles a JOIN hub_roles r ON r.id = a.hub_role_id
-     WHERE a.user_id = $1 AND r.hub_key = $2 AND a.area_key IS NULL`, [user.id, HUB]
-  )).rows.map((row) => row.role_key);
+  const { rows } = await dbQuery(
+    `SELECT m.is_active, ARRAY(
+       SELECT r.role_key FROM user_hub_roles a JOIN hub_roles r ON r.id = a.hub_role_id
+       WHERE a.user_id = $1 AND r.hub_key = m.module_key AND a.area_key IS NULL
+     ) AS roles FROM modules m WHERE m.module_key = $2`, [user.id, HUB]
+  );
+  if (!rows[0]?.is_active) return {};
+  const roles = rows[0].roles;
   const access = {};
   if (user.roles?.includes('ADMIN')) Object.assign(access, { admin: 'admin', principal: 'principal' });
   if (roles.includes('lead-teacher')) access.principal = 'principal';
