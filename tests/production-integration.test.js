@@ -60,6 +60,12 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
     if (sql.startsWith('SELECT DISTINCT u.id')) return { rows: assignments.map(item => ({ ...item })) };
     if (sql.startsWith('SELECT project_id FROM module_builder_environments')) return { rows: [] };
     if (sql.startsWith('SELECT module_key FROM modules')) return { rows: [] };
+    if (sql.startsWith('UPDATE module_builder_projects SET name=')) {
+      if (project.revision !== params[9]) return { rows: [] };
+      project.mount_path = params[8];
+      project.revision++;
+      return { rows: [{ id: project.id }] };
+    }
     if (sql.startsWith('WITH locked AS MATERIALIZED')) { writes.push(params); return { rows: [{ id: 'audit-id' }] }; }
     if (sql.startsWith('WITH completed AS')) { outcomes.push(params); return { rows: [{ id: 'project-id' }] }; }
     throw new Error('Unexpected query: ' + sql);
@@ -259,4 +265,19 @@ test('reviewed cutover requires administrator, CSRF, readiness, unchanged record
   modules.pop();
   modules.push({ id: 'module', module_key: project.slug, path: 'https://other.example.test/', is_active: true });
   assert.equal((await fetch(base + route, { headers: { cookie } })).status, 409);
+  modules.pop();
+
+  approval = await review();
+  const projectForm = { csrf, name: project.name, description: project.description, repository: project.repository,
+    branch: project.branch, deploymentType: 'embedded', stage: 'development', revision: '1', mountPath: '/international/' };
+  const saveProject = body => fetch(base + '/module-builder/project-id/project', {
+    method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body)
+  });
+  assert.equal((await saveProject({ ...projectForm, mountPath: '/invalid/nested/' })).status, 409);
+  assert.equal((await saveProject(projectForm)).status, 302);
+  assert.equal(project.mount_path, '/international/');
+  assert.equal((await saveProject(projectForm)).status, 409);
+  assert.equal((await post('/confirm', { csrf, approval, confirm: project.slug, consent: 'yes' })).status, 409);
+  assert.equal(writes.length, 2);
 });
