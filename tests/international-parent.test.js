@@ -122,6 +122,70 @@ test('Parent View student details are restricted to the selected child and reche
   }
 });
 
+test('Parent View resolves staged profiles through reviewed historical links and the isolated test parent', async () => {
+  const { createInternationalParentViewProfiles } = require('../src/internationalParentViewProfiles');
+  const student = '11111111-1111-4111-8111-111111111111';
+  const other = '22222222-2222-4222-8222-222222222222';
+  const testId = '33333333-3333-4333-8333-333333333333';
+  const core = '44444444-4444-4444-8444-444444444444';
+  let testLink = true, testVerified = true, legacyLinked = true;
+  const profiles = [
+    { id: student, first_name: 'Student', last_name: 'One', school_email: 'one@school.test', kamar_status: 'Current' },
+    { id: other, first_name: 'Other', last_name: 'Student', school_email: null, kamar_status: 'Current' },
+    { id: testId, first_name: 'Test', last_name: 'Student', school_email: 'test@school.test', kamar_status: 'Test', core_user_id: core }
+  ];
+  const pool = { query: async (sql, args = []) => {
+    if (sql.includes('ORDER BY lower(last_name)')) return { rows: profiles };
+    if (sql.includes('SELECT id,kamar_status,core_user_id')) return { rows: profiles.filter(row => row.id === args[0]) };
+    if (sql.includes('international_student_legacy_ids')) return { rows: args[0] === student
+      ? [{ legacy_uid: 'legacy-a' }, { legacy_uid: 'legacy-b' }] : [] };
+    if (sql.includes('international_test_students')) return { rows: testLink && args[0] === testId && args[1] === 'test-parent'
+      ? [{ authorised_email: 'test-parent@example.test' }] : [] };
+    throw new Error('Unexpected query');
+  } };
+  const legacyCandidates = async id => legacyLinked && id === 'legacy-a'
+    ? [{ uid: 'parent-a', email: 'parent@example.test' }] : [];
+  const legacyReports = async (uid, id) => legacyLinked && uid === 'parent-a' && id === 'legacy-a'
+    ? [{ report: 'Selected student report' }] : null;
+  const options = {
+    pool, auth: { getUser: async uid => ({ uid, email: 'test-parent@example.test', emailVerified: testVerified }) },
+    legacyCandidates, legacyReports, postgresCandidates: async () => { throw new Error('Unexpected cutover'); },
+    postgresReports: async () => { throw new Error('Unexpected cutover'); },
+    testReports: async (uid, email, id) => uid === 'test-parent' && id === testId && email === 'test-parent@example.test'
+      ? [{ report: 'Test report' }] : null,
+    cutover: false, testEnabled: true, testCoreId: core, testParentUid: 'test-parent'
+  };
+  const view = createInternationalParentViewProfiles(options);
+  const list = await view.students();
+  assert.deepEqual(list.map(item => item.uid), [student, other, testId]);
+  assert.equal(list[2].name, 'Test Student (test student)');
+  assert.deepEqual(await view.candidates(student), [{ uid: 'parent-a', email: 'parent@example.test' }]);
+  assert.deepEqual(await view.candidates(other), []);
+  assert.equal(await view.candidates('not-a-uuid'), null);
+  assert.equal(await view.linked('parent-a', student, 'PARENT@example.test'), true);
+  assert.equal(await view.linked('parent-a', other, 'parent@example.test'), false);
+  assert.deepEqual(await view.reports('parent-a', student, 'parent@example.test'), [{ report: 'Selected student report' }]);
+  assert.equal(await view.reports('parent-a', other, 'parent@example.test'), null);
+  legacyLinked = false;
+  assert.equal(await view.linked('parent-a', student, 'parent@example.test'), false);
+  assert.equal(await view.reports('parent-a', student, 'parent@example.test'), null);
+  assert.deepEqual(await view.candidates(testId), [{ uid: 'test-parent', email: 'test-parent@example.test' }]);
+  assert.equal(await view.linked('test-parent', testId, 'changed@example.test'), false);
+  assert.deepEqual(await view.reports('test-parent', testId, 'test-parent@example.test'), [{ report: 'Test report' }]);
+  testVerified = false;
+  assert.deepEqual(await view.candidates(testId), []);
+  testVerified = true;
+  testLink = false;
+  assert.equal(await view.reports('test-parent', testId, 'test-parent@example.test'), null);
+  testLink = true;
+  assert.deepEqual(await createInternationalParentViewProfiles({ ...options, testEnabled: false }).candidates(testId), []);
+  const cutover = createInternationalParentViewProfiles({ ...options, cutover: true,
+    postgresCandidates: async id => id === student ? [{ uid: 'parent-b', email: 'b@example.test' }] : [],
+    postgresReports: async (uid, id) => uid === 'parent-b' && id === student ? [{ report: 'Render report' }] : null });
+  assert.deepEqual(await cutover.candidates(student), [{ uid: 'parent-b', email: 'b@example.test' }]);
+  assert.deepEqual(await cutover.reports('parent-b', student, 'b@example.test'), [{ report: 'Render report' }]);
+});
+
 test('Parent View rechecks admin and parent access, records reads, and fails closed if auditing fails', async () => {
   const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_PARENT_API_LIVE_ENABLED: 'true' };
   let user = { id: 'admin-1', roles: ['ADMIN'], is_active: true };
@@ -140,7 +204,7 @@ test('Parent View rechecks admin and parent access, records reads, and fails clo
     env, webAvailable: () => true,
     service: {
       parentViewAccount: async () => parentAccount,
-      students: async () => [{ uid: 'student-1', name: 'Student', email: null, isActive: true }],
+      parentViewStudents: async () => [{ uid: 'student-1', name: 'Student', email: null, isActive: true }],
       parentViewCandidates: async (uid) => uid === 'student-1' && linked && parentAccount.emailVerified && !parentAccount.disabled
         ? [{ uid: parentAccount.uid, email: parentAccount.email }] : [],
       parentViewLinked: async () => linked,
@@ -149,7 +213,7 @@ test('Parent View rechecks admin and parent access, records reads, and fails clo
         if (failAudit) throw new Error('audit unavailable');
         audit.push(entry);
       },
-      reports: async () => [{ studentName: 'Fixture student', report: 'Submitted' }],
+      parentViewReports: async () => [{ studentName: 'Fixture student', report: 'Submitted' }],
       parentContent: async () => ({ entries: [] }),
       sharedContent: async () => ({ entries: [{ title: 'Welcome', text: 'Example', language: 'en' }] }),
       audienceAccess: async () => true

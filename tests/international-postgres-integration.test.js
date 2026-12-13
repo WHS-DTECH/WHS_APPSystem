@@ -10,6 +10,7 @@ const { createInternationalContentStore } = require('../src/internationalContent
 const { createInternationalParentLinkService } = require('../src/internationalParentLinks');
 const { createInternationalPendingParentService } = require('../src/internationalPendingParents');
 const { createInternationalTestStudentService } = require('../src/internationalTestStudents');
+const { createInternationalParentViewProfiles } = require('../src/internationalParentViewProfiles');
 const { reviewDigest } = require('../src/internationalParent');
 const { captureSource, captureDigest } = require('../src/internationalLegacyCapture');
 const { prepareCutover } = require('../src/internationalCutover');
@@ -140,6 +141,19 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       assert.equal(refresh.status, 409);
       const testStudents = createInternationalTestStudentService(pool);
       const reporting = createInternationalReportingService(pool);
+      const parentView = createInternationalParentViewProfiles({
+        pool, auth: { getUser: async uid => ({ uid, email: 'parent@example.test', emailVerified: true }) },
+        legacyCandidates: async id => id === 'already-linked' ? [{ uid: 'legacy-parent', email: 'legacy@example.test' }] : [],
+        legacyReports: async (uid, id) => uid === 'legacy-parent' && id === 'already-linked' ? [{ report: 'Legacy report' }] : null,
+        postgresCandidates: id => createInternationalParentLinkService(pool, {}).parentViewCandidates(id),
+        postgresReports: (uid, id, email) => reporting.parentReports(uid, id, email),
+        testReports: (uid, email, id) => testStudents.parentReports(uid, email, id),
+        cutover: false, testEnabled: true, testCoreId: testCore, testParentUid: 'test-parent'
+      });
+      assert.ok((await parentView.students()).some(item => item.uid === testId && item.name.includes('test student')));
+      assert.deepEqual(await parentView.candidates(student), [{ uid: 'legacy-parent', email: 'legacy@example.test' }]);
+      assert.deepEqual(await parentView.reports('legacy-parent', student, 'legacy@example.test'), [{ report: 'Legacy report' }]);
+      assert.deepEqual(await parentView.candidates(testId), [{ uid: 'test-parent', email: 'parent@example.test' }]);
       const march = { month: 'March', year: '2026' };
       assert.equal(await testStudents.isStudent(testCore), true);
       assert.equal(await testStudents.isStudent(core), false);
@@ -160,6 +174,7 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       await client.query("UPDATE international_parent_students SET active=false WHERE parent_uid='test-parent'");
       assert.equal(await testStudents.parentReports('test-parent', 'parent@example.test'), null);
       assert.equal(await testStudents.parentStudents('test-parent', 'parent@example.test'), null);
+      assert.equal(await parentView.linked('test-parent', testId, 'parent@example.test'), false);
       await client.query("UPDATE international_parent_students SET active=true WHERE parent_uid='test-parent'");
       await client.query('UPDATE international_test_students SET enabled=false WHERE student_id=$1', [testId]);
       assert.equal(await testStudents.isStudent(testCore), false);

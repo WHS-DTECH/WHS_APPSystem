@@ -20,6 +20,7 @@ const { createInternationalReportingService } = require('./internationalReportin
 const { createInternationalParentLinkService } = require('./internationalParentLinks');
 const { createInternationalPendingParentService } = require('./internationalPendingParents');
 const { createInternationalTestStudentService } = require('./internationalTestStudents');
+const { createInternationalParentViewProfiles } = require('./internationalParentViewProfiles');
 const { createInternationalStudentsStore } = require('./internationalStudentsStore');
 const { createInternationalContentStore } = require('./internationalContentStore');
 const { createInternationalAccountReviewStore } = require('./internationalAccountReviewStore');
@@ -74,7 +75,7 @@ function createLiveAccountReviewService(env) {
   const name = 'international-account-review-live';
   const app = getApps().find((item) => item.name === name)
     || initializeApp({ credential: applicationDefault(), projectId: 'whsinternational' }, name);
-  let reporting, rawDatabase, database, parentLinks, pendingParentLinks, testStudents, studentsStore, contentStore, accountStore;
+  let reporting, rawDatabase, database, parentLinks, pendingParentLinks, testStudents, studentsStore, contentStore, accountStore, parentViewProfiles;
   const getRawDatabase = () => {
     if (!rawDatabase) rawDatabase = createInternationalPool(env);
     return rawDatabase;
@@ -119,6 +120,20 @@ function createLiveAccountReviewService(env) {
     if (!accountStore) accountStore = createInternationalAccountReviewStore(getDatabase(), getAuth(app));
     return accountStore;
   };
+  const getParentViewProfiles = () => {
+    if (!parentViewProfiles) parentViewProfiles = createInternationalParentViewProfiles({
+      pool: postgresReports ? getDatabase() : getRawDatabase(), auth: getAuth(app),
+      legacyCandidates: id => parentViewCandidates(getFirestore(app), getAuth(app), id),
+      legacyReports: (uid, id) => readParentReports(getFirestore(app), uid, id),
+      postgresCandidates: id => getParentLinks().parentViewCandidates(id),
+      postgresReports: (uid, id, email) => getReporting().parentReports(uid, id, email),
+      testReports: (uid, email, id) => getTestStudents().parentReports(uid, email, id),
+      cutover: postgresReports, testEnabled: env.INTERNATIONAL_TEST_STUDENT_ENABLED === 'true',
+      testCoreId: env.INTERNATIONAL_TEST_STUDENT_CORE_ID, testParentUid: env.INTERNATIONAL_TEST_PARENT_UID
+    });
+    return parentViewProfiles;
+  };
+  const profileParentView = () => env.INTERNATIONAL_POSTGRES_PROFILES_ENABLED === 'true';
   return {
     verifyToken: (token) => getAuth(app).verifyIdToken(token, true),
     parentViewAccountByEmail: (email) => getAuth(app).getUserByEmail(email),
@@ -135,8 +150,10 @@ function createLiveAccountReviewService(env) {
       : getFirestore(app).collection('international_student_view_audit').doc().create({
         actorId, studentUid, action, createdAt: FieldValue.serverTimestamp()
       }),
-    parentViewCandidates: (studentUid) => postgresReports
-      ? getParentLinks().parentViewCandidates(studentUid) : parentViewCandidates(getFirestore(app), getAuth(app), studentUid),
+    parentViewStudents: () => profileParentView()
+      ? getParentViewProfiles().students() : readInternationalStudents(getFirestore(app)),
+    parentViewCandidates: (studentUid) => profileParentView()
+      ? getParentViewProfiles().candidates(studentUid) : parentViewCandidates(getFirestore(app), getAuth(app), studentUid),
     profileParents: (studentUid) => getParentLinks().profileParents(studentUid),
     pendingStudent: id => getPendingParentLinks().student(id),
     pendingParents: id => getPendingParentLinks().parents(id),
@@ -146,11 +163,14 @@ function createLiveAccountReviewService(env) {
     inviteProfileParent: (studentUid, email, actorId) => getParentLinks().inviteParent(studentUid, email, actorId),
     revokeProfileParent: (studentUid, parentUid, actorId) => getParentLinks().revokeProfileParent(studentUid, parentUid, actorId),
     parentViewLinked: async (uid, studentUid, email) => {
-      if (postgresReports) return getParentLinks().parentViewLinked(uid, studentUid, email);
+      if (profileParentView()) return getParentViewProfiles().linked(uid, studentUid, email);
       const link = await getFirestore(app).collection('international_parent_links').doc(uid).get();
       const data = link.exists ? link.data() : null;
       return data?.active === true && Array.isArray(data.studentIds) && data.studentIds.includes(studentUid);
     },
+    parentViewReports: (uid, studentUid, email) => profileParentView()
+      ? getParentViewProfiles().reports(uid, studentUid, email)
+      : readParentReports(getFirestore(app), uid, studentUid),
     reports: async (uid, requiredStudentUid, email) => {
       const reports = postgresReports ? await getReporting().parentReports(uid, requiredStudentUid, email)
         : await readParentReports(getFirestore(app), uid, requiredStudentUid);
