@@ -129,10 +129,11 @@ function createInternationalReportingService(pool) {
     });
   }
 
-  async function parentReports(parentUid, requiredStudentId = null) {
+  async function parentReports(parentUid, requiredStudentId = null, email = null) {
     return withTransaction(pool, async client => {
       const links = await client.query(`SELECT student_id FROM international_parent_students
-        WHERE parent_uid=$1 AND active=true FOR SHARE`, [parentUid]);
+        WHERE parent_uid=$1 AND active=true AND (authorised_email IS NULL OR authorised_email=lower(trim($2))) FOR SHARE`,
+      [parentUid, email]);
       const ids = links.rows.map(row => row.student_id);
       if (!ids.length || (requiredStudentId && !ids.includes(requiredStudentId))) return null;
       const selected = requiredStudentId ? [requiredStudentId] : ids;
@@ -143,8 +144,17 @@ function createInternationalReportingService(pool) {
     });
   }
 
+  async function parentStudents(parentUid, requiredStudentId = null, email = null) {
+    const result = await pool.query(`SELECT s.id,s.first_name,s.last_name,s.school_email,s.timetable
+      FROM international_parent_students p JOIN international_students s ON s.id=p.student_id
+      WHERE p.parent_uid=$1 AND p.active=true AND s.kamar_status='Current'
+        AND ($2::uuid IS NULL OR s.id=$2) AND (p.authorised_email IS NULL OR p.authorised_email=lower(trim($3)))
+      ORDER BY lower(s.last_name),lower(s.first_name),s.id`, [parentUid, requiredStudentId, email]);
+    return result.rows.length ? result.rows : null;
+  }
+
   return { reportingPeriod, changeReportingPeriod, staffReports, reportingTracker,
-    studentReports, submitStudentReport, parentReports };
+    studentReports, submitStudentReport, parentReports, parentStudents };
 }
 
 module.exports = { createInternationalReportingService, periodState };

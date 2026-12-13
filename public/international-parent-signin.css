@@ -6,3 +6,13 @@
 #audience-content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 #audience-content-list .international-school-map { max-width: 100%; height: auto; }
 .international-content-link { color: #003527; font-weight: 600; text-decoration: underline; overflow-wrap: anywhere; }
+.parent-student-timetable table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 1rem; }
+.parent-student-timetable th, .parent-student-timetable td { border: 1px solid #d5e2da; padding: .5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.parent-student-timetable th { background: #e6f0ec; color: #003527; }
+@media (max-width: 640px) {
+  .parent-student-timetable table, .parent-student-timetable tbody, .parent-student-timetable tr { display: block; }
+  .parent-student-timetable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  .parent-student-timetable tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: .75rem; }
+  .parent-student-timetable tbody th { grid-column: 1 / -1; }
+  .parent-student-timetable td::before { content: attr(data-period); display: block; font-size: .75rem; font-weight: 700; }
+}

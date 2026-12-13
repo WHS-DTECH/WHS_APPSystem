@@ -181,11 +181,63 @@
   const profileUrl = endpoint + '/' + encodeURIComponent(id);
   const details = document.getElementById('profile-details');
   const email = document.getElementById('personal-email');
+  const parentForm = document.getElementById('profile-parent-form');
   const selectedLegacy = new Set();
   let suggestionInputs = new Map();
   let searchInputs = new Map();
   let searchResults = [];
   let busy = false;
+
+  async function loadParents() {
+    if (!parentForm) return;
+    const data = await request(profileUrl + '/parents');
+    const list = document.getElementById('profile-parents');
+    list.replaceChildren();
+    for (const parent of data.parents) {
+      const row = document.createElement('p');
+      const name = document.createElement('span');
+      name.textContent = `${parent.email || 'Account unavailable'} - ${parent.disabled ? 'Unavailable' : parent.verified ? 'Verified' : 'Awaiting email verification'}`;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'international-control';
+      remove.textContent = 'Remove access';
+      remove.addEventListener('click', async () => {
+        if (!window.confirm(`Remove parent access for ${parent.email || 'this account'}?`)) return;
+        remove.disabled = true;
+        try {
+          await request(profileUrl + '/parents/revoke', { parentUid: parent.uid, confirmed: true });
+          await loadParents();
+        } catch (error) {
+          remove.disabled = false;
+          document.getElementById('profile-parent-status').textContent = error.message || 'Parent access could not be removed.';
+        }
+      });
+      row.append(name, document.createTextNode(' '), remove);
+      list.append(row);
+    }
+    if (!data.parents.length) list.textContent = 'No parents linked yet.';
+  }
+  if (parentForm) parentForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = parentForm.querySelector('button[type="submit"]');
+    const parentStatus = document.getElementById('profile-parent-status');
+    button.disabled = true;
+    try {
+      await request(profileUrl + '/parents', {
+        email: document.getElementById('profile-parent-email').value,
+        relationshipVerified: document.getElementById('profile-parent-verified').checked,
+        confirmed: true
+      });
+      parentForm.reset();
+      try { await loadParents(); }
+      catch { throw new Error('Invitation sent, but the parent list could not refresh. Reload the page.'); }
+      parentStatus.textContent = 'Invitation sent. The parent must verify their email before accessing the portal.';
+    } catch (error) {
+      parentStatus.textContent = error.message || 'The invitation could not be sent.';
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   function pruneSelections() {
     for (const uid of selectedLegacy) {
@@ -345,6 +397,12 @@
     }
     if (!reports.length) reportList.textContent = 'No reports recorded.';
     details.hidden = false;
+    if (parentForm) {
+      try { await loadParents(); }
+      catch (error) {
+        document.getElementById('profile-parent-status').textContent = error.message || 'Parent links could not be loaded.';
+      }
+    }
     status.textContent = '';
     if (!student.core_user_id) {
       try {

@@ -75,6 +75,21 @@
               <button id="link-legacy-records" class="international-control" type="button">Link selected records</button>
             </div>
           </div>
+          <% if (typeof parentInvitesEnabled !== 'undefined' && parentInvitesEnabled) { %>
+          <div class="profile-management-group">
+            <h2>Parent access</h2>
+            <p>Verify the parent relationship before sending an invitation. Parents must verify their email before accessing student details.</p>
+            <div id="profile-parents"></div>
+            <form id="profile-parent-form" class="profile-inline-form">
+              <label for="profile-parent-email">Parent email</label>
+              <input id="profile-parent-email" type="email" maxlength="254" required autocomplete="off">
+              <label><input id="profile-parent-verified" type="checkbox" required>
+                I have independently verified this parent relationship.</label>
+              <button class="international-control" type="submit">Invite parent</button>
+            </form>
+            <p id="profile-parent-status" role="status" aria-live="polite"></p>
+          </div>
+          <% } %>
           <div class="profile-management-group">
             <h2>Contact information</h2>
             <form id="personal-email-form" class="profile-inline-form">

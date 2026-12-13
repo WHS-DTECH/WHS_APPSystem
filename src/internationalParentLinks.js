@@ -1,5 +1,7 @@
+const crypto = require('crypto');
 const { withTransaction } = require('./internationalDatabase');
 const { reviewDigest } = require('./internationalParent');
+const { sendEmail } = require('./email');
 
 const uuid = value => typeof value === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -41,7 +43,7 @@ async function linkFields(query, parentUid) {
   return result.rows.length ? { active: true, studentIds: result.rows.map(row => row.student_id) } : null;
 }
 
-function createInternationalParentLinkService(pool, auth) {
+function createInternationalParentLinkService(pool, auth, { mail = sendEmail, baseUrl } = {}) {
   async function reviewParentLink(parentUid, studentId) {
     const [parent, student, currentLink] = await Promise.all([
       parentFields(auth, parentUid),
@@ -70,9 +72,10 @@ function createInternationalParentLinkService(pool, auth) {
         const student = await studentFields(query, studentUid, true);
         if (!student || !student.isActive || reviewDigest(student) !== studentHash ||
             previous?.studentIds.includes(studentUid)) throw conflict();
-        await query(`INSERT INTO international_parent_students(parent_uid,student_id,active)
-          VALUES ($1,$2,true) ON CONFLICT (parent_uid,student_id)
-          DO UPDATE SET active=true,updated_at=now()`, [parentUid, studentUid]);
+        await query(`INSERT INTO international_parent_students(parent_uid,student_id,active,authorised_email)
+          VALUES ($1,$2,true,$3) ON CONFLICT (parent_uid,student_id)
+          DO UPDATE SET active=true,authorised_email=EXCLUDED.authorised_email,updated_at=now()`,
+        [parentUid, studentUid, parent.email.trim().toLowerCase()]);
       } else {
         if (!previous?.studentIds.includes(studentUid)) throw conflict();
         await query(`UPDATE international_parent_students SET active=false,updated_at=now()
@@ -86,31 +89,116 @@ function createInternationalParentLinkService(pool, auth) {
     });
   }
 
-  async function parentViewLinked(parentUid, studentId) {
+  async function parentViewLinked(parentUid, studentId, email) {
     if (!uuid(studentId)) return false;
     const result = await pool.query(`SELECT 1 FROM international_parent_students
-      WHERE parent_uid=$1 AND student_id=$2 AND active=true`, [parentUid, studentId]);
+      WHERE parent_uid=$1 AND student_id=$2 AND active=true
+        AND (authorised_email IS NULL OR authorised_email=lower(trim($3)))`, [parentUid, studentId, email || null]);
     return result.rows.length === 1;
   }
 
   async function parentViewCandidates(studentId) {
     const student = await studentFields(pool.query.bind(pool), studentId);
     if (!student) return null;
-    const result = await pool.query(`SELECT parent_uid FROM international_parent_students
+    const result = await pool.query(`SELECT parent_uid,authorised_email FROM international_parent_students
       WHERE student_id=$1 AND active=true`, [studentId]);
     const parents = [];
     for (const row of result.rows) {
       const parent = await parentFields(auth, row.parent_uid);
       const email = parent?.email?.trim().toLowerCase();
       if (parent && parent.uid === row.parent_uid && parent.emailVerified && !parent.disabled &&
-          email && !email.endsWith('@westlandhigh.school.nz')) {
+          email && !email.endsWith('@westlandhigh.school.nz') &&
+          (!row.authorised_email || row.authorised_email === email)) {
         parents.push({ uid: parent.uid, email: parent.email });
       }
     }
     return parents.sort((a, b) => a.email.localeCompare(b.email) || a.uid.localeCompare(b.uid));
   }
 
-  return { reviewParentLink, changeParentLink, parentViewLinked, parentViewCandidates };
+  async function profileParents(studentId) {
+    if (!uuid(studentId) || !await studentFields(pool.query.bind(pool), studentId)) return null;
+    const result = await pool.query(`SELECT parent_uid,authorised_email FROM international_parent_students
+      WHERE student_id=$1 AND active=true ORDER BY parent_uid`, [studentId]);
+    const parents = [];
+    for (const row of result.rows) {
+      const parent = await parentFields(auth, row.parent_uid);
+      const emailChanged = Boolean(row.authorised_email && parent?.email?.trim().toLowerCase() !== row.authorised_email);
+      parents.push({ uid: row.parent_uid, email: row.authorised_email || parent?.email || null,
+        verified: parent?.emailVerified === true && !emailChanged, disabled: !parent || parent.disabled || emailChanged });
+    }
+    return parents;
+  }
+
+  async function inviteParent(studentId, address, actorId) {
+    const email = typeof address === 'string' ? address.trim().toLowerCase() : '';
+    if (!uuid(studentId) || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        email.endsWith('@westlandhigh.school.nz')) {
+      throw Object.assign(new Error('Enter a valid external parent email address.'), { status: 400 });
+    }
+    if (!baseUrl) throw new Error('Parent invitation base URL is not configured.');
+    const student = await studentFields(pool.query.bind(pool), studentId);
+    if (!student || !student.isActive) throw Object.assign(new Error('The student must be active.'), { status: 409 });
+    let parent;
+    try {
+      parent = await auth.getUserByEmail(email);
+    } catch (error) {
+      if (error.code !== 'auth/user-not-found') throw error;
+      try {
+        parent = await auth.createUser({ email, emailVerified: false, password: crypto.randomBytes(32).toString('hex') });
+      } catch (createError) {
+        if (createError.code !== 'auth/email-already-exists') throw createError;
+        parent = await auth.getUserByEmail(email);
+      }
+    }
+    if (parent.disabled || parent.email?.trim().toLowerCase() !== email) {
+      throw Object.assign(new Error('The parent account is disabled or its email changed.'), { status: 409 });
+    }
+    const resetLink = await auth.generatePasswordResetLink(email);
+    await withTransaction(pool, async client => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['international-parent:' + parent.uid]);
+      const currentStudent = await studentFields(client.query.bind(client), studentId, true);
+      if (!currentStudent?.isActive || reviewDigest(currentStudent) !== reviewDigest(student)) throw conflict();
+      await client.query(`INSERT INTO international_parent_students(parent_uid,student_id,active,authorised_email)
+        VALUES ($1,$2,true,$3) ON CONFLICT (parent_uid,student_id)
+        DO UPDATE SET active=true,authorised_email=EXCLUDED.authorised_email,updated_at=now()`,
+      [parent.uid, studentId, email]);
+      await client.query(`INSERT INTO international_reporting_audit(actor_id,action,student_id,details)
+        VALUES ($1,'parent-invite',$2,$3)`, [actorId, studentId, JSON.stringify({ parentUid: parent.uid })]);
+    });
+    const portal = `${baseUrl.replace(/\/$/, '')}/international`;
+    const text = `You have been invited to the Westland High School International parent portal.\n\nSet or reset your password: ${resetLink}\n\nThen sign in at ${portal} and verify your email address to access your linked student's information.`;
+    let result;
+    try {
+      result = await mail({ to: email, subject: '[International] Parent portal invitation', text,
+        html: `<p>You have been invited to the Westland High School International parent portal.</p><p><a href="${escapeHtml(resetLink)}">Set or reset your password</a></p><p>Then <a href="${escapeHtml(portal)}">sign in</a> and verify your email address to access your linked student's information.</p>`,
+        logText: 'Parent invitation sent. The password reset link is omitted from this log.', logHtml: '', redactErrors: true });
+    } catch (error) {
+      console.error('[international-parent] Parent invitation delivery failed.');
+      throw Object.assign(new Error('The parent link was saved, but the invitation email was not sent. Retry the invitation.'), { status: 503 });
+    }
+    if (!result.ok) throw Object.assign(new Error('The parent link was saved, but the invitation email was not sent. Retry the invitation.'), { status: 503 });
+    return { invited: true };
+  }
+
+  async function revokeProfileParent(studentId, parentUid, actorId) {
+    if (!uuid(studentId) || typeof parentUid !== 'string' || !parentUid || parentUid.length > 128 ||
+        /[\/\x00-\x1f\x7f]/.test(parentUid)) throw Object.assign(new Error('Invalid parent link.'), { status: 400 });
+    await withTransaction(pool, async client => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['international-parent:' + parentUid]);
+      const result = await client.query(`UPDATE international_parent_students SET active=false,updated_at=now()
+        WHERE parent_uid=$1 AND student_id=$2 AND active=true RETURNING student_id`, [parentUid, studentId]);
+      if (!result.rowCount) throw conflict();
+      await client.query(`INSERT INTO international_reporting_audit(actor_id,action,student_id,details)
+        VALUES ($1,'parent-revoke',$2,$3)`, [actorId, studentId, JSON.stringify({ parentUid })]);
+    });
+  }
+
+  return { reviewParentLink, changeParentLink, parentViewLinked, parentViewCandidates,
+    profileParents, inviteParent, revokeProfileParent };
 }
+
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[char]);
 
 module.exports = { createInternationalParentLinkService, parentFields };

@@ -82,7 +82,9 @@ function createLiveAccountReviewService(env) {
     return reporting;
   };
   const getParentLinks = () => {
-    if (!parentLinks) parentLinks = createInternationalParentLinkService(getDatabase(), getAuth(app));
+    if (!parentLinks) parentLinks = createInternationalParentLinkService(getDatabase(), getAuth(app), {
+      baseUrl: env.APP_BASE_URL || env.RENDER_EXTERNAL_URL
+    });
     return parentLinks;
   };
   const getStudents = () => {
@@ -115,15 +117,22 @@ function createLiveAccountReviewService(env) {
       }),
     parentViewCandidates: (studentUid) => postgresReports
       ? getParentLinks().parentViewCandidates(studentUid) : parentViewCandidates(getFirestore(app), getAuth(app), studentUid),
-    parentViewLinked: async (uid, studentUid) => {
-      if (postgresReports) return getParentLinks().parentViewLinked(uid, studentUid);
+    profileParents: (studentUid) => getParentLinks().profileParents(studentUid),
+    inviteProfileParent: (studentUid, email, actorId) => getParentLinks().inviteParent(studentUid, email, actorId),
+    revokeProfileParent: (studentUid, parentUid, actorId) => getParentLinks().revokeProfileParent(studentUid, parentUid, actorId),
+    parentViewLinked: async (uid, studentUid, email) => {
+      if (postgresReports) return getParentLinks().parentViewLinked(uid, studentUid, email);
       const link = await getFirestore(app).collection('international_parent_links').doc(uid).get();
       const data = link.exists ? link.data() : null;
       return data?.active === true && Array.isArray(data.studentIds) && data.studentIds.includes(studentUid);
     },
-    reports: (uid, requiredStudentUid) => postgresReports
-      ? getReporting().parentReports(uid, requiredStudentUid)
+    reports: (uid, requiredStudentUid, email) => postgresReports
+      ? getReporting().parentReports(uid, requiredStudentUid, email)
       : readParentReports(getFirestore(app), uid, requiredStudentUid),
+    parentStudents: (uid, requiredStudentUid, email) => {
+      if (!postgresReports) throw new Error('Parent student profiles require International PostgreSQL cutover.');
+      return getReporting().parentStudents(uid, requiredStudentUid, email);
+    },
     accountReviewQueue: () => postgresReports
       ? getAccountStore().accountReviewQueue() : readAccountReviewQueue(getAuth(app), getFirestore(app)),
     changeAccountReview: (uid, decision, revision, actorId) =>
@@ -143,14 +152,14 @@ function createLiveAccountReviewService(env) {
       ? getContent().sharedContent(kind, language) : readSharedContent(getFirestore(app), kind, language),
     changeContent: (kind, change, actorId) => postgresContent
       ? getContent().changeContent(kind, change, actorId) : changeInternationalContent(getFirestore(app), kind, change, actorId),
-    parentContent: (uid, kind, language) => postgresContent
-      ? getContent().audienceContent('parent', uid, kind, language)
+    parentContent: (uid, kind, language, email) => postgresContent
+      ? getContent().audienceContent('parent', uid, kind, language, email)
       : readAudienceContent(getFirestore(app), 'parent', uid, kind, language),
     studentContent: (uid, kind, language) => postgresContent
       ? getContent().audienceContent('student', uid, kind, language)
       : readAudienceContent(getFirestore(app), 'student', uid, kind, language),
-    audienceAccess: (audience, uid) => postgresContent
-      ? getContent().audienceAccess(audience, uid) : readAudienceAccess(getFirestore(app), audience, uid),
+    audienceAccess: (audience, uid, email) => postgresContent
+      ? getContent().audienceAccess(audience, uid, email) : readAudienceAccess(getFirestore(app), audience, uid),
     reportingPeriod: () => postgresReports ? getReporting().reportingPeriod() : readReportingPeriod(getFirestore(app)),
     changeReportingPeriod: (action, period, revision, actorId) =>
       postgresReports ? getReporting().changeReportingPeriod(action, period, revision, actorId)

@@ -109,6 +109,13 @@
             <span class="text-lg md:text-headline-md font-bold text-primary">Monthly Reports</span>
             <span class="text-xs md:text-label-md">View submitted reports</span>
           </button>
+          <% if (typeof parentProfilesEnabled !== 'undefined' && parentProfilesEnabled) { %>
+          <button class="action-tile" id="parent-load-students" type="button" <%= parentPreview ? 'disabled' : 'hidden' %>>
+            <span class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined">school</span></span>
+            <span class="text-lg md:text-headline-md font-bold text-primary">Student details</span>
+            <span class="text-xs md:text-label-md">View student details and timetable</span>
+          </button>
+          <% } %>
           <button class="action-tile" id="parent-open-settings" type="button">
             <span class="tile-icon" aria-hidden="true"><span class="material-symbols-outlined">settings</span></span>
             <span class="text-lg md:text-headline-md font-bold text-primary">Settings</span>
@@ -133,13 +140,21 @@
           <h2 class="font-headline-md text-xl font-bold text-primary">Monthly Reports</h2>
           <section id="parent-reports" hidden><h3>Report Archive</h3><div id="parent-report-list"></div></section>
         </div>
+        <% if (typeof parentProfilesEnabled !== 'undefined' && parentProfilesEnabled) { %>
+        <section id="parent-student-view" hidden>
+          <button class="international-switch-account" id="parent-students-back" type="button">Back to Dashboard</button>
+          <h2 class="font-headline-md text-xl font-bold text-primary">Student details</h2>
+          <div id="parent-students-list"></div>
+        </section>
+        <% } %>
       </main>
     </section>
-    <% if (!parentPreview) { %><link rel="stylesheet" href="/international-parent/signin.css"><% } %>
+    <% if (!parentPreview || (typeof parentProfilesEnabled !== 'undefined' && parentProfilesEnabled)) { %><link rel="stylesheet" href="/international-parent/signin.css"><% } %>
     <script src="/international-language.js" defer></script>
     <script src="/international-settings.js" defer></script>
     <script src="/international-content-text.js" defer></script>
     <script src="/international-parent-report-render.js" defer></script>
+    <% if (typeof parentProfilesEnabled !== 'undefined' && parentProfilesEnabled) { %><script src="/international-parent-students.js" defer></script><% } %>
     <link rel="stylesheet" href="/international-map.css"><script src="/international-map.js" defer></script><script src="/international-audience-content.js" defer></script><script src="/international-calendar.js" defer></script>
     <% if (parentPreview) { %><script src="/international-parent-view.js" defer></script><% } else { %><script type="module" src="/international-parent/signin.js"></script><% } %>
   <% } %>

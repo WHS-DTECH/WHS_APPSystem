@@ -53,10 +53,11 @@ function createInternationalContentStore(pool) {
     });
   }
 
-  async function checkAccess(query, audience, uid) {
+  async function checkAccess(query, audience, uid, email) {
     if (audience === 'parent') {
       const result = await query(`SELECT 1 FROM international_parent_students
-        WHERE parent_uid=$1 AND active=true LIMIT 1 FOR SHARE`, [uid]);
+        WHERE parent_uid=$1 AND active=true AND (authorised_email IS NULL OR authorised_email=lower(trim($2))) LIMIT 1 FOR SHARE`,
+      [uid, email || null]);
       return result.rows.length > 0;
     }
     if (audience === 'student') {
@@ -67,15 +68,15 @@ function createInternationalContentStore(pool) {
     throw new Error('Invalid International audience.');
   }
 
-  async function audienceAccess(audience, uid) {
-    return withTransaction(pool, client => checkAccess(client.query.bind(client), audience, uid));
+  async function audienceAccess(audience, uid, email) {
+    return withTransaction(pool, client => checkAccess(client.query.bind(client), audience, uid, email));
   }
 
-  async function audienceContent(audience, uid, kind, language) {
+  async function audienceContent(audience, uid, kind, language, email) {
     if (!validAudienceContentRequest(kind, language)) throw new Error('Invalid International content request.');
     return withTransaction(pool, async client => {
       const query = client.query.bind(client);
-      if (!await checkAccess(query, audience, uid)) return null;
+      if (!await checkAccess(query, audience, uid, email)) return null;
       return projectAudienceContent(await read(query, kind), kind, language);
     });
   }

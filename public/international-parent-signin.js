@@ -16,6 +16,10 @@ const verification = document.getElementById('parent-verification');
 const sendVerification = document.getElementById('parent-send-verification');
 const checkVerification = document.getElementById('parent-check-verification');
 const loadReports = document.getElementById('parent-load-reports');
+const loadStudents = document.getElementById('parent-load-students');
+const studentView = document.getElementById('parent-student-view');
+const studentList = document.getElementById('parent-students-list');
+const studentsBack = document.getElementById('parent-students-back');
 const logout = document.getElementById('parent-signout');
 const status = document.getElementById('parent-status');
 const reportsPanel = document.getElementById('parent-reports');
@@ -51,12 +55,15 @@ function controls() {
   emailInput.disabled = busy || Boolean(user);
   passwordInput.disabled = busy || Boolean(user);
   for (const button of [sendVerification, checkVerification, loadReports, logout]) button.disabled = busy;
+  if (loadStudents) loadStudents.disabled = busy;
 }
 
 function clearReports() {
   reportList.replaceChildren();
   reportsPanel.hidden = true;
   if (contentViewer) contentViewer.reset();
+  if (studentView) studentView.hidden = true;
+  if (studentList) studentList.replaceChildren();
 }
 
 function showAccount() {
@@ -64,6 +71,7 @@ function showAccount() {
   accountPanel.hidden = !user;
   verification.hidden = !user || user.emailVerified === true;
   loadReports.hidden = !user || user.emailVerified !== true;
+  if (loadStudents) loadStudents.hidden = !user || user.emailVerified !== true;
   if (contentPanel) contentPanel.hidden = !user || user.emailVerified !== true || Boolean(loginLayout);
   if (!user && parentSettings && dashboardTiles) {
     parentSettings.hidden = true;
@@ -159,6 +167,13 @@ if (reportsBack && dashboardTiles && reportView) {
     dashboardTiles.hidden = false;
   });
 }
+if (studentsBack && dashboardTiles && studentView) {
+  studentsBack.addEventListener('click', () => {
+    studentView.hidden = true;
+    studentList.replaceChildren();
+    dashboardTiles.hidden = false;
+  });
+}
 if (openSettings && closeSettings && parentSettings && dashboardTiles) {
   openSettings.addEventListener('click', () => {
     if (!user) return;
@@ -242,6 +257,25 @@ loadReports.addEventListener('click', () => run(async () => {
   reportsPanel.hidden = false;
   status.textContent = result.reports.length ? 'Submitted reports loaded.' : 'No submitted reports are available.';
 }, 'Reports could not be loaded. Please try again.'));
+
+if (loadStudents) loadStudents.addEventListener('click', () => run(async () => {
+  if (!user || !user.emailVerified) return;
+  const token = await user.getIdToken(true);
+  const response = await fetch('/international-parent/students', {
+    headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit'
+  });
+  if (response.status === 403) {
+    status.textContent = 'This account does not currently have access to student details. Contact International staff.';
+    return;
+  }
+  if (!response.ok) throw new Error('Student details unavailable');
+  const result = await response.json();
+  if (!Array.isArray(result.students)) throw new Error('Invalid student response');
+  window.renderInternationalParentStudents(studentList, result.students);
+  if (dashboardTiles) dashboardTiles.hidden = true;
+  studentView.hidden = false;
+  status.textContent = 'Student details loaded.';
+}, 'Student details could not be loaded. Please try again.'));
 
 logout.addEventListener('click', () => run(async () => {
   await signOut(auth);

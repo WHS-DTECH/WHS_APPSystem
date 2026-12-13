@@ -39,6 +39,89 @@ const consumeMap = async (response) => {
   await response.arrayBuffer();
 };
 
+test('parent student details require the cutover gate and a verified linked email', async () => {
+  const env = {
+    INTERNATIONAL_PARENT_API_LIVE_ENABLED: 'true', INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',
+    INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true', INTERNATIONAL_POSTGRES_CONTENT_ENABLED: 'true'
+  };
+  let account = { ...parent };
+  let calls = 0;
+  const service = {
+    verifyToken: async () => account,
+    parentStudents: async (uid, selected, email) => {
+      calls++;
+      assert.equal(selected, null);
+      return uid === parent.uid && email === parent.email ? [{ first_name: 'Fixture' }] : null;
+    }
+  };
+  await withRouter({ env, service, live: true }, async reportsUrl => {
+    const url = reportsUrl.replace(/reports$/, 'students');
+    assert.equal((await get(url)).status, 401);
+    assert.equal((await get(url, 'token')).status, 503);
+    assert.equal(calls, 0);
+    env.INTERNATIONAL_PARENT_PROFILE_ENABLED = 'true';
+    account.email_verified = false;
+    assert.equal((await get(url, 'token')).status, 403);
+    account.email_verified = true;
+    account.email = 'pupil@westlandhigh.school.nz';
+    assert.equal((await get(url, 'token')).status, 403);
+    account.email = 'different@example.org';
+    assert.equal((await get(url, 'token')).status, 403);
+    account.email = parent.email;
+    assert.deepEqual(await (await get(url, 'token')).json(), { students: [{ first_name: 'Fixture' }] });
+    delete env.INTERNATIONAL_POSTGRES_CONTENT_ENABLED;
+    assert.equal((await get(url, 'token')).status, 503);
+  });
+});
+
+test('Parent View student details are restricted to the selected child and recheck the link', async () => {
+  const env = {
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_PARENT_API_LIVE_ENABLED: 'true',
+    INTERNATIONAL_PARENT_PROFILE_ENABLED: 'true', INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true',
+    INTERNATIONAL_POSTGRES_CONTENT_ENABLED: 'true'
+  };
+  let linked = true;
+  const audit = [];
+  const app = express();
+  app.use(express.json());
+  const session = {};
+  app.use((req, res, next) => { req.user = { id: 'admin', roles: ['ADMIN'] }; req.session = session; next(); });
+  app.use(createInternationalParentViewRouter({
+    env, webAvailable: () => true,
+    service: {
+      parentViewCandidates: async () => [{ uid: 'parent-1', email: 'parent@example.org' }],
+      parentViewAccount: async () => ({ uid: 'parent-1', email: 'parent@example.org', emailVerified: true }),
+      parentViewLinked: async (uid, student, email) =>
+        linked && uid === 'parent-1' && student === 'student-1' && email === 'parent@example.org',
+      parentStudents: async (uid, student, email) => {
+        assert.deepEqual([uid, student, email], ['parent-1', 'student-1', 'parent@example.org']);
+        return [{ id: student }];
+      },
+      auditParentView: async (...entry) => audit.push(entry)
+    }
+  }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const selected = await (await fetch(`${base}/select`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentUid: 'student-1', parentUid: 'parent-1' })
+    })).json();
+    const url = `${base}/data/${selected.token}/students`;
+    assert.deepEqual(await (await fetch(url)).json(), { students: [{ id: 'student-1' }] });
+    assert.deepEqual(audit[1], ['admin', 'parent-1', 'students', 'student-1']);
+    linked = false;
+    assert.equal((await fetch(url)).status, 403);
+    linked = true;
+    delete env.INTERNATIONAL_PARENT_PROFILE_ENABLED;
+    assert.equal((await fetch(url)).status, 503);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('Parent View rechecks admin and parent access, records reads, and fails closed if auditing fails', async () => {
   const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_PARENT_API_LIVE_ENABLED: 'true' };
   let user = { id: 'admin-1', roles: ['ADMIN'], is_active: true };

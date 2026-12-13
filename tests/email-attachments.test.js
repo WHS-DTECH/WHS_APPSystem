@@ -7,6 +7,28 @@ const config = require('../src/config');
 const db = require('../src/db');
 const { sendEmail } = require('../src/email');
 
+test('sensitive invitation failures do not log reset links', async (t) => {
+  const originalConfig = { ...config.email.gmail };
+  t.after(() => Object.assign(config.email.gmail, originalConfig));
+  Object.assign(config.email.gmail, {
+    isConfigured: true, clientId: 'fixture', clientSecret: 'fixture', refreshToken: 'fixture',
+    senderEmail: 'sender@example.test'
+  });
+  let log;
+  const errors = [];
+  t.mock.method(google, 'gmail', () => ({ users: { messages: { send: async () => {
+    throw new Error('secret-reset-link');
+  } } } }));
+  t.mock.method(db, 'query', async (_sql, values) => { log = values; return { rows: [] }; });
+  t.mock.method(console, 'error', (...args) => errors.push(args));
+  const result = await sendEmail({
+    to: 'parent@example.test', subject: '[International] Invitation',
+    text: 'secret-reset-link', html: 'secret-reset-link', logText: 'Invitation', logHtml: '', redactErrors: true
+  });
+  assert.equal(result.ok, false);
+  assert.doesNotMatch(JSON.stringify({ result, log, errors }), /secret-reset-link/);
+});
+
 test('module invitation test MIME goes only to Tech, with no CC, BCC or default recipients', async (t) => {
   const originalConfig = { ...config.email.gmail };
   t.after(() => Object.assign(config.email.gmail, originalConfig));
