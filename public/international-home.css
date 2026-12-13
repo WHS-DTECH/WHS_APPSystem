@@ -7,4 +7,10 @@
 #parent-account[hidden], #parent-reports[hidden], #parent-signin[hidden], #parent-account [hidden] { display: none !important; }
 .international-parent-signed-in { background: #f7f9fb; }
 .international-parent-dashboard { min-height: calc(100vh - 60px); position: relative; z-index: 1; }
+html.international-parent-session #whs-account-header,
+html.international-parent-session #whs-account-spacer,
+html.international-parent-session #gn-nav,
+html.international-parent-session #gn-toggle { display: none !important; }
+html.international-parent-session.gn-open.gn-push body { margin-left: 0 !important; }
+html.international-parent-session .international-parent-dashboard { min-height: 100vh; }
 @media (min-width: 1024px) { .glass-panel { background: white; backdrop-filter: none; } }
