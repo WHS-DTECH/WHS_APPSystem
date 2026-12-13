@@ -5,7 +5,7 @@ const express = require('express');
 const { query } = require('./db');
 const { ensureAuthenticated, ensureRole } = require('./middleware');
 const { accessibleModules, registeredModules } = require('./moduleAccess');
-const { appDestination } = require('./appAddresses');
+const { appDestination, launchDestination } = require('./appAddresses');
 const { developmentProjects } = require('./developmentProjects');
 const { authorisedModuleUser } = require('./moduleIdentity');
 const { canReviewAccounts, createLiveAccountReviewService } = require('./internationalAccountReview');
@@ -139,13 +139,7 @@ function createLaunchApp({ dbQuery = query } = {}) {
       if (req.user.is_active === false || (module ? !module.is_active || !module.has_access : !project?.app_url)) {
         return res.status(403).render('error', { title: 'App access denied', message: 'This app is inactive or has not been assigned to your active school account.' });
       }
-      if (module?.module_key === 'international-app') {
-        return res.redirect('/international/');
-      }
-      const destination = appDestination(module ? module.path : project.app_url);
-      if (destination === '/' || /^\/(?:launchpad|auth)(?:[/?#]|$)/i.test(destination)) {
-        throw new Error('The registered app destination points to Global Control sign-in or the Launchpad.');
-      }
+      const destination = launchDestination(module?.module_key, module ? module.path : project.app_url);
       res.redirect(destination);
     } catch (error) { next(error); }
   };

@@ -7,6 +7,7 @@ const { sendEmail } = require('./email');
 const config = require('./config');
 const { HUBS, SYSTEM_MODULES } = require('./hubRoles');
 const { appUrl } = require('./moduleBuilder');
+const { launchDestination } = require('./appAddresses');
 const { BuilderError } = require('./moduleBuilderProviders');
 
 const ROOT = '/admin/users/invites';
@@ -85,9 +86,18 @@ function createModuleInvitesRouter({ dbQuery = query, mail = sendEmail, baseUrl 
       if (!roles.some(role => ['lead-teacher', 'teacher', 'technician'].includes(role.role_key))) {
         throw new InviteError('This project requires a Lead Teacher, Teacher or Technician assignment.', 409);
       }
-      if (!project.app_url) throw new InviteError('Set the project\'s deployed app URL before sending an invitation.', 409);
-      name = project.name; description = project.description;
-      url = appUrl(project.app_url);
+      if (registered) {
+        name = registered.display_name; description = registered.description;
+        try {
+          url = new URL(launchDestination(moduleKey, registered.path), baseUrl).href;
+        } catch {
+          throw new InviteError('Set a valid registered module destination before sending an invitation.', 409);
+        }
+      } else {
+        if (!project.app_url) throw new InviteError('Set the project\'s deployed app URL before sending an invitation.', 409);
+        name = project.name; description = project.description;
+        url = appUrl(project.app_url);
+      }
     } else {
       const hub = HUBS[moduleKey];
       if (!registered && !hub) throw new InviteError('Register a working module link before sending an invitation.', 409);

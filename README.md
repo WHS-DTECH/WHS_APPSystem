@@ -1628,7 +1628,9 @@ tech@westlandhigh.school.nz. Teacher Planner uses the approved planner wording.
 The recipient signs in and selects their assigned module on the Launchpad. If
 the module is not shown, the invitation directs them to Technology Support;
 invitations do not themselves grant access. The underlying module destination
-is still checked for changes before sending.
+is still checked for changes before sending. Registered projects use their
+active Launchpad destination; they do not need a separate production app URL
+when the app is integrated into Global Control.
 Both test and confirmed invitations include the school logo and a branded header.
 The logo is embedded inline in the email, without requiring a website login or
 an external image download; plain-text wording is unchanged. The preview shows
