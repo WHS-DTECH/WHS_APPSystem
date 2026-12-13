@@ -65,15 +65,17 @@
   </main>
   <% if (parentAvailable) { %>
     <section id="parent-account" class="international-parent-dashboard bg-background text-on-surface font-body-md" <%= parentPreview ? '' : 'hidden' %>>
-      <header class="w-full flex justify-between items-center px-4 md:px-margin-desktop py-4 bg-surface border-b border-outline-variant">
-        <span class="text-lg md:text-headline-md font-bold text-primary">International Students App</span>
-        <button class="international-switch-account" id="parent-signout" type="button" <%= parentPreview ? 'hidden' : '' %>><%= parentPreview ? 'Choose another parent' : 'Sign out' %></button>
+      <header class="w-full flex flex-wrap justify-between items-center gap-2 px-4 md:px-margin-desktop py-4 bg-surface border-b border-outline-variant">
+        <div>
+          <span class="text-lg md:text-headline-md font-bold text-primary">International Students App · Parent View</span>
+          <p id="parent-email-display"></p>
+        </div>
+        <button class="international-switch-account" id="parent-signout" type="button" <%= parentPreview ? 'hidden' : '' %>><%= parentPreview ? 'Choose another parent' : 'Sign out of parent account' %></button>
       </header>
       <main class="max-w-7xl mx-auto w-full p-4 md:p-margin-desktop">
         <div class="mb-8 md:mb-12 text-center">
           <h1 class="text-2xl md:text-display-lg font-bold text-primary mb-3">Dashboard</h1>
           <p>Welcome to the Westland High International Students App.</p>
-          <p id="parent-email-display"></p>
         </div>
         <div id="parent-verification" class="bg-white border border-outline-variant rounded-xl p-6 mb-6" hidden>
           <p>Verify this email before viewing reports. Open the verification message, then return here and check again.</p>

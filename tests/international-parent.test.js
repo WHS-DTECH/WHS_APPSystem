@@ -459,6 +459,7 @@ test('parent dashboard requires email verification for reports and returns to si
   };
   const document = {
     body: { classList: { toggle(name, value) { classes.set(name, value); } } },
+    documentElement: { classList: { toggle(name, value) { classes.set(name, value); } } },
     querySelectorAll: () => [contentButton, mapButton],
     getElementById(id) {
       if (!nodes.has(id)) nodes.set(id, {
@@ -502,6 +503,8 @@ test('parent dashboard requires email verification for reports and returns to si
   assert.equal(nodes.get('parent-verification').hidden, true);
   assert.equal(nodes.get('parent-load-reports').hidden, false);
   assert.equal(classes.get('international-parent-signed-in'), true);
+  assert.equal(classes.get('international-parent-session'), true);
+  assert.equal(nodes.get('parent-email-display').textContent, 'Parent account: parent@example.org');
   assert.equal(nodes.get('audience-content').hidden, true);
   assert.equal(contentButton.disabled, true);
   assert.equal(mapButton.disabled, false);
@@ -528,6 +531,7 @@ test('parent dashboard requires email verification for reports and returns to si
   assert.equal(nodes.get('international-login-layout').hidden, false);
   assert.equal(nodes.get('parent-settings').hidden, true);
   assert.equal(classes.get('international-parent-signed-in'), false);
+  assert.equal(classes.get('international-parent-session'), false);
   await nodes.get('parent-google-login').click();
   assert.equal(googleSignedOut, 2);
   assert.equal(nodes.get('parent-account').hidden, true);
@@ -535,6 +539,7 @@ test('parent dashboard requires email verification for reports and returns to si
   await nodes.get('parent-google-login').click();
   assert.equal(nodes.get('parent-account').hidden, false);
   assert.equal(nodes.get('parent-load-reports').hidden, false);
+  assert.equal(classes.get('international-parent-session'), true);
 });
 
 test('parent password reset sends only valid external addresses and does not reveal account existence', async () => {

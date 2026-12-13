@@ -84,13 +84,14 @@ function showAccount() {
     loginLayout.hidden = Boolean(user);
     campusBackground.hidden = Boolean(user);
     document.body.classList.toggle('international-parent-signed-in', Boolean(user));
+    document.documentElement.classList.toggle('international-parent-session', Boolean(user));
     (user ? dashboardStatus : loginStatus).append(status);
     for (const button of parentContentButtons) {
       button.disabled = !user || user.emailVerified !== true || !contentPanel ||
         (button.dataset.parentContent !== 'map' && dashboardTiles.dataset.contentEnabled !== 'true');
     }
   }
-  emailDisplay.textContent = user ? `Signed in: ${user.email}` : '';
+  emailDisplay.textContent = user ? `Parent account: ${user.email}` : '';
   controls();
 }
 
