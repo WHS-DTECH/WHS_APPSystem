@@ -91,19 +91,14 @@ function createInternationalTestStudentService(pool) {
       }
       const previous = await client.query(`SELECT id,submitted FROM international_reports
         WHERE student_id=$1 AND month=$2 AND year=$3 FOR UPDATE`, [current.id, period.month, period.year]);
-      if (previous.rows.length > 1 || previous.rows[0]?.submitted === true) {
+      if (previous.rows.some(row => row.submitted === true)) {
         throw Object.assign(new Error('The test report has changed.'), { code: 'link-review-conflict' });
       }
       const name = [current.first_name, current.last_name].filter(Boolean).join(' ');
-      if (previous.rows.length) {
-        await client.query(`UPDATE international_reports SET student_name=$2,report=$3,submitted=true,reported_at=$4
-          WHERE id=$1`, [previous.rows[0].id, name, report, Date.now()]);
-      } else {
-        await client.query(`INSERT INTO international_reports
-          (id,student_id,student_name,month,year,report,submitted,reported_at)
-          VALUES ($1,$2,$3,$4,$5,$6,true,$7)`,
-        [crypto.randomUUID(), current.id, name, period.month, period.year, report, Date.now()]);
-      }
+      await client.query(`INSERT INTO international_reports
+        (id,student_id,student_name,month,year,report,submitted,reported_at)
+        VALUES ($1,$2,$3,$4,$5,$6,true,$7)`,
+      [crypto.randomUUID(), current.id, name, period.month, period.year, report, Date.now()]);
       await client.query(`INSERT INTO international_reporting_audit(actor_id,action,student_id,details)
         VALUES ($1,'submit-test-report',$2,$3)`, [coreUserId, current.id, JSON.stringify(period)]);
       return { submitted: true };
