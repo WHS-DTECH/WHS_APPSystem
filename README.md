@@ -4415,8 +4415,9 @@ Changing back to Firebase after PostgreSQL writes have occurred requires
 reconciliation; simply disabling the flags would omit those new writes.
 
 With all source writes frozen, run
-`node src/internationalLegacyReconcile.js <admin-core-id>` to reconcile newly appended audit records and changed
-account-review decisions if the staged decisions are untouched. It refuses
+`node src/internationalLegacyReconcile.js <admin-core-id>` to reconcile newly
+appended audit records, unchanged captured reporting settings with a new source version, and
+changed account-review decisions if the staged decisions are untouched. It refuses
 changed reports, content, parent links, deleted records or conflicting staged
 reviews. Verify the source again and resolve any refusal before cutover.
 
