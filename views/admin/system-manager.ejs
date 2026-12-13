@@ -25,7 +25,7 @@
     <input type="hidden" name="csrf" value="<%= csrf %>">
     <button type="submit">Record snapshot now</button>
     <a class="button" href="/admin/system-manager">Refresh live diagnostics</a>
-    <a class="button" href="/admin/infrastructure-costs">GitHub &amp; Render Costs</a>
+    <a class="button" href="/admin/infrastructure-costs">Building Costs</a>
     <% if (current.deployment.renderServiceId) { %><a class="button" href="https://dashboard.render.com/web/<%= current.deployment.renderServiceId %>/metrics" target="_blank" rel="noopener noreferrer">Render metrics</a><% } %>
   </form>
   <details><summary>Latest Core migrations</summary><ul>

@@ -494,9 +494,9 @@ invitation text is shortened to keep account controls visible.
 
 ## Module Builder / Module Wizard
 
-### GitHub and Render cost reporting
+### Building Costs
 
-Global ADMINs can open **Core Administration > GitHub & Render Costs**
+Global ADMINs can open **Core Administration > Building Costs**
 (`/admin/infrastructure-costs`). Use **Refresh provider costs & exchange rate**
 to read every service/PostgreSQL database and workspace visible to the Render key,
 and accounts, organisations and repositories visible to the GitHub token. The report
@@ -532,6 +532,29 @@ dedicated read-only access where supported. GitHub account plans, organisation
 seats and billing usage require appropriate owner/billing access; repository
 access alone does not provide it. Missing credentials and permission failures
 are shown explicitly, never as zero costs.
+
+The Firebase section lists active Firebase projects visible to a dedicated
+reporting identity and their current UTC month's exported Google Cloud usage
+charges, including exported credits, in each billing currency. These are all
+Cloud charges associated with each project, not Firebase-only costs, a forecast,
+or an invoice. Rows without exported usage are Unknown, not free. Data may be
+delayed, incomplete or absent for projects on other billing accounts; totals
+are not added to the Render monthly planning estimate.
+
+For automatic reporting, enable the Firebase Management and BigQuery APIs and
+the [standard Cloud Billing export](https://cloud.google.com/billing/docs/how-to/export-data-bigquery-setup)
+for each billing account. Grant a dedicated reporting service account access to
+list the intended Firebase projects, `bigquery.jobs.create` on each export
+project, and read access to each export table. Store its service-account JSON in
+the secret Render variable `INFRA_COST_GOOGLE_SERVICE_ACCOUNT`; never commit it
+or reuse the app's Firebase authentication keys. Set
+`INFRA_COST_GOOGLE_BILLING_EXPORTS` to comma-separated
+`project.dataset.gcp_billing_export_v1_ACCOUNT@location` entries, one standard
+export per billing account. The reporting identity sees only projects and
+exports it can access. New exports can be delayed or omit earlier usage.
+Refreshing runs BigQuery query jobs, capped at 1 GB processed per export; those
+queries can incur Google Cloud charges. Missing configuration, permissions and
+query failures are reported without inventing costs.
 
 USD full-month Render compute estimates use a published-price catalogue checked
 on 2 November 2026 ([Render](https://render.com/pricing)); prices are not automatically
@@ -597,7 +620,7 @@ using it for rollback.
 If suspension fails or its outcome is uncertain, the cutover remains recorded;
 inspect Render and the operation history before retrying or reconciling.
 The builder records the administrator's attestations in operation history.
-After cutover it refreshes the Render inventory in GitHub & Render Costs;
+After cutover it refreshes the Render inventory in Building Costs;
 GitHub and exchange-rate snapshots are unchanged. If the refresh fails, the
 cutover is not undone and the administrator is prompted to refresh manually.
 The report still shows full-month estimates for suspended resources, not their
