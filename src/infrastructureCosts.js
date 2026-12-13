@@ -3,6 +3,7 @@ const express = require('express');
 const { query } = require('./db');
 const { sendEmail } = require('./email');
 const config = require('./config');
+const { createFirebaseCostProvider } = require('./firebaseCostProvider');
 
 const PRICE_CHECKED = '2026-11-02';
 const MAIN_GITHUB_ACCOUNT = 'whs-dtech';
@@ -174,7 +175,7 @@ function createCostProviders({ env = process.env, fetchImpl = fetch, now = () =>
     }
     return { rate, updatedAt: new Date(updated).toISOString(), checkedAt: now().toISOString() };
   }
-  return { render, github, exchange };
+  return { render, github, exchange, firebase: createFirebaseCostProvider({ env, now, CostReportError }) };
 }
 
 function summarizeCosts(rows) {
@@ -236,7 +237,7 @@ function createInfrastructureCostsRouter({ dbQuery = query, providers = createCo
   let refreshing = false;
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    if (!req.user?.roles?.includes('ADMIN')) return res.status(403).render('error', {
+    if (!req.user?.roles?.includes('ADMIN') || req.user.is_active === false) return res.status(403).render('error', {
       title: 'Access denied', message: 'Infrastructure cost reporting is available only to global administrators.'
     });
     if (!req.session.infrastructureCostsCsrf) req.session.infrastructureCostsCsrf = crypto.randomBytes(32).toString('hex');
@@ -254,7 +255,7 @@ function createInfrastructureCostsRouter({ dbQuery = query, providers = createCo
       const rate = !snapshot.exchange?.error && exchange && now().getTime() - Date.parse(exchange.updatedAt) <= 7 * 86400000 ? exchange.rate : null;
       const money = value => Number.isFinite(value) ? `USD ${value.toFixed(2)}` : 'Unknown';
       const nzd = value => Number.isFinite(value) && Number.isFinite(rate) ? `NZD ${(value * rate).toFixed(2)}` : 'Unavailable';
-      res.render('admin/infrastructure-costs', { title: 'GitHub & Render Costs', snapshot,
+      res.render('admin/infrastructure-costs', { title: 'Building Costs', snapshot,
         summary: costSummary(snapshot), summarizeCosts, rate, money, nzd, sources: SOURCES, priceChecked: PRICE_CHECKED,
         mainGithubAccount: MAIN_GITHUB_ACCOUNT,
         privateRepositories: privateRepositoryCheck(snapshot, managed), managedRepositories: managed,
@@ -273,7 +274,7 @@ function createInfrastructureCostsRouter({ dbQuery = query, providers = createCo
     refreshing = true;
     try {
       const previous = await load();
-      const entries = await Promise.all(['render', 'github', 'exchange'].map(async name => {
+      const entries = await Promise.all(['render', 'github', 'firebase', 'exchange'].map(async name => {
         const attemptedAt = now().toISOString();
         try { return [name, { data: await providers[name](), error: null, attemptedAt }]; }
         catch (error) {

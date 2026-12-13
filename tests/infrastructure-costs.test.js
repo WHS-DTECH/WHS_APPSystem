@@ -10,6 +10,7 @@ const {
 } = require('../src/infrastructureCosts');
 const { DEVELOPMENT_POLICY, developmentPolicyError } = require('../src/developmentPolicy');
 const { createBuilderProviders, BuilderError } = require('../src/moduleBuilderProviders');
+const { createFirebaseCostProvider } = require('../src/firebaseCostProvider');
 const now = () => new Date('2026-11-02T00:00:00Z');
 const env = { INFRA_COST_GITHUB_TOKEN: 'synthetic-github-secret', INFRA_COST_RENDER_API_KEY: 'synthetic-render-secret' };
 const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
@@ -17,6 +18,60 @@ const service = { id: 'srv-one', name: 'Existing app', type: 'web_service', owne
   suspended: 'not_suspended', serviceDetails: { region: 'oregon', plan: 'starter', numInstances: 2 } };
 const database = { id: 'dpg-one', name: 'Existing DB', owner: { id: 'tea-one' }, plan: '0.1c-256mb',
   diskSizeGB: 5, region: 'oregon', highAvailabilityEnabled: false, status: 'available' };
+
+test('Firebase billing inventories accessible projects and queries exported charges without inventing zeros', async () => {
+  const calls = [];
+  const settings = { INFRA_COST_GOOGLE_SERVICE_ACCOUNT: JSON.stringify({ type: 'service_account', client_email: 'test@example.invalid', private_key: 'fixture-secret' }),
+    INFRA_COST_GOOGLE_BILLING_EXPORTS: 'billing-project.dataset.gcp_billing_export_v1_ABC@US' };
+  const firebase = createFirebaseCostProvider({ env: settings, now, CostReportError, request: async options => {
+    calls.push(options);
+    if (options.url.includes('firebase.googleapis.com')) {
+      return options.params.pageToken
+        ? { results: [{ projectId: 'other-project', displayName: 'Other' }] }
+        : { results: [{ projectId: 'school-project', displayName: '<School>' }], nextPageToken: 'next' };
+    }
+    if (options.method === 'POST') return { jobComplete: false, jobReference: { jobId: 'fixture-job' } };
+    if (!options.params.pageToken) return { jobComplete: true, totalRows: '3', pageToken: 'page-two',
+      rows: [{ f: ['account', 'school-project', 'USD', '1.25'].map(v => ({ v })) }] };
+    return { jobComplete: true, totalRows: '3', rows: [
+      { f: ['account', 'school-project', 'NZD', '-0.50'].map(v => ({ v })) },
+      { f: ['other-account', 'school-project', 'USD', '0.005'].map(v => ({ v })) }
+    ] };
+  } });
+  const result = await firebase();
+  assert.deepEqual(result.projects, [
+    { id: 'school-project', name: '<School>', costs: [{ currency: 'USD', amount: '1.26' }, { currency: 'NZD', amount: '-0.50' }] },
+    { id: 'other-project', name: 'Other', costs: null }
+  ]);
+  assert.equal(result.billingError, null);
+  const query = calls.find(call => call.method === 'POST');
+  assert.equal(query.data.maximumBytesBilled, '1000000000');
+  assert.deepEqual(query.data.queryParameters[0].parameterValue.arrayValues.map(item => item.value), ['school-project', 'other-project']);
+  assert.equal(query.data.queryParameters[1].parameterValue.value, '2026-11-01T00:00:00.000Z');
+  assert.match(query.data.query, /UNNEST\(credits\)/);
+  assert.ok(!JSON.stringify(result).includes('fixture-secret'));
+});
+
+test('Firebase reporting exposes missing configuration and incomplete or duplicate billing data as unknown', async () => {
+  const account = JSON.stringify({ type: 'service_account', client_email: 'test@example.invalid', private_key: 'fixture-secret' });
+  await assert.rejects(createFirebaseCostProvider({ env: {}, now, CostReportError })(), /service account/);
+  for (const [exports, response, expected] of [
+    ['', null, /not configured/],
+    ['not-a-table', null, /configuration is invalid/],
+    ['billing-project.dataset.gcp_billing_export_v1_ABC@US', { jobComplete: true, totalRows: '1', rows: [] }, /incomplete/],
+    ['billing-project.dataset.gcp_billing_export_v1_ABC@US', { jobComplete: true, totalRows: '1',
+      rows: [{ f: ['account', 'school-project', 'USD', 'NaN'].map(v => ({ v })) }] }, /invalid data/],
+    ['billing-project.dataset.gcp_billing_export_v1_ABC@US,billing-project.dataset.gcp_billing_export_v1_DEF@US',
+      { jobComplete: true, totalRows: '1', rows: [{ f: ['same-account', 'school-project', 'USD', '10'].map(v => ({ v })) }] }, /multiple exports/]
+  ]) {
+    const firebase = createFirebaseCostProvider({ env: { INFRA_COST_GOOGLE_SERVICE_ACCOUNT: account, INFRA_COST_GOOGLE_BILLING_EXPORTS: exports },
+      now, CostReportError, request: async options => options.method === 'GET'
+        ? { results: [{ projectId: 'school-project' }] } : response });
+    const result = await firebase();
+    assert.match(result.billingError, expected);
+    assert.equal(result.projects[0].costs, null);
+  }
+});
 
 test('cost calculations cover paid/free plans, instances, unknown plans and high availability without invented zeros', () => {
   assert.equal(renderServiceCost(service).monthlyUsd, 14);
@@ -191,7 +246,7 @@ test('new database uses the lowest paid Oregon tier and service refuses an actua
 });
 
 test('cost report enforces admin/CSRF, persists snapshots, labels stale data and escapes provider names', async t => {
-  let stored, writes = 0, fail = false;
+  let stored, writes = 0, fail = false, firebaseFails = false;
   const dbQuery = async (sql, params) => {
     if (sql.startsWith('SELECT repository FROM module_builder_projects')) return { rows: [] };
     if (sql.startsWith('SELECT')) return { rows: stored ? [{ snapshot: stored }] : [] };
@@ -229,6 +284,14 @@ test('cost report enforces admin/CSRF, persists snapshots, labels stale data and
       { login: 'StudentExample', type: 'Repository owner', plan: 'Unknown', seats: null, monthlyUsd: null,
         repositoryCount: 1, note: 'Subscription unavailable' }
     ], repositories: [{ name: 'School/example', private: true }], warning: 'Not an invoice' }),
+    firebase: async () => {
+      if (firebaseFails) throw new CostReportError('Firebase reporting unavailable.');
+      return { checkedAt: now().toISOString(), periodStart: now().toISOString(),
+      periodEnd: '2026-12-01T00:00:00.000Z', projects: [
+        { id: 'fixture-project', name: '<Firebase>', costs: [{ currency: 'USD', amount: '1.50' }] },
+        { id: 'missing-project', name: 'Missing', costs: null }
+      ], billingError: null };
+    },
     exchange: async () => {
       if (fail) throw new CostReportError('NZD rate unavailable.');
       return { rate: 1.7, updatedAt: now().toISOString(), checkedAt: now().toISOString() };
@@ -263,6 +326,8 @@ test('cost report enforces admin/CSRF, persists snapshots, labels stale data and
     const providers = {
       render: async () => ({ checkedAt: now().toISOString(), resources: [], workspaces: [] }),
       github: async () => ({ checkedAt: now().toISOString(), accounts: [], repositories: visible }),
+      firebase: async () => ({ checkedAt: now().toISOString(), periodStart: now().toISOString(),
+        periodEnd: '2026-12-01T00:00:00.000Z', projects: [], billingError: null }),
       exchange: async () => ({ rate: 1.7, updatedAt: now().toISOString() })
     };
     const app = express();
@@ -330,6 +395,8 @@ test('cost report enforces admin/CSRF, persists snapshots, labels stale data and
   assert.equal(initial.headers.get('cache-control'), 'no-store');
   const cookie = initial.headers.get('set-cookie').split(';')[0];
   const html = await initial.text();
+  assert.match(html, /<h1>Building Costs<\/h1>/);
+  assert.ok(html.indexOf('id="github-costs"') < html.indexOf('id="firebase-costs"'));
   assert.match(html, /Not checked yet/);
   assert.match(html, /Inventory needs attention:[\s\S]*?Render: not checked · GitHub: not checked/);
   assert.match(html, /infrastructure-costs\.css/);
@@ -344,6 +411,15 @@ test('cost report enforces admin/CSRF, persists snapshots, labels stale data and
   assert.equal(response.status, 302); assert.equal(writes, 1);
   stored.studentAccounts = ['whs-dtech'];
   let report = await (await fetch(base, { headers })).text();
+  assert.match(report, /&lt;Firebase&gt;[\s\S]*?USD 1\.50/);
+  assert.match(report, /Missing[\s\S]*?Unknown — no exported rows/);
+  firebaseFails = true;
+  assert.equal((await fetch(base + '/refresh', { method: 'POST', headers, body: new URLSearchParams({ csrf }), redirect: 'manual' })).status, 302);
+  const staleFirebase = await (await fetch(base, { headers })).text();
+  assert.match(staleFirebase, /Firebase: stale data/);
+  assert.match(staleFirebase, /Firebase reporting unavailable/);
+  assert.match(staleFirebase, /&lt;Firebase&gt;[\s\S]*?USD 1\.50/);
+  firebaseFails = false;
   assert.match(report, /Render known estimate[\s\S]*?USD 20.00[\s\S]*?NZD 34.00/);
   assert.doesNotMatch(report, /GitHub known estimate/);
   assert.match(report, /Unknown Render costs[\s\S]*?<strong>2<\/strong>/);

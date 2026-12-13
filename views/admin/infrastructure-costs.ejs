@@ -3,8 +3,8 @@
   <header class="cost-header">
     <div>
       <p class="eyebrow"><a href="/admin">Core Administration</a> / Cost reporting</p>
-      <h1>GitHub &amp; Render Costs</h1>
-      <p>Render planning estimates and GitHub inventory for resources visible to the configured reporting accounts, including apps outside Module Builder.</p>
+      <h1>Building Costs</h1>
+      <p>Render planning estimates, GitHub inventory and Firebase project billing for resources visible to the configured reporting accounts, including apps outside Module Builder.</p>
     </div>
     <form action="/admin/infrastructure-costs/refresh" method="post">
       <input type="hidden" name="csrf" value="<%= csrf %>">
@@ -17,7 +17,7 @@
       <div>
         <p class="cost-kicker">Monthly overview</p>
         <h2 id="estimate-heading">Planning estimate</h2>
-        <p>Full-month Render compute costs at observed plans and instance counts. GitHub development costs are not included.</p>
+        <p>Full-month Render compute costs at observed plans and instance counts. GitHub and Firebase costs are not included.</p>
       </div>
       <span class="cost-badge cost-badge-warning">Partial estimate</span>
     </div>
@@ -45,10 +45,10 @@
       Unknown costs are not treated as free. The estimates can include stale data and exclude storage, usage extras,
       discounts, tax, proration and currency conversion fees. Provider billing is authoritative.
     </div>
-    <% const incompleteProviders = ['render', 'github'].filter(key => !snapshot[key] || snapshot[key].error); %>
+    <% const incompleteProviders = ['render', 'github', 'firebase'].filter(key => !snapshot[key] || snapshot[key].error || snapshot[key].data?.billingError); %>
     <% if (incompleteProviders.length) { %>
       <p class="cost-alert" role="status"><strong>Inventory needs attention:</strong>
-        <%= incompleteProviders.map(key => `${key === 'render' ? 'Render' : 'GitHub'}: ${!snapshot[key] ? 'not checked' : snapshot[key].data ? 'stale data' : 'unavailable'}`).join(' · ') %>.
+        <%= incompleteProviders.map(key => `${{ render: 'Render', github: 'GitHub', firebase: 'Firebase' }[key]}: ${!snapshot[key] ? 'not checked' : snapshot[key].error ? (snapshot[key].data ? 'stale data' : 'unavailable') : 'billing unavailable'}`).join(' · ') %>.
         Counts include only returned resources and accounts.</p>
     <% } %>
     <% if (snapshot.exchange?.error) { %><p class="cost-alert" role="alert"><strong>Exchange rate refresh failed:</strong> <%= snapshot.exchange.error %></p><% } %>
@@ -60,7 +60,7 @@
       <summary>About these estimates and refresh</summary>
       <p>Published Render USD price catalogue checked <%= priceChecked %>:
         <a href="<%= sources.render %>" target="_blank" rel="noopener noreferrer">Render pricing</a>. Prices may change.</p>
-      <p>Refresh makes read-only provider requests. It does not create, upgrade, delete or reconnect resources.
+      <p>Refresh reads provider inventories and runs read-only BigQuery billing queries, which can incur query charges. It does not create, upgrade, delete or reconnect app resources.
         No credentials, connection strings or environment-variable values are saved in this report.</p>
       <p>Production Integration Builder also refreshes the Render inventory after cutover; it does not refresh GitHub or the exchange rate.</p>
     </details>
@@ -70,6 +70,7 @@
     <span>Jump to</span>
     <a href="#render-costs">Render</a>
     <a href="#github-costs">GitHub</a>
+    <a href="#firebase-costs">Firebase</a>
     <a href="#development-policy">New app policy</a>
   </nav>
 
@@ -230,6 +231,44 @@
     <% } %>
   </section>
   <% } %>
+  <% const firebase = snapshot.firebase; %>
+  <section class="cost-provider" id="firebase-costs" aria-labelledby="firebase-heading">
+    <div class="cost-section-heading">
+      <div>
+        <p class="cost-kicker">Provider breakdown</p>
+        <h2 id="firebase-heading">Firebase</h2>
+        <% if (firebase?.data) { %><p>Last successful inventory: <%= new Date(firebase.data.checkedAt).toLocaleString('en-NZ') %></p><% } %>
+      </div>
+      <span class="cost-badge <%= firebase?.error || firebase?.data?.billingError ? 'cost-badge-warning' : '' %>"><%= !firebase ? 'Not checked' : firebase.error ? (firebase.data ? 'Stale data' : 'Unavailable') : firebase.data?.billingError ? 'Billing unavailable' : 'Last check succeeded' %></span>
+    </div>
+    <p class="cost-provider-warning">Shows active Firebase projects visible to the reporting account. Costs are Google Cloud charges for the whole project, not Firebase-only charges. They cover exported usage in the current UTC month, include exported credits and may be delayed or incomplete; they are not an invoice or a full-month estimate. Projects or billing accounts outside the reporting access and configured exports are not included. No exported rows means Unknown, not free.</p>
+    <% if (!firebase) { %><p>Not checked yet. Configure Firebase reporting and refresh the report.</p><% } %>
+    <% if (firebase?.error) { %><div class="cost-alert" role="alert"><strong>Refresh failed<%= firebase.data ? ' — showing stale data' : '' %>:</strong> <%= firebase.error %></div><% } %>
+    <% if (firebase?.data?.billingError) { %><div class="cost-alert" role="alert"><strong>Billing unavailable:</strong> <%= firebase.data.billingError %> Project costs are unknown.</div><% } %>
+    <% if (firebase?.data) { %>
+      <p>Usage period: <%= firebase.data.periodStart.slice(0, 10) %> up to <%= firebase.data.periodEnd.slice(0, 10) %> UTC (exclusive).</p>
+      <% if (!firebase.data.projects.length) { %><p>No active Firebase projects were visible to the reporting account.</p><% } else { %>
+      <div class="user-role-table-wrap cost-table-wrap" role="region" aria-label="Firebase project costs" tabindex="0">
+        <table>
+          <caption>Firebase projects and exported Google Cloud usage charges</caption>
+          <thead><tr><th scope="col">Project</th><th scope="col">Month-to-date exported charges</th></tr></thead>
+          <tbody><% firebase.data.projects.forEach(project => { %>
+            <tr><td><strong><%= project.name %></strong><br><code><%= project.id %></code></td>
+              <td><%= project.costs ? project.costs.map(cost => `${cost.currency} ${cost.amount}`).join(' · ') : 'Unknown — no exported rows or billing unavailable' %></td></tr>
+          <% }) %></tbody>
+        </table>
+      </div>
+      <% } %>
+    <% } %>
+    <details class="cost-explanation">
+      <summary>Set up Firebase cost reporting</summary>
+      <p>Enable the Firebase Management and BigQuery APIs and a standard billing export for each billing account. Give a dedicated reporting service account access to the intended Firebase projects, permission to create BigQuery jobs, and read access to each billing export table.</p>
+      <p>In Render, set the secret <code>INFRA_COST_GOOGLE_SERVICE_ACCOUNT</code> to its service-account JSON and <code>INFRA_COST_GOOGLE_BILLING_EXPORTS</code> to comma-separated <code>project.dataset.gcp_billing_export_v1_ACCOUNT@location</code> entries. Do not paste credentials into this page.</p>
+      <p>Use one export per billing account. Exports can be delayed; BigQuery queries can incur charges.</p>
+      <a href="https://cloud.google.com/billing/docs/how-to/export-data-bigquery-setup" target="_blank" rel="noopener noreferrer">Google Cloud billing export setup</a>
+    </details>
+    <a class="button" href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer">Open Google Cloud Billing</a>
+  </section>
   <section class="cost-policy" id="development-policy" aria-labelledby="development-heading">
     <div>
       <p class="cost-kicker">Planning ahead</p>
