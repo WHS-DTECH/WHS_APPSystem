@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Waiting student profile | International Student App</title>
+  <link rel="stylesheet" href="/international-tailwind.css">
+  <link rel="stylesheet" href="/international-dashboard.css">
+</head>
+<body class="bg-[#f7f9fb] text-on-surface font-body-md min-h-screen flex flex-col">
+  <header class="w-full flex justify-between items-center px-4 md:px-16 py-4 bg-white border-b border-outline-variant gap-2">
+    <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Student App</span>
+    <a href="<%= studentsUrl %>">Back to students</a>
+  </header>
+  <main class="international-profile flex-1 max-w-4xl w-full mx-auto px-4 md:px-6 py-6 md:py-12"
+    id="waiting-profile" data-invites="<%= waitingInvitesEnabled ? 'true' : 'false' %>"
+    data-link-enabled="<%= parentInvitesEnabled ? 'true' : 'false' %>">
+    <div class="profile-heading">
+      <p class="profile-eyebrow">Waiting for KAMAR</p>
+      <h1 id="waiting-profile-name">Student profile</h1>
+      <p id="waiting-profile-state">Loading student...</p>
+      <a id="waiting-matched-link" hidden>Open KAMAR student profile</a>
+    </div>
+    <section class="profile-panel">
+      <h2>Parent registration</h2>
+      <p>Verify the parent relationship before sending an invitation. Student information is not available until the student and parent access have been reviewed.</p>
+      <div id="waiting-profile-parents"></div>
+      <% if (waitingInvitesEnabled) { %>
+      <form id="waiting-parent-form" class="profile-inline-form">
+        <label for="waiting-parent-email">Parent email</label>
+        <input id="waiting-parent-email" type="email" maxlength="254" required autocomplete="off">
+        <label><input id="waiting-parent-verified" type="checkbox" required> I have independently verified this parent relationship.</label>
+        <button class="international-control" type="submit">Invite parent</button>
+      </form>
+      <% } else { %>
+      <p>Parent registration is currently unavailable.</p>
+      <% } %>
+      <p id="waiting-parent-status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <script src="/international-waiting-profile.js" defer></script>
+</body>
+</html>

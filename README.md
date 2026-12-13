@@ -4413,6 +4413,25 @@ service account has the necessary Auth permissions and test invitation delivery
 with an approved test account before enabling the feature. If delivery fails
 after a link is saved, staff can retry the invitation.
 
+`INTERNATIONAL_PARENT_GOOGLE_ENABLED=true` adds Google sign-in for external
+parents alongside email/password. Enable the Google provider and authorize the
+app's domain in the International Firebase project first. Google sign-in does
+not itself authorize student data: Firebase identity, verified email and the
+existing parent link are still checked. School-domain users continue to use
+school sign-in. Existing accounts must use their original sign-in method if
+Firebase reports a provider conflict.
+
+`INTERNATIONAL_WAITING_PARENT_INVITES_ENABLED=true` enables parent registration
+on the profile of a waiting student, independently of report cutover. Apply
+International migrations first and verify Firebase Auth user lookup, creation
+and password-reset-link permissions and Gmail delivery. A waiting registration
+records the independently verified relationship in the International database
+but does not grant student-data access. If KAMAR later matches the student,
+staff can open the retained waiting record from the KAMAR profile. After the
+report/content cutover, staff must independently confirm the match before
+linking each registered parent to the KAMAR student. The waiting student
+cannot sign in without a school account.
+
 The previously identified unassigned historical draft must remain unassigned
 and inaccessible to parents during reconciliation; do not guess its owner.
 

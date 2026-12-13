@@ -90,13 +90,13 @@ function createInternationalProfilesRouter({
   };
   router.use((req, res, next) => {
     const handled = (req.path === '/students-view' && env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true') ||
-      ['/postgres-students-view', '/profile-view', '/profiles.js', '/profiles'].includes(req.path) ||
+      ['/postgres-students-view', '/profile-view', '/pending-profile-view', '/profiles.js', '/profiles'].includes(req.path) ||
       req.path.startsWith('/profiles/');
     if (env.INTERNATIONAL_POSTGRES_PROFILES_ENABLED !== 'true' || !handled) return next('router');
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     if (!req.user?.id || req.user.is_active === false) {
       if (!req.user && req.method === 'GET' &&
-          ['/students-view', '/postgres-students-view', '/profile-view'].includes(req.path)) {
+          ['/students-view', '/postgres-students-view', '/profile-view', '/pending-profile-view'].includes(req.path)) {
         return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       }
       return res.status(401).json({ error: 'Active school sign-in required.' });
@@ -153,6 +153,9 @@ function createInternationalProfilesRouter({
   const parentInvitesEnabled = () => env.INTERNATIONAL_PARENT_PROFILE_ENABLED === 'true' &&
     env.INTERNATIONAL_POSTGRES_REPORTS_ENABLED === 'true' &&
     env.INTERNATIONAL_POSTGRES_CONTENT_ENABLED === 'true';
+  const waitingInvitesEnabled = () => env.INTERNATIONAL_WAITING_PARENT_INVITES_ENABLED === 'true' &&
+    env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
+    env.INTERNATIONAL_PARENT_API_LIVE_ENABLED === 'true';
   const getParentService = () => {
     if (!parentService) parentService = require('./internationalAccountReview').createLiveAccountReviewService(env);
     return parentService;
@@ -168,6 +171,9 @@ function createInternationalProfilesRouter({
       env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
       env.INTERNATIONAL_STAFF_READ_LIVE_ENABLED === 'true'
       ? '/international-school/students-view' : studentsUrl
+  }));
+  router.get('/pending-profile-view', (req, res) => res.render('international-waiting-profile', {
+    studentsUrl, waitingInvitesEnabled: waitingInvitesEnabled(), parentInvitesEnabled: parentInvitesEnabled()
   }));
   router.get('/profiles.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-profiles.js')));
@@ -199,6 +205,35 @@ function createInternationalProfilesRouter({
     const result = await getPool().query(`SELECT id,first_name,last_name FROM international_pending_students
       WHERE matched_student_id IS NULL AND removed_at IS NULL ORDER BY lower(last_name),lower(first_name),created_at,id`);
     res.json({ students: result.rows });
+  }));
+  router.get('/profiles/pending/:id', handle(async (req, res) => {
+    if (!uuid(req.params.id)) throw problem('Invalid waiting student.', 400);
+    const result = await getPool().query(`SELECT id,first_name,last_name,matched_student_id
+      FROM international_pending_students WHERE id=$1 AND removed_at IS NULL`, [req.params.id]);
+    if (!result.rows.length) throw problem('Waiting student not found.', 404);
+    const parents = waitingInvitesEnabled() ? await getParentService().pendingParents(req.params.id) : [];
+    res.json({ student: result.rows[0], parents });
+  }));
+  router.post('/profiles/pending/:id/parents', handle(async (req, res) => {
+    if (!waitingInvitesEnabled()) throw problem('Waiting-student invitations are not available.', 503);
+    if (req.body?.relationshipVerified !== true || req.body?.confirmed !== true) {
+      throw problem('Verify and confirm the parent relationship before inviting them.', 400);
+    }
+    res.json(await getParentService().invitePendingParent(req.params.id, req.body?.email, req.user.id));
+  }));
+  router.post('/profiles/pending/:id/parents/revoke', handle(async (req, res) => {
+    if (!waitingInvitesEnabled()) throw problem('Waiting-student invitations are not available.', 503);
+    if (req.body?.confirmed !== true) throw problem('Confirm the parent registration to remove.', 400);
+    await getParentService().revokePendingParent(req.params.id, req.body?.parentUid, req.user.id);
+    res.json({ revoked: true });
+  }));
+  router.post('/profiles/pending/:id/parents/link', handle(async (req, res) => {
+    if (!waitingInvitesEnabled() || !parentInvitesEnabled()) throw problem('Student data access is not available before cutover.', 503);
+    if (req.body?.confirmed !== true || req.body?.identityVerified !== true) {
+      throw problem('Verify the KAMAR student and parent relationship before linking.', 400);
+    }
+    await getParentService().linkMatchedPendingParent(req.params.id, req.body?.parentUid, req.user.id);
+    res.json({ linked: true });
   }));
   router.post('/profiles/pending', handle(async (req, res) => {
     const first = typeof req.body?.firstName === 'string' ? req.body.firstName.trim().replace(/\s+/g, ' ') : '';
@@ -334,6 +369,7 @@ function createInternationalProfilesRouter({
   router.get('/profiles/:id', handle(async (req, res) => {
     if (!uuid(req.params.id)) throw problem('Invalid student profile.', 400);
     const result = await getPool().query(`SELECT s.id,s.kamar_id,s.first_name,s.last_name,s.school_email,s.core_user_id,
+      (SELECT p.id FROM international_pending_students p WHERE p.matched_student_id=s.id AND p.removed_at IS NULL) AS pending_id,
       s.personal_email,s.kamar_status,s.timetable,s.kamar_refreshed_at,
       ARRAY(SELECT l.legacy_uid FROM international_student_legacy_ids l WHERE l.student_id=s.id ORDER BY l.legacy_uid) AS legacy_uids
       FROM international_students s WHERE s.id=$1`, [req.params.id]);

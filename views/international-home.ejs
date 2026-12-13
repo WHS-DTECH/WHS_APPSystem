@@ -44,6 +44,10 @@
             <section id="parent-signin" data-live="true">
               <h3 class="font-semibold text-on-surface">Parents</h3>
               <p class="text-sm text-on-surface-variant">Sign in with your parent account.</p>
+              <% if (typeof parentGoogleEnabled !== 'undefined' && parentGoogleEnabled) { %>
+              <button class="international-signin-button" type="button" id="parent-google-login" disabled>Sign in with Google</button>
+              <p class="text-sm text-on-surface-variant">Or use your email and password</p>
+              <% } %>
               <p class="mt-4"><label class="block text-sm" for="parent-email">Email address</label>
                 <input class="w-full rounded-lg border-outline-variant" id="parent-email" type="email" autocomplete="username" maxlength="254"></p>
               <p class="mt-4"><label class="block text-sm" for="parent-password">Password</label>

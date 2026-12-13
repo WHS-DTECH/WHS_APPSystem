@@ -8,6 +8,7 @@ const { databaseOptions, requireCutover } = require('../src/internationalDatabas
 const { createInternationalReportingService } = require('../src/internationalReporting');
 const { createInternationalContentStore } = require('../src/internationalContentStore');
 const { createInternationalParentLinkService } = require('../src/internationalParentLinks');
+const { createInternationalPendingParentService } = require('../src/internationalPendingParents');
 const { reviewDigest } = require('../src/internationalParent');
 const { captureSource, captureDigest } = require('../src/internationalLegacyCapture');
 const { prepareCutover } = require('../src/internationalCutover');
@@ -155,12 +156,39 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     const postPending = (url, body) => fetch(url, { method: 'POST', headers: {
       'content-type': 'application/json', origin: 'https://school.example'
     }, body: JSON.stringify(body) });
+    let pendingAccount;
+    let pendingDelivery = false;
+    const pendingMail = [];
+    const pendingParents = createInternationalPendingParentService(pool, {
+      async getUserByEmail() {
+        if (!pendingAccount) throw Object.assign(new Error('Missing'), { code: 'auth/user-not-found' });
+        return pendingAccount;
+      },
+      async createUser(input) {
+        pendingAccount = { uid: 'waiting-parent', email: input.email, emailVerified: false, disabled: false };
+        return pendingAccount;
+      },
+      async getUser() { return pendingAccount; },
+      async generatePasswordResetLink() { return 'https://auth.example.test/reset?secret=test'; }
+    }, { baseUrl: 'https://school.example', mail: async message => {
+      pendingMail.push(message);
+      return { ok: pendingDelivery };
+    } });
     try {
       assert.equal((await postPending(pendingBase, { firstName: ' ', lastName: 'Student' })).status, 400);
       for (const [firstName, lastName] of [
         [' Taylor ', 'Example'], ['Twin', 'Student'], ['Twin', 'Student'],
         ['Ambiguous', 'Student'], ['Future', 'Student'], ['Other', 'Student']
       ]) assert.equal((await postPending(pendingBase, { firstName, lastName })).status, 201);
+      const taylor = (await (await fetch(pendingBase)).json()).students.find(row => row.first_name === 'Taylor');
+      await assert.rejects(() => pendingParents.invite(taylor.id, 'parent@example.test', core), /link was saved/);
+      assert.equal((await pendingParents.parents(taylor.id))[0].authorised_email, 'parent@example.test');
+      assert.match(pendingMail[0].text, /after school staff complete/);
+      assert.doesNotMatch(pendingMail[0].logText, /secret/);
+      assert.equal(await createInternationalReportingService(pool).parentReports('waiting-parent'), null);
+      await assert.rejects(() => pendingParents.linkMatched(taylor.id, 'waiting-parent', core), /changed/);
+      pendingDelivery = true;
+      assert.deepEqual(await pendingParents.invite(taylor.id, 'parent@example.test', core), { invited: true });
       directoryUnavailable = true;
       assert.equal((await postPending(`${pendingBase}/sync`, {})).status, 503);
       assert.equal((await (await fetch(pendingBase)).json()).students.length, 6);
@@ -176,6 +204,14 @@ test('International PostgreSQL reporting, content and parent links use isolated 
         ORDER BY p.first_name`);
       assert.deepEqual(linked.rows.map(row => row.kamar_id), ['other-kamar', 'k1']);
       assert.equal(linked.rows[1].core_user_id, null);
+      assert.equal((await pendingParents.parents(taylor.id)).length, 1);
+      pendingAccount.email = 'changed@example.test';
+      await assert.rejects(() => pendingParents.linkMatched(taylor.id, 'waiting-parent', core), /changed/);
+      pendingAccount.email = 'parent@example.test';
+      await pendingParents.linkMatched(taylor.id, 'waiting-parent', core);
+      assert.equal((await pendingParents.parents(taylor.id)).length, 0);
+      assert.equal((await client.query(`SELECT authorised_email FROM international_parent_students
+        WHERE parent_uid='waiting-parent'`)).rows[0].authorised_email, 'parent@example.test');
       const twin = waiting.find(row => row.first_name === 'Twin');
       assert.equal((await postPending(`${pendingBase}/${twin.id}/remove`, { confirmed: true })).status, 200);
       const secondSync = await (await postPending(`${pendingBase}/sync`, {})).json();
@@ -233,6 +269,10 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     assert.equal((await client.query('SELECT count(*)::int AS count FROM international_pending_students WHERE notification_sent_at IS NOT NULL')).rows[0].count, 2);
     await sendPendingNotifications(notifications);
     assert.equal(sent.length, 2);
+    await client.query("DELETE FROM international_reporting_audit WHERE action='parent-link-matched'");
+    await client.query("DELETE FROM international_parent_students WHERE parent_uid='waiting-parent'");
+    await client.query('DELETE FROM international_pending_parent_audit');
+    await client.query('DELETE FROM international_pending_parent_registrations');
     await client.query(`DELETE FROM international_profile_audit WHERE student_id IN
       (SELECT matched_student_id FROM international_pending_students WHERE matched_student_id IS NOT NULL)`);
     const promoted = (await client.query(`SELECT matched_student_id FROM international_pending_students

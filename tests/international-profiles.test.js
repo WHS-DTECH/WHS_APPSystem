@@ -68,6 +68,48 @@ test('Parent invitations require the cutover flags, an authorised teacher and ex
   }
 });
 
+test('waiting parent registration is independently gated and matched access requires confirmed cutover', async () => {
+  const env = { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true', APP_BASE_URL: 'https://school.example' };
+  let roles = { roles: [], module_roles: ['teacher'] };
+  const calls = [];
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: 'teacher', is_active: true }; next(); });
+  app.use(createInternationalProfilesRouter({
+    env, authorise: async () => roles, pool: { query: async () => ({ rows: [{}] }) },
+    parentService: {
+      invitePendingParent: async (...args) => { calls.push(args); return { invited: true }; },
+      linkMatchedPendingParent: async (...args) => { calls.push(args); }
+    }
+  }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/profiles/pending/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/parents`;
+  const post = (url, body, origin = 'https://school.example') => fetch(url, {
+    method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify(body)
+  });
+  try {
+    assert.equal((await post(base, { confirmed: true, relationshipVerified: true })).status, 503);
+    Object.assign(env, { INTERNATIONAL_WAITING_PARENT_INVITES_ENABLED: 'true',
+      INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_PARENT_API_LIVE_ENABLED: 'true' });
+    assert.equal((await post(base, { confirmed: true })).status, 400);
+    assert.equal((await post(base, { confirmed: true, relationshipVerified: true }, 'https://other.example')).status, 403);
+    roles = { roles: [], module_roles: [] };
+    assert.equal((await post(base, { confirmed: true, relationshipVerified: true })).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    assert.equal((await post(base, { email: 'parent@example.test', confirmed: true, relationshipVerified: true })).status, 200);
+    assert.equal((await post(base + '/link', { confirmed: true, identityVerified: true })).status, 503);
+    Object.assign(env, { INTERNATIONAL_PARENT_PROFILE_ENABLED: 'true', INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true',
+      INTERNATIONAL_POSTGRES_CONTENT_ENABLED: 'true' });
+    assert.equal((await post(base + '/link', { confirmed: true })).status, 400);
+    assert.equal((await post(base + '/link', { parentUid: 'parent', confirmed: true, identityVerified: true })).status, 200);
+    assert.deepEqual(calls[1], ['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'parent', 'teacher']);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('Standalone KAMAR overview retains its controls and status', async () => {
   const html = await ejs.renderFile(path.join(__dirname, '..', 'views', 'international-profiles.ejs'),
     { profile: false, studentsUrl: '/students' });
@@ -133,7 +175,8 @@ test('Historical selections link once and preserve remaining choices after a fai
     };
   }
   const ids = ['international-profiles', 'profiles-status', 'profile-details', 'personal-email',
-    'profile-name', 'profile-school-email', 'school-account-link', 'profile-legacy', 'legacy-link-section',
+    'profile-name', 'profile-school-email', 'profile-waiting-record', 'profile-waiting-link',
+    'school-account-link', 'profile-legacy', 'legacy-link-section',
     'legacy-suggestions-section', 'legacy-suggestions', 'legacy-suggestions-notice', 'profile-timetable', 'profile-reports',
     'personal-email-form', 'link-school-account', 'school-account-verified', 'legacy-search-form',
     'legacy-results', 'legacy-search', 'link-legacy-records', 'refresh-kamar'];

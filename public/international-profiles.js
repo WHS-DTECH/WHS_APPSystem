@@ -70,10 +70,11 @@
       const fragment = document.createDocumentFragment();
       for (const student of data.students) {
         const article = document.createElement('article');
-        const name = document.createElement('h3');
+        const name = document.createElement('a');
         const info = document.createElement('div');
         const remove = document.createElement('button');
         name.textContent = studentName(student);
+        name.href = '/international-school/pending-profile-view?id=' + encodeURIComponent(student.id);
         info.append(name);
         if (ambiguousIds.includes(student.id)) {
           const warning = document.createElement('p');
@@ -370,6 +371,10 @@
     ]);
     document.getElementById('profile-name').textContent = studentName(student);
     document.getElementById('profile-school-email').textContent = `School email: ${student.school_email || 'Not recorded'}`;
+    const waitingRecord = document.getElementById('profile-waiting-record');
+    const waitingLink = document.getElementById('profile-waiting-link');
+    waitingRecord.hidden = !student.pending_id;
+    if (student.pending_id) waitingLink.href = '/international-school/pending-profile-view?id=' + encodeURIComponent(student.pending_id);
     document.getElementById('school-account-link').hidden = Boolean(student.core_user_id);
     document.getElementById('profile-legacy').textContent = student.legacy_uids.length
       ? `${student.legacy_uids.length} historical International record(s) linked.`

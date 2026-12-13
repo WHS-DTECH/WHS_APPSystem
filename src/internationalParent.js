@@ -832,15 +832,17 @@ function internationalParentProfilesEnabled(env) {
     env.INTERNATIONAL_POSTGRES_CONTENT_ENABLED === 'true';
 }
 
-const parentPagePolicy = "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; img-src 'self' https://*.googleusercontent.com data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const parentPagePolicy = "default-src 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com https://www.gstatic.com; frame-src https://accounts.google.com https://whsinternational.firebaseapp.com https://whs-international-test.firebaseapp.com; img-src 'self' https://*.googleusercontent.com data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function createInternationalHome({ env = process.env, webKeyHash = LIVE_WEB_KEY_SHA256 } = {}) {
   return (req, res) => {
-    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': parentPagePolicy });
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': parentPagePolicy,
+      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' });
     res.render('international-home', {
       schoolUser: req.user || null,
       parentAvailable: Boolean(internationalParentWebConfig(env, true, webKeyHash)),
       parentPreview: false,
+      parentGoogleEnabled: env.INTERNATIONAL_PARENT_GOOGLE_ENABLED === 'true',
       parentProfilesEnabled: internationalParentProfilesEnabled(env),
       contentEnabled: internationalSharedContentAvailable(env)
     });
@@ -869,8 +871,10 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     if (req.path === '/signin.js') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.js'));
     if (req.path === '/signin.css') return res.sendFile(path.join(__dirname, '..', 'public', 'international-parent-signin.css'));
     res.set('Content-Security-Policy', parentPagePolicy);
+    res.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     return res.render('international-parent-signin', { title: live ? 'International parent sign-in' : 'International parent sign-in (test)', activeRole: null, live,
       home: false, parentAvailable: true, contentEnabled: contentEnabled(),
+      parentGoogleEnabled: env.INTERNATIONAL_PARENT_GOOGLE_ENABLED === 'true',
       parentProfilesEnabled: live && internationalParentProfilesEnabled(env) });
   });
   router.get('/content.js', (req, res) => {
