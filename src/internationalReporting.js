@@ -131,8 +131,10 @@ function createInternationalReportingService(pool) {
 
   async function parentReports(parentUid, requiredStudentId = null, email = null) {
     return withTransaction(pool, async client => {
-      const links = await client.query(`SELECT student_id FROM international_parent_students
-        WHERE parent_uid=$1 AND active=true AND (authorised_email IS NULL OR authorised_email=lower(trim($2))) FOR SHARE`,
+      const links = await client.query(`SELECT p.student_id FROM international_parent_students p
+        JOIN international_students s ON s.id=p.student_id
+        WHERE p.parent_uid=$1 AND p.active=true AND s.kamar_status IS DISTINCT FROM 'Test'
+          AND (p.authorised_email IS NULL OR p.authorised_email=lower(trim($2))) FOR SHARE OF p`,
       [parentUid, email]);
       const ids = links.rows.map(row => row.student_id);
       if (!ids.length || (requiredStudentId && !ids.includes(requiredStudentId))) return null;

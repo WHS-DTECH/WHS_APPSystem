@@ -19,6 +19,7 @@ const { createInternationalPool, requireCutover } = require('./internationalData
 const { createInternationalReportingService } = require('./internationalReporting');
 const { createInternationalParentLinkService } = require('./internationalParentLinks');
 const { createInternationalPendingParentService } = require('./internationalPendingParents');
+const { createInternationalTestStudentService } = require('./internationalTestStudents');
 const { createInternationalStudentsStore } = require('./internationalStudentsStore');
 const { createInternationalContentStore } = require('./internationalContentStore');
 const { createInternationalAccountReviewStore } = require('./internationalAccountReviewStore');
@@ -73,9 +74,13 @@ function createLiveAccountReviewService(env) {
   const name = 'international-account-review-live';
   const app = getApps().find((item) => item.name === name)
     || initializeApp({ credential: applicationDefault(), projectId: 'whsinternational' }, name);
-  let reporting, database, parentLinks, pendingParentLinks, studentsStore, contentStore, accountStore;
+  let reporting, rawDatabase, database, parentLinks, pendingParentLinks, testStudents, studentsStore, contentStore, accountStore;
+  const getRawDatabase = () => {
+    if (!rawDatabase) rawDatabase = createInternationalPool(env);
+    return rawDatabase;
+  };
   const getDatabase = () => {
-    if (!database) database = requireCutover(createInternationalPool(env));
+    if (!database) database = requireCutover(getRawDatabase());
     return database;
   };
   const getReporting = () => {
@@ -90,9 +95,18 @@ function createLiveAccountReviewService(env) {
   };
   const getPendingParentLinks = () => {
     if (!pendingParentLinks) pendingParentLinks = createInternationalPendingParentService(
-      createInternationalPool(env), getAuth(app), { baseUrl: env.APP_BASE_URL || env.RENDER_EXTERNAL_URL });
+      getRawDatabase(), getAuth(app), { baseUrl: env.APP_BASE_URL || env.RENDER_EXTERNAL_URL });
     return pendingParentLinks;
   };
+  const getTestStudents = () => {
+    if (!testStudents) testStudents = createInternationalTestStudentService(getRawDatabase());
+    return testStudents;
+  };
+  const isTestStudent = async coreUserId => env.INTERNATIONAL_TEST_STUDENT_ENABLED === 'true' &&
+    typeof coreUserId === 'string' && coreUserId === env.INTERNATIONAL_TEST_STUDENT_CORE_ID &&
+    await getTestStudents().isStudent(coreUserId);
+  const getPeriod = () => postgresReports
+    ? getReporting().reportingPeriod() : readReportingPeriod(getFirestore(app));
   const getStudents = () => {
     if (!studentsStore) studentsStore = createInternationalStudentsStore(getDatabase(), getReporting());
     return studentsStore;
@@ -137,12 +151,23 @@ function createLiveAccountReviewService(env) {
       const data = link.exists ? link.data() : null;
       return data?.active === true && Array.isArray(data.studentIds) && data.studentIds.includes(studentUid);
     },
-    reports: (uid, requiredStudentUid, email) => postgresReports
-      ? getReporting().parentReports(uid, requiredStudentUid, email)
-      : readParentReports(getFirestore(app), uid, requiredStudentUid),
-    parentStudents: (uid, requiredStudentUid, email) => {
+    reports: async (uid, requiredStudentUid, email) => {
+      const reports = postgresReports ? await getReporting().parentReports(uid, requiredStudentUid, email)
+        : await readParentReports(getFirestore(app), uid, requiredStudentUid);
+      if (env.INTERNATIONAL_TEST_STUDENT_ENABLED !== 'true' || !uid ||
+          uid !== env.INTERNATIONAL_TEST_PARENT_UID || (!postgresReports && requiredStudentUid)) return reports;
+      const testReports = await getTestStudents().parentReports(uid, email, postgresReports ? requiredStudentUid : null);
+      if (!reports && !testReports) return null;
+      return [...(reports || []), ...(testReports || [])];
+    },
+    parentStudents: async (uid, requiredStudentUid, email) => {
       if (!postgresReports) throw new Error('Parent student profiles require International PostgreSQL cutover.');
-      return getReporting().parentStudents(uid, requiredStudentUid, email);
+      const students = await getReporting().parentStudents(uid, requiredStudentUid, email);
+      if (env.INTERNATIONAL_TEST_STUDENT_ENABLED !== 'true' ||
+          uid !== env.INTERNATIONAL_TEST_PARENT_UID) return students;
+      const test = await getTestStudents().parentStudents(uid, email, requiredStudentUid);
+      if (!students && !test) return null;
+      return [...(students || []), ...(test || [])];
     },
     accountReviewQueue: () => postgresReports
       ? getAccountStore().accountReviewQueue() : readAccountReviewQueue(getAuth(app), getFirestore(app)),
@@ -171,7 +196,7 @@ function createLiveAccountReviewService(env) {
       : readAudienceContent(getFirestore(app), 'student', uid, kind, language),
     audienceAccess: (audience, uid, email) => postgresContent
       ? getContent().audienceAccess(audience, uid, email) : readAudienceAccess(getFirestore(app), audience, uid),
-    reportingPeriod: () => postgresReports ? getReporting().reportingPeriod() : readReportingPeriod(getFirestore(app)),
+    reportingPeriod: getPeriod,
     changeReportingPeriod: (action, period, revision, actorId) =>
       postgresReports ? getReporting().changeReportingPeriod(action, period, revision, actorId)
         : changeReportingPeriod(getFirestore(app), action, period, revision, actorId),
@@ -181,11 +206,24 @@ function createLiveAccountReviewService(env) {
     changeParentLink: (review, action, actorId, auditId) =>
       postgresReports ? getParentLinks().changeParentLink(review, action, actorId, auditId)
         : changeParentLink(getAuth(app), getFirestore(app), review, action, actorId, auditId),
-    studentReports: (coreUserId) => postgresReports
-      ? getReporting().studentReports(coreUserId) : readOwnStudentReports(getFirestore(app), coreUserId),
-    submitStudentReport: (coreUserId, period, report) =>
-      postgresReports ? getReporting().submitStudentReport(coreUserId, period, report)
-        : submitOwnStudentReport(getFirestore(app), coreUserId, period, report),
+    isTestStudent,
+    studentReports: async coreUserId => {
+      if (await isTestStudent(coreUserId)) {
+        return getTestStudents().studentReports(coreUserId, (await getPeriod()).period);
+      }
+      return postgresReports ? getReporting().studentReports(coreUserId) : readOwnStudentReports(getFirestore(app), coreUserId);
+    },
+    submitStudentReport: async (coreUserId, period, report) => {
+      if (await isTestStudent(coreUserId)) {
+        const current = (await getPeriod()).period;
+        if (!current || current.month !== period.month || current.year !== period.year) {
+          throw Object.assign(new Error('The reporting period changed.'), { code: 'link-review-conflict' });
+        }
+        return getTestStudents().submitStudentReport(coreUserId, current, report, postgresReports);
+      }
+      return postgresReports ? getReporting().submitStudentReport(coreUserId, period, report)
+        : submitOwnStudentReport(getFirestore(app), coreUserId, period, report);
+    },
     changeStudentIdentityLink: (review, action, actorId, auditId) => {
       if (postgresReports) throw new Error('Use International student profiles to manage school account links.');
       return changeStudentIdentityLink(getFirestore(app), review, action, actorId, auditId);

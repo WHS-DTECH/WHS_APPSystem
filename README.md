@@ -4396,6 +4396,19 @@ with the profiles flag and verify the deployed school and parent flows.
 Changing back to Firebase after PostgreSQL writes have occurred requires
 reconciliation; simply disabling the flags would omit those new writes.
 
+An explicitly provisioned International test student uses migration
+`011_test_students.sql`, a marked International-only profile and the normal
+International report and parent-link tables. It does not create a KAMAR entry
+or a Core Student role. Leave `INTERNATIONAL_TEST_STUDENT_ENABLED` unset unless
+the test is needed; when enabled, `INTERNATIONAL_TEST_STUDENT_CORE_ID` and
+`INTERNATIONAL_TEST_PARENT_UID` restrict it to the reviewed active Global ADMIN
+and verified external parent. Removing the test flag disables their test access.
+The test uses the real reporting window. Before cutover, that window is checked
+in Firebase immediately before the Render write; the two databases cannot
+commit atomically, so a concurrent window change can race that test write.
+Test reports remain in Render and must be retained during cutover reconciliation.
+Parent profiles remain behind the normal cutover flags.
+
 Parent invitations and parent student profiles are separately staged behind
 `INTERNATIONAL_PARENT_PROFILE_ENABLED=true`; leave it unset until the report
 and content cutover above has completed. Apply all International migrations,

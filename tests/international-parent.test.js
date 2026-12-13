@@ -1989,6 +1989,58 @@ test('student report routes require current Core student eligibility and separat
   }
 });
 
+test('only the configured active admin with an enabled test record may use the test student route', async () => {
+  const core = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const env = {
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED: 'true',
+    INTERNATIONAL_STUDENT_REPORT_WRITE_LIVE_ENABLED: 'true', INTERNATIONAL_TEST_STUDENT_ENABLED: 'true',
+    INTERNATIONAL_TEST_STUDENT_CORE_ID: core
+  };
+  let user = { id: core, is_active: true, roles: ['ADMIN'] };
+  let admin = true, studentRole = false, marked = true, writes = 0;
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/student', createInternationalStudentRouter({
+    env,
+    dbQuery: async sql => ({ rows: (sql.includes("r.name='ADMIN'") ? admin : studentRole) ? [{ id: core }] : [] }),
+    service: {
+      isTestStudent: async id => id === core && marked,
+      studentReports: async () => ({ period: null, submitted: false, reports: [] }),
+      submitStudentReport: async () => { writes++; return { submitted: true }; }
+    }
+  }));
+  const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  const url = `http://127.0.0.1:${server.address().port}/student/reports`;
+  const body = { month: 'March', year: '2026', hostFamily: 'Good', hostSiblings: 'Good',
+    happiness: 'Happy', school: 'School', activities: 'Activities', friends: 'Friends', concerns: 'None' };
+  try {
+    assert.equal((await fetch(url)).status, 200);
+    assert.equal((await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body) })).status, 200);
+    assert.equal(writes, 1);
+    marked = false;
+    assert.equal((await fetch(url)).status, 403);
+    marked = true;
+    admin = false;
+    studentRole = true;
+    assert.equal((await fetch(url)).status, 403);
+    admin = true;
+    user = { ...user, roles: [] };
+    assert.equal((await fetch(url)).status, 403);
+    user = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', is_active: true, roles: ['ADMIN'] };
+    studentRole = false;
+    assert.equal((await fetch(url)).status, 403);
+    user = { id: core, is_active: false, roles: ['ADMIN'] };
+    assert.equal((await fetch(url)).status, 401);
+    user = { id: core, is_active: true, roles: ['ADMIN'] };
+    env.INTERNATIONAL_TEST_STUDENT_ENABLED = 'false';
+    assert.equal((await fetch(url)).status, 403);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('live student reports require separate live flags, current student eligibility and a link', async () => {
   const env = {
     INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true',

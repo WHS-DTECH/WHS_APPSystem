@@ -9,6 +9,7 @@ const { createInternationalReportingService } = require('../src/internationalRep
 const { createInternationalContentStore } = require('../src/internationalContentStore');
 const { createInternationalParentLinkService } = require('../src/internationalParentLinks');
 const { createInternationalPendingParentService } = require('../src/internationalPendingParents');
+const { createInternationalTestStudentService } = require('../src/internationalTestStudents');
 const { reviewDigest } = require('../src/internationalParent');
 const { captureSource, captureDigest } = require('../src/internationalLegacyCapture');
 const { prepareCutover } = require('../src/internationalCutover');
@@ -123,6 +124,72 @@ test('International PostgreSQL reporting, content and parent links use isolated 
       const login = await client.query(`INSERT INTO users (google_id,email,display_name) VALUES ('google-test',$1,'Other Student')
         ON CONFLICT (email) DO UPDATE SET google_id=EXCLUDED.google_id RETURNING id`, ['other@westlandhigh.school.nz']);
       assert.equal(login.rows[0].id, linked.rows[0].core_user_id);
+
+      await client.query('SAVEPOINT test_student_fixture');
+      const testId = '44444444-4444-4444-8444-444444444444';
+      const testCore = '55555555-5555-4555-8555-555555555555';
+      await client.query(`INSERT INTO international_students
+        (id,kamar_id,core_user_id,first_name,last_name,school_email,kamar_status,kamar_refreshed_at)
+        VALUES ($1,'synthetic-test',$2,'Test','Student','test@school.example','Test',now())`, [testId, testCore]);
+      await client.query('INSERT INTO international_test_students(student_id,created_by) VALUES ($1,$2)', [testId, core]);
+      await client.query(`INSERT INTO international_parent_students(parent_uid,student_id,authorised_email)
+        VALUES ('test-parent',$1,'parent@example.test')`, [testId]);
+      const refresh = await fetch(`http://127.0.0.1:${server.address().port}/international-school/profiles/${testId}/refresh`, {
+        method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://school.example' }, body: '{}'
+      });
+      assert.equal(refresh.status, 409);
+      const testStudents = createInternationalTestStudentService(pool);
+      const reporting = createInternationalReportingService(pool);
+      const march = { month: 'March', year: '2026' };
+      assert.equal(await testStudents.isStudent(testCore), true);
+      assert.equal(await testStudents.isStudent(core), false);
+      assert.equal(await testStudents.parentReports('other-parent', 'parent@example.test'), null);
+      assert.equal(await testStudents.parentReports('test-parent', 'changed@example.test'), null);
+      assert.deepEqual(await testStudents.parentReports('test-parent', 'parent@example.test'), []);
+      assert.equal(await reporting.parentReports('test-parent', null, 'parent@example.test'), null);
+      await assert.rejects(() => testStudents.submitStudentReport(testCore, march, 'Test', true),
+        { code: 'link-review-conflict' });
+      await client.query("UPDATE international_reporting_period SET month='March',year='2026' WHERE singleton=true");
+      assert.deepEqual(await testStudents.submitStudentReport(testCore, march, 'Test report', true), { submitted: true });
+      await assert.rejects(() => testStudents.submitStudentReport(testCore, march, 'Duplicate', true),
+        { code: 'link-review-conflict' });
+      assert.equal((await testStudents.studentReports(testCore, march)).submitted, true);
+      assert.equal((await testStudents.parentReports('test-parent', 'parent@example.test'))[0].report, 'Test report');
+      assert.equal(await testStudents.parentReports('test-parent', 'parent@example.test', student), null);
+      assert.equal((await testStudents.parentStudents('test-parent', 'parent@example.test'))[0].id, testId);
+      await client.query("UPDATE international_parent_students SET active=false WHERE parent_uid='test-parent'");
+      assert.equal(await testStudents.parentReports('test-parent', 'parent@example.test'), null);
+      assert.equal(await testStudents.parentStudents('test-parent', 'parent@example.test'), null);
+      await client.query("UPDATE international_parent_students SET active=true WHERE parent_uid='test-parent'");
+      await client.query('UPDATE international_test_students SET enabled=false WHERE student_id=$1', [testId]);
+      assert.equal(await testStudents.isStudent(testCore), false);
+      assert.equal(await testStudents.studentReports(testCore, march), null);
+      assert.equal(await testStudents.parentReports('test-parent', 'parent@example.test'), null);
+      await client.query('ROLLBACK TO SAVEPOINT test_student_fixture');
+      await client.query('RELEASE SAVEPOINT test_student_fixture');
+
+      await client.query('SAVEPOINT provision_fixture');
+      const pendingId = '66666666-6666-4666-8666-666666666666';
+      await client.query(`INSERT INTO international_pending_students(id,first_name,last_name,created_by)
+        VALUES ($1,'Test','Admin',$2)`, [pendingId, core]);
+      await client.query(`INSERT INTO international_pending_parent_registrations(pending_student_id,parent_uid,authorised_email)
+        VALUES ($1,'test-parent','parent@example.test')`, [pendingId]);
+      const input = { coreUserId: testCore, schoolEmail: 'test@school.example', firstName: 'Test',
+        lastName: 'Admin', parentUid: 'test-parent', parentEmail: 'parent@example.test' };
+      await assert.rejects(() => testStudents.provision({ ...input, parentEmail: 'changed@example.test' }), /registration/);
+      await assert.rejects(() => testStudents.provision(input, { INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true' }), /disabled/);
+      const provisioned = await testStudents.provision(input, {});
+      assert.equal(await testStudents.isStudent(testCore), true);
+      assert.deepEqual(await testStudents.parentReports('test-parent', 'parent@example.test'), []);
+      const archived = (await client.query(`SELECT matched_student_id,removed_at
+        FROM international_pending_students WHERE id=$1`, [pendingId])).rows[0];
+      assert.equal(archived.matched_student_id, null);
+      assert.ok(archived.removed_at);
+      assert.equal((await client.query('SELECT 1 FROM international_cutover_ready')).rowCount, 0);
+      assert.equal((await client.query('SELECT 1 FROM international_profile_audit WHERE student_id=$1', [provisioned.studentId])).rowCount, 1);
+      await assert.rejects(() => testStudents.provision(input, {}), /waiting student/);
+      await client.query('ROLLBACK TO SAVEPOINT provision_fixture');
+      await client.query('RELEASE SAVEPOINT provision_fixture');
     } finally {
       await new Promise(resolve => server.close(resolve));
     }

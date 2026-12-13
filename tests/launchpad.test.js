@@ -105,6 +105,50 @@ test('assignment query excludes global role grants, inactive modules and area-on
   assert.doesNotMatch(sql, /FROM role_modules/);
 });
 
+test('Student View uses the marked test account only for the configured current admin', async () => {
+  const core = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const env = {
+    INTERNATIONAL_TEST_STUDENT_ENABLED: 'true', INTERNATIONAL_TEST_STUDENT_CORE_ID: core,
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED: 'true'
+  };
+  let marked = true, currentAdmin = true, locals;
+  const handler = createInternationalSchoolLaunch({
+    env, page: 'dashboard',
+    dbQuery: async sql => sql.startsWith('SELECT m.*')
+      ? { rows: [{ module_key: 'international-app', is_active: true, has_access: true }] }
+      : { rows: [{ roles: currentAdmin ? ['ADMIN'] : ['Teacher'], module_roles: ['teacher'] }] },
+    serviceFactory: () => ({ isTestStudent: async id => id === core && marked })
+  });
+  const response = { set() { return this; }, render(view, value) { locals = value; return this; } };
+  const request = { user: { id: core, is_active: true, roles: ['ADMIN'] }, query: { view: 'student' }, session: {} };
+  const render = async () => handler(request, response, error => { throw error; });
+  await render();
+  assert.equal(locals.testStudent, true);
+  assert.equal(locals.preview, null);
+  assert.equal(locals.staff, false);
+  assert.equal(locals.reportsAvailable, true);
+  marked = false;
+  await render();
+  assert.equal(locals.testStudent, false);
+  assert.equal(locals.preview, 'student');
+  marked = true;
+  request.user.id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  request.session = {};
+  await render();
+  assert.equal(locals.preview, 'student');
+  request.user.id = core;
+  request.session = {};
+  currentAdmin = false;
+  await render();
+  assert.equal(locals.testStudent, false);
+  assert.equal(locals.staff, true);
+  currentAdmin = true;
+  env.INTERNATIONAL_TEST_STUDENT_ENABLED = 'false';
+  request.session = {};
+  await render();
+  assert.equal(locals.preview, 'student');
+});
+
 test('authenticated Launchpad, admin cards, stable launch routes and direct module guards stay consistent', async () => {
   const id = 'a0000000-0000-4000-8000-000000000001';
   const modules = [

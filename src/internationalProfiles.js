@@ -407,8 +407,9 @@ function createInternationalProfilesRouter({
   }));
   router.post('/profiles/:id/refresh', handle(async (req, res) => {
     if (!uuid(req.params.id)) throw problem('Invalid student profile.', 400);
-    const existing = await getPool().query('SELECT kamar_id FROM international_students WHERE id=$1', [req.params.id]);
+    const existing = await getPool().query('SELECT kamar_id,kamar_status FROM international_students WHERE id=$1', [req.params.id]);
     if (!existing.rows.length) throw problem('Student profile not found.', 404);
+    if (existing.rows[0].kamar_status === 'Test') throw problem('Test students do not have a KAMAR record.', 409);
     const student = await kamarStudent(directoryQuery, existing.rows[0].kamar_id);
     await withTransaction(getPool(), async client => {
       await invalidateStagedCutover(client);
