@@ -18,6 +18,7 @@ const { registerContentReviewRoutes, registerParentLinkRoutes, requireParentLink
 const { createInternationalPool, requireCutover } = require('./internationalDatabase');
 const { createInternationalReportingService } = require('./internationalReporting');
 const { createInternationalParentLinkService } = require('./internationalParentLinks');
+const { createInternationalPendingParentService } = require('./internationalPendingParents');
 const { createInternationalStudentsStore } = require('./internationalStudentsStore');
 const { createInternationalContentStore } = require('./internationalContentStore');
 const { createInternationalAccountReviewStore } = require('./internationalAccountReviewStore');
@@ -72,7 +73,7 @@ function createLiveAccountReviewService(env) {
   const name = 'international-account-review-live';
   const app = getApps().find((item) => item.name === name)
     || initializeApp({ credential: applicationDefault(), projectId: 'whsinternational' }, name);
-  let reporting, database, parentLinks, studentsStore, contentStore, accountStore;
+  let reporting, database, parentLinks, pendingParentLinks, studentsStore, contentStore, accountStore;
   const getDatabase = () => {
     if (!database) database = requireCutover(createInternationalPool(env));
     return database;
@@ -86,6 +87,11 @@ function createLiveAccountReviewService(env) {
       baseUrl: env.APP_BASE_URL || env.RENDER_EXTERNAL_URL
     });
     return parentLinks;
+  };
+  const getPendingParentLinks = () => {
+    if (!pendingParentLinks) pendingParentLinks = createInternationalPendingParentService(
+      createInternationalPool(env), getAuth(app), { baseUrl: env.APP_BASE_URL || env.RENDER_EXTERNAL_URL });
+    return pendingParentLinks;
   };
   const getStudents = () => {
     if (!studentsStore) studentsStore = createInternationalStudentsStore(getDatabase(), getReporting());
@@ -118,6 +124,11 @@ function createLiveAccountReviewService(env) {
     parentViewCandidates: (studentUid) => postgresReports
       ? getParentLinks().parentViewCandidates(studentUid) : parentViewCandidates(getFirestore(app), getAuth(app), studentUid),
     profileParents: (studentUid) => getParentLinks().profileParents(studentUid),
+    pendingStudent: id => getPendingParentLinks().student(id),
+    pendingParents: id => getPendingParentLinks().parents(id),
+    invitePendingParent: (id, email, actorId) => getPendingParentLinks().invite(id, email, actorId),
+    revokePendingParent: (id, uid, actorId) => getPendingParentLinks().revoke(id, uid, actorId),
+    linkMatchedPendingParent: (id, uid, actorId) => getPendingParentLinks().linkMatched(id, uid, actorId),
     inviteProfileParent: (studentUid, email, actorId) => getParentLinks().inviteParent(studentUid, email, actorId),
     revokeProfileParent: (studentUid, parentUid, actorId) => getParentLinks().revokeProfileParent(studentUid, parentUid, actorId),
     parentViewLinked: async (uid, studentUid, email) => {

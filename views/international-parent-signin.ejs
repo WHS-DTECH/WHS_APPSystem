@@ -31,6 +31,9 @@
   <p><label for="parent-password">Password</label><br>
     <input id="parent-password" type="password" autocomplete="current-password"></p>
   <button class="button button-primary" type="button" id="parent-login" disabled>Sign in</button>
+  <% if (typeof parentGoogleEnabled !== 'undefined' && parentGoogleEnabled) { %>
+  <button class="button" type="button" id="parent-google-login" disabled>Sign in with Google</button>
+  <% } %>
   <button class="button" type="button" id="parent-reset-password" disabled>Reset password</button>
 </section>
 

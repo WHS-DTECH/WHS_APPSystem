@@ -1,12 +1,13 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import {
-  getAuth, setPersistence, inMemoryPersistence, signInWithEmailAndPassword,
+  getAuth, setPersistence, inMemoryPersistence, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider,
   sendEmailVerification, sendPasswordResetEmail, reload, signOut
 } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 const emailInput = document.getElementById('parent-email');
 const passwordInput = document.getElementById('parent-password');
 const login = document.getElementById('parent-login');
+const googleLogin = document.getElementById('parent-google-login');
 const resetPassword = document.getElementById('parent-reset-password');
 const signinPanel = document.getElementById('parent-signin');
 const live = signinPanel.dataset.live === 'true';
@@ -51,6 +52,7 @@ const contentViewer = contentPanel ? window.createInternationalContentViewer({
 
 function controls() {
   login.disabled = !auth || busy;
+  if (googleLogin) googleLogin.disabled = !auth || busy;
   resetPassword.disabled = !auth || busy;
   emailInput.disabled = busy || Boolean(user);
   passwordInput.disabled = busy || Boolean(user);
@@ -99,11 +101,31 @@ async function run(action, failure) {
   try { await action(); }
   catch (error) {
     status.textContent = error.code === 'auth/too-many-requests'
-      ? 'Too many attempts. Please wait and try again.' : failure;
+      ? 'Too many attempts. Please wait and try again.'
+      : error.code === 'auth/account-exists-with-different-credential'
+        ? 'An account already exists for this email. Sign in using its existing method or contact International staff.'
+        : failure;
   } finally {
     busy = false;
     controls();
   }
+}
+
+async function acceptParent(credential) {
+  user = credential.user;
+  const actualEmail = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+  if (!actualEmail || actualEmail.endsWith('@westlandhigh.school.nz')) {
+    await signOut(auth);
+    user = null;
+    showAccount();
+    status.textContent = 'This account cannot use parent sign-in.';
+    return;
+  }
+  clearReports();
+  showAccount();
+  status.textContent = user.emailVerified
+    ? 'Your email is verified. Load submitted reports when ready.'
+    : 'Your email is not verified yet.';
 }
 
 login.addEventListener('click', () => run(async () => {
@@ -119,22 +141,15 @@ login.addEventListener('click', () => run(async () => {
   const password = passwordInput.value;
   passwordInput.value = '';
   status.textContent = `Signing in${live ? '' : ' to the test project'}...`;
-  const credential = await signInWithEmailAndPassword(auth, email, password);
-  user = credential.user;
-  const actualEmail = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
-  if (!actualEmail || actualEmail.endsWith('@westlandhigh.school.nz')) {
-    await signOut(auth);
-    user = null;
-    showAccount();
-    status.textContent = 'This account cannot use parent sign-in.';
-    return;
-  }
-  clearReports();
-  showAccount();
-  status.textContent = user.emailVerified
-    ? 'Your email is verified. Load submitted reports when ready.'
-    : 'Your email is not verified yet.';
+  await acceptParent(await signInWithEmailAndPassword(auth, email, password));
 }, 'Sign-in failed. Check your details or try again later.'));
+
+if (googleLogin) googleLogin.addEventListener('click', () => run(async () => {
+  status.textContent = 'Opening Google sign-in...';
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  await acceptParent(await signInWithPopup(auth, provider));
+}, 'Google sign-in could not be completed. Please try again or use your existing parent sign-in.'));
 
 for (const button of parentContentButtons) {
   button.addEventListener('click', () => {

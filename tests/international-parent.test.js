@@ -474,15 +474,19 @@ test('parent dashboard requires email verification for reports and returns to si
     .replace(/import[\s\S]*?from 'https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.0\/firebase-app\.js';/, '')
     .replace(/import[\s\S]*?from 'https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.0\/firebase-auth\.js';/, '');
   const parentUser = { email: 'parent@example.org', emailVerified: false, getIdToken: async () => 'fixture-token' };
+  let googleUser = { email: 'pupil@westlandhigh.school.nz', emailVerified: true };
+  let googleSignedOut = 0;
   document.getElementById('parent-dashboard-tiles').dataset.contentEnabled = 'false';
   const context = {
     document, window: { createInternationalContentViewer: () => ({ reset() {} }) },
     Event: class {}, initializeApp: () => ({}), getAuth: () => ({}),
     setPersistence: async () => {}, inMemoryPersistence: {},
+    GoogleAuthProvider: class { setCustomParameters() {} },
+    signInWithPopup: async () => ({ user: googleUser }),
     fetch: async () => ({ ok: true, json: async () => ({}) }),
     signInWithEmailAndPassword: async () => ({ user: parentUser }),
     reload: async () => { parentUser.emailVerified = true; },
-    signOut: async () => {}
+    signOut: async () => { googleSignedOut++; }
   };
   await vm.runInNewContext(`(async () => { ${script} })()`, context);
   nodes.get('parent-email').value = 'parent@example.org';
@@ -524,6 +528,13 @@ test('parent dashboard requires email verification for reports and returns to si
   assert.equal(nodes.get('international-login-layout').hidden, false);
   assert.equal(nodes.get('parent-settings').hidden, true);
   assert.equal(classes.get('international-parent-signed-in'), false);
+  await nodes.get('parent-google-login').click();
+  assert.equal(googleSignedOut, 2);
+  assert.equal(nodes.get('parent-account').hidden, true);
+  googleUser = { email: 'parent@example.org', emailVerified: true };
+  await nodes.get('parent-google-login').click();
+  assert.equal(nodes.get('parent-account').hidden, false);
+  assert.equal(nodes.get('parent-load-reports').hidden, false);
 });
 
 test('parent password reset sends only valid external addresses and does not reveal account existence', async () => {

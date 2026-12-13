@@ -10,6 +10,52 @@ function conflict() {
   return Object.assign(new Error('International parent link changed.'), { code: 'link-review-conflict' });
 }
 
+function parentEmail(address) {
+  const email = typeof address === 'string' ? address.trim().toLowerCase() : '';
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      email.endsWith('@westlandhigh.school.nz')) {
+    throw Object.assign(new Error('Enter a valid external parent email address.'), { status: 400 });
+  }
+  return email;
+}
+
+async function ensureParent(auth, email) {
+  let parent;
+  try {
+    parent = await auth.getUserByEmail(email);
+  } catch (error) {
+    if (error.code !== 'auth/user-not-found') throw error;
+    try {
+      parent = await auth.createUser({ email, emailVerified: false, password: crypto.randomBytes(32).toString('hex') });
+    } catch (createError) {
+      if (createError.code !== 'auth/email-already-exists') throw createError;
+      parent = await auth.getUserByEmail(email);
+    }
+  }
+  if (parent.disabled || parent.email?.trim().toLowerCase() !== email) {
+    throw Object.assign(new Error('The parent account is disabled or its email changed.'), { status: 409 });
+  }
+  return parent;
+}
+
+async function sendParentInvitation(mail, baseUrl, email, resetLink, { waiting = false } = {}) {
+  const portal = `${baseUrl.replace(/\/$/, '')}/international`;
+  const notice = waiting
+    ? 'Student information will become available after school staff complete the student record and access review.'
+    : "Verify your email address to access your linked student's information.";
+  const text = `You have been invited to the Westland High School International parent portal.\n\nSet or reset your password: ${resetLink}\n\nThen sign in at ${portal}. ${notice}`;
+  let result;
+  try {
+    result = await mail({ to: email, subject: '[International] Parent portal invitation', text,
+      html: `<p>You have been invited to the Westland High School International parent portal.</p><p><a href="${escapeHtml(resetLink)}">Set or reset your password</a></p><p>Then <a href="${escapeHtml(portal)}">sign in</a>. ${escapeHtml(notice)}</p>`,
+      logText: 'Parent invitation sent. The password reset link is omitted from this log.', logHtml: '', redactErrors: true });
+  } catch (error) {
+    console.error('[international-parent] Parent invitation delivery failed.');
+    throw Object.assign(new Error('The parent link was saved, but the invitation email was not sent. Retry the invitation.'), { status: 503 });
+  }
+  if (!result.ok) throw Object.assign(new Error('The parent link was saved, but the invitation email was not sent. Retry the invitation.'), { status: 503 });
+}
+
 async function parentFields(auth, uid) {
   let parent;
   try {
@@ -130,29 +176,12 @@ function createInternationalParentLinkService(pool, auth, { mail = sendEmail, ba
   }
 
   async function inviteParent(studentId, address, actorId) {
-    const email = typeof address === 'string' ? address.trim().toLowerCase() : '';
-    if (!uuid(studentId) || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        email.endsWith('@westlandhigh.school.nz')) {
-      throw Object.assign(new Error('Enter a valid external parent email address.'), { status: 400 });
-    }
+    const email = parentEmail(address);
+    if (!uuid(studentId)) throw Object.assign(new Error('Invalid student.'), { status: 400 });
     if (!baseUrl) throw new Error('Parent invitation base URL is not configured.');
     const student = await studentFields(pool.query.bind(pool), studentId);
     if (!student || !student.isActive) throw Object.assign(new Error('The student must be active.'), { status: 409 });
-    let parent;
-    try {
-      parent = await auth.getUserByEmail(email);
-    } catch (error) {
-      if (error.code !== 'auth/user-not-found') throw error;
-      try {
-        parent = await auth.createUser({ email, emailVerified: false, password: crypto.randomBytes(32).toString('hex') });
-      } catch (createError) {
-        if (createError.code !== 'auth/email-already-exists') throw createError;
-        parent = await auth.getUserByEmail(email);
-      }
-    }
-    if (parent.disabled || parent.email?.trim().toLowerCase() !== email) {
-      throw Object.assign(new Error('The parent account is disabled or its email changed.'), { status: 409 });
-    }
+    const parent = await ensureParent(auth, email);
     const resetLink = await auth.generatePasswordResetLink(email);
     await withTransaction(pool, async client => {
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['international-parent:' + parent.uid]);
@@ -165,18 +194,7 @@ function createInternationalParentLinkService(pool, auth, { mail = sendEmail, ba
       await client.query(`INSERT INTO international_reporting_audit(actor_id,action,student_id,details)
         VALUES ($1,'parent-invite',$2,$3)`, [actorId, studentId, JSON.stringify({ parentUid: parent.uid })]);
     });
-    const portal = `${baseUrl.replace(/\/$/, '')}/international`;
-    const text = `You have been invited to the Westland High School International parent portal.\n\nSet or reset your password: ${resetLink}\n\nThen sign in at ${portal} and verify your email address to access your linked student's information.`;
-    let result;
-    try {
-      result = await mail({ to: email, subject: '[International] Parent portal invitation', text,
-        html: `<p>You have been invited to the Westland High School International parent portal.</p><p><a href="${escapeHtml(resetLink)}">Set or reset your password</a></p><p>Then <a href="${escapeHtml(portal)}">sign in</a> and verify your email address to access your linked student's information.</p>`,
-        logText: 'Parent invitation sent. The password reset link is omitted from this log.', logHtml: '', redactErrors: true });
-    } catch (error) {
-      console.error('[international-parent] Parent invitation delivery failed.');
-      throw Object.assign(new Error('The parent link was saved, but the invitation email was not sent. Retry the invitation.'), { status: 503 });
-    }
-    if (!result.ok) throw Object.assign(new Error('The parent link was saved, but the invitation email was not sent. Retry the invitation.'), { status: 503 });
+    await sendParentInvitation(mail, baseUrl, email, resetLink);
     return { invited: true };
   }
 
@@ -201,4 +219,4 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char]);
 
-module.exports = { createInternationalParentLinkService, parentFields };
+module.exports = { createInternationalParentLinkService, parentFields, parentEmail, ensureParent, sendParentInvitation };
