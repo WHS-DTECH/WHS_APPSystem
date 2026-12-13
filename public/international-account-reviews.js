@@ -44,7 +44,7 @@
           `Firebase account: ${item.accountLookupSkipped ? 'not checked (school or unclassified record)' : item.account ? (item.account.disabled ? 'disabled' : 'enabled') : 'not found'}; ` +
           `historical email: ${shown(item.historical?.email)}; Firebase UID: ${item.uid}.`;
         const current = document.createElement('p');
-        current.textContent = `Review: ${labels[item.decision]}. Historical role: ${shown(item.historical?.role)}.`;
+        current.textContent = `Firebase account review: ${labels[item.decision]}. Historical role: ${shown(item.historical?.role)}.`;
         const form = document.createElement('form');
         const label = document.createElement('label');
         label.textContent = 'Decision ';
@@ -90,7 +90,17 @@
             load.disabled = false;
           }
         });
-        article.append(heading, details, current, form);
+        article.append(heading, details, current);
+        if (item.kamarProfile && typeof item.kamarProfile.id === 'string') {
+          const kamar = document.createElement('p');
+          const profile = document.createElement('a');
+          profile.href = '/international-school/profile-view?id=' + encodeURIComponent(item.kamarProfile.id);
+          profile.textContent = shown(item.kamarProfile.name);
+          kamar.textContent = 'Confirmed current KAMAR student: ';
+          kamar.append(profile);
+          article.append(kamar);
+        }
+        article.append(form);
         list.append(article);
       }
       status.textContent = result.accounts.length ? 'Select a decision for each account when ready.' : 'No accounts are queued for review.';
