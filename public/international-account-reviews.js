@@ -90,17 +90,7 @@
             load.disabled = false;
           }
         });
-        article.append(heading, details, current);
-        if (item.kamarProfile && typeof item.kamarProfile.id === 'string') {
-          const kamar = document.createElement('p');
-          const profile = document.createElement('a');
-          profile.href = '/international-school/profile-view?id=' + encodeURIComponent(item.kamarProfile.id);
-          profile.textContent = shown(item.kamarProfile.name);
-          kamar.textContent = 'Confirmed current KAMAR student: ';
-          kamar.append(profile);
-          article.append(kamar);
-        }
-        article.append(form);
+        article.append(heading, details, current, form);
         list.append(article);
       }
       status.textContent = result.accounts.length ? 'Select a decision for each account when ready.' : 'No accounts are queued for review.';

@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const express = require('express');
 const { createInternationalHome, createInternationalParentRouter, createFirebaseService, readParentReports, readStaffReports, readInternationalContent, readSharedContent, changeInternationalContent, validContentChange, readStudentRecord, readStudentIdentityLinks, readOwnStudentReports, submitOwnStudentReport, readReportingPeriod, changeReportingPeriod, changeStudentIdentityLink, reviewParentLink, changeParentLink, reviewDigest } = require('../src/internationalParent');
 const { createInternationalSchoolRouter } = require('../src/internationalSchool');
-const { createLiveAccountReviewRouter, createLiveAccountReviewService, addKamarProfiles } = require('../src/internationalAccountReview');
+const { createLiveAccountReviewRouter, createLiveAccountReviewService, excludeCurrentKamarProfiles } = require('../src/internationalAccountReview');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
 const { createInternationalParentViewRouter } = require('../src/internationalParentView');
 const { injectGlobalNav } = require('../src/globalNav');
@@ -39,14 +39,16 @@ const consumeMap = async (response) => {
   await response.arrayBuffer();
 };
 
-test('account reviews show only explicitly linked, unambiguous current KAMAR profiles', async () => {
-  const accounts = [{ uid: 'one', decision: 'pending' }, { uid: 'two', decision: 'pending' },
-    { uid: 'three', decision: 'pending' }, { uid: 'unlinked', decision: 'pending' }];
+test('account reviews exclude confirmed current KAMAR students but retain unresolved accounts', async () => {
+  const accounts = [{ uid: 'one', decision: 'pending' }, { uid: 'also-one', decision: 'current-student' },
+    { uid: 'two', decision: 'pending' }, { uid: 'three', decision: 'pending' },
+    { uid: 'unlinked', decision: 'pending' }];
   const pool = { query: async (sql, params) => {
     assert.deepEqual(params[0], accounts.map(item => item.uid));
     assert.match(sql, /international_student_legacy_ids/);
     return { rows: [
       { legacy_uid: 'one', id: 'profile-one', kamar_id: ' A ', first_name: 'First', last_name: 'Student' },
+      { legacy_uid: 'also-one', id: 'profile-one', kamar_id: ' A ', first_name: 'First', last_name: 'Student' },
       { legacy_uid: 'two', id: 'profile-two', kamar_id: 'B', first_name: 'Second', last_name: 'Student' },
       { legacy_uid: 'three', id: 'profile-three', kamar_id: 'C', first_name: 'Third', last_name: 'Student' }
     ] };
@@ -56,12 +58,10 @@ test('account reviews show only explicitly linked, unambiguous current KAMAR pro
     assert.deepEqual(params[0], ['a', 'b', 'c']);
     return { rows: [{ kamar_id: 'a' }, { kamar_id: 'b' }, { kamar_id: 'b' }] };
   };
-  const result = await addKamarProfiles(accounts, pool, directory);
-  assert.deepEqual(result.map(item => item.kamarProfile), [
-    { id: 'profile-one', name: 'First Student' }, null, null, null
-  ]);
+  const result = await excludeCurrentKamarProfiles(accounts, pool, directory);
+  assert.deepEqual(result, accounts.slice(2));
   assert.equal(result[0].decision, 'pending');
-  await assert.rejects(() => addKamarProfiles(accounts, pool, async () => { throw new Error('KAMAR unavailable'); }),
+  await assert.rejects(() => excludeCurrentKamarProfiles(accounts, pool, async () => { throw new Error('KAMAR unavailable'); }),
     /KAMAR unavailable/);
 });
 
@@ -3734,8 +3734,7 @@ test('account review page displays queued details as text and saves a selected d
       if (url.endsWith('queue')) return { ok: true, json: async () => ({ accounts: [{
         uid: 'account-a', decision: 'pending', revision: 'a'.repeat(64),
         account: { uid: 'account-a', email: 'person@example.test', disabled: false },
-        historical: { uid: 'account-a', name: '<Student>', email: null, role: 'student' },
-        kamarProfile: { id: 'profile-a', name: '<KAMAR Student>' }
+        historical: { uid: 'account-a', name: '<Student>', email: null, role: 'student' }
       }] }) };
       return { ok: true };
     }
@@ -3744,9 +3743,7 @@ test('account review page displays queued details as text and saves a selected d
   assert.equal(requests.filter((entry) => entry.url.endsWith('queue')).length, 1);
   const article = nodes['account-review-list'].children[0];
   assert.equal(article.children[0].textContent, '<Student>');
-  assert.equal(article.children[3].children[0].textContent, '<KAMAR Student>');
-  assert.equal(article.children[3].children[0].href, '/international-school/profile-view?id=profile-a');
-  const form = article.children[4];
+  const form = article.children[3];
   const select = form.children[0].children[0];
   select.value = 'former-student';
   await form.handlers.submit({ preventDefault() {} });
