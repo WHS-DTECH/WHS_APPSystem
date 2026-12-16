@@ -174,7 +174,8 @@ test('selected apps move atomically with credit and actor history; success is sh
   assert.ok(state.history.every((item) => item.actor_id === ADMIN));
   assert.ok(released);
   const saved = await (await fetch(server.base, { headers: { cookie: form.cookie } })).text();
-  assert.match(saved, /Moved to In Development: International App, Guidance Counsellor App/);
+  assert.match(saved, /Moved out of Student Apps and into In Development: International App, Guidance Counsellor App/);
+  assert.match(saved, /no longer listed in the Student Apps dashboard/);
   assert.match(saved, /No Student Apps are waiting/);
   const reload = await (await fetch(server.base, { headers: { cookie: form.cookie } })).text();
   assert.doesNotMatch(reload, /Moved to In Development:/);
@@ -210,7 +211,8 @@ test('the handover page checklist submits its own valid CSRF token and returns w
   assert.equal(moved.status, 303);
   assert.equal(moved.headers.get('location'), '/student-apps/handovers');
   const saved = await (await fetch(handovers, { headers: { cookie: form.cookie } })).text();
-  assert.match(saved, /Moved to In Development: Guidance Counsellor App, International App/);
+  assert.match(saved, /Moved out of Student Apps and into In Development: Guidance Counsellor App, International App/);
+  assert.match(saved, /no longer listed in the Student Apps dashboard/);
   assert.match(saved, /No Student Apps are waiting/);
   assert.match(saved, /Transition history/);
   assert.doesNotMatch(saved, /The legacy app is now listed/);

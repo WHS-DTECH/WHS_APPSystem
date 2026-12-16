@@ -11,8 +11,8 @@ const app = {
   hosted: true, status: 'active', app_url: null,
   roles_mapped_at: '2026-10-17', login_verified_at: null
 };
-function render(apps, canImportGithub = false) {
-  return ejs.renderFile(template, { title: 'APPs Dashboard', activeRole: 'ADMIN', apps, canImportGithub });
+function render(apps, canImportGithub = false, movedApps) {
+  return ejs.renderFile(template, { title: 'APPs Dashboard', activeRole: 'ADMIN', apps, movedApps, canImportGithub });
 }
 
 test('hosted apps with no external URL have distinct Open app and Set up links', async () => {
@@ -54,6 +54,13 @@ test('empty state, import permissions and escaped app descriptions render safely
   assert.match(html, /&lt;script&gt;bad&lt;\/script&gt;/);
   assert.match(html, /&lt;img onerror=bad&gt;/);
   assert.doesNotMatch(html, /<img onerror/);
+});
+
+test('transitioned apps are not displayed as Student Apps or offered Student App setup links', async () => {
+  const html = await render([], true, [{ ...app, moved_to_development_at: '2026-12-13T00:00:00Z' }]);
+  assert.doesNotMatch(html, /Moved to In Development/);
+  assert.doesNotMatch(html, /guidance-counsellor-app/);
+  assert.match(html, /Apps transitioned to In Development are managed from their module destination instead/);
 });
 
 test('grid and list controls update layout and accessible pressed states', () => {
