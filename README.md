@@ -426,10 +426,10 @@ The **Projects** navigation section appears between Modules and In Development.
 It shows each signed-in user only their authorised, active projects; moving an
 app does not change Launchpad cards, assignments, destinations, databases or
 its release stage. Global ADMINs can use **Project Transition** in Core
-Administration (`/admin/project-transition`) to move released embedded apps or
-existing teaching modules between Modules and Projects and back. Core, Hubs,
-Student Apps and development apps have separate workflows. International App
-and Bus Controller App start in Projects.
+Administration (`/admin/project-transition`) to move released embedded apps,
+reviewed hosted modules or existing teaching modules between Modules and Projects
+and back. Core, Hubs, Student Apps and development apps have separate workflows.
+International App and Bus Controller App start in Projects.
 Use local paths for integrated apps; retain HTTPS destinations for apps awaiting
 migration. Migration 038 registers the existing Teacher Planner, International
 and Bus Controller destinations from their development records without changing
@@ -606,9 +606,29 @@ development; released modules can go directly to Project Transition.
 App registry and Launchpad presentation tools sit below this process.
 **People & access**, **School data & hubs**, and **System & support** hold the
 remaining tools, with jump links at the top. Existing routes and permissions
-are unchanged. The dashboard explains that transitioned hosted Student Apps
-such as Guidance are not automatically Module Builder projects and cannot use
-that builder's production cutover without a separate app-specific review.
+are unchanged. Transitioned hosted Student Apps such as Guidance are not
+automatically Module Builder projects; their existing service uses **Hosted App
+Review** in step 3 instead of the Module Builder production cutover.
+
+### Hosted App Review
+
+Global ADMINs can open `/admin/hosted-app-release` for transitioned Student Apps
+already hosted in the school service. The tool checks the hosted manifest,
+active registration, completed role mapping, existing module destination and
+separately configured database settings. It does not prove that the configured
+database is separate, or test privacy, workflows, backups or recovery. The
+administrator must perform and confirm each of those four reviews and record
+short evidence references without confidential information or credentials.
+Only then can they approve the move to Modules. The review, administrator and
+time are recorded. No service is provisioned or suspended and no database,
+access assignment, destination or student credit is changed.
+
+Release makes the Modules navigation link visible to already-authorised users;
+it does not itself grant or revoke access. A released app can be returned to
+In Development from the same page, with the return recorded. This reverses
+navigation only; incident response, access restrictions, service recovery and
+database restoration remain separate actions. Module Builder projects continue
+to use Production Integration Builder.
 
 ### Production Integration Builder
 
@@ -1482,7 +1502,9 @@ history:
 ### Student App Transition
 
 The repeatable process is **Student Builders > Student App Transition >
-In Development > Production Integration Builder > Modules**.
+In Development > production review > Modules**. Use Hosted App Review for an
+already-hosted app, or Production Integration Builder for an eligible Module
+Builder project.
 The **APPs Dashboard** includes a **Student Builders** button for global
 administrators, linking directly to `/admin/student-builders`.
 Global administrators open **Administration > Student App Transition**

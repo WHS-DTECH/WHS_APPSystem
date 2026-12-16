@@ -269,7 +269,8 @@ test('migration, both registration transitions and development navigation execut
       CREATE TABLE users (id uuid PRIMARY KEY);
       CREATE TABLE student_builders (id uuid PRIMARY KEY, full_name text, school_email text, credit_name text,
         projects text, github_url text, permission_recorded_at timestamptz);
-      CREATE TABLE student_apps (id uuid PRIMARY KEY, slug text, name text, description text, hub_key text, moved_to_development_at timestamptz);
+      CREATE TABLE student_apps (id uuid PRIMARY KEY, slug text, name text, description text, hub_key text, moved_to_development_at timestamptz,
+        hosted_module_released_at timestamptz DEFAULT NULL);
       CREATE TABLE module_builder_projects (id uuid PRIMARY KEY, slug text, name text, description text, repository text,
         stage text, revision integer, listed_as_student_app boolean, active_operation uuid, updated_by uuid, updated_at timestamptz);
       CREATE TABLE module_builder_operations (project_id uuid, status text);
@@ -279,7 +280,8 @@ test('migration, both registration transitions and development navigation execut
     await client.query('INSERT INTO users VALUES ($1)', [ADMIN]);
     await client.query(`INSERT INTO student_builders VALUES ($1,'Recorded Student','s_builder@westlandhigh.school.nz',
       'SBuilder','International App','Guidance Counsellor App | https://github.com/student/GuidanceCounselorApp',NOW())`, [BUILDER]);
-    await client.query(`INSERT INTO student_apps VALUES ($1,'guidance-counsellor-app','Guidance Counsellor App','','app-guidance-counsellor-app',NULL)`, [STUDENT_APP]);
+    await client.query(`INSERT INTO student_apps (id,slug,name,description,hub_key,moved_to_development_at)
+      VALUES ($1,'guidance-counsellor-app','Guidance Counsellor App','','app-guidance-counsellor-app',NULL)`, [STUDENT_APP]);
     await client.query(`INSERT INTO module_builder_projects VALUES ($1,'international-app','International App','','',
       'development',1,true,NULL,NULL,NULL)`, [PROJECT]);
     await client.query(`INSERT INTO module_builder_environments VALUES ($1,'development',

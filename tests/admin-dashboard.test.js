@@ -17,7 +17,7 @@ test('admin dashboard groups every existing tool and orders the app lifecycle wi
   assert.equal(items.length, 5);
   assert.deepEqual(items.map(links), [
     ['/admin/student-builders'], ['/student-apps/transitions'],
-    ['/module-builder', '/module-builder/new'], ['/module-builder/production'], ['/admin/project-transition']
+    ['/module-builder', '/module-builder/new', '/admin/hosted-app-release'], ['/module-builder/production'], ['/admin/project-transition']
   ]);
   assert.match(DomUtils.textContent(items[3]), /eligible Module Builder projects only/);
   assert.match(DomUtils.textContent(items[3]), /development web service is suspended; databases stay separate/);
@@ -35,8 +35,8 @@ test('admin dashboard groups every existing tool and orders the app lifecycle wi
     '/admin/maintenance-notifications', '/admin/helpdesk'
   ]);
   const tools = links(document).filter(href => !href.startsWith('#'));
-  assert.equal(tools.length, 24);
-  assert.equal(new Set(tools).size, 24);
+  assert.equal(tools.length, 25);
+  assert.equal(new Set(tools).size, 25);
   assert.ok(tools.includes('/admin/modules'));
   assert.ok(tools.includes('/admin/launchpad'));
   for (const id of ['app-lifecycle', 'people-access', 'school-data', 'system-support']) {

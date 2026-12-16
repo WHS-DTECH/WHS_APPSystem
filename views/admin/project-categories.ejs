@@ -9,7 +9,7 @@
 
 <% if (saved) { %><section class="panel" role="status"><%= saved %></section><% } %>
 <section class="panel">
-  <p>Released embedded apps and existing teaching modules can be moved. Development apps, Hubs, Student Apps and Core administration are managed separately.</p>
+  <p>Released embedded apps, reviewed hosted modules and existing teaching modules can be moved. Development apps, Hubs, Student Apps and Core administration are managed separately.</p>
   <% if (!modules.length) { %><p>No eligible modules.</p><% } %>
   <% modules.forEach((module) => { const project = module.navigation_category === 'project'; %>
     <article class="module-row">
