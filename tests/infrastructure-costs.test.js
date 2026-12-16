@@ -30,6 +30,9 @@ test('Firebase billing inventories accessible projects and queries exported char
         ? { results: [{ projectId: 'other-project', displayName: 'Other' }] }
         : { results: [{ projectId: 'school-project', displayName: '<School>' }], nextPageToken: 'next' };
     }
+    if (options.url.includes('cloudbilling.googleapis.com')) {
+      return options.url.includes('school-project') ? { billingEnabled: true } : { projectId: 'other-project' };
+    }
     if (options.method === 'POST') return { jobComplete: false, jobReference: { jobId: 'fixture-job' } };
     if (!options.params.pageToken) return { jobComplete: true, totalRows: '3', pageToken: 'page-two',
       rows: [{ f: ['account', 'school-project', 'USD', '1.25'].map(v => ({ v })) }] };
@@ -40,8 +43,8 @@ test('Firebase billing inventories accessible projects and queries exported char
   } });
   const result = await firebase();
   assert.deepEqual(result.projects, [
-    { id: 'school-project', name: '<School>', costs: [{ currency: 'USD', amount: '1.26' }, { currency: 'NZD', amount: '-0.50' }] },
-    { id: 'other-project', name: 'Other', costs: null }
+    { id: 'school-project', name: '<School>', plan: 'Blaze', costs: [{ currency: 'USD', amount: '1.26' }, { currency: 'NZD', amount: '-0.50' }] },
+    { id: 'other-project', name: 'Other', plan: 'Spark', costs: null }
   ]);
   assert.equal(result.billingError, null);
   const query = calls.find(call => call.method === 'POST');
@@ -65,12 +68,39 @@ test('Firebase reporting exposes missing configuration and incomplete or duplica
       { jobComplete: true, totalRows: '1', rows: [{ f: ['same-account', 'school-project', 'USD', '10'].map(v => ({ v })) }] }, /multiple exports/]
   ]) {
     const firebase = createFirebaseCostProvider({ env: { INFRA_COST_GOOGLE_SERVICE_ACCOUNT: account, INFRA_COST_GOOGLE_BILLING_EXPORTS: exports },
-      now, CostReportError, request: async options => options.method === 'GET'
-        ? { results: [{ projectId: 'school-project' }] } : response });
+      now, CostReportError, request: async options => options.url.includes('firebase.googleapis.com')
+        ? { results: [{ projectId: 'school-project' }] } : options.method === 'GET' ? { billingEnabled: true } : response });
     const result = await firebase();
     assert.match(result.billingError, expected);
     assert.equal(result.projects[0].costs, null);
   }
+});
+
+test('Firebase plan failures remain unknown without hiding billing results or other plans', async () => {
+  const firebase = createFirebaseCostProvider({
+    env: { INFRA_COST_GOOGLE_SERVICE_ACCOUNT: JSON.stringify({ type: 'service_account', client_email: 'test@example.invalid', private_key: 'fixture-secret' }),
+      INFRA_COST_GOOGLE_BILLING_EXPORTS: 'billing-project.dataset.gcp_billing_export_v1_ABC@US' },
+    now, CostReportError, request: async options => {
+      if (options.url.includes('firebase.googleapis.com')) return { results: [
+        { projectId: 'denied-project' }, { projectId: 'invalid-project' }, { projectId: 'free-project' }
+      ] };
+      if (options.url.includes('cloudbilling.googleapis.com')) {
+        if (options.url.includes('denied-project')) throw new CostReportError('Google reporting returned HTTP 403.');
+        return options.url.includes('free-project') ? { billingEnabled: false } : {};
+      }
+      return { jobComplete: true, totalRows: '1', rows: [
+        { f: ['account', 'denied-project', 'USD', '2'].map(v => ({ v })) }
+      ] };
+    }
+  });
+  const result = await firebase();
+  assert.equal(result.projects[0].plan, null);
+  assert.match(result.projects[0].planError, /403/);
+  assert.deepEqual(result.projects[0].costs, [{ currency: 'USD', amount: '2.00' }]);
+  assert.match(result.projects[1].planError, /invalid/);
+  assert.equal(result.projects[2].plan, 'Spark');
+  assert.equal(result.projects[2].costs, null);
+  assert.equal(result.billingError, null);
 });
 
 test('cost calculations cover paid/free plans, instances, unknown plans and high availability without invented zeros', () => {
@@ -288,8 +318,9 @@ test('cost report enforces admin/CSRF, persists snapshots, labels stale data and
       if (firebaseFails) throw new CostReportError('Firebase reporting unavailable.');
       return { checkedAt: now().toISOString(), periodStart: now().toISOString(),
       periodEnd: '2026-12-01T00:00:00.000Z', projects: [
-        { id: 'fixture-project', name: '<Firebase>', costs: [{ currency: 'USD', amount: '1.50' }] },
-        { id: 'missing-project', name: 'Missing', costs: null }
+        { id: 'fixture-project', name: '<Firebase>', plan: 'Blaze', costs: [{ currency: 'USD', amount: '1.50' }] },
+        { id: 'missing-project', name: 'Missing', plan: null, planError: 'Google reporting returned HTTP 403.', costs: null },
+        { id: 'old-project', name: 'Old snapshot', costs: null }
       ], billingError: null };
     },
     exchange: async () => {
@@ -412,6 +443,10 @@ test('cost report enforces admin/CSRF, persists snapshots, labels stale data and
   stored.studentAccounts = ['whs-dtech'];
   let report = await (await fetch(base, { headers })).text();
   assert.match(report, /&lt;Firebase&gt;[\s\S]*?USD 1\.50/);
+  assert.match(report, /&lt;Firebase&gt;[\s\S]*?Blaze[\s\S]*?USD 1\.50/);
+  assert.match(report, /Missing[\s\S]*?Unknown[\s\S]*?HTTP 403[\s\S]*?no exported rows/);
+  assert.match(report, /Old snapshot[\s\S]*?Refresh to check plan/);
+  assert.match(report, /Plan information unavailable/);
   assert.match(report, /Missing[\s\S]*?Unknown — no exported rows/);
   firebaseFails = true;
   assert.equal((await fetch(base + '/refresh', { method: 'POST', headers, body: new URLSearchParams({ csrf }), redirect: 'manual' })).status, 302);
