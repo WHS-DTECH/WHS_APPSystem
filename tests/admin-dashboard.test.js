@@ -24,14 +24,14 @@ test('admin dashboard groups every existing tool and orders the app lifecycle wi
   assert.match(DomUtils.textContent(items[4]), /optional/);
   assert.match(DomUtils.textContent(byId('hosted-apps-heading').parent), /Guidance Counsellor App are not listed/);
   assert.deepEqual(links(byId('people-access')), [
-    '/admin/users', '/admin/teachers', '/admin/roles', '/admin/hub-access',
-    '/admin/technology-hub', '/sewing-hub/admin', '/admin/firebase-users', '/admin/google-login'
+    '/admin/users', '/admin/teachers', '/admin/roles', '/admin/firebase-users', '/admin/google-login'
   ]);
   assert.deepEqual(links(byId('school-data')), [
-    '/admin/kamar-uploader', '/learning-sites/admin', '/admin/school-terms'
+    '/admin/kamar-uploader', '/learning-sites/admin', '/admin/hub-access',
+    '/admin/technology-hub', '/sewing-hub/admin'
   ]);
   assert.deepEqual(links(byId('system-support')), [
-    '/admin/system-manager', '/admin/infrastructure-costs', '/admin/security-notices',
+    '/admin/system-manager', '/admin/infrastructure-costs', '/admin/security-notices', '/admin/school-terms',
     '/admin/maintenance-notifications', '/admin/helpdesk'
   ]);
   const tools = links(document).filter(href => !href.startsWith('#'));
