@@ -320,7 +320,10 @@ test('cost report enforces admin/CSRF, persists snapshots, labels stale data and
       periodEnd: '2026-12-01T00:00:00.000Z', projects: [
         { id: 'fixture-project', name: '<Firebase>', plan: 'Blaze', costs: [{ currency: 'USD', amount: '1.50' }] },
         { id: 'missing-project', name: 'Missing', plan: null, planError: 'Google reporting returned HTTP 403.', costs: null },
-        { id: 'old-project', name: 'Old snapshot', costs: null }
+        { id: 'old-project', name: 'Old snapshot', costs: null },
+        { id: 'spark-project', name: 'Free plan', plan: 'Spark', costs: null },
+        { id: 'spark-charged', name: 'Previously billed', plan: 'Spark', costs: [{ currency: 'NZD', amount: '4.20' }] },
+        { id: 'blaze-missing', name: 'Paid plan without rows', plan: 'Blaze', costs: null }
       ], billingError: null };
     },
     exchange: async () => {
@@ -448,6 +451,9 @@ test('cost report enforces admin/CSRF, persists snapshots, labels stale data and
   assert.match(report, /Old snapshot[\s\S]*?Refresh to check plan/);
   assert.match(report, /Plan information unavailable/);
   assert.match(report, /Missing[\s\S]*?Unknown — no exported rows/);
+  assert.match(report, /Free plan(?:(?!<\/tr>)[\s\S])*?Spark(?:(?!<\/tr>)[\s\S])*?NZD 0\.00<br>Current Spark plan price; actual charges unverified\./);
+  assert.match(report, /Previously billed(?:(?!<\/tr>)[\s\S])*?Spark(?:(?!<\/tr>)[\s\S])*?NZD 4\.20/);
+  assert.match(report, /Paid plan without rows(?:(?!<\/tr>)[\s\S])*?Blaze(?:(?!<\/tr>)[\s\S])*?Unknown — no exported rows/);
   firebaseFails = true;
   assert.equal((await fetch(base + '/refresh', { method: 'POST', headers, body: new URLSearchParams({ csrf }), redirect: 'manual' })).status, 302);
   const staleFirebase = await (await fetch(base, { headers })).text();
