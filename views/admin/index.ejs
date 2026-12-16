@@ -1,8 +1,9 @@
-<%- include('../partials/header') %>
+<%- include('../partials/header', { pageStylesheet: '/admin-dashboard.css' }) %>
 
 <section class="page-title">
   <p class="eyebrow">Administration</p>
   <h1>Administrator Dashboard</h1>
+  <p>Start with the process you need, then open the tool for that step.</p>
 </section>
 
 <section class="stats">
@@ -11,32 +12,90 @@
   <article><strong><%= modules %></strong><span>Modules</span></article>
 </section>
 
-<section class="panel">
-  <h2>Management</h2>
+<nav class="admin-sections" aria-label="Administration sections">
+  <a href="#app-lifecycle">App lifecycle</a>
+  <a href="#people-access">People &amp; access</a>
+  <a href="#school-data">School data &amp; hubs</a>
+  <a href="#system-support">System &amp; support</a>
+</nav>
+
+<section class="panel admin-lifecycle" id="app-lifecycle" aria-labelledby="app-lifecycle-heading">
+  <p class="eyebrow">From student work to a school module</p>
+  <h2 id="app-lifecycle-heading">App lifecycle</h2>
+  <p>Follow the relevant steps below. New school-built apps can start at step 3; existing released modules can go straight to step 5.</p>
+  <ol class="admin-steps">
+    <li>
+      <h3><span class="admin-step-number" aria-hidden="true">1</span> Identify &amp; credit</h3>
+      <p>For student-built apps, record the builder, project, credit name and permission before transition.</p>
+      <a class="module-card" href="/admin/student-builders"><strong>Student Builders</strong><span>Check the student-to-project identification and credit record.</span></a>
+    </li>
+    <li>
+      <h3><span class="admin-step-number" aria-hidden="true">2</span> Move to development</h3>
+      <p>Check identification and move selected Student Apps into In Development. This is classification, not production approval.</p>
+      <a class="module-card" href="/student-apps/transitions"><strong>Student App Transition</strong><span>Preserve existing addresses, roles, services, databases and student credits.</span></a>
+    </li>
+    <li>
+      <h3><span class="admin-step-number" aria-hidden="true">3</span> Develop &amp; integrate</h3>
+      <p>For Module Builder projects, review development records. Integrate and test the web service in WHS_APPSystem before production review.</p>
+      <a class="module-card" href="/module-builder"><strong>Module Builder</strong><span>Manage registered projects and their development environments.</span></a>
+      <a class="module-card" href="/module-builder/new"><strong>New Development App</strong><span>Alternative starting point: review costs and access, then provision a new school-built app with its own database.</span></a>
+    </li>
+    <li>
+      <h3><span class="admin-step-number" aria-hidden="true">4</span> Review &amp; release</h3>
+      <p>For eligible Module Builder projects only: confirm integration, separate-database checks, access, testing and rollback before approving the Modules destination.</p>
+      <a class="module-card" href="/module-builder/production"><strong>Production Integration Builder</strong><span>Record production approval and cut over navigation. The recorded development web service is suspended; databases stay separate.</span></a>
+    </li>
+    <li>
+      <h3><span class="admin-step-number" aria-hidden="true">5</span> Organise navigation <small>(optional)</small></h3>
+      <p>After release, choose Modules or Projects for an eligible app. This is reversible organisation, not a deployment step.</p>
+      <a class="module-card" href="/admin/project-transition"><strong>Project Transition</strong><span>Move eligible modules between Modules and Projects without changing access, data or release stage.</span></a>
+    </li>
+  </ol>
+  <aside class="admin-process-note" aria-labelledby="hosted-apps-heading">
+    <h3 id="hosted-apps-heading">App missing from production review?</h3>
+    <p>Moving a Student App to In Development does not create a Module Builder project. Hosted Student Apps such as Guidance Counsellor App are not listed in Production Integration Builder. They need a separate app-specific production review; do not create a duplicate app or change its database to make it appear.</p>
+  </aside>
+  <h3>App registry &amp; presentation</h3>
+  <p>These tools maintain registered destinations and Launchpad cards; they do not replace integration or production approval.</p>
   <div class="grid">
-    <a class="module-card" href="/admin/system-manager"><strong>System Manager</strong><span>Memory, processes, system boundaries, configuration checks, saved diagnostic snapshots and incident history.</span></a>
-    <a class="module-card" href="/module-builder"><strong>Module Builder</strong><span>Manage development apps and production integrations.</span></a>
-    <a class="module-card" href="/module-builder/new"><strong>New Development App</strong><span>Review costs and access, then create a private GitHub repository, Oregon Web Service and connected separate database.</span></a>
-    <a class="module-card" href="/module-builder/production"><strong>Production Integration Builder</strong><span>Review an embedded web-service integration and move its approved destination into Modules. Databases stay separate.</span></a>
-    <a class="module-card" href="/admin/project-transition"><strong>Project Transition</strong><span>Move eligible modules between Modules and Projects without changing access or data.</span></a>
-    <a class="module-card" href="/admin/infrastructure-costs"><strong>Building Costs</strong><span>Provider-wide cost estimates, unknown charges and indicative NZD conversions.</span></a>
-    <a class="module-card" href="/admin/security-notices"><strong>Security Vulnerability Notices</strong><span>Record advisories, verification evidence and remediation history.</span></a>
+    <a class="module-card" href="/admin/modules"><strong>App Modules</strong><span>Maintain registered app destinations and module settings.</span></a>
+    <a class="module-card" href="/admin/launchpad"><strong>Launchpad Management</strong><span>Configure cards for active, assigned apps on the Google-authenticated Launchpad.</span></a>
+  </div>
+</section>
+
+<section class="panel" id="people-access" aria-labelledby="people-access-heading">
+  <h2 id="people-access-heading">People &amp; access</h2>
+  <p>Manage account roles, app assignments and sign-in. Navigation categories do not grant access.</p>
+  <div class="grid">
     <a class="module-card" href="/admin/users"><strong>Assign User Roles</strong><span>Control who can access each app area.</span></a>
     <a class="module-card" href="/admin/teachers"><strong>Assign Teacher Modules</strong><span>Choose the modules available to each teacher.</span></a>
-    <a class="module-card" href="/admin/student-builders"><strong>Student Builders</strong><span>Record student app builders by school email, with a credit name and their DTECH Hub GitHub link, ready for project handovers.</span></a>
-    <a class="module-card" href="/student-apps/transitions"><strong>Student App Transition</strong><span>Check Student Builder identification and tick the apps to move from Student Apps to In Development. Services and databases stay unchanged.</span></a>
-    <a class="module-card" href="/admin/kamar-uploader"><strong>Kamar Uploader</strong><span>Refresh Staff, Student, and timetable data in PostgreSQL.</span></a>
-    <a class="module-card" href="/learning-sites/admin"><strong>Learning Sites Administration</strong><span>Manage protected Learning Site tools through Google login.</span></a>
-    <a class="module-card" href="/admin/technology-hub"><strong>Technology Hub Access</strong><span>Assign individual Student and Teacher access to discipline pages.</span></a>
-    <a class="module-card" href="/sewing-hub/admin"><strong>Sewing Hub Access</strong><span>Assign Student and Teacher access to the Sewing Hub.</span></a>
     <a class="module-card" href="/admin/roles"><strong>Role Permissions</strong><span>Manage permissions attached to each role.</span></a>
     <a class="module-card" href="/admin/hub-access"><strong>Global Hub Access</strong><span>Assign hub-specific roles to users across the system.</span></a>
+    <a class="module-card" href="/admin/technology-hub"><strong>Technology Hub Access</strong><span>Assign individual Student and Teacher access to discipline pages.</span></a>
+    <a class="module-card" href="/sewing-hub/admin"><strong>Sewing Hub Access</strong><span>Assign Student and Teacher access to the Sewing Hub.</span></a>
     <a class="module-card" href="/admin/firebase-users"><strong>Running Firebase &ndash; Off-site Users</strong><span>Add or remove people outside the school, such as Westroad, in apps that keep their own Firebase sign-in.</span></a>
     <a class="module-card" href="/admin/google-login"><strong>Google Login Status</strong><span>Sign-in configuration, accounts and recent sign-ins.</span></a>
+  </div>
+</section>
+
+<section class="panel" id="school-data" aria-labelledby="school-data-heading">
+  <h2 id="school-data-heading">School data &amp; hubs</h2>
+  <p>Maintain school records, planning dates and protected learning-site tools.</p>
+  <div class="grid">
+    <a class="module-card" href="/admin/kamar-uploader"><strong>Kamar Uploader</strong><span>Refresh Staff, Student, and timetable data in PostgreSQL.</span></a>
+    <a class="module-card" href="/learning-sites/admin"><strong>Learning Sites Administration</strong><span>Manage protected Learning Site tools through Google login.</span></a>
     <a class="module-card" href="/admin/school-terms"><strong>School Terms &amp; Holidays</strong><span>Ministry term and holiday dates used by the hub planners.</span></a>
-    <a class="module-card" href="/admin/modules"><strong>App Modules</strong><span>Add modules as systems are amalgamated.</span></a>
+  </div>
+</section>
+
+<section class="panel" id="system-support" aria-labelledby="system-support-heading">
+  <h2 id="system-support-heading">System &amp; support</h2>
+  <p>Monitor health and costs, track security work and respond to staff requests.</p>
+  <div class="grid">
+    <a class="module-card" href="/admin/system-manager"><strong>System Manager</strong><span>Memory, processes, system boundaries, configuration checks, saved diagnostic snapshots and incident history.</span></a>
+    <a class="module-card" href="/admin/infrastructure-costs"><strong>Building Costs</strong><span>Provider-wide cost estimates, unknown charges and indicative NZD conversions.</span></a>
+    <a class="module-card" href="/admin/security-notices"><strong>Security Vulnerability Notices</strong><span>Record advisories, verification evidence and remediation history.</span></a>
     <a class="module-card" href="/admin/maintenance-notifications"><strong>Maintenance Notifications</strong><span>Schedule staff notices and confirm when an app is available again.</span></a>
-    <a class="module-card" href="/admin/launchpad"><strong>Launchpad Management</strong><span>Configure cards for active, assigned apps on the Google-authenticated Launchpad.</span></a>
     <a class="module-card" href="/admin/helpdesk"><strong>Helpdesk</strong><span>Review fault reports and feature requests, reply to users and track Open, In progress and Resolved tickets.</span></a>
   </div>
 </section>

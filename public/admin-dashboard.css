@@ -1,0 +1,64 @@
+.admin-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0;
+}
+
+.admin-sections a {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 16px;
+  background: var(--panel);
+  color: var(--accent-strong);
+}
+
+.admin-sections a:focus-visible,
+.admin-lifecycle a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.admin-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-steps > li {
+  min-width: 0;
+  border-top: 3px solid var(--accent);
+  padding: 16px 0;
+}
+
+.admin-steps h3 {
+  margin-top: 0;
+}
+
+.admin-step-number {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: white;
+  margin-right: 6px;
+}
+
+.admin-steps .module-card + .module-card {
+  margin-top: 12px;
+}
+
+.admin-process-note {
+  border-left: 4px solid var(--gold);
+  padding: 12px 20px;
+  background: var(--bg);
+  margin: 16px 0 24px;
+}
+
+.admin-process-note h3 {
+  margin-top: 0;
+}

@@ -596,6 +596,20 @@ must be saved with the policy values before new resources can be provisioned.
 Existing non-policy infrastructure can still be recorded without altering it.
 No GitHub subscription upgrade is performed automatically.
 
+### Core Administration Dashboard
+
+The Administrator Dashboard (`/admin`) groups tools by task instead of a single
+Management grid. **App lifecycle** shows numbered steps: Student Builders,
+Student App Transition, development and integration, production review, then
+optional Modules/Projects organisation. New school-built apps can start at
+development; released modules can go directly to Project Transition.
+App registry and Launchpad presentation tools sit below this process.
+**People & access**, **School data & hubs**, and **System & support** hold the
+remaining tools, with jump links at the top. Existing routes and permissions
+are unchanged. The dashboard explains that transitioned hosted Student Apps
+such as Guidance are not automatically Module Builder projects and cannot use
+that builder's production cutover without a separate app-specific review.
+
 ### Production Integration Builder
 
 Global ADMIN can open **Administrator Dashboard > Production Integration
