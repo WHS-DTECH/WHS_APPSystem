@@ -242,7 +242,7 @@
       </div>
       <span class="cost-badge <%= firebase?.error || firebase?.data?.billingError || firebasePlansUnknown ? 'cost-badge-warning' : '' %>"><%= !firebase ? 'Not checked' : firebase.error ? (firebase.data ? 'Stale data' : 'Unavailable') : firebase.data?.billingError ? 'Billing unavailable' : firebasePlansUnknown ? 'Plan information unavailable' : 'Last check succeeded' %></span>
     </div>
-    <p class="cost-provider-warning">Shows active Firebase projects visible to the reporting account. Plans are inferred from Google Cloud billing status: Spark when billing is disabled and Blaze when enabled. Costs are Google Cloud charges for the whole project, not Firebase-only charges. They cover exported usage in the current UTC month, include exported credits and may be delayed or incomplete; they are not an invoice or a full-month estimate. Projects or billing accounts outside the reporting access and configured exports are not included. No exported rows means Unknown, not free, even on Spark.</p>
+    <p class="cost-provider-warning">Shows active Firebase projects visible to the reporting account. Plans are inferred from Google Cloud billing status: Spark when billing is disabled and Blaze when enabled. Exported costs are Google Cloud charges for the whole project, not Firebase-only charges. They cover exported usage in the current UTC month, include exported credits and may be delayed or incomplete; they are not an invoice or a full-month estimate. Projects or billing accounts outside the reporting access and configured exports are not included. When no exported charges are available, NZD 0.00 for Spark is the current free plan price, not verified month-to-date charges.</p>
     <% if (!firebase) { %><p>Not checked yet. Configure Firebase reporting and refresh the report.</p><% } %>
     <% if (firebase?.error) { %><div class="cost-alert" role="alert"><strong>Refresh failed<%= firebase.data ? ' — showing stale data' : '' %>:</strong> <%= firebase.error %></div><% } %>
     <% if (firebase?.data?.billingError) { %><div class="cost-alert" role="alert"><strong>Billing unavailable:</strong> <%= firebase.data.billingError %> Project costs are unknown.</div><% } %>
@@ -252,11 +252,11 @@
       <div class="user-role-table-wrap cost-table-wrap" role="region" aria-label="Firebase project costs" tabindex="0">
         <table>
           <caption>Firebase projects and exported Google Cloud usage charges</caption>
-          <thead><tr><th scope="col">Project</th><th scope="col">Plan</th><th scope="col">Month-to-date exported charges</th></tr></thead>
+          <thead><tr><th scope="col">Project</th><th scope="col">Plan</th><th scope="col">Month-to-date charges / current plan price</th></tr></thead>
           <tbody><% firebase.data.projects.forEach(project => { %>
             <tr><td><strong><%= project.name %></strong><br><code><%= project.id %></code></td>
               <td><%= project.plan || 'Unknown' %><% if (project.planError) { %><br><%= project.planError %><% } else if (!project.plan) { %><br>Refresh to check plan.<% } %></td>
-              <td><%= project.costs ? project.costs.map(cost => `${cost.currency} ${cost.amount}`).join(' · ') : 'Unknown — no exported rows or billing unavailable' %></td></tr>
+              <td><% if (project.costs) { %><%= project.costs.map(cost => `${cost.currency} ${cost.amount}`).join(' · ') %><% } else if (project.plan === 'Spark') { %>NZD 0.00<br>Current Spark plan price; actual charges unverified.<% } else { %>Unknown — no exported rows or billing unavailable<% } %></td></tr>
           <% }) %></tbody>
         </table>
       </div>

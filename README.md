@@ -538,9 +538,11 @@ reporting identity, their plans inferred from Cloud Billing status (Spark when
 billing is disabled, Blaze when enabled), and their current UTC month's exported
 Google Cloud usage charges, including exported credits, in each billing currency. These are all
 Cloud charges associated with each project, not Firebase-only costs, a forecast,
-or an invoice. Rows without exported usage are Unknown, not free. Data may be
-delayed, incomplete or absent for projects on other billing accounts; totals
-are not added to the Render monthly planning estimate.
+or an invoice. When exported charges are unavailable, a Spark project displays
+NZD 0.00 as its current free plan price, not verified month-to-date charges;
+other projects remain Unknown. Available exported charges are always shown
+instead. Data may be delayed, incomplete or absent for projects on other billing
+accounts; totals are not added to the Render monthly planning estimate.
 
 For automatic reporting, enable the Firebase Management, Cloud Billing and BigQuery APIs and
 the [standard Cloud Billing export](https://cloud.google.com/billing/docs/how-to/export-data-bigquery-setup)
