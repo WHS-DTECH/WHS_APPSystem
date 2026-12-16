@@ -1510,9 +1510,11 @@ Stale or ineligible selections move nothing.
 
 This sets `student_apps.moved_to_development_at` and/or clears
 `module_builder_projects.listed_as_student_app`. Both registrations are updated
-when they share an app key. Transitioned apps appear in the ADMIN **In Development**
-menu without requiring a new Module Builder project; registered app launch routes
-are preserved, including International's integrated `/international/` route.
+when they share an app key. Transitioned apps disappear from the Student Apps
+dashboard and appear in the ADMIN **In Development** menu without requiring a
+new Module Builder project; registered app launch routes and access-backed
+registrations remain intact, including International's integrated `/international/`
+route. The Student Builder credit remains in transition history.
 No app code, sign-in, roles, service, destination or separate database is changed.
 The old handover move and repo-less legacy forms lead to this checklist instead.
 Existing handover records retain their historical **Put back in Student Apps**

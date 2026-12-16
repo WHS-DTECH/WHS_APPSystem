@@ -1,15 +1,15 @@
 <% if (completed?.length) { %>
   <section class="panel" role="status">
-    <strong>Moved to In Development: <%= completed.join(', ') %>.</strong>
-    <p>No web service was suspended, no code was deployed and no database was changed.</p>
+    <strong>Moved out of Student Apps and into In Development: <%= completed.join(', ') %>.</strong>
+    <p>The apps no longer appear in the Student Apps dashboard. Their existing module destinations, access, services, separate databases and Student Builder credit are preserved. No code was deployed and no database was changed.</p>
   </section>
 <% } %>
 <section class="panel" id="student-app-transition">
   <h2>Student App Transition</h2>
   <h3>Identification checklist</h3>
   <p>Each app needs exactly one matching Student Builder with their name, school email, credit name and recorded permission. Match the app name, app key or its recorded GitHub repository; ambiguous attribution must be corrected in <a href="/admin/student-builders">Student Builders</a> first.</p>
-  <p>This is a classification step, not a GitHub handover or production approval. Existing app addresses, sign-in, roles, services and separate databases stay unchanged. Only tick apps you intend to transition.</p>
-  <% if (!apps.length) { %><p>No Student Apps are waiting to transition.</p><% } else { %>
+  <p>Confirming the transition moves the app out of the Student Apps dashboard and into the ADMIN In Development category. The app keeps its existing module destination, access, service and separate database; Student Builder credit remains in transition history. This is not a GitHub handover or production approval. Only tick apps you intend to transition.</p>
+  <% if (!apps.length) { %><p>No Student Apps are waiting to transition. Previously transitioned apps are recorded in the history below and are no longer listed in the Student Apps dashboard.</p><% } else { %>
     <form action="/student-apps/transitions" method="post">
       <input type="hidden" name="csrf" value="<%= csrf %>">
       <input type="hidden" name="returnTo" value="<%= returnTo %>">
@@ -24,14 +24,14 @@
           </tr>
         <% }) %></tbody>
       </table></div>
-      <p><label><input type="checkbox" name="confirm" value="yes" required> Move the selected apps to In Development, preserving their Student Builder credit and existing services and databases.</label></p>
-      <button class="button" type="submit" <%= apps.some((app) => app.ready) ? '' : 'disabled' %>>Transition selected apps to In Development</button>
+      <p><label><input type="checkbox" name="confirm" value="yes" required> Move the selected apps out of Student Apps and into In Development. Keep their existing module destinations, access, services, separate databases and Student Builder credit.</label></p>
+      <button class="button" type="submit" <%= apps.some((app) => app.ready) ? '' : 'disabled' %>>Move selected apps to In Development</button>
     </form>
   <% } %>
 </section>
 <section class="panel">
   <h2>Next step: production review</h2>
-  <p>Once development and web-service integration checks are complete, use <a href="/module-builder/production">Production Integration Builder</a> to approve a destination in Modules. This transition does not establish that an original service is safe to suspend.</p>
+  <p>Once development and web-service integration checks are complete, eligible Module Builder projects can use <a href="/module-builder/production">Production Integration Builder</a> to approve a destination in Modules. Hosted Student Apps such as Guidance need their own app-specific production review. Student App Transition does not establish that an original service is safe to suspend.</p>
   <p>Use the repository handover steps to keep Student Work unchanged while the school maintains its own copy. Apps without a separate student repository can use the identification checklist without starting a repository handover.</p>
 </section>
 <section class="panel">

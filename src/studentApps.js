@@ -329,7 +329,6 @@ router.get('/', async (req, res, next) => {
     res.render('student-apps/index', {
       title: 'APPs Dashboard',
       apps: apps.filter((app) => !app.moved_to_development_at).map((app) => ({ ...app, hosted: hostedApps.isHosted(app.slug) })),
-      movedApps: apps.filter((app) => app.moved_to_development_at),
       canImportGithub: isAdmin(req.user)
     });
   } catch (error) {

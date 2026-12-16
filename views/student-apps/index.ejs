@@ -5,7 +5,7 @@
     <div>
       <p class="apps-eyebrow">Student Apps</p>
       <h1>APPs Dashboard</h1>
-      <p>Discover student-built apps, open your projects, and manage their setup in one place.</p>
+      <p>Discover student apps, open your projects, and manage their setup in one place. Apps transitioned to In Development are managed from their module destination instead.</p>
     </div>
     <div class="apps-actions">
       <a class="apps-button" href="/student-apps/new">Register a project</a>
@@ -67,17 +67,6 @@
       </div>
     <% } %>
   </section>
-  <% if (typeof movedApps !== 'undefined' && movedApps.length) { %>
-    <section aria-labelledby="moved-heading" class="apps-moved">
-      <h2 id="moved-heading">Moved to In Development</h2>
-      <p>These student projects are now listed under In Development. Their separate repository handover and production review may still be outstanding.</p>
-      <ul>
-        <% movedApps.forEach(function (app) { %>
-          <li><a href="/student-apps/<%= app.slug %>"><%= app.name %></a> <small>(moved <%= new Date(app.moved_to_development_at).toLocaleDateString('en-NZ', { timeZone: 'Pacific/Auckland' }) %>)</small></li>
-        <% }) %>
-      </ul>
-    </section>
-  <% } %>
 </div>
 <script src="/student-apps-dashboard.js"></script>
 <%- include('../partials/footer') %>
