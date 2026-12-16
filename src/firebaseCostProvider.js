@@ -27,7 +27,7 @@ function createFirebaseCostProvider({ env, now, CostReportError, request } = {})
     if (!call) {
       const auth = new google.auth.GoogleAuth({
         credentials: { type: 'service_account', client_email: account.client_email, private_key: account.private_key },
-        scopes: ['https://www.googleapis.com/auth/cloud-platform.read-only']
+        scopes: ['https://www.googleapis.com/auth/cloud-platform.read-only', 'https://www.googleapis.com/auth/cloud-billing.readonly']
       });
       call = async options => {
         try {
@@ -68,6 +68,26 @@ function createFirebaseCostProvider({ env, now, CostReportError, request } = {})
     const checkedAt = checked.toISOString();
     const start = new Date(Date.UTC(checked.getUTCFullYear(), checked.getUTCMonth(), 1));
     const end = new Date(Date.UTC(checked.getUTCFullYear(), checked.getUTCMonth() + 1, 1));
+    for (let offset = 0; offset < projects.length; offset += 10) {
+      await Promise.all(projects.slice(offset, offset + 10).map(async project => {
+        try {
+          const info = await call({
+            url: `https://cloudbilling.googleapis.com/v1/projects/${encodeURIComponent(project.id)}/billingInfo`,
+            method: 'GET'
+          });
+          if (!info || (info.billingEnabled !== undefined && typeof info.billingEnabled !== 'boolean') ||
+              (info.billingEnabled === undefined && info.projectId !== project.id && info.name !== `projects/${project.id}/billingInfo`)) {
+            fail('Google Cloud billing status response was invalid.');
+          }
+          project.plan = info.billingEnabled ? 'Blaze' : 'Spark';
+        } catch (error) {
+          if (!(error instanceof CostReportError)) throw error;
+          project.plan = null;
+          project.planError = error.message;
+          console.warn(`[infrastructure-costs] Firebase plan for ${project.id}: ${error.message}`);
+        }
+      }));
+    }
     let billingError = null;
     try {
       const configured = (env.INFRA_COST_GOOGLE_BILLING_EXPORTS || '').split(',').map(value => value.trim()).filter(Boolean);
