@@ -329,7 +329,10 @@ function createHandoverRouter({
         [project, true, false]
       )).rows[0];
     }
-    return (await dbQuery('UPDATE student_apps SET moved_to_development_at = NULL WHERE slug = $1 RETURNING name', [choice])).rows[0];
+    const app = (await dbQuery(`UPDATE student_apps SET moved_to_development_at = NULL
+      WHERE slug = $1 AND hosted_module_released_at IS NULL RETURNING name`, [choice])).rows[0];
+    if (!app) throw new HandoverError('The app was not found or is released. Return it to In Development before putting it back in Student Apps.', 409);
+    return app;
   }
 
   router.post('/:id/move-app', handle(async (req, res) => {

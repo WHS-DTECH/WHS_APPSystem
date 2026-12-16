@@ -36,6 +36,7 @@ const { createContactRouter } = require('./contact');
 const { createHelpdeskRouters } = require('./helpdesk');
 const { createAdminUsersRouter } = require('./adminUsers');
 const { createProjectCategoriesRouter } = require('./projectCategories');
+const { createHostedAppReleaseRouter } = require('./hostedAppRelease');
 const { createStudentBuildersRouter } = require('./studentBuilders');
 const maintenanceNotifications = require('./maintenanceNotifications');
 const { createLaunchpad, createLaunchpadVisit, createLaunchApp, createInternationalSchoolLaunch, createLaunchpadAdminRouter } = require('./launchpad');
@@ -384,6 +385,7 @@ app.get('/admin', ensureAuthenticated, ensureRole('ADMIN'), async (req, res, nex
 
 app.use('/admin/users', createAdminUsersRouter());
 app.use('/admin/project-transition', createProjectCategoriesRouter());
+app.use('/admin/hosted-app-release', createHostedAppReleaseRouter());
 app.use('/admin/infrastructure-costs', createInfrastructureCostsRouter());
 app.use('/admin/security-notices', createSecurityNoticesRouter());
 app.use('/admin/system-manager', createSystemManagerRouter({ diagnostics: systemDiagnostics }));

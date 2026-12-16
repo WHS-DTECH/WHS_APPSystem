@@ -70,6 +70,7 @@ async function dbQuery(sql, params = []) {
   }
   if (sql.startsWith('UPDATE student_apps SET moved_to_development_at = NULL')) {
     const app = apps.get(params[0]);
+    if (app?.hosted_module_released_at) return { rows: [] };
     if (app) app.moved_to_development_at = null;
     return { rows: app ? [{ name: app.name }] : [] };
   }
@@ -371,6 +372,10 @@ test('handover move forms lead to the identification checklist without bypassing
   assert.equal(rows.get(id).student_app_slug, undefined);
   rows.get(id).student_app_slug = 'bus-controller';
   apps.get('bus-controller').moved_to_development_at = new Date();
+  apps.get('bus-controller').hosted_module_released_at = new Date();
+  assert.equal((await post(`/${id}/move-app/undo`, { csrf: form.csrf }, form.cookie)).status, 409);
+  assert.equal(rows.get(id).student_app_slug, 'bus-controller');
+  apps.get('bus-controller').hosted_module_released_at = null;
   assert.equal((await post(`/${id}/move-app/undo`, { csrf: form.csrf }, form.cookie)).status, 303);
   assert.equal(apps.get('bus-controller').moved_to_development_at, null);
   assert.equal(rows.get(id).student_app_slug, null);

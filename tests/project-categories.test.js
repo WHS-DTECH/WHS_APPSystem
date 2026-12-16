@@ -156,7 +156,7 @@ test('migration and transition query preserve module records in PostgreSQL', {
     await client.query(`
       CREATE TABLE modules (module_key text PRIMARY KEY, display_name text, path text, is_active boolean, updated_at timestamptz);
       CREATE TABLE module_builder_projects (id uuid DEFAULT gen_random_uuid(), slug text PRIMARY KEY, stage text, deployment_type text, listed_as_student_app boolean);
-      CREATE TABLE student_apps (slug text, hub_key text, moved_to_development_at timestamptz);
+      CREATE TABLE student_apps (slug text, hub_key text, moved_to_development_at timestamptz, hosted_module_released_at timestamptz DEFAULT NULL);
       CREATE TABLE student_app_transitions (project_id uuid);
       INSERT INTO modules VALUES ('international-app','International','/international/',true,NOW()),
         ('bus-controller-app','Bus','/bus-controller/',true,NOW()),('core','Core','/admin',true,NOW()),
@@ -191,7 +191,7 @@ test('migration and transition query preserve module records in PostgreSQL', {
         body: new URLSearchParams({ csrf, moduleKey, from: 'module', to: 'project' }) });
       assert.equal((await post('core')).status, 409);
       assert.equal((await post('development-app')).status, 409);
-      await client.query("INSERT INTO student_apps VALUES ('planner','teacher-planner',NOW())");
+      await client.query("INSERT INTO student_apps (slug,hub_key,moved_to_development_at) VALUES ('planner','teacher-planner',NOW())");
       assert.equal((await post('teacher-planner')).status, 409);
       await client.query("DELETE FROM student_apps WHERE slug='planner'");
       assert.equal((await post('teacher-planner')).status, 302);

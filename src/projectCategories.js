@@ -5,9 +5,13 @@ const { ensureAuthenticated, ensureRole } = require('./middleware');
 
 const ELIGIBLE = `(m.module_key NOT IN ('core','kamar-uploader','module-builder','technology-hub','dtech-hub','food-room','sewing-hub','workshop')
   AND (m.module_key IN ('learning-sites','teacher-planner','whs-assessment-manager','whs-relief-library')
+  OR EXISTS (SELECT 1 FROM student_apps s WHERE (m.module_key=s.hub_key OR m.module_key='student-app-'||s.slug)
+    AND s.moved_to_development_at IS NOT NULL AND s.hosted_module_released_at IS NOT NULL)
   OR EXISTS (SELECT 1 FROM module_builder_projects p WHERE p.slug=m.module_key
     AND p.stage='released' AND p.deployment_type='embedded' AND NOT p.listed_as_student_app))
-  AND (EXISTS (SELECT 1 FROM module_builder_projects p WHERE p.slug=m.module_key
+  AND (EXISTS (SELECT 1 FROM student_apps s WHERE (m.module_key=s.hub_key OR m.module_key='student-app-'||s.slug)
+      AND s.moved_to_development_at IS NOT NULL AND s.hosted_module_released_at IS NOT NULL)
+    OR EXISTS (SELECT 1 FROM module_builder_projects p WHERE p.slug=m.module_key
       AND p.stage='released' AND p.deployment_type='embedded' AND NOT p.listed_as_student_app)
     OR (NOT EXISTS (SELECT 1 FROM student_apps s WHERE (m.module_key=s.hub_key OR m.module_key='student-app-'||s.slug)
         AND s.moved_to_development_at IS NOT NULL)

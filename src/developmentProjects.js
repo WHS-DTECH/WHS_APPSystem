@@ -22,6 +22,7 @@ async function developmentProjects(user, dbQuery = query) {
   LEFT JOIN LATERAL (SELECT module_key FROM modules
     WHERE module_key=s.hub_key OR module_key='student-app-'||s.slug ORDER BY module_key LIMIT 1) m ON true
   WHERE s.moved_to_development_at IS NOT NULL
+    AND s.hosted_module_released_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM project_development p WHERE p.slug=s.slug)
     AND NOT EXISTS (SELECT 1 FROM module_builder_projects p WHERE p.slug=s.slug AND p.stage IN ('released','archived'))
   ORDER BY name`);

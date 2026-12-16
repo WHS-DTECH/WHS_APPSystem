@@ -1,0 +1,87 @@
+<%- include('../partials/header') %>
+
+<section class="page-title">
+  <p class="eyebrow">Core Administration &middot; App lifecycle step 3</p>
+  <h1>Hosted App Review</h1>
+  <p>Review an existing hosted app before moving it from In Development to Modules.</p>
+  <p><a href="/admin">Administration</a></p>
+</section>
+
+<% if (notice) { %><section class="panel" role="status"><%= notice %></section><% } %>
+<section class="panel">
+  <h2>Before you begin</h2>
+  <p>The automatic checks confirm the registration, role-mapping status, module destination and separate database settings. They do not prove that privacy, backups or recovery work. An administrator must perform and record each check below.</p>
+  <p>Release changes navigation only: existing authorised users may see the Modules link. It does not grant or revoke access, deploy code, stop services, move data or merge databases. Returning to In Development also changes navigation only; use access controls or operational recovery separately if needed.</p>
+  <% if (!candidates.length) { %><p>No transitioned hosted apps are available for review.</p><% } %>
+  <% candidates.forEach((app) => { const module = app.modules.length === 1 ? app.modules[0] : null; %>
+    <article class="panel">
+      <h2><%= app.name %></h2>
+      <p><%= app.slug %> &middot; <%= app.hosted_module_released_at ? 'Released' : 'In Development' %></p>
+      <p><a href="/hubs/<%= encodeURIComponent(app.hub_key) %>/roles">Review app role mappings and assignments</a> &middot; <a href="/admin/users">Review user roles</a> &middot; <a href="/admin/modules">Review module registration</a></p>
+      <% if (app.hosted_module_released_at && module) { %>
+        <form method="post" action="/admin/hosted-app-release">
+          <input type="hidden" name="csrf" value="<%= csrf %>">
+          <input type="hidden" name="slug" value="<%= app.slug %>">
+          <input type="hidden" name="moduleKey" value="<%= module.module_key %>">
+          <input type="hidden" name="action" value="rollback">
+          <label><input type="checkbox" name="confirm" value="yes" required> Return this app to In Development. This does not revoke access or restore data.</label>
+          <button type="submit">Return to In Development</button>
+        </form>
+      <% } else if (app.hosted_module_released_at) { %>
+        <p>Resolve the module registrations before returning this app to In Development.</p>
+      <% } else if (app.problem) { %>
+        <p><strong>Not ready:</strong> <%= app.problem %></p>
+      <% } else { %>
+        <p><strong>Automatic registration checks passed.</strong> Complete the following manual checks. Record a short evidence reference or summary, not student information, credentials, or confidential notes.</p>
+        <form method="post" action="/admin/hosted-app-release">
+          <input type="hidden" name="csrf" value="<%= csrf %>">
+          <input type="hidden" name="slug" value="<%= app.slug %>">
+          <input type="hidden" name="moduleKey" value="<%= module.module_key %>">
+          <input type="hidden" name="action" value="release">
+          <fieldset>
+            <legend>1. Access and privacy</legend>
+            <p>Review authorised people and role mappings; test allowed and denied access and verify sensitive information is only visible to the intended roles.</p>
+            <label>Evidence reference <input name="access" minlength="10" maxlength="500" required></label>
+            <label><input type="checkbox" name="accessConfirmed" value="yes" required> I completed the access and privacy checks.</label>
+          </fieldset>
+          <fieldset>
+            <legend>2. Essential workflows</legend>
+            <p>Test sign-in and the app's essential tasks with appropriate test accounts and data; resolve or explicitly address failures.</p>
+            <label>Evidence reference <input name="workflow" minlength="10" maxlength="500" required></label>
+            <label><input type="checkbox" name="workflowConfirmed" value="yes" required> I completed the workflow checks.</label>
+          </fieldset>
+          <fieldset>
+            <legend>3. Database backup</legend>
+            <p>Verify the app uses its separate database and has a current, recoverable backup; check who can restore it and how.</p>
+            <label>Evidence reference <input name="backup" minlength="10" maxlength="500" required></label>
+            <label><input type="checkbox" name="backupConfirmed" value="yes" required> I verified the backup and recovery arrangements.</label>
+          </fieldset>
+          <fieldset>
+            <legend>4. Rollback and recovery</legend>
+            <p>Document and verify how to return navigation to In Development, restrict access if necessary, and recover the service and its separate data.</p>
+            <label>Evidence reference <input name="rollback" minlength="10" maxlength="500" required></label>
+            <label><input type="checkbox" name="rollbackConfirmed" value="yes" required> I checked the rollback and recovery plan.</label>
+          </fieldset>
+          <label><input type="checkbox" name="confirm" value="yes" required> I approve moving this app to Modules with its existing access and service unchanged.</label>
+          <button type="submit">Approve and move to Modules</button>
+        </form>
+      <% } %>
+    </article>
+  <% }) %>
+</section>
+
+<section class="panel">
+  <h2>Review history</h2>
+  <% if (!history.length) { %><p>No hosted app releases or returns recorded.</p><% } %>
+  <% history.forEach((event) => { %>
+    <article>
+      <h3><%= event.app_name %> &middot; <%= event.action === 'release' ? 'Released to Modules' : 'Returned to In Development' %></h3>
+      <p><%= event.created_at.toISOString() %> &middot; <%= event.actor_name || 'Administrator' %></p>
+      <% if (event.action === 'release') { %>
+        <ul><li>Access and privacy: <%= event.access_review %></li><li>Workflows: <%= event.workflow_review %></li><li>Backup: <%= event.backup_review %></li><li>Rollback: <%= event.rollback_review %></li></ul>
+      <% } %>
+    </article>
+  <% }) %>
+</section>
+
+<%- include('../partials/footer') %>

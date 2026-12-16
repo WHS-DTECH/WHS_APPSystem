@@ -552,7 +552,7 @@ test('Launchpad migration preserves destinations and assignment checks work in P
     await client.query(`SET search_path TO "${schema}",public`);
     await client.query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '001_init.sql'), 'utf8'));
     await client.query(fs.readFileSync(path.join(__dirname, '..', 'migrations', '002_roles_and_module_assignments.sql'), 'utf8'));
-    await client.query(`CREATE TABLE student_apps(slug text,hub_key text);
+    await client.query(`CREATE TABLE student_apps(slug text,hub_key text,moved_to_development_at timestamptz,hosted_module_released_at timestamptz);
       CREATE TABLE hub_roles(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),hub_key text,role_key text);
       CREATE TABLE user_hub_roles(user_id uuid,hub_role_id uuid,area_key text);
       CREATE TABLE hub_permissions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),hub_key text,permission_key text);
