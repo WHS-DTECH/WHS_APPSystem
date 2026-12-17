@@ -103,13 +103,14 @@ def enforce_hosted_role_control():
         return None
     current_role()
     test_id = getattr(g, "whs_test_id", "")
-    if request.method == "POST" and request.path in {"/students/edit", "/students/delete", "/students/sessions/type"}:
+    write_paths = {"/students/edit", "/students/delete", "/students/sessions/type", "/students/sessions/details"}
+    if request.method == "POST" and request.path in write_paths:
         if request.form.get("_whs_test_view", "") != test_id:
             abort(409, description="The Guidance view changed. Reload the page before saving.")
     if test_id:
         if request.path in {"/students/sync-spreadsheets", "/admin/sync-spreadsheets"}:
             abort(403, description="Spreadsheet access is unavailable in the test view.")
-        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in {"/students/edit", "/students/delete", "/students/sessions/type"}:
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in write_paths:
             abort(403, description="This action is unavailable in the test view.")
     if request.path in {"/user-roles", "/account/restore-admin"}:
         return redirect(app.config["WHS_ROLE_MANAGEMENT_URL"], code=303)
@@ -535,7 +536,8 @@ def student_sessions():
 
 
 @app.post("/students/sessions/type")
-def update_session_type():
+@app.post("/students/sessions/details")
+def update_session_details():
     if not login_required():
         return redirect(url_for("index"))
     if current_role() != "Counsellor":
@@ -547,9 +549,14 @@ def update_session_type():
 
     student_id = (request.form.get("student_id") or "").strip()
     session_time = (request.form.get("session_time") or "").strip()
-    session_type = (request.form.get("session_type") or "").strip()
-    if not student_id or not session_time or not session_type or len(session_type) > 100:
-        abort(400, description="A session and a session type of up to 100 characters are required.")
+    if request.path.endswith("/type"):
+        field = "session_type"
+        value = (request.form.get("session_type") or "").strip()
+    else:
+        field = request.form.get("field", "")
+        value = (request.form.get("value") or "").strip()
+    if not student_id or not session_time or field not in {"session_type", "classification", "referral_type"} or len(value) > 100:
+        abort(400, description="A session and a valid detail of up to 100 characters are required.")
     student = find_student_by_id(student_id)
     if not student:
         abort(404, description="Student not found.")
@@ -558,7 +565,7 @@ def update_session_type():
     details = student.get("session_details", {})
     if not isinstance(details, dict) or not isinstance(details.get(session_time, {}), dict):
         abort(409, description="Session details are invalid and could not be updated.")
-    details[session_time] = {**details.get(session_time, {}), "session_type": session_type}
+    details[session_time] = {**details.get(session_time, {}), field: value}
     student["session_details"] = details
     backend.upsert_student(student_id, student)
     return redirect(url_for("student_sessions", student_id=student_id))

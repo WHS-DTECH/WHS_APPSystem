@@ -668,12 +668,6 @@ SESSIONS_TEMPLATE = """
         color: var(--muted);
         font-size: 12px;
       }
-      .value-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: center;
-        gap: 10px;
-      }
       .value {
         min-height: 34px;
         border: 1px solid var(--line);
@@ -682,13 +676,7 @@ SESSIONS_TEMPLATE = """
         padding: 7px 10px;
         font-size: 14px;
       }
-      .select-action {
-        color: var(--blue);
-        text-decoration: none;
-        font-weight: 700;
-        font-size: 13px;
-      }
-      .session-type-form input {
+      .session-detail-form input {
         width: 100%;
         border: 1px solid var(--line);
         border-radius: 6px;
@@ -696,7 +684,7 @@ SESSIONS_TEMPLATE = """
         padding: 7px 10px;
         font: inherit;
       }
-      .session-type-form button {
+      .session-detail-form button {
         margin-top: 6px;
         border: 0;
         border-radius: 6px;
@@ -743,9 +731,7 @@ SESSIONS_TEMPLATE = """
         .color-link { font-size: 14px; }
         .session-grid { grid-template-columns: 1fr; }
         .field label { font-size: 14px; }
-        .value-row { grid-template-columns: 1fr auto; }
         .value, .notes { font-size: 18px; }
-        .select-action { font-size: 14px; }
       }
     </style>
   </head>
@@ -778,7 +764,7 @@ SESSIONS_TEMPLATE = """
         <div class="line"></div>
 
         {% if sessions %}
-          <p>Session types are linked to session times. If a time changes, set the type again.</p>
+          <p>Session details are linked to session times. If a time changes, set the details again.</p>
           {% for row in sessions %}
           <section class="card">
             <div class="card-head">
@@ -790,40 +776,34 @@ SESSIONS_TEMPLATE = """
             </div>
             <div class="card-divider"></div>
             <div class="session-grid">
+              {% for label, field, value, from_profile in [
+                ('Session Type', 'session_type', row.session_type, row.session_type_from_profile),
+                ('Classification', 'classification', row.classification, row.classification_from_profile),
+                ('Referral Type', 'referral_type', row.referral_type, row.referral_type_from_profile)
+              ] %}
               <div class="field">
-                <label>Session Type</label>
+                <label>{{ label }}</label>
+                {% if from_profile %}<small>Default from student profile</small>{% endif %}
                 {% if can_edit and row.iso and row.unique_time %}
-                <form method="post" action="/students/sessions/type" class="session-type-form">
+                <form method="post" action="/students/sessions/details" class="session-detail-form">
                   <input type="hidden" name="csrf" value="{{ csrf_token }}">
                   <input type="hidden" name="student_id" value="{{ student.get('student_id', '') }}">
                   <input type="hidden" name="session_time" value="{{ row.iso }}">
-                  <label>Change session type
-                    <input name="session_type" value="{{ row.session_type }}" maxlength="100" required>
+                  <input type="hidden" name="field" value="{{ field }}">
+                  <label>Change {{ label|lower }}
+                    <input name="value" value="{{ value }}" maxlength="100">
                   </label>
-                  <button type="submit">Save session type</button>
+                  <button type="submit">Save {{ label|lower }}</button>
                 </form>
                 {% else %}
-                <div class="value">{{ row.session_type or 'Not recorded' }}</div>
-                {% if can_edit and row.iso %}
-                <p>Session type cannot be changed until duplicate session times are corrected.</p>
-                {% endif %}
+                <div class="value">{{ value or 'Not recorded' }}</div>
                 {% endif %}
               </div>
-              <div class="field">
-                <label>Classification</label>
-                <div class="value-row">
-                  <div class="value">{{ row.classification }}</div>
-                  <a class="select-action" href="#">Select ▾</a>
-                </div>
-              </div>
-              <div class="field">
-                <label>Referral Type</label>
-                <div class="value-row">
-                  <div class="value">{{ row.referral_type }}</div>
-                  <a class="select-action" href="#">Select ▾</a>
-                </div>
-              </div>
+              {% endfor %}
             </div>
+            {% if can_edit and row.iso and not row.unique_time %}
+            <p>Session details cannot be changed until duplicate session times are corrected.</p>
+            {% endif %}
             <div class="field" style="margin-top:10px;">
               <label>Session Notes</label>
               <div class="notes">{{ row.notes }}</div>
@@ -886,13 +866,13 @@ def render_sessions_page(student, can_edit=False, query="", mode="date", global_
             "iso": session_value,
             "display_date": _format_session_card_date(session_value),
             "display_time": display_time,
-            "session_type": session_detail.get("session_type", student.get("session_type", "")),
             "unique_time": raw_sessions.count(session_value) == 1,
-            "classification": student.get("classification", "intro meet") or "intro meet",
-            "referral_type": student.get("referral_type", "") or "",
             "year_level": student.get("year_level", "") or student.get("current_year_level", ""),
             "notes": _session_notes_for_date(student.get("notes", ""), session_value),
         }
+        for field in ("session_type", "classification", "referral_type"):
+            row[field] = session_detail.get(field, student.get(field, "")) or ""
+            row[f"{field}_from_profile"] = field not in session_detail and bool(student.get(field))
         rows.append(row)
 
     if create_blank_card and not rows:
@@ -904,6 +884,9 @@ def render_sessions_page(student, can_edit=False, query="", mode="date", global_
                 "session_type": "",
                 "classification": "",
                 "referral_type": "",
+                "session_type_from_profile": False,
+                "classification_from_profile": False,
+                "referral_type_from_profile": False,
                 "year_level": "",
                 "notes": "",
             }

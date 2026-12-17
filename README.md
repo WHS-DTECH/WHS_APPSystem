@@ -1343,9 +1343,10 @@ enter dummy data only, because it may disappear on redeployment. Spreadsheet
 uploads and sync are disabled in this view. Switching back restores the normal
 masked ADMIN view, and stale forms cannot save across the view change. This
 preview does not change role assignments or replace testing actual permissions.
-On a student's session page, a Counsellor can enter and save a session type for
-each uniquely timed session. Session types stay with their session times through
-profile edits and spreadsheet sync; if a time changes, set its type again.
+On a student's session page, a Counsellor can enter and save the session type,
+classification and referral type for each uniquely timed session. Session details
+stay with their session times through profile edits and spreadsheet sync; if a
+time changes, set its details again. Existing student-level defaults are labelled.
 
 Guidance's hosted layout sizes its navigation and app shell to the available
 space between the school header and footer. Sidebar actions remain visible;
