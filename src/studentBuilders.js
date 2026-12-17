@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { query } = require('./db');
 const { query: kamarQuery } = require('./legacy/kamar-uploader/db');
+const { transitionView } = require('./studentAppTransitions');
 const {
   createDtechRecords, creditFromEmail, githubOwner, normaliseRepoUrl, parseGithubLinks, SCHOOL_EMAIL
 } = require('./dtechRecords');
@@ -116,7 +117,7 @@ function createStudentBuildersRouter({ dbQuery = query, dtech = createDtechRecor
 
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    if (!req.user?.roles?.includes('ADMIN')) {
+    if (!req.user?.roles?.includes('ADMIN') || req.user.is_active === false) {
       return res.status(403).render('error', { title: 'Access denied', message: 'Only administrators can manage student builders.' });
     }
     if (!req.session.studentBuildersCsrf) req.session.studentBuildersCsrf = crypto.randomBytes(32).toString('hex');
@@ -185,11 +186,12 @@ function createStudentBuildersRouter({ dbQuery = query, dtech = createDtechRecor
     const all = await dtech.allGithubLinks();
     const { apps, otherProjects } = await hubApps(all, builders, values, email);
     return res.status(status).render('admin/student-builders', {
-      title: 'Student Builders', builders, error, notice, editing, form: values,
+      title: 'Student Apps', builders, error, notice, editing, form: values,
       creditPreview: email ? creditFromEmail(email) : '',
       hub: email ? { ...all, links: all.links.filter((link) => link.email === email) } : null,
       hubApps: apps, hubUnavailable: all.unavailable, hubReason: all.reason || '', otherProjects,
-      linked: editing ? await handovers(editing.id) : []
+      linked: editing ? await handovers(editing.id) : [],
+      transition: await transitionView(req, dbQuery)
     });
   }
 

@@ -32,6 +32,8 @@ const directoryQuery = async (sql, params) => {
 };
 
 async function dbQuery(sql, params = []) {
+  if (sql.includes('FROM student_apps ORDER BY') || sql.includes('FROM module_builder_projects p') ||
+      sql.includes('FROM module_builder_operations') || sql.includes('FROM student_app_transitions ORDER BY')) return { rows: [] };
   if (sql.startsWith('DELETE FROM student_builders')) { rows.delete(params[0]); return { rows: [] }; }
   if (sql.includes('FROM student_builders ORDER BY')) return { rows: [...rows.values()] };
   if (sql.includes('FROM student_builders WHERE id')) return { rows: rows.has(params[0]) ? [rows.get(params[0])] : [] };
@@ -114,6 +116,16 @@ test('the form asks for a school email, not a student ID or personal email', asy
   assert.match(html, /name="schoolEmail"/);
   assert.match(html, /name="githubUrls"/);
   assert.doesNotMatch(html, /kamarStudentId|contactEmail|creditName|githubUsername/);
+});
+
+test('Student Apps combines the builder form and transition checklist with separate CSRF tokens', async () => {
+  const html = await (await fetch(base)).text();
+  assert.match(html, /<h1>Student Apps<\/h1>/);
+  assert.match(html, /Add a student builder/);
+  assert.match(html, /Student App Transition/);
+  assert.match(html, /Transition history/);
+  const builderCsrf = html.match(/action="\/admin\/student-builders" method="post"[^>]*>[\s\S]*?name="csrf" value="([^"]+)"/);
+  assert.ok(builderCsrf);
 });
 
 test('an existing builder can be selected to edit their record instead of creating a duplicate', async () => {

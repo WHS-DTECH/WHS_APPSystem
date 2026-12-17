@@ -7,6 +7,7 @@ const express = require('express');
 const session = require('express-session');
 const { Pool } = require('pg');
 const { createStudentAppTransitionsRouter, identifyApps } = require('../src/studentAppTransitions');
+const { createStudentBuildersRouter } = require('../src/studentBuilders');
 const { createHandoverRouter } = require('../src/studentHandovers');
 const { developmentProjects } = require('../src/developmentProjects');
 
@@ -40,6 +41,9 @@ async function serve(options) {
     next();
   });
   app.use('/student-apps/transitions', createStudentAppTransitionsRouter(options));
+  app.use('/admin/student-builders', createStudentBuildersRouter({ dbQuery: options.dbQuery,
+    dtech: { allGithubLinks: async () => ({ links: [], unavailable: false }) },
+    directoryQuery: async () => ({ rows: [] }) }));
   app.use('/student-apps/handovers', createHandoverRouter({ ...options, providers: {
     configuration: () => ({ owner: 'WHS-DTECH', githubConfigured: true, renderConfigured: false }),
     repositories: async () => [{ fullName: 'WHS-DTECH/Student-App', archived: false }]
@@ -217,6 +221,23 @@ test('the handover page checklist submits its own valid CSRF token and returns w
   assert.match(saved, /Transition history/);
   assert.doesNotMatch(saved, /The legacy app is now listed/);
   assert.equal(state.history.length, 2);
+});
+
+test('combined Student Apps page transitions with its own CSRF token and returns to the checklist', async () => {
+  const url = server.base.replace('/student-apps/transitions', '/admin/student-builders');
+  const page = await fetch(url);
+  const html = await page.text();
+  assert.equal(page.status, 200, html);
+  assert.match(html, /Add a student builder/);
+  const embedded = html.match(/<form action="\/student-apps\/transitions"[\s\S]*?<\/form>/)[0];
+  const form = { cookie: page.headers.get('set-cookie').split(';')[0], csrf: embedded.match(/name="csrf" value="([^"]+)"/)[1] };
+  assert.notEqual(form.csrf, html.match(/name="csrf" value="([^"]+)"/)[1]);
+  const moved = await server.post(form, choice('guidance-counsellor-app'), { returnTo: '/admin/student-builders' });
+  assert.equal(moved.status, 303);
+  assert.equal(moved.headers.get('location'), '/admin/student-builders#student-app-transition');
+  const saved = await (await fetch(url, { headers: { cookie: form.cookie } })).text();
+  assert.match(saved, /Moved out of Student Apps and into In Development: Guidance Counsellor App/);
+  assert.equal(state.history.length, 1);
 });
 
 test('empty, malformed, duplicate and unconfirmed selections are rejected without changes', async () => {

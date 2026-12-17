@@ -14,15 +14,16 @@ test('admin dashboard groups every existing tool and orders the app lifecycle wi
   const lifecycle = byId('app-lifecycle');
   const steps = DomUtils.findOne(node => node.name === 'ol', lifecycle.children, true);
   const items = steps.children.filter(node => node.name === 'li');
-  assert.equal(items.length, 5);
+  assert.equal(items.length, 3);
   assert.deepEqual(items.map(links), [
-    ['/admin/student-builders'], ['/student-apps/transitions'],
-    ['/module-builder', '/module-builder/new', '/admin/hosted-app-release'], ['/module-builder/production'], ['/admin/project-transition']
+    ['/module-builder/new', '/admin/student-builders'], ['/module-builder'],
+    ['/admin/hosted-app-release', '/module-builder/production', '/admin/project-transition']
   ]);
-  assert.match(DomUtils.textContent(items[3]), /eligible Module Builder projects only/);
-  assert.match(DomUtils.textContent(items[3]), /development web service is suspended; databases stay separate/);
-  assert.match(DomUtils.textContent(items[4]), /optional/);
-  assert.match(DomUtils.textContent(byId('hosted-apps-heading').parent), /Guidance Counsellor App are not listed/);
+  assert.deepEqual(items.map(item => DomUtils.textContent(DomUtils.findOne(node => node.name === 'h3', item.children)).trim()),
+    ['1 Make', '2 Process', '3 Release & Transition']);
+  assert.match(DomUtils.textContent(items[2]), /development web service is suspended; databases stay separate/);
+  assert.match(DomUtils.textContent(items[2]), /optional/);
+  assert.equal(byId('hosted-apps-heading'), null);
   assert.deepEqual(links(byId('people-access')), [
     '/admin/users', '/admin/teachers', '/admin/roles', '/admin/firebase-users', '/admin/google-login'
   ]);
@@ -35,8 +36,8 @@ test('admin dashboard groups every existing tool and orders the app lifecycle wi
     '/admin/maintenance-notifications', '/admin/helpdesk'
   ]);
   const tools = links(document).filter(href => !href.startsWith('#'));
-  assert.equal(tools.length, 25);
-  assert.equal(new Set(tools).size, 25);
+  assert.equal(tools.length, 24);
+  assert.equal(new Set(tools).size, 24);
   assert.ok(tools.includes('/admin/modules'));
   assert.ok(tools.includes('/admin/launchpad'));
   for (const id of ['app-lifecycle', 'people-access', 'school-data', 'system-support']) {
