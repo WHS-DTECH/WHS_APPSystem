@@ -415,15 +415,17 @@ continue to apply inside each app.
 Global ADMIN retains direct Core administration access even if the Core card is
 inactive, so administrators can restore registry configuration.
 
-Every assigned app gets a default card. **Administrator Dashboard > Launchpad
+Every assigned app gets a default card except ClassSystem and Module Builder,
+which are Core Administration functions rather than Launchpad apps. Their
+existing access and navigation are unchanged. **Administrator Dashboard > Launchpad
 Management** binds optional custom names, descriptions, icons, visibility and
 order to a registered module. One custom card is allowed per module. Hiding a
 card is presentation only: remove the assignment or deactivate the module to
 revoke access. Custom links that cannot be mapped during migration are preserved
 as drafts for administrator review.
 
-Launchpad groups authorised cards using the sidebar's Modules, Core Administration
-features, Projects, In Development, Hubs and Student Apps categories. Within each
+Launchpad groups authorised cards using the sidebar's Modules, Projects, In
+Development, Hubs and Student Apps categories. Within each
 group, Launchpad Management's configured order applies, with names used to break
 ties. Category links jump to each group. Search filters the displayed names and
 descriptions in the browser; it does not change access or send the search to a
