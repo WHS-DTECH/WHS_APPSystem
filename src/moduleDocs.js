@@ -89,7 +89,7 @@ const moduleDocs = {
     env: []
   },
   'dtech-hub': {
-    summary: 'Original DTECH-HUB pages, activities, practical licences, learning pathways, uploads and integrations; shared Google sessions and Core Administration roles.',
+    summary: 'ClassSystem: the existing embedded DTECH-HUB pages, activities, practical licences, learning pathways, uploads and integrations; shared Google sessions and Core Administration roles.',
     legacyDatabase: {
       used: true,
       how: 'Live connection to the existing DTECH-DB: existing and new DTECH application data stay there. TeacherFiles are restored from the private WHS-TECHArchive repository; new lesson resource uploads are stored in DTECH-DB and restored into a disposable working cache after redeployment. The private CSV is never served as a web asset. No persistent Render disk is needed. Database backups are separate from GitHub.'

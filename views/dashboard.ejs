@@ -88,7 +88,6 @@
       <div class="admin-card-grid admin-hub-grid">
         <% [
           { key: 'technology-hub', adminPath: '/hubs/technology-hub/roles', label: 'HUB Dashboard', note: 'DTECH, Food, Textiles, and Woodwork access.' },
-          { key: 'dtech-hub', adminPath: '/hubs/dtech-hub/roles', label: 'DTECH Hub', note: 'Original DTECH activities, teaching tools, and learning pathways.' },
           { key: 'sewing-hub', adminPath: '/hubs/sewing-hub/roles', label: 'Sewing Hub', note: 'Sewing activities, access, and future suggestions.' },
           { key: 'workshop', adminPath: '/hubs/workshop/roles', label: 'Workshop', note: 'Original Workshop Woodwork and Furniture activity homepage.' },
           { key: 'food-room', adminPath: '/hubs/food-room/roles', label: 'Food Room Hub', note: 'Original Food Room recipes, ingredients, and practical learning.' },
@@ -118,6 +117,16 @@
         <span>Supporting services that keep the hubs running</span>
       </header>
       <div class="admin-card-grid admin-service-grid">
+        <% if (moduleByKey['dtech-hub']) { %>
+          <article class="admin-card">
+            <strong>ClassSystem</strong>
+            <span>Existing class activities, teaching tools and learning pathways.</span>
+            <div class="admin-card-actions">
+              <a href="<%= moduleByKey['dtech-hub'].path %>">Open ClassSystem</a>
+              <a href="/hubs/dtech-hub/roles">Manage access</a>
+            </div>
+          </article>
+        <% } %>
         <% const serviceModules = [moduleByKey['kamar-uploader']].filter(Boolean); %>
         <% serviceModules.forEach((module) => { %>
           <a class="admin-card" href="<%= module.path %>">
