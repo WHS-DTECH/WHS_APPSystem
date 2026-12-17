@@ -321,6 +321,10 @@ class StudentBackend:
     def delete_student(self, student_id):
         self._execute("DELETE FROM students WHERE student_id = ?", (student_id,))
 
+    def get_student(self, student_id):
+        row = self._execute("SELECT encrypted_data FROM students WHERE student_id = ?", (student_id,), fetch="one")
+        return self._decrypt(row[0]) if row else None
+
     def get_all_students_list(self):
         students = []
         try:

@@ -688,6 +688,23 @@ SESSIONS_TEMPLATE = """
         font-weight: 700;
         font-size: 13px;
       }
+      .session-type-form input {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #f9fbff;
+        padding: 7px 10px;
+        font: inherit;
+      }
+      .session-type-form button {
+        margin-top: 6px;
+        border: 0;
+        border-radius: 6px;
+        background: var(--blue);
+        color: #fff;
+        padding: 7px 10px;
+        cursor: pointer;
+      }
       .notes {
         margin-top: 10px;
         border: 1px solid var(--line);
@@ -761,6 +778,7 @@ SESSIONS_TEMPLATE = """
         <div class="line"></div>
 
         {% if sessions %}
+          <p>Session types are linked to session times. If a time changes, set the type again.</p>
           {% for row in sessions %}
           <section class="card">
             <div class="card-head">
@@ -774,10 +792,22 @@ SESSIONS_TEMPLATE = """
             <div class="session-grid">
               <div class="field">
                 <label>Session Type</label>
-                <div class="value-row">
-                  <div class="value">{{ row.session_type }}</div>
-                  <a class="select-action" href="#">Select ▾</a>
-                </div>
+                {% if can_edit and row.iso and row.unique_time %}
+                <form method="post" action="/students/sessions/type" class="session-type-form">
+                  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+                  <input type="hidden" name="student_id" value="{{ student.get('student_id', '') }}">
+                  <input type="hidden" name="session_time" value="{{ row.iso }}">
+                  <label>Change session type
+                    <input name="session_type" value="{{ row.session_type }}" maxlength="100" required>
+                  </label>
+                  <button type="submit">Save session type</button>
+                </form>
+                {% else %}
+                <div class="value">{{ row.session_type or 'Not recorded' }}</div>
+                {% if can_edit and row.iso %}
+                <p>Session type cannot be changed until duplicate session times are corrected.</p>
+                {% endif %}
+                {% endif %}
               </div>
               <div class="field">
                 <label>Classification</label>
@@ -841,16 +871,23 @@ def _session_notes_for_date(student_notes, iso_session):
     return "\n".join(lines[:2])
 
 
-def render_sessions_page(student, can_edit=False, query="", mode="date", global_navbar="", create_blank_card=False):
+def render_sessions_page(student, can_edit=False, query="", mode="date", global_navbar="", create_blank_card=False, csrf_token=""):
     raw_sessions = sorted(student.get("sessions", []), reverse=True)
+    details = student.get("session_details", {})
+    if not isinstance(details, dict):
+        raise ValueError("Invalid session details")
     rows = []
     for session_value in raw_sessions:
+        session_detail = details.get(session_value, {})
+        if not isinstance(session_detail, dict):
+            raise ValueError("Invalid session detail")
         display_time = format_session_time(session_value)
         row = {
             "iso": session_value,
             "display_date": _format_session_card_date(session_value),
             "display_time": display_time,
-            "session_type": student.get("session_type", "Face-to-Face") or "Face-to-Face",
+            "session_type": session_detail.get("session_type", student.get("session_type", "")),
+            "unique_time": raw_sessions.count(session_value) == 1,
             "classification": student.get("classification", "intro meet") or "intro meet",
             "referral_type": student.get("referral_type", "") or "",
             "year_level": student.get("year_level", "") or student.get("current_year_level", ""),
@@ -891,4 +928,5 @@ def render_sessions_page(student, can_edit=False, query="", mode="date", global_
         query=query,
         mode=mode,
         global_navbar=global_navbar,
+        csrf_token=csrf_token,
     )

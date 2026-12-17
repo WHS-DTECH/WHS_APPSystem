@@ -202,6 +202,9 @@ def sync_spreadsheet_folder(folder_path, backend):
             continue
 
         try:
+            existing = backend.get_student(parsed["student_id"])
+            if existing and "session_details" in existing:
+                parsed["session_details"] = existing["session_details"]
             backend.upsert_student(parsed["student_id"], parsed)
         except Exception as exc:
             skipped += 1
