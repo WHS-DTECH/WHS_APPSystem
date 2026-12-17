@@ -74,7 +74,7 @@ configuration-presence checks help locate the relevant service. Only Core's
 database connection is tested: configured module databases, OAuth callbacks and
 started hosted apps are not proof of live health or successful token renewal.
 **The operational DTECH-HUB is external.** Core's legacy `/dtech-hub/` integration
-is named **ClassSystem** and listed as a Core Administration feature. Its
+is named **ClassSystem** and available from the Core Administration dashboard. Its
 existing address, database, access and catalogue integrations remain unchanged;
 it and its catalogue MCP must not be mistaken for the external operational service.
 

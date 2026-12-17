@@ -302,7 +302,7 @@ test('released embedded projects appear once under Modules, not Student Apps', a
   assert.equal(entries.filter(entry => entry.href === '/launchpad/apps/whs-learning-area-manager').length, 1);
 });
 
-test('ClassSystem and Class Training retain access in their navigation groups', async () => {
+test('ClassSystem remains on the dashboard while Class Training stays in navigation', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'global-nav.js'), 'utf8');
   const start = source.indexOf('var modules = data.modules || [];');
   const end = source.indexOf("nav.appendChild(el('div', { 'class': 'gn-spacer' }));", start);
@@ -320,10 +320,7 @@ test('ClassSystem and Class Training retain access in their navigation groups', 
     (nav, text, href) => entries.push({ text, href }));
   const technology = entries.findIndex((entry) => entry.href === '/technology-hub/');
   assert.equal(entries[technology].text, 'HUB Dashboard');
-  const classSystem = entries.findIndex((entry) => entry.href === '/dtech-hub/');
-  const features = entries.findIndex((entry) => entry.text === 'Core Administration features');
-  assert.equal(entries[classSystem].text, 'ClassSystem');
-  assert.ok(features !== -1 && features < classSystem && classSystem < technology);
+  assert.equal(entries.some(entry => entry.text === 'Core Administration features'), false);
   const hubs = entries.findIndex((entry) => entry.text === 'Hubs');
   const studentApps = entries.findIndex((entry) => entry.text === 'Student Apps');
   const capsules = entries.findIndex((entry) => entry.text === 'CAPSULES');
@@ -333,7 +330,7 @@ test('ClassSystem and Class Training retain access in their navigation groups', 
   assert.equal(entries.filter((entry) => entry.href === '/dtech-hub/class-training/').length, 1);
   assert.equal(entries.find((entry) => entry.href === '/student-apps').text, 'APPs Dashboard');
   assert.ok(technology > hubs && technology < studentApps);
-  assert.equal(entries.filter((entry) => entry.href === '/dtech-hub/').length, 1);
+  assert.equal(entries.filter((entry) => entry.href === '/dtech-hub/').length, 0);
   assert.ok(entries.findIndex((entry) => entry.href === '/student-apps/guidance-counsellor-app') > studentApps);
 
   const html = await require('ejs').renderFile(path.join(__dirname, '..', 'views', 'dashboard.ejs'), {
@@ -349,7 +346,7 @@ test('ClassSystem and Class Training retain access in their navigation groups', 
   assert.match(html, /href="\/hubs\/dtech-hub\/roles"/);
 });
 
-test('all shared menus show ClassSystem only to users with the existing module', () => {
+test('shared menus omit Admin and ClassSystem but retain Core and Capsules', () => {
   for (const file of [
     ['public', 'global-nav.js'],
     ['src', 'legacy', 'teacher-planner', 'public', 'global-nav.js'],
@@ -357,16 +354,23 @@ test('all shared menus show ClassSystem only to users with the existing module',
     ['src', 'legacy', 'learning-area-manager', 'public', 'global-nav.js']
   ]) {
     const source = fs.readFileSync(path.join(__dirname, '..', ...file), 'utf8');
-    const start = source.indexOf('var modules = data.modules || [];');
-    const end = source.indexOf("nav.appendChild(el('div', { 'class': 'gn-spacer' }));", start);
-    const render = new Function('data', 'nav', 'el', 'link', source.slice(start, end));
+    const start = source.indexOf('  function render(nav, data) {');
+    const end = source.indexOf('  var moduleShell = ', start);
+    assert.ok(start !== -1 && end > start);
+    const el = (tag, attrs, text) => ({ text, appendChild(child) { return child; } });
+    const render = new Function('el', 'link', source.slice(start, end) + '\nreturn render;')(
+      el, (nav, text, href) => nav.appendChild({ text, href }));
     for (const hasAccess of [false, true]) {
       const entries = [];
-      const modules = hasAccess ? [{ name: 'ClassSystem', path: '/dtech-hub/', launchPath: '/launchpad/apps/dtech-hub' }] : [];
-      render({ modules }, { appendChild(node) { entries.push(node); } },
-        (tag, attrs, text) => ({ text }), (nav, text, href) => entries.push({ text, href }));
-      assert.equal(entries.filter(entry => entry.text === 'ClassSystem' && entry.href === '/launchpad/apps/dtech-hub').length, hasAccess ? 1 : 0);
-      assert.equal(entries.some(entry => entry.text === 'Core Administration features'), hasAccess);
+      const modules = [{ name: 'Core Administration', path: '/admin', launchPath: '/launchpad/apps/core' }];
+      if (hasAccess) modules.push({ name: 'ClassSystem', path: '/dtech-hub/', launchPath: '/launchpad/apps/dtech-hub', productionIntegration: true });
+      render({ appendChild(node) { entries.push(node); return node; } }, { signedIn: true, isAdmin: true, modules });
+      assert.equal(entries.some(entry => entry.href === '/admin'), false);
+      assert.equal(entries.some(entry => entry.href === '/launchpad/apps/dtech-hub'), false);
+      assert.equal(entries.some(entry => entry.text === 'Core Administration features'), false);
+      assert.equal(entries.some(entry => entry.href === '/launchpad/apps/core'), true);
+      assert.equal(entries.some(entry => entry.href === '/admin/helpdesk'), true);
+      assert.equal(entries.some(entry => entry.href === '/dtech-hub/class-training/'), hasAccess);
     }
   }
 });
