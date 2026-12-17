@@ -149,12 +149,15 @@ class GlobalRoleTests(unittest.TestCase):
 
     def test_session_type_is_saved_per_session_and_survives_profile_edits_and_sync(self):
         self.student["sessions"] = ["2026-12-17 10:00", "2026-12-18 10:00"]
+        self.student["referral_type"] = "School"
         guidance.backend.upsert_student(self.student["student_id"], self.student)
         headers = self.headers("Counsellor")
         page = self.client.get("/students/sessions?student_id=PRIVATE-TEST", headers=headers)
         html = page.get_data(as_text=True)
         self.assertIn("10:00 17.12.2026 - Session Record", html)
         self.assertIn("10:00 18.12.2026 - Session Record", html)
+        self.assertNotIn("intro meet", html)
+        self.assertIn("Default from student profile", html)
         token = re.search(r'name="csrf" value="([^"]+)"', html).group(1)
         form = {
             "csrf": token, "student_id": "PRIVATE-TEST", "session_time": "2026-12-17 10:00",
@@ -162,14 +165,41 @@ class GlobalRoleTests(unittest.TestCase):
         }
         response = self.client.post("/students/sessions/type", headers=headers, data=form)
         self.assertEqual(response.status_code, 302)
+        details_form = {
+            "csrf": token, "student_id": "PRIVATE-TEST", "session_time": "2026-12-17 10:00",
+        }
+        for field, value in [("classification", "Follow-up"), ("referral_type", "Self")]:
+            response = self.client.post("/students/sessions/details", headers=headers, data={
+                **details_form, "field": field, "value": value,
+            })
+            self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.post("/students/sessions/details", headers=headers, data={
+            **details_form, "field": "notes", "value": "Not permitted",
+        }).status_code, 400)
         student = guidance.find_student_by_id("PRIVATE-TEST")
         self.assertEqual(student["session_details"]["2026-12-17 10:00"]["session_type"], "Phone")
+        self.assertEqual(student["session_details"]["2026-12-17 10:00"]["classification"], "Follow-up")
+        self.assertEqual(student["session_details"]["2026-12-17 10:00"]["referral_type"], "Self")
         self.assertNotIn("2026-12-18 10:00", student["session_details"])
+        filtered = self.client.get("/students/sessions?student_id=PRIVATE-TEST&mode=referral&q=Self", headers=headers).get_data(as_text=True)
+        self.assertIn("10:00 17.12.2026 - Session Record", filtered)
+        self.assertNotIn("10:00 18.12.2026 - Session Record", filtered)
+        cleared = self.client.post("/students/sessions/details", headers=headers, data={
+            **details_form, "field": "referral_type", "value": "",
+        })
+        self.assertEqual(cleared.status_code, 302)
+        self.assertEqual(guidance.find_student_by_id("PRIVATE-TEST")["session_details"]["2026-12-17 10:00"]["referral_type"], "")
+        self.client.post("/students/sessions/details", headers=headers, data={
+            **details_form, "field": "referral_type", "value": "Self",
+        })
         masked, _, _ = guidance.students_for_role("ADMIN")
         self.assertNotIn("session_details", next(s for s in masked if s["student_id"] == "PRIVATE-TEST"))
         self.assertIn("Phone", self.client.get("/students/sessions?student_id=PRIVATE-TEST", headers=headers).get_data(as_text=True))
         for role in ["ADMIN", "AppBuilder"]:
             self.assertEqual(self.client.post("/students/sessions/type", headers=self.headers(role), data=form).status_code, 403)
+            self.assertEqual(self.client.post("/students/sessions/details", headers=self.headers(role), data={
+                **details_form, "field": "classification", "value": "Denied",
+            }).status_code, 403)
         self.client.post("/students/edit", headers=headers, data={
             "student_id": "PRIVATE-TEST", "full_name": "Private Test Name",
             "sessions_list": "10:00 17.12.2026, 10:00 18.12.2026",
@@ -208,6 +238,15 @@ class GlobalRoleTests(unittest.TestCase):
             })
             self.assertEqual(self.client.post("/students/sessions/type", headers=headers, data=form).status_code, 302)
             self.assertIn('value="Phone"', self.client.get(
+                "/students/sessions?student_id=TEST-TYPE", headers=headers
+            ).get_data(as_text=True))
+            details_form = {
+                "_whs_test_view": "c" * 64, "csrf": token, "student_id": "TEST-TYPE",
+                "session_time": "2026-12-17 10:00", "field": "classification", "value": "Follow-up",
+            }
+            self.assertEqual(self.client.post("/students/sessions/details", headers=headers, data=details_form).status_code, 302)
+            self.assertEqual(self.client.post("/students/sessions/details", headers=self.headers("ADMIN"), data=details_form).status_code, 409)
+            self.assertIn('value="Follow-up"', self.client.get(
                 "/students/sessions?student_id=TEST-TYPE", headers=headers
             ).get_data(as_text=True))
             self.assertIsNone(guidance.find_student_by_id("TEST-TYPE"))
