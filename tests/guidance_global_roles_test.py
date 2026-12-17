@@ -282,7 +282,7 @@ class GlobalRoleTests(unittest.TestCase):
     def test_hosted_pages_omit_legacy_toolbar_and_keep_sidebar(self):
         for role in ["ADMIN", "AppBuilder", "Counsellor"]:
             for route in ["/dashboard", "/students", "/students/sessions/new", "/infrastructure"]:
-                response = self.client.get(route, headers=self.headers(role))
+                response = self.client.get(route, headers=self.headers(role), follow_redirects=True)
                 self.assertEqual(response.status_code, 200)
                 html = response.get_data(as_text=True)
                 self.assertNotIn(">Home</a>", html)
@@ -306,7 +306,7 @@ class GlobalRoleTests(unittest.TestCase):
 
     def test_hosted_pages_load_viewport_layout_and_static_css(self):
         for route in ["/dashboard", "/students", "/students/sessions/new"]:
-            html = self.client.get(route, headers=self.headers("ADMIN")).get_data(as_text=True)
+            html = self.client.get(route, headers=self.headers("ADMIN"), follow_redirects=True).get_data(as_text=True)
             self.assertIn('href="/apps/guidance-counsellor-app/static/hosted-layout.css"', html)
         response = self.client.get("/static/hosted-layout.css", headers=self.headers("ADMIN"))
         self.assertEqual(response.status_code, 200)
@@ -343,6 +343,16 @@ class GlobalRoleTests(unittest.TestCase):
                 response = self.client.get(route + "?student_id=PRIVATE-TEST", headers=self.headers(role))
                 self.assertEqual(response.status_code, 200 if visible else 302)
                 self.assertEqual(self.student["full_name"] in response.get_data(as_text=True), visible)
+
+    def test_new_session_guides_counsellors_to_a_student_profile(self):
+        response = self.client.get("/students/sessions/new", headers=self.headers("Counsellor"), follow_redirects=True)
+        self.assertIn("Select a student, then choose Add Session", response.get_data(as_text=True))
+        profile = self.client.get("/students/profile?student_id=PRIVATE-TEST", headers=self.headers("Counsellor"))
+        self.assertIn("Add Session", profile.get_data(as_text=True))
+        for role in ["ADMIN", "AppBuilder"]:
+            response = self.client.get("/students/sessions/new", headers=self.headers(role), follow_redirects=True)
+            self.assertIn("Only Counsellors can add sessions.", response.get_data(as_text=True))
+            self.assertNotIn(self.student["full_name"], response.get_data(as_text=True))
 
     def test_builders_cannot_create_students_upload_or_sync(self):
         with patch.object(guidance.backend, "upsert_student", side_effect=AssertionError("Live student write")), \
