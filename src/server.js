@@ -394,48 +394,8 @@ app.use('/admin/helpdesk', helpdesk);
 app.use('/admin/student-builders', ensureAuthenticated, createStudentBuildersRouter());
 app.use('/admin/maintenance-notifications', maintenanceNotifications.createMaintenanceRouter());
 
-app.get('/admin/teachers', ensureAuthenticated, ensureRole('ADMIN'), async (req, res, next) => {
-  try {
-    const teachers = (await query(
-      `SELECT users.id, users.display_name, users.email,
-              COALESCE(array_agg(DISTINCT assignments.module_id) FILTER (WHERE assignments.module_id IS NOT NULL), '{}') AS module_ids
-       FROM users
-       INNER JOIN user_roles ON user_roles.user_id = users.id
-       INNER JOIN roles ON roles.id = user_roles.role_id AND roles.name IN ('Teacher', 'Lead Teacher')
-       LEFT JOIN teacher_module_assignments assignments ON assignments.user_id = users.id
-       GROUP BY users.id
-       ORDER BY users.email`
-    )).rows;
-    const modules = (await query('SELECT * FROM modules WHERE is_active = true ORDER BY display_name')).rows;
-
-    res.render('admin/teachers', { modules, teachers, title: 'Assign Teacher Modules' });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post('/admin/teachers/:userId/modules', ensureAuthenticated, ensureRole('ADMIN'), async (req, res, next) => {
-  try {
-    const moduleIds = Array.isArray(req.body.moduleIds)
-      ? req.body.moduleIds
-      : req.body.moduleIds
-        ? [req.body.moduleIds]
-        : [];
-
-    await query('DELETE FROM teacher_module_assignments WHERE user_id = $1', [req.params.userId]);
-
-    for (const moduleId of moduleIds) {
-      await query(
-        'INSERT INTO teacher_module_assignments (user_id, module_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-        [req.params.userId, moduleId]
-      );
-    }
-
-    res.redirect('/admin/teachers');
-  } catch (error) {
-    next(error);
-  }
-});
+app.get('/admin/teachers', ensureAuthenticated, ensureRole('ADMIN'), (req, res) =>
+  res.redirect('/admin/users#all-additional-roles'));
 
 app.get('/admin/roles', ensureAuthenticated, ensureRole('ADMIN'), async (req, res, next) => {
   try {

@@ -164,6 +164,10 @@ test('fault module catalogue uses current active assignments and lists only name
   assert.ok(modules[1].pages.some(page => page.name === 'Two-Week Attendance' && page.url === '/teacher-planner/#section=setup&setupTab=6'));
   assert.deepEqual(modules[2].pages, [{ name: 'Module home', url: 'https://app.example.test/' }]);
   assert.ok(!modules[0].pages.some(page => page.url.startsWith('/admin')));
+  const adminModules = await faultModules({ id: admin, roles: ['ADMIN'] }, async () => ({ rows: [
+    { module_key: 'core', display_name: 'Core', path: '/admin', is_active: true, has_access: true }
+  ] }));
+  assert.ok(!adminModules.find(module => module.key === 'core').pages.some(page => page.url === '/admin/teachers'));
 });
 
 test('fault form offers module/page dropdowns and server rejects inaccessible modules or mismatched pages', async t => {

@@ -605,12 +605,14 @@ Module Builder to manage development projects; **Release & Transition**
 offers the appropriate production review and optional Modules/Projects
 organisation. Already-hosted apps can skip Module Builder; released modules
 can go directly to Project Transition.
-App registry and Launchpad presentation tools sit below this process.
+App registry and Launchpad presentation tools are in **System & support**.
 **People & access**, **School data & hubs**, and **System & support** hold the
-remaining tools, with jump links at the top. Existing routes and permissions
-are unchanged. Transitioned hosted Student Apps such as Guidance are not
-automatically Module Builder projects; their existing service uses **Hosted App
-Review** in step 3 instead of the Module Builder production cutover.
+remaining tools, with jump links at the top. The retired Assign Teacher Modules
+page redirects to the read-only assignment summary; existing legacy assignments
+remain in place and may grant module access. Transitioned hosted Student Apps
+such as Guidance are not automatically Module Builder projects; their existing
+service uses **Hosted App Review** in step 3 instead of the Module Builder
+production cutover.
 
 ### Hosted App Review
 
