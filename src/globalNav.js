@@ -146,6 +146,13 @@ function navData(query, canManageHubRoles, datasetManagerUrl, canManageCourses =
         if (await canManageHubRoles(user, 'whs-assessment-manager')) assignRolesUrl = '/hubs/whs-assessment-manager/roles';
       } else if (user && /^\/relief-plan(?:\/|$)/.test(currentPath)) {
         if (await canManageHubRoles(user, 'whs-relief-library')) assignRolesUrl = '/hubs/whs-relief-library/roles';
+      } else if (user?.roles?.includes('ADMIN') && /^\/apps\/guidance-counsellor-app(?:\/|$)/.test(currentPath)) {
+        roleViewModule = 'Guidance';
+        activeView = req.session?.guidanceTestActive ? 'counsellor' : 'admin';
+        roleViews = [
+          { key: 'admin', label: 'ADMIN View', url: '/student-apps/guidance-counsellor-app/test-view?mode=admin' },
+          { key: 'counsellor', label: 'Counsellor Test View', url: '/student-apps/guidance-counsellor-app/test-view?mode=counsellor' }
+        ];
       } else if (user?.roles?.includes('ADMIN') && /^\/international(?:-school|-student|-parent-view|-parent)?(?:\/|$)/.test(currentPath)) {
         roleViewModule = 'International App';
         activeView = /^\/international-parent-view(?:\/|$)/.test(currentPath)

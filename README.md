@@ -1335,6 +1335,13 @@ that optional role still gets the higher-priority masked `ADMIN` mapping.
 The legacy encryption key is unchanged; secure key management is still required
 before using real counselling notes.
 
+Global ADMINs can select Guidance's Counsellor Test View from the sidebar while
+remaining signed in as ADMIN. It uses a separate, temporary per-session dataset;
+enter dummy data only, because it may disappear on redeployment. Spreadsheet
+uploads and sync are disabled in this view. Switching back restores the normal
+masked ADMIN view, and stale forms cannot save across the view change. This
+preview does not change role assignments or replace testing actual permissions.
+
 Guidance's hosted layout sizes its navigation and app shell to the available
 space between the school header and footer. Sidebar actions remain visible;
 on narrow screens they move into a compact navigation row. Long student lists

@@ -16,21 +16,21 @@ except Exception:
 ADMIN_USERNAME = "vanessapringle@westlandhigh.school.nz"
 
 class StudentBackend:
-    def __init__(self):
+    def __init__(self, test_db_path=None):
         # --- EXE PATH LOGIC ---
         if getattr(sys, 'frozen', False):
             base_dir = os.path.dirname(sys.executable)
         else:
             base_dir = os.path.dirname(os.path.abspath(__file__))
 
-        self.database_url = self._resolve_database_url()
+        self.database_url = "" if test_db_path else self._resolve_database_url()
         self.use_postgres = bool(self.database_url and psycopg)
         self.storage_kind = "postgresql" if self.use_postgres else "sqlite"
 
         if self.use_postgres:
             self.db_name = self._redacted_database_url(self.database_url)
         else:
-            self.db_name = self._resolve_db_path(base_dir)
+            self.db_name = test_db_path or self._resolve_db_path(base_dir)
 
         self.key = b'***REMOVED***'
         self.cipher = Fernet(self.key)

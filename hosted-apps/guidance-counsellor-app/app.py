@@ -2,7 +2,11 @@ import os
 import time
 import hashlib
 import datetime
-from flask import Flask, abort, g, request, redirect, session, url_for, render_template_string, jsonify
+import re
+import stat
+import tempfile
+from flask import Flask, abort, g, has_request_context, request, redirect, session, url_for, render_template_string, jsonify
+from werkzeug.local import LocalProxy
 
 from database import StudentBackend, ADMIN_USERNAME
 from dashboard import DASHBOARD_WEB_TEMPLATE, build_dashboard_context
@@ -25,7 +29,33 @@ app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "dev-secret-key")
 app.config["PREFERRED_URL_SCHEME"] = "https"
 
-backend = StudentBackend()
+live_backend = StudentBackend()
+
+
+def request_backend():
+    if not has_request_context() or not getattr(g, "whs_test_id", ""):
+        return live_backend
+    if not hasattr(g, "guidance_test_backend"):
+        directory = os.path.join(tempfile.gettempdir(), "whs-guidance-test")
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        directory_stat = os.lstat(directory)
+        if (not stat.S_ISDIR(directory_stat.st_mode)
+                or (os.name != "nt" and (directory_stat.st_mode & 0o077 or directory_stat.st_uid != os.getuid()))):
+            raise RuntimeError("Guidance test directory is not private.")
+        filename = os.path.join(directory, g.whs_test_id + ".sqlite")
+        try:
+            descriptor = os.open(filename, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(descriptor)
+        except FileExistsError:
+            file_stat = os.lstat(filename)
+            if (not stat.S_ISREG(file_stat.st_mode)
+                    or (os.name != "nt" and (file_stat.st_mode & 0o077 or file_stat.st_uid != os.getuid()))):
+                raise RuntimeError("Guidance test database is not private.")
+        g.guidance_test_backend = StudentBackend(test_db_path=filename)
+    return g.guidance_test_backend
+
+
+backend = LocalProxy(request_backend)
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 GOOGLE_REDIRECT_URI = os.getenv(
@@ -70,6 +100,15 @@ def enforce_hosted_role_control():
     if not app.config.get("WHS_HOSTED"):
         return None
     current_role()
+    test_id = getattr(g, "whs_test_id", "")
+    if request.method == "POST" and request.path in {"/students/edit", "/students/delete"}:
+        if request.form.get("_whs_test_view", "") != test_id:
+            abort(409, description="The Guidance view changed. Reload the page before saving.")
+    if test_id:
+        if request.path in {"/students/sync-spreadsheets", "/admin/sync-spreadsheets"}:
+            abort(403, description="Spreadsheet access is unavailable in the test view.")
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in {"/students/edit", "/students/delete"}:
+            abort(403, description="This action is unavailable in the test view.")
     if request.path in {"/user-roles", "/account/restore-admin"}:
         return redirect(app.config["WHS_ROLE_MANAGEMENT_URL"], code=303)
     if request.path in {"/login", "/register", "/auth/google/login", "/auth/google/callback"}:
@@ -92,7 +131,19 @@ def hosted_screen_layout(response):
         html = response.get_data(as_text=True)
         prefix = request.script_root or os.getenv("SCRIPT_NAME", "")
         stylesheet = f'{prefix.rstrip("/")}/static/hosted-layout.css'
-        response.set_data(html.replace("</head>", f'<link rel="stylesheet" href="{stylesheet}"></head>'))
+        html = html.replace("</head>", f'<link rel="stylesheet" href="{stylesheet}"></head>')
+        if getattr(g, "whs_test_id", ""):
+            banner = ('<div role="status" style="background:#fff3cd;color:#432;'
+                      'padding:12px;text-align:center;font-weight:bold">'
+                      'Counsellor TEST view — temporary dummy data only; never enter real student information. '
+                      'Your account remains ADMIN. '
+                      '<a href="/student-apps/guidance-counsellor-app/test-view?mode=admin">Return to ADMIN view</a></div>')
+            html = re.sub(r"(<body\b[^>]*>)", lambda match: match.group(1) + banner, html, count=1, flags=re.IGNORECASE)
+            marker = f'<input type="hidden" name="_whs_test_view" value="{g.whs_test_id}">'
+            html = re.sub(r'(<form\b[^>]*\bmethod\s*=\s*["\']?post["\']?[^>]*>)',
+                          lambda match: match.group(1) + marker, html, flags=re.IGNORECASE)
+            response.headers["Cache-Control"] = "private, no-store"
+        response.set_data(html)
     return response
 
 
@@ -136,7 +187,7 @@ def students_for_role(role):
     if role == "ADMIN":
         return [mask_student(s) for s in students], "live dataset (masked)", False
 
-    return students, "live dataset", True
+    return students, "test dataset" if getattr(g, "whs_test_id", "") else "live dataset", True
 
 
 def find_student_by_id(student_id):

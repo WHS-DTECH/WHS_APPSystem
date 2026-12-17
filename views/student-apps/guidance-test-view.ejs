@@ -1,0 +1,16 @@
+<%- include('../partials/header') %>
+<section class="panel">
+  <h1><%= mode === 'counsellor' ? 'Counsellor test view' : 'Return to ADMIN view' %></h1>
+  <% if (mode === 'counsellor') { %>
+    <p>You remain signed in as ADMIN. This view uses a separate temporary test dataset, not live Guidance records. Enter dummy data only. Test data may be lost on redeployment.</p>
+  <% } else { %>
+    <p>Return to your normal ADMIN view and its masked live dataset.</p>
+  <% } %>
+  <form method="post" action="/student-apps/guidance-counsellor-app/test-view">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <input type="hidden" name="mode" value="<%= mode %>">
+    <button type="submit"><%= mode === 'counsellor' ? 'Open Counsellor test view' : 'Return to ADMIN view' %></button>
+  </form>
+  <p><a href="/apps/guidance-counsellor-app/dashboard">Cancel</a></p>
+</section>
+<%- include('../partials/footer') %>

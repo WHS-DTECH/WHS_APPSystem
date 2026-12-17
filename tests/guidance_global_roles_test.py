@@ -111,6 +111,41 @@ class GlobalRoleTests(unittest.TestCase):
         response = self.client.get("/students", headers=self.headers("AppBuilder"))
         self.assertIn("dummy dataset", response.get_data(as_text=True))
 
+    def test_counsellor_test_view_is_isolated_and_allows_dummy_record_workflows(self):
+        headers = {**self.headers("Counsellor"), "X-WHS-Test-Id": "a" * 64}
+        with patch.object(guidance.tempfile, "gettempdir", return_value=TEMP.name):
+            page = self.client.get("/students", headers=headers)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("Counsellor TEST view", page.get_data(as_text=True))
+            self.assertIn("test dataset", page.get_data(as_text=True))
+            self.assertNotIn(self.student["full_name"], page.get_data(as_text=True))
+            self.assertIn('href="/student-apps/guidance-counsellor-app/test-view?mode=admin"', page.get_data(as_text=True))
+            editor = self.client.get("/students/edit", headers=headers).get_data(as_text=True)
+            self.assertIn(f'name="_whs_test_view" value="{"a" * 64}"', editor)
+            saved = self.client.post("/students/edit", headers=headers, data={
+                "student_id": "TEST-001", "full_name": "Dummy Counsellor Student", "_whs_test_view": "a" * 64
+            })
+            self.assertEqual(saved.status_code, 302)
+            page = self.client.get("/students/profile?student_id=TEST-001", headers=headers)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("Dummy Counsellor Student", page.get_data(as_text=True))
+            self.assertIsNone(guidance.find_student_by_id("TEST-001"))
+            self.assertIsNotNone(guidance.find_student_by_id("PRIVATE-TEST"))
+            self.assertEqual(self.client.post("/students/edit", headers=self.headers("ADMIN"), data={
+                "student_id": "TEST-001", "full_name": "Dummy Counsellor Student", "_whs_test_view": "a" * 64
+            }).status_code, 409)
+            self.assertEqual(self.client.post("/students/edit", headers=headers, data={
+                "student_id": "TEST-002", "full_name": "Dummy Counsellor Student"
+            }).status_code, 409)
+            for path in ["/students/sync-spreadsheets", "/admin/sync-spreadsheets"]:
+                self.assertEqual(self.client.post(path, headers=headers).status_code, 403)
+            self.assertEqual(self.client.get("/students/sync-spreadsheets", headers=headers).status_code, 403)
+            other = {**self.headers("Counsellor"), "X-WHS-Test-Id": "b" * 64}
+            page = self.client.get("/students", headers=other)
+            self.assertNotIn("Dummy Counsellor Student", page.get_data(as_text=True))
+            self.assertEqual(self.client.get("/students", headers={**self.headers("ADMIN"), "X-WHS-Test-Id": "a" * 64}).status_code, 403)
+            self.assertEqual(self.client.get("/students", headers={**self.headers("Counsellor"), "X-WHS-Test-Id": "../bad"}).status_code, 403)
+
     def test_old_role_forms_redirect_to_global_control_without_writes(self):
         with patch.object(guidance.backend, "set_user_role", side_effect=AssertionError("Legacy role write")):
             for path in ["/user-roles", "/account/restore-admin"]:

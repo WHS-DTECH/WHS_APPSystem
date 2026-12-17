@@ -31,12 +31,16 @@ def _sign_in_from_headers():
         return "Open this app through the school system.", 403
     email = request.headers.get("X-WHS-User", "")
     role = request.headers.get("X-WHS-Role", "")
+    test_id = request.headers.get("X-WHS-Test-Id", "")
     if not email:
         return "Sign in through the school system.", 401
     if not role:
         return "No app role has been assigned through Global Control.", 403
+    if test_id and (role != "Counsellor" or not re.fullmatch(r"[a-f0-9]{64}", test_id)):
+        return "Invalid test view.", 403
 
     g.whs_role = role
+    g.whs_test_id = test_id
     session["user"] = email
     session["name"] = unquote(request.headers.get("X-WHS-Name", ""))
     session["role"] = role
@@ -55,7 +59,7 @@ def _prefix_links(response):
 
     def replace(match):
         start = match.end() - 1
-        if text.startswith(app.config["WHS_ROLE_MANAGEMENT_URL"], start):
+        if text.startswith(app.config["WHS_ROLE_MANAGEMENT_URL"], start) or text.startswith("/student-apps/guidance-counsellor-app/test-view", start):
             return match.group(0)
         if text.startswith(PREFIX + "/", start) or text.startswith(PREFIX + '"', start):
             return match.group(0)

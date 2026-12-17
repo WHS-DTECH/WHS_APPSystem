@@ -110,7 +110,7 @@ function stop() {
   hosted.forEach(({ child }) => child.kill());
 }
 
-const STRIPPED_HEADERS = ['host', 'cookie', 'authorization', 'x-whs-token', 'x-whs-user', 'x-whs-role', 'x-whs-name'];
+const STRIPPED_HEADERS = ['host', 'cookie', 'authorization', 'x-whs-token', 'x-whs-user', 'x-whs-role', 'x-whs-name', 'x-whs-test-id'];
 
 // Forwards the request untouched (uploads included) with the signed-in person's details added.
 function proxy(req, res, slug, identity) {
@@ -126,6 +126,7 @@ function proxy(req, res, slug, identity) {
   headers['x-whs-user'] = identity.email;
   headers['x-whs-role'] = identity.role;
   headers['x-whs-name'] = encodeURIComponent(identity.name || '');
+  if (identity.testId) headers['x-whs-test-id'] = identity.testId;
   headers['x-forwarded-proto'] = 'https';
   headers['x-forwarded-host'] = req.get('host');
 
