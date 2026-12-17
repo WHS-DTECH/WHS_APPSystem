@@ -79,6 +79,7 @@ test('Launchpad groups authorised cards by navigation category and keeps configu
     { module_key: 'first', display_name: 'Alpha', navigation_category: 'module' },
     { module_key: 'example-project', display_name: 'Project', navigation_category: 'project' },
     { module_key: 'dtech-hub', display_name: 'ClassSystem' },
+    { module_key: 'module-builder', display_name: 'Module Builder' },
     { module_key: 'food-room', display_name: 'Food Room' },
     { module_key: 'student-app-example', display_name: 'Student Work', app_moved_to_development_at: null },
     { module_key: 'student-app-released', display_name: 'Released Work', app_moved_to_development_at: new Date(), app_hosted_module_released_at: new Date() },
@@ -88,6 +89,7 @@ test('Launchpad groups authorised cards by navigation category and keeps configu
   const links = [
     { module_key: 'late', title: 'Zebra', description: 'First by admin order', icon: 'hub', is_visible: true, sort_order: 1 },
     { module_key: 'first', title: 'Alpha', description: 'Second by admin order', icon: 'hub', is_visible: true, sort_order: 20 },
+    { module_key: 'dtech-hub', title: 'Custom ClassSystem title', description: 'Core function', icon: 'hub', is_visible: true, sort_order: 1 },
     { module_key: 'hidden', title: 'Hidden', description: 'Not visible', icon: 'hub', is_visible: false, sort_order: 1 }
   ];
   let output;
@@ -105,14 +107,28 @@ test('Launchpad groups authorised cards by navigation category and keeps configu
   const names = Object.fromEntries(groups.map(group => [group.attribs['data-group'],
     DomUtils.findAll(node => node.name === 'h4', group.children).map(DomUtils.textContent)]));
   assert.deepEqual(names, {
-    modules: ['Zebra', 'Alpha', 'Released Work'], core: ['ClassSystem'], projects: ['Project'],
+    modules: ['Zebra', 'Alpha', 'Released Work'], projects: ['Project'],
     development: ['Development'], hubs: ['Food Room'], student: ['Student Work']
   });
   const jumps = DomUtils.findAll(node => node.attribs?.['data-group-link'] !== undefined, document.children);
   assert.deepEqual(jumps.map(link => link.attribs.href), Object.keys(names).map(key => `#group-${key}`));
-  assert.doesNotMatch(output, /Hidden|Unassigned/);
+  assert.doesNotMatch(output, /Hidden|Unassigned|Custom ClassSystem title|<h4>Module Builder<\/h4>/);
   assert.match(output, /href="\/launchpad\/apps\/example-project"/);
   assert.match(output, /In development · ADMIN only/);
+});
+
+test('Core functions remain launchable when omitted from the Launchpad', async () => {
+  const modules = [
+    { module_key: 'dtech-hub', path: '/dtech-hub/', is_active: true, has_access: true },
+    { module_key: 'module-builder', path: '/module-builder/', is_active: true, has_access: true }
+  ];
+  const launch = createLaunchApp({ dbQuery: async () => ({ rows: modules }) });
+  for (const module of modules) {
+    let destination;
+    await launch({ user: { id: 'admin', roles: ['ADMIN'] }, params: { moduleKey: module.module_key } },
+      { set() {}, redirect(value) { destination = value; } }, error => { throw error; });
+    assert.equal(destination, module.path);
+  }
 });
 
 test('Launchpad search filters names and descriptions and restores every group when cleared', () => {

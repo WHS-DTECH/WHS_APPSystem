@@ -15,6 +15,7 @@
   <% if (saved) { %><p role="status">Launchpad link saved. The hosted Launchpad is updated.</p><% } %>
   <p><a class="button" href="/">View Launchpad</a> <a class="button" href="/admin/modules">App Module Management</a> <a class="button" href="/hubs">Assign User Roles</a></p>
   <p>App destinations and active status come from App Module Management. Use local paths for integrated apps and HTTPS addresses for apps awaiting migration. Hiding a card does not revoke app access; remove the user's assignment or deactivate the module instead.</p>
+  <p>ClassSystem and Module Builder are Core Administration functions, so they do not appear on the Launchpad even if their saved cards are marked visible.</p>
   <p>Lower order numbers appear first. Clear <strong>Show on Launchpad</strong> to hide a card without deleting it. Standalone HTML downloads are retired because access requires live Google sign-in and assignments.</p>
 </section>
 <% const forms = [{ id: '', title: '', module_key: '', description: '', icon: 'hub', sort_order: 100, is_visible: true }, ...links]; %>

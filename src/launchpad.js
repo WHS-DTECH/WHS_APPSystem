@@ -23,13 +23,13 @@ const iconLabels = {
 const cardRegion = /<!-- LAUNCHPAD_CARDS_START -->[\s\S]*?<!-- LAUNCHPAD_CARDS_END -->/;
 const groups = [
   { key: 'modules', title: 'Modules', label: 'Everyday essentials', description: 'Your everyday school tools and services.' },
-  { key: 'core', title: 'Core Administration features', label: 'System tools', description: 'Shared tools that support the school system.' },
   { key: 'projects', title: 'Projects', label: 'Specialist apps', description: 'School projects and specialist apps.' },
   { key: 'development', title: 'In Development', label: 'Coming soon', description: 'Apps being prepared for release.' },
   { key: 'hubs', title: 'Hubs', label: 'Learning areas', description: 'Explore learning areas and their resources.' },
   { key: 'student', title: 'Student Apps', label: 'Student created', description: 'Apps created by our students.' }
 ];
 const hubKeys = new Set(['technology-hub', 'food-room', 'sewing-hub', 'workshop']);
+const coreFunctions = new Set(['dtech-hub', 'module-builder']);
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
@@ -89,7 +89,6 @@ function renderLaunchpad(links) {
 function launchpadGroup(module, development) {
   if (development) return 'development';
   if (module.navigation_category === 'project') return 'projects';
-  if (['dtech-hub', 'module-builder'].includes(module.module_key)) return 'core';
   if (hubKeys.has(module.module_key)) return 'hubs';
   if (/^(?:student-app-|app-)/.test(module.module_key) && !module.app_moved_to_development_at) return 'student';
   return 'modules';
@@ -134,7 +133,7 @@ function createLaunchpad({ dbQuery = query } = {}) {
       const modules = await accessibleModules(req.user, dbQuery);
       const development = await developmentProjects(req.user, dbQuery);
       const { rows } = await dbQuery('SELECT * FROM launchpad_links ORDER BY sort_order,title,id');
-      const cards = modules.map(module => {
+      const cards = modules.filter(module => !coreFunctions.has(module.module_key)).map(module => {
         const configured = rows.find(link => link.module_key === module.module_key);
         const inDevelopment = development.some(project => project.slug === module.module_key);
         const group = launchpadGroup(module, inDevelopment);
