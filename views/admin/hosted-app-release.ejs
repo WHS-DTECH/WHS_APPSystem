@@ -40,15 +40,15 @@
           <input type="hidden" name="action" value="release">
           <fieldset>
             <legend>1. Access and privacy</legend>
-            <p>Review authorised people and role mappings; test allowed and denied access and verify sensitive information is only visible to the intended roles.</p>
+            <p>Review authorised people and role mappings, and check allowed and denied access to sensitive information using appropriate methods such as role previews, test data or automated tests. Record the methods and any unverified access; a role preview may not prove a real user's access.</p>
             <label>Evidence reference <input name="access" minlength="10" maxlength="500" required></label>
-            <label><input type="checkbox" name="accessConfirmed" value="yes" required> I completed the access and privacy checks.</label>
+            <label><input type="checkbox" name="accessConfirmed" value="yes" required> I reviewed access and privacy and recorded any limitations.</label>
           </fieldset>
           <fieldset>
             <legend>2. Essential workflows</legend>
-            <p>Test sign-in and the app's essential tasks with appropriate test accounts and data; resolve or explicitly address failures.</p>
+            <p>Test the app's essential tasks using appropriate methods such as role previews, test data or automated tests. A real user's login is not required. Record the methods and any unverified workflows, and address failures.</p>
             <label>Evidence reference <input name="workflow" minlength="10" maxlength="500" required></label>
-            <label><input type="checkbox" name="workflowConfirmed" value="yes" required> I completed the workflow checks.</label>
+            <label><input type="checkbox" name="workflowConfirmed" value="yes" required> I reviewed the workflows and recorded any limitations.</label>
           </fieldset>
           <fieldset>
             <legend>3. Database backup</legend>

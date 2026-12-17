@@ -623,6 +623,9 @@ separately configured database settings. It does not prove that the configured
 database is separate, or test privacy, workflows, backups or recovery. The
 administrator must perform and confirm each of those four reviews and record
 short evidence references without confidential information or credentials.
+Access and workflow reviews may use role previews, test data or automated tests;
+a real user's login is not required. Record the methods and any unverified access
+or workflows, since a role preview may not prove a real user's access.
 Only then can they approve the move to Modules. The review, administrator and
 time are recorded. No service is provisioned or suspended and no database,
 access assignment, destination or student credit is changed.
