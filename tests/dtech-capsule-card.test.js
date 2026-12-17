@@ -6,6 +6,34 @@ const vm = require('node:vm');
 const { prefixText } = require('../src/modules/dtechHub');
 const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'legacy', 'dtech-hub', 'script.js'), 'utf8');
 
+test('duplicate task topics never prompt on login and keep manual merge choices', () => {
+  const stored = new Map();
+  let writes = 0;
+  const context = vm.createContext({
+    TASK_TOPIC_MERGE_PREFS_KEY: 'merge-preferences',
+    localStorage: {
+      getItem: key => stored.get(key) || null,
+      setItem: (key, value) => { writes++; stored.set(key, value); }
+    },
+    hasAllowedSignedInHubAccount: () => true,
+    hubAccessState: { canAdmin: true },
+    window: { confirm() { throw new Error('Rendering must not prompt to merge.'); } }
+  });
+  const start = source.indexOf('function readTaskTopicMergePrefs(');
+  const end = source.indexOf('function shouldHideStudentAssessmentTask(', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInContext(prefixText(source.slice(start, end)), context);
+  const topics = ['Explaining relevant implications.', 'Addressing relevant implications.'];
+  assert.equal(context.resolveTaskTopicMergeDecision({ id: '53', title: 'Animation' }, topics), false);
+  assert.equal(context.resolveTaskTopicMergeDecision({ id: '53', title: 'Animation' }, topics), false);
+  assert.equal(writes, 0);
+  context.setTaskTopicMergePreference('53', topics, true);
+  assert.equal(context.resolveTaskTopicMergeDecision({ id: '53' }, topics), true);
+  context.clearTaskTopicMergePreference('53', topics);
+  assert.equal(context.resolveTaskTopicMergeDecision({ id: '53' }, topics), false);
+  assert.equal(writes, 2);
+});
+
 test('only the Commenting and Debugging Training card becomes a burgundy capsule with a direct course link', async () => {
   const start = source.indexOf('async function loadSharedProjects()');
   const end = source.indexOf('\nfunction ', start);
