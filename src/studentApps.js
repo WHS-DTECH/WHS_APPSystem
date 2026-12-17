@@ -494,6 +494,34 @@ router.post('/:slug/roles', async (req, res, next) => {
   }
 });
 
+router.get('/guidance-counsellor-app/test-view', (req, res) => {
+  if (!isAdmin(req.user)) return res.status(403).render('error', { title: 'Access denied', message: 'Only a Global ADMIN can use the Counsellor test view.' });
+  const mode = req.query.mode;
+  if (!['admin', 'counsellor'].includes(mode)) return res.status(400).render('error', { title: 'Invalid view', message: 'Choose ADMIN or Counsellor view.' });
+  if (!req.session.guidanceTestCsrf) req.session.guidanceTestCsrf = crypto.randomBytes(32).toString('hex');
+  return res.render('student-apps/guidance-test-view', { title: 'Guidance test view', mode, csrf: req.session.guidanceTestCsrf });
+});
+
+router.post('/guidance-counsellor-app/test-view', (req, res) => {
+  if (!isAdmin(req.user)) return res.status(403).render('error', { title: 'Access denied', message: 'Only a Global ADMIN can use the Counsellor test view.' });
+  const actual = Buffer.from(typeof req.body.csrf === 'string' ? req.body.csrf : '');
+  const expected = Buffer.from(req.session.guidanceTestCsrf || '');
+  if (!expected.length || actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
+    return res.status(403).render('error', { title: 'Form expired', message: 'Reload the view selection and try again.' });
+  }
+  if (!['admin', 'counsellor'].includes(req.body.mode)) return res.status(400).render('error', { title: 'Invalid view', message: 'Choose ADMIN or Counsellor view.' });
+  if (req.body.mode === 'counsellor') {
+    if (!req.session.guidanceTestId || req.session.guidanceTestUser !== req.user.id) {
+      req.session.guidanceTestId = crypto.randomBytes(32).toString('hex');
+      req.session.guidanceTestUser = req.user.id;
+    }
+    req.session.guidanceTestActive = true;
+  } else {
+    req.session.guidanceTestActive = false;
+  }
+  return res.redirect('/apps/guidance-counsellor-app/dashboard');
+});
+
 router.post('/:slug/url', async (req, res, next) => {
   try {
     const app = await loadApp(req.params.slug);
@@ -607,6 +635,15 @@ async function hostedProxy(req, res, next) {
       if (await canManage(req.user, app)) return res.redirect(`/student-apps/${slug}`);
       return res.status(403).render('error', { title: 'No access', message: `You have not been given a role in ${app.name}. Ask its Lead Teacher.` });
     }
+    const testing = slug === 'guidance-counsellor-app' && req.session?.guidanceTestActive;
+    if (testing && !isAdmin(req.user)) {
+      return res.status(403).render('error', { title: 'Test view unavailable', message: 'Global ADMIN access is required for the Counsellor test view.' });
+    }
+    if (testing && (req.session.guidanceTestUser !== req.user.id || !/^[a-f0-9]{64}$/.test(req.session.guidanceTestId || ''))) {
+      return res.status(503).render('error', { title: 'Test view unavailable', message: 'Return to ADMIN view and start the test again.' });
+    }
+    const testId = testing ? req.session.guidanceTestId : null;
+    if (testId) appRole = 'Counsellor';
     const contentHash = hostedApps.contentHash(slug);
     if (app.hosted_content_hash !== contentHash) {
       const updated = await query(
@@ -619,7 +656,7 @@ async function hostedProxy(req, res, next) {
       else app.last_updated_at = (await loadApp(slug)).last_updated_at;
     }
     res.locals.studentAppFooter = { registeredAt: app.created_at, updatedAt: app.last_updated_at };
-    return hostedApps.proxy(req, res, slug, { email: req.user.email, name: req.user.display_name || req.user.name, role: appRole });
+    return hostedApps.proxy(req, res, slug, { email: req.user.email, name: req.user.display_name || req.user.name, role: appRole, testId });
   } catch (error) {
     return next(error);
   }

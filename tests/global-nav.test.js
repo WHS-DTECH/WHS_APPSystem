@@ -566,6 +566,24 @@ test('account role link uses the current app and the global role-management perm
   });
 });
 
+test('Guidance exposes its test switch only to the current Global ADMIN', async () => {
+  const query = async sql => sql.includes('SELECT hub_key FROM student_apps') ? { rows: [{ hub_key: 'app-guidance-counsellor-app' }] } : { rows: [] };
+  for (const [roles, active, expected] of [
+    [['ADMIN'], false, 'admin'],
+    [['ADMIN'], true, 'counsellor'],
+    [['Teacher'], false, null]
+  ]) {
+    let result;
+    await navData(query, async () => false, async () => null)(
+      { user: { id: 'test', roles }, session: { guidanceTestActive: active }, query: { path: '/apps/guidance-counsellor-app/students' } },
+      { locals: {}, set() {}, json(value) { result = value; } },
+      error => { throw error; }
+    );
+    assert.equal(result.activeView, expected);
+    assert.deepEqual(result.roleViews.map(view => view.key), expected ? ['admin', 'counsellor'] : []);
+  }
+});
+
 test('Guidance navigation assets cover app pages, setup and role settings only once', async () => {
   await withServer((app) => {
     app.use((req, res) => res.send('<html><head></head><body><main>Page</main></body></html>'));

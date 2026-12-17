@@ -14,6 +14,7 @@ const registered = {
 let statements = [];
 let failInsert = false;
 let directoryFails = false;
+let session = {};
 
 async function query(sql, params = []) {
   statements.push({ sql, params });
@@ -68,7 +69,7 @@ require.cache[require.resolve('../src/legacy/kamar-uploader/db')] = {
 const { router, hostedProxy, resolveAppRole, datasetManagerUrl } = require('../src/studentApps');
 const hostedApps = require('../src/hostedApps');
 const { roleConfig, contentHash } = hostedApps;
-hostedApps.proxy = (req, res) => res.json({ footer: res.locals.studentAppFooter });
+hostedApps.proxy = (req, res, slug, identity) => res.json({ footer: res.locals.studentAppFooter, identity });
 
 let server;
 test.before(async () => {
@@ -77,6 +78,7 @@ test.before(async () => {
   app.use((req, res, next) => {
     const id = req.get('x-test-user') || 'builder';
     req.user = { id, roles: id === 'admin' ? ['ADMIN'] : [] };
+    req.session = session;
     req.isAuthenticated = () => true;
     res.render = (view, model) => res.json({ view, ...model });
     next();
@@ -89,7 +91,7 @@ test.before(async () => {
   });
 });
 test.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
-test.beforeEach(() => { statements = []; failInsert = false; directoryFails = false; });
+test.beforeEach(() => { statements = []; failInsert = false; directoryFails = false; session = {}; });
 
 async function saveAs(user, body) {
   return fetch(`http://127.0.0.1:${server.address().port}/student-apps/${registered.slug}/roles`, {
@@ -220,6 +222,38 @@ test('sign-in uses stored role mappings and denies unmapped optional roles', asy
   assert.equal(await resolveAppRole(registered, ['teacher']), 'Counsellor');
   assert.equal(await resolveAppRole(registered, ['technician']), 'Counsellor');
   assert.equal(await resolveAppRole(registered, ['student']), null);
+});
+
+test('only an ADMIN can switch into isolated Counsellor testing, with CSRF protection', async () => {
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const path = '/student-apps/guidance-counsellor-app/test-view';
+  let response = await fetch(base + path + '?mode=counsellor', { headers: { 'x-test-user': 'builder' } });
+  assert.equal(response.status, 403);
+  response = await fetch(base + path + '?mode=counsellor', { headers: { 'x-test-user': 'admin' } });
+  const { csrf } = await response.json();
+  response = await fetch(base + path, { method: 'POST', headers: { 'x-test-user': 'admin', 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ mode: 'counsellor', csrf: 'invalid' }), redirect: 'manual' });
+  assert.equal(response.status, 403);
+  response = await fetch(base + path, { method: 'POST', headers: { 'x-test-user': 'admin', 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ mode: 'counsellor', csrf }), redirect: 'manual' });
+  assert.equal(response.status, 302);
+  response = await fetch(base + '/apps/guidance-counsellor-app/dashboard', { headers: { 'x-test-user': 'admin' } });
+  const preview = (await response.json()).identity;
+  assert.equal(preview.role, 'Counsellor');
+  assert.match(preview.testId, /^[a-f0-9]{64}$/);
+  response = await fetch(base + '/apps/guidance-counsellor-app/dashboard', { headers: { 'x-test-user': 'builder', 'x-whs-test-id': preview.testId } });
+  assert.equal(response.status, 403);
+  response = await fetch(base + path, { method: 'POST', headers: { 'x-test-user': 'admin', 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ mode: 'admin', csrf }), redirect: 'manual' });
+  assert.equal(response.status, 302);
+  response = await fetch(base + '/apps/guidance-counsellor-app/dashboard', { headers: { 'x-test-user': 'admin' } });
+  assert.equal((await response.json()).identity.role, 'ADMIN');
+  response = await fetch(base + '/apps/guidance-counsellor-app/dashboard', { headers: { 'x-test-user': 'builder', 'x-whs-test-id': preview.testId } });
+  assert.equal((await response.json()).identity.testId, null);
+  session.guidanceTestActive = true;
+  session.guidanceTestId = 'invalid';
+  response = await fetch(base + '/apps/guidance-counsellor-app/dashboard', { headers: { 'x-test-user': 'admin' } });
+  assert.equal(response.status, 503);
 });
 
 test('app content has a stable hash across repeated requests', () => {
