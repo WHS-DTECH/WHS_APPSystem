@@ -782,7 +782,7 @@ SESSIONS_TEMPLATE = """
           {% for row in sessions %}
           <section class="card">
             <div class="card-head">
-              <h2 class="card-title">{{ row.display_date }} - Session Record</h2>
+              <h2 class="card-title">{{ row.display_time or row.display_date }} - Session Record</h2>
               <div class="card-meta">
                 <a class="color-link" href="#">🎨 Color ▾</a>
                 <div class="meta">Year Level: {{ row.year_level }}</div>

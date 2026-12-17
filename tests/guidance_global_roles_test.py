@@ -153,6 +153,8 @@ class GlobalRoleTests(unittest.TestCase):
         headers = self.headers("Counsellor")
         page = self.client.get("/students/sessions?student_id=PRIVATE-TEST", headers=headers)
         html = page.get_data(as_text=True)
+        self.assertIn("10:00 17.12.2026 - Session Record", html)
+        self.assertIn("10:00 18.12.2026 - Session Record", html)
         token = re.search(r'name="csrf" value="([^"]+)"', html).group(1)
         form = {
             "csrf": token, "student_id": "PRIVATE-TEST", "session_time": "2026-12-17 10:00",
