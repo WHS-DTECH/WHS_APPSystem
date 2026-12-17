@@ -577,14 +577,12 @@ def student_sessions_new():
         return redirect(url_for("index"))
 
     role = current_role()
-    return render_sessions_page(
-        build_empty_student(""),
-        can_edit=(role == "Counsellor"),
-        query="",
-        mode="date",
-        global_navbar=current_global_navbar(),
-        create_blank_card=True,
+    message = (
+        "Select a student, then choose Add Session on their profile."
+        if role == "Counsellor"
+        else "Only Counsellors can add sessions."
     )
+    return redirect(url_for("students", sync_result=message))
 
 
 @app.route("/students/sync-spreadsheets", methods=["GET", "POST"])
