@@ -27,7 +27,7 @@ async function faultModules(user, dbQuery) {
       if (module.module_key === 'core' && user.roles?.includes('ADMIN')) {
         pages.push(...[
           ['Administrator dashboard', '/admin'], ['Users', '/admin/users'],
-          ['Teachers', '/admin/teachers'], ['Roles', '/admin/roles'],
+          ['Roles', '/admin/roles'],
           ['Hub access', '/admin/hub-access'], ['Modules', '/admin/modules'],
           ['Launchpad management', '/admin/launchpad'], ['Email Service', '/admin/emails'],
           ['Maintenance notifications', '/admin/maintenance-notifications'],

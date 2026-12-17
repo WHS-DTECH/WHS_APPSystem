@@ -24,8 +24,10 @@ test('admin dashboard groups every existing tool and orders the app lifecycle wi
   assert.match(DomUtils.textContent(items[2]), /development web service is suspended; databases stay separate/);
   assert.match(DomUtils.textContent(items[2]), /optional/);
   assert.equal(byId('hosted-apps-heading'), null);
+  assert.ok(!links(lifecycle).includes('/admin/modules'));
+  assert.ok(!links(lifecycle).includes('/admin/launchpad'));
   assert.deepEqual(links(byId('people-access')), [
-    '/admin/users', '/admin/teachers', '/admin/roles', '/admin/firebase-users', '/admin/google-login'
+    '/admin/users', '/admin/roles', '/admin/firebase-users', '/admin/google-login'
   ]);
   assert.deepEqual(links(byId('school-data')), [
     '/admin/kamar-uploader', '/learning-sites/admin', '/admin/hub-access',
@@ -33,11 +35,12 @@ test('admin dashboard groups every existing tool and orders the app lifecycle wi
   ]);
   assert.deepEqual(links(byId('system-support')), [
     '/admin/system-manager', '/admin/infrastructure-costs', '/admin/security-notices', '/admin/school-terms',
-    '/admin/maintenance-notifications', '/admin/helpdesk'
+    '/admin/maintenance-notifications', '/admin/helpdesk', '/admin/modules', '/admin/launchpad'
   ]);
   const tools = links(document).filter(href => !href.startsWith('#'));
-  assert.equal(tools.length, 24);
-  assert.equal(new Set(tools).size, 24);
+  assert.equal(tools.length, 23);
+  assert.equal(new Set(tools).size, 23);
+  assert.ok(!tools.includes('/admin/teachers'));
   assert.ok(tools.includes('/admin/modules'));
   assert.ok(tools.includes('/admin/launchpad'));
   for (const id of ['app-lifecycle', 'people-access', 'school-data', 'system-support']) {

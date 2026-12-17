@@ -34,8 +34,7 @@
       <p>This project does not have assignable teaching roles. System administration modules require Global ADMIN. Assigning a teacher dashboard allocation does not override sign-in restrictions.</p>
       <a class="button" href="/module-builder/<%= selectedModule.project_id %>">View project and environment access settings</a>
     <% } else { %>
-      <p>Core Administration, KAMAR Uploader and Module Builder remain Global-ADMIN-only. This module has no assignable teaching roles here. A teacher module assignment controls its appearance on the Teacher dashboard; it does not override sign-in or administrator-only routes.</p>
-      <a class="button" href="/admin/teachers">Manage Teacher dashboard links</a>
+      <p>Core Administration, KAMAR Uploader and Module Builder remain Global-ADMIN-only. This module has no assignable teaching roles here. Legacy teacher module assignments do not override administrator-only routes.</p>
       <a class="button" href="/admin/roles">View existing role permissions</a>
       <% if (selectedModule.kind === 'app') { %><a class="button" href="/student-apps">Manage registered app access and role mapping</a><% } %>
     <% } %>
@@ -173,7 +172,7 @@
   <p><a class="button" href="/admin/maintenance-notifications">Manage staff maintenance notifications</a></p>
   <p>Read-only overview across all modules, regardless of the module selected above. KAMAR primary Staff/Student roles are not additional roles.
     Only explicitly assigned roles are listed; Global ADMIN access across hubs and inherited Teacher access are not repeated as module roles.</p>
-  <p>Teacher dashboard links are listed separately: they control which module links appear on the Teacher dashboard and do not grant access. Area-specific roles show their area key.
+  <p>Legacy Teacher module assignments are listed separately and may grant module access. Area-specific roles show their area key.
     Inactive accounts retain their recorded assignments but are marked inactive.</p>
   <% if (!summaryUsers.length) { %>
     <p>No additional roles or Teacher dashboard links are recorded.</p>
