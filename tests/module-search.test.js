@@ -66,7 +66,7 @@ test('DTECH student search never reads teacher records, including after role rev
       }
     });
     assert.equal(result.statusCode, 200);
-    assert.equal(result.body.module, 'DTECH Hub');
+    assert.equal(result.body.module, 'ClassSystem');
     assert.equal(result.body.results.some((record) => record.kind === 'Lesson'), teacher);
     assert.deepEqual(calls.sort(), teacher ? ['dtechActivities', 'dtechLessons', 'dtechUnits'] : ['dtechActivities']);
     assert.equal(result.body.results[0].description, ' Original task ');

@@ -34,12 +34,13 @@ test('admin dashboard groups every existing tool and orders the app lifecycle wi
     '/admin/technology-hub', '/sewing-hub/admin'
   ]);
   assert.deepEqual(links(byId('system-support')), [
-    '/admin/system-manager', '/admin/infrastructure-costs', '/admin/security-notices', '/admin/school-terms',
+    '/dtech-hub/', '/admin/system-manager', '/admin/infrastructure-costs', '/admin/security-notices', '/admin/school-terms',
     '/admin/maintenance-notifications', '/admin/helpdesk', '/admin/modules', '/admin/launchpad'
   ]);
   const tools = links(document).filter(href => !href.startsWith('#'));
-  assert.equal(tools.length, 23);
-  assert.equal(new Set(tools).size, 23);
+  assert.equal(tools.length, 24);
+  assert.equal(new Set(tools).size, 24);
+  assert.match(DomUtils.textContent(byId('system-support')), /ClassSystem/);
   assert.ok(!tools.includes('/admin/teachers'));
   assert.ok(tools.includes('/admin/modules'));
   assert.ok(tools.includes('/admin/launchpad'));

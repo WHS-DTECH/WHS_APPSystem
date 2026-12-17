@@ -6,7 +6,7 @@ const LIMIT = 50;
 const scopes = [
   { key: 'training', label: 'Class Training', pattern: /^\/dtech-hub\/class-training(?:\/|$)/ },
   { key: 'guidance', label: 'Guidance Counsellor App', pattern: /^\/(?:(?:apps|student-apps)\/guidance-counsellor-app|hubs\/app-guidance-counsellor-app\/roles)(?:\/|$)/ },
-  { key: 'dtech', label: 'DTECH Hub', pattern: /^\/(?:dtech-hub|hubs\/dtech-hub\/roles)(?:\/|$)/ },
+  { key: 'dtech', label: 'ClassSystem', pattern: /^\/(?:dtech-hub|hubs\/dtech-hub\/roles)(?:\/|$)/ },
   { key: 'food', label: 'Food Room Hub', pattern: /^\/(?:food-room|hubs\/food-room\/roles)(?:\/|$)/ },
   { key: 'sewing', label: 'Sewing Hub', pattern: /^\/(?:sewing-hub|hubs\/sewing-hub\/roles)(?:\/|$)/ },
   { key: 'workshop', label: 'Workshop Hub', pattern: /^\/(?:workshop|hubs\/workshop\/roles)(?:\/|$)/ },

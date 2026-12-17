@@ -153,6 +153,11 @@
         used[module.path] = true;
         link(nav, module.name, module.launchPath || module.path);
       });
+      if (modules.some(function (module) { return /^\/dtech-hub\/?$/.test(module.path); })) {
+        section('Core Administration features', ['/dtech-hub'], function (module, prefix) {
+          return module.path.replace(/\/+$/, '') === prefix;
+        });
+      }
       nav.appendChild(el('div', { 'class': 'gn-head' }, 'Projects'));
       projects.forEach(function (project) {
         link(nav, project.name, project.launchPath || project.path);
@@ -166,7 +171,7 @@
         if (!(data.developmentProjects || []).length) nav.appendChild(el('div', { 'class': 'gn-empty' }, 'None yet'));
       }
       nav.appendChild(el('div', { 'class': 'gn-gap' }));
-      var hubPaths = ['/technology-hub', '/dtech-hub', '/food-room', '/sewing-hub', '/workshop'];
+      var hubPaths = ['/technology-hub', '/food-room', '/sewing-hub', '/workshop'];
       section('Hubs', hubPaths, function (module, prefix) { return module.path.indexOf(prefix) === 0; },
         function (module) {
           if (/^\/technology-hub(?:\/|$)/.test(module.path)) return 'HUB Dashboard';

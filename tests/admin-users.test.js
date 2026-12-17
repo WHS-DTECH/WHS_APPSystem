@@ -98,9 +98,11 @@ test('Global Control role directory and individual changes preserve primary and 
       INSERT INTO staff_upload VALUES ('Fixture','Staff','staff@school.test','Current','STA'),
         ('Former','Staff','former@school.test','Former','OLD'), ('Missing','Email',NULL,'Current','NONE');
       INSERT INTO student_details_upload VALUES ('Fixture','Student','student@school.test','Current','1234');`);
-    for (const name of ['007_hub_roles_and_permissions.sql', '016_hub_roles_base.sql', '018_student_apps.sql', '025_dtech_hub.sql', '026_module_builder.sql']) {
+    for (const name of ['007_hub_roles_and_permissions.sql', '016_hub_roles_base.sql', '018_student_apps.sql', '025_dtech_hub.sql', '026_module_builder.sql', '077_class_system_name.sql']) {
       await db.query(await fs.readFile(path.join(__dirname, '..', 'migrations', name), 'utf8'));
     }
+    assert.deepEqual((await db.query("SELECT display_name, path FROM modules WHERE module_key='dtech-hub'")).rows[0],
+      { display_name: 'ClassSystem', path: '/dtech-hub/' });
     const roles = Object.fromEntries((await db.query('SELECT id,name FROM roles')).rows.map(row => [row.name, row.id]));
     let user = { id: crypto.randomUUID(), email: 'admin@school.test', roles: ['ADMIN'] };
     await db.query('INSERT INTO users(id,email,display_name) VALUES ($1,$2,$3)', [user.id, user.email, 'Fixture Admin']);
@@ -237,7 +239,7 @@ test('Global Control role directory and individual changes preserve primary and 
     const hubRemove = (module, roleId) => call('/remove', { csrf, module, userId: staff.id, roleId });
     html = await (await call('?module=dtech-hub')).text();
     assert.match(html, /Lead Teacher/);
-    assert.match(html, /DTECH Hub/);
+    assert.match(html, /ClassSystem/);
     assert.match(html, /name="module" value="dtech-hub"/);
     assert.doesNotMatch(html, /<option value="[^"]+">ADMIN<\/option>/);
     assert.equal((await call('?module=unknown')).status, 400);
@@ -281,15 +283,15 @@ test('Global Control role directory and individual changes preserve primary and 
     const summaryBefore = summarySection(await (await call()).text());
     assert.equal(summarySection(await (await call('?module=food-room')).text()), summaryBefore);
     assert.match(summaryBefore, /ADMIN \(system-managed\)/);
-    assert.match(summaryBefore, /DTECH Hub:<\/strong> Lead Teacher/);
-    assert.match(summaryBefore, /DTECH Hub:<\/strong> Staff/);
+    assert.match(summaryBefore, /ClassSystem:<\/strong> Lead Teacher/);
+    assert.match(summaryBefore, /ClassSystem:<\/strong> Staff/);
     assert.match(summaryBefore, /area: textiles/);
     assert.match(summaryBefore, /Summary App &lt;script&gt;:<\/strong> App Teacher &lt;script&gt;/);
     assert.doesNotMatch(summaryBefore, /<script>|primary-only@school.test|<form|<button/);
     assert.equal((summaryBefore.match(/staff@school.test/g) || []).length, 1);
     assert.match(summaryBefore, /<th scope="col">Teacher dashboard links<\/th>/);
     assert.match(summaryBefore, /do not grant access/);
-    assert.match(summaryBefore, /<div class="user-role-assignment">DTECH Hub<\/div>/);
+    assert.match(summaryBefore, /<div class="user-role-assignment">ClassSystem<\/div>/);
     assert.equal((await db.query('SELECT * FROM user_roles WHERE user_id=$1', [staff.id])).rows.length, 2);
     assert.equal((await hubRemove('dtech-hub', sewingTeacher)).status, 409);
     assert.equal((await hubRemove('global', dtechLead)).status, 409);
@@ -317,8 +319,8 @@ test('Global Control role directory and individual changes preserve primary and 
     await db.query('UPDATE users SET is_active=false WHERE id=$1', [staff.id]);
     const finalSummary = summarySection(await (await call('?module=workshop')).text());
     assert.match(finalSummary, /Inactive account/);
-    assert.doesNotMatch(finalSummary, /DTECH Hub:<\/strong> Lead Teacher/);
-    assert.match(finalSummary, /DTECH Hub:<\/strong> Staff/);
+    assert.doesNotMatch(finalSummary, /ClassSystem:<\/strong> Lead Teacher/);
+    assert.match(finalSummary, /ClassSystem:<\/strong> Staff/);
     assert.equal((await add()).status, 409);
     assert.equal((await hubAdd('dtech-hub', dtechLead)).status, 409);
     user = { roles: ['Teacher'] };

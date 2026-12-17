@@ -133,7 +133,7 @@ function navData(query, canManageHubRoles, datasetManagerUrl, canManageCourses =
           hubManagementUrl = '/dtech-hub/admin-menu.html';
         }
         if (access.active && access.teacher) {
-          roleViewModule = 'DTECH Hub';
+          roleViewModule = 'ClassSystem';
           activeView = effectiveDtechView(access, req.session, currentPath);
           roleViews = ['teacher', 'student'].map((key) => ({
             key, label: key === 'teacher' ? 'Teacher View' : 'Student View',

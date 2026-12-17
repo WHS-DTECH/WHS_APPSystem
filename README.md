@@ -74,7 +74,9 @@ configuration-presence checks help locate the relevant service. Only Core's
 database connection is tested: configured module databases, OAuth callbacks and
 started hosted apps are not proof of live health or successful token renewal.
 **The operational DTECH-HUB is external.** Core's legacy `/dtech-hub/` integration
-and its catalogue MCP must not be mistaken for that operational service.
+is named **ClassSystem** and listed as a Core Administration feature. Its
+existing address, database, access and catalogue integrations remain unchanged;
+it and its catalogue MCP must not be mistaken for the external operational service.
 
 No environment values, credentials, process command lines or student/session
 records are captured automatically. Do not paste sensitive data or raw logs into
@@ -99,7 +101,7 @@ The PostgreSQL storage test is enabled only by an explicit
 - Direct teacher-to-module assignments managed by administrators.
 - Initial Learning Sites integration with public entry point and Google-authenticated Relief Planning and ADMIN routes.
 - Technology Hub public homepage with individually assigned Student and Teacher discipline access.
-- Original DTECH-HUB pages at `/dtech-hub/`, using the existing DTECH database and private teaching-file archive.
+- ClassSystem, the original embedded DTECH-HUB pages at `/dtech-hub/`, using the existing DTECH database and private teaching-file archive.
 - Sewing Hub public homepage with assigned Student and Teacher activity access.
 - Initial Kamar Uploader module under the ADMIN dashboard, with term-aware PostgreSQL uploads and history.
 
