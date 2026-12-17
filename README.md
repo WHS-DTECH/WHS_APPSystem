@@ -599,10 +599,12 @@ No GitHub subscription upgrade is performed automatically.
 ### Core Administration Dashboard
 
 The Administrator Dashboard (`/admin`) groups tools by task instead of a single
-Management grid. **App lifecycle** shows numbered steps: Student Builders,
-Student App Transition, development and integration, production review, then
-optional Modules/Projects organisation. New school-built apps can start at
-development; released modules can go directly to Project Transition.
+Management grid. **App lifecycle** has three steps: **Make** offers New
+Development App or the combined Student Apps and builder page; **Process** uses
+Module Builder to manage development projects; **Release & Transition**
+offers the appropriate production review and optional Modules/Projects
+organisation. Already-hosted apps can skip Module Builder; released modules
+can go directly to Project Transition.
 App registry and Launchpad presentation tools sit below this process.
 **People & access**, **School data & hubs**, and **System & support** hold the
 remaining tools, with jump links at the top. Existing routes and permissions
@@ -1501,14 +1503,16 @@ history:
 
 ### Student App Transition
 
-The repeatable process is **Student Builders > Student App Transition >
-In Development > production review > Modules**. Use Hosted App Review for an
-already-hosted app, or Production Integration Builder for an eligible Module
-Builder project.
+The repeatable process is **Student Apps > identify and credit the builder >
+Student App Transition > In Development > production review > Modules**.
+The Student Apps administration page (`/admin/student-builders`) combines
+builder records and the transition checklist, while existing direct links
+continue to work. Use Hosted App Review for an already-hosted app, or
+Production Integration Builder for an eligible Module Builder project.
 The **APPs Dashboard** includes a **Student Builders** button for global
 administrators, linking directly to `/admin/student-builders`.
-Global administrators open **Administration > Student App Transition**
-(`/student-apps/transitions`), also available within the Student Apps handover page.
+Global administrators can also open the transition checklist directly at
+`/student-apps/transitions` or within the Student Apps handover page.
 The existing **Student Apps > Handover student project** button opens a combined
 page with the full identification checklist, transition history and repository
 handover steps. Checklist submissions return to that page. The handover repository

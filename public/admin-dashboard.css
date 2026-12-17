@@ -51,14 +51,3 @@
 .admin-steps .module-card + .module-card {
   margin-top: 12px;
 }
-
-.admin-process-note {
-  border-left: 4px solid var(--gold);
-  padding: 12px 20px;
-  background: var(--bg);
-  margin: 16px 0 24px;
-}
-
-.admin-process-note h3 {
-  margin-top: 0;
-}

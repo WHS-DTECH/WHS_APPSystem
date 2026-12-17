@@ -149,7 +149,9 @@ function createStudentAppTransitionsRouter({ dbQuery = query, dbPool = pool } = 
       }
       await client.query('COMMIT');
       req.session.studentAppTransitionNotice = batch.map((app) => app.name);
-      return res.redirect(303, req.body.returnTo === '/student-apps/handovers' ? '/student-apps/handovers' : BASE);
+      const returnTo = req.body.returnTo === '/student-apps/handovers' ? '/student-apps/handovers'
+        : req.body.returnTo === '/admin/student-builders' ? '/admin/student-builders#student-app-transition' : BASE;
+      return res.redirect(303, returnTo);
     } catch (error) {
       if (client) {
         try { await client.query('ROLLBACK'); } catch (rollbackError) { return next(rollbackError); }
