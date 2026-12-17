@@ -92,7 +92,11 @@ test('hosted release requires four recorded confirmations and is audited and rev
   try {
     assert.match(server.html, /Guidance Counsellor App/);
     assert.match(server.html, /do not prove/);
+    assert.match(server.html, /A real user's login is not required\./);
+    assert.match(server.html, /role preview may not prove a real user/);
     const form = approval(server.csrf);
+    form.access = 'Role preview and automated access tests; real role access unverified';
+    form.workflow = 'Essential workflows tested in preview; real user login unverified';
     assert.equal((await server.post(form, { 'x-role': 'Teacher' })).status, 403);
     assert.equal((await server.post(form, { 'x-inactive': 'yes' })).status, 403);
     assert.equal((await server.post({ ...form, csrf: 'invalid' })).status, 403);
@@ -108,6 +112,7 @@ test('hosted release requires four recorded confirmations and is audited and rev
     assert.equal((await server.post(form)).status, 303);
     assert.ok(f.state.app.hosted_module_released_at);
     assert.equal(f.state.history[0].access_review, form.access);
+    assert.equal(f.state.history[0].workflow_review, form.workflow);
     assert.equal((await server.post(form)).status, 409);
     f.state.module.navigation_category = 'project';
     const undo = { csrf: server.csrf, slug, moduleKey, action: 'rollback', confirm: 'yes' };
