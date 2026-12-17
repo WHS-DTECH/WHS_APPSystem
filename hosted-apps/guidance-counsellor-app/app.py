@@ -1,8 +1,10 @@
 import os
 import time
 import hashlib
+import hmac
 import datetime
 import re
+import secrets
 import stat
 import tempfile
 from flask import Flask, abort, g, has_request_context, request, redirect, session, url_for, render_template_string, jsonify
@@ -101,13 +103,13 @@ def enforce_hosted_role_control():
         return None
     current_role()
     test_id = getattr(g, "whs_test_id", "")
-    if request.method == "POST" and request.path in {"/students/edit", "/students/delete"}:
+    if request.method == "POST" and request.path in {"/students/edit", "/students/delete", "/students/sessions/type"}:
         if request.form.get("_whs_test_view", "") != test_id:
             abort(409, description="The Guidance view changed. Reload the page before saving.")
     if test_id:
         if request.path in {"/students/sync-spreadsheets", "/admin/sync-spreadsheets"}:
             abort(403, description="Spreadsheet access is unavailable in the test view.")
-        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in {"/students/edit", "/students/delete"}:
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in {"/students/edit", "/students/delete", "/students/sessions/type"}:
             abort(403, description="This action is unavailable in the test view.")
     if request.path in {"/user-roles", "/account/restore-admin"}:
         return redirect(app.config["WHS_ROLE_MANAGEMENT_URL"], code=303)
@@ -178,6 +180,7 @@ def students_for_role(role):
             masked[key] = mask_value(masked.get(key, ""))
         if isinstance(masked.get("sessions"), list):
             masked["sessions"] = [mask_value(v) for v in masked.get("sessions", [])]
+        masked.pop("session_details", None)
         return masked
 
     if role == "AppBuilder":
@@ -191,10 +194,7 @@ def students_for_role(role):
 
 
 def find_student_by_id(student_id):
-    for student in backend.get_all_students_list():
-        if student.get("student_id") == student_id:
-            return student
-    return None
+    return backend.get_student(student_id)
 
 
 def spreadsheet_upload_root():
@@ -459,6 +459,8 @@ def students_edit():
         existing = find_student_by_id(requested_id) if requested_id else None
         student_id = requested_id or f"ST-{int(time.time())}"
         payload = normalize_student_payload(request.form, existing_student_id=student_id)
+        if existing:
+            payload = {**existing, **payload}
         payload["student_id"] = student_id
         backend.upsert_student(student_id, payload)
         return redirect(url_for("students"))
@@ -521,13 +523,45 @@ def student_sessions():
     mode = (request.args.get("mode") or "date").strip().lower()
     if mode not in {"date", "referral"}:
         mode = "date"
+    csrf_token = session.setdefault("guidance_session_type_csrf", secrets.token_urlsafe(32))
     return render_sessions_page(
         student,
         can_edit=True,
         query=query,
         mode=mode,
         global_navbar=current_global_navbar(),
+        csrf_token=csrf_token,
     )
+
+
+@app.post("/students/sessions/type")
+def update_session_type():
+    if not login_required():
+        return redirect(url_for("index"))
+    if current_role() != "Counsellor":
+        abort(403, description="Only Counsellors can edit session details.")
+    token = request.form.get("csrf", "")
+    expected = session.get("guidance_session_type_csrf", "")
+    if not expected or not hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8")):
+        abort(403, description="Invalid session form. Reload the page and try again.")
+
+    student_id = (request.form.get("student_id") or "").strip()
+    session_time = (request.form.get("session_time") or "").strip()
+    session_type = (request.form.get("session_type") or "").strip()
+    if not student_id or not session_time or not session_type or len(session_type) > 100:
+        abort(400, description="A session and a session type of up to 100 characters are required.")
+    student = find_student_by_id(student_id)
+    if not student:
+        abort(404, description="Student not found.")
+    if student.get("sessions", []).count(session_time) != 1:
+        abort(409, description="Session time is missing or not unique. Review the student's session times.")
+    details = student.get("session_details", {})
+    if not isinstance(details, dict) or not isinstance(details.get(session_time, {}), dict):
+        abort(409, description="Session details are invalid and could not be updated.")
+    details[session_time] = {**details.get(session_time, {}), "session_type": session_type}
+    student["session_details"] = details
+    backend.upsert_student(student_id, student)
+    return redirect(url_for("student_sessions", student_id=student_id))
 
 
 @app.route("/students/sessions/new")

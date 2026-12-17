@@ -1,6 +1,7 @@
 import gc
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -145,6 +146,69 @@ class GlobalRoleTests(unittest.TestCase):
             self.assertNotIn("Dummy Counsellor Student", page.get_data(as_text=True))
             self.assertEqual(self.client.get("/students", headers={**self.headers("ADMIN"), "X-WHS-Test-Id": "a" * 64}).status_code, 403)
             self.assertEqual(self.client.get("/students", headers={**self.headers("Counsellor"), "X-WHS-Test-Id": "../bad"}).status_code, 403)
+
+    def test_session_type_is_saved_per_session_and_survives_profile_edits_and_sync(self):
+        self.student["sessions"] = ["2026-12-17 10:00", "2026-12-18 10:00"]
+        guidance.backend.upsert_student(self.student["student_id"], self.student)
+        headers = self.headers("Counsellor")
+        page = self.client.get("/students/sessions?student_id=PRIVATE-TEST", headers=headers)
+        html = page.get_data(as_text=True)
+        token = re.search(r'name="csrf" value="([^"]+)"', html).group(1)
+        form = {
+            "csrf": token, "student_id": "PRIVATE-TEST", "session_time": "2026-12-17 10:00",
+            "session_type": "Phone",
+        }
+        response = self.client.post("/students/sessions/type", headers=headers, data=form)
+        self.assertEqual(response.status_code, 302)
+        student = guidance.find_student_by_id("PRIVATE-TEST")
+        self.assertEqual(student["session_details"]["2026-12-17 10:00"]["session_type"], "Phone")
+        self.assertNotIn("2026-12-18 10:00", student["session_details"])
+        masked, _, _ = guidance.students_for_role("ADMIN")
+        self.assertNotIn("session_details", next(s for s in masked if s["student_id"] == "PRIVATE-TEST"))
+        self.assertIn("Phone", self.client.get("/students/sessions?student_id=PRIVATE-TEST", headers=headers).get_data(as_text=True))
+        for role in ["ADMIN", "AppBuilder"]:
+            self.assertEqual(self.client.post("/students/sessions/type", headers=self.headers(role), data=form).status_code, 403)
+        self.client.post("/students/edit", headers=headers, data={
+            "student_id": "PRIVATE-TEST", "full_name": "Private Test Name",
+            "sessions_list": "10:00 17.12.2026, 10:00 18.12.2026",
+        })
+        self.assertEqual(guidance.find_student_by_id("PRIVATE-TEST")["session_details"], student["session_details"])
+        with patch("spreadsheet_sync.os.listdir", return_value=["test.xlsx"]), \
+             patch("spreadsheet_sync.parse_student_workbook", return_value=dict(self.student)):
+            result = guidance.sync_spreadsheet_folder(TEMP.name, guidance.backend)
+        self.assertEqual(result["imported"], 1)
+        self.assertEqual(guidance.find_student_by_id("PRIVATE-TEST")["session_details"], student["session_details"])
+
+    def test_session_type_rejects_unauthorised_stale_and_ambiguous_updates(self):
+        headers = {**self.headers("Counsellor"), "X-WHS-Test-Id": "c" * 64}
+        with patch.object(guidance.tempfile, "gettempdir", return_value=TEMP.name):
+            self.client.post("/students/edit", headers=headers, data={
+                "_whs_test_view": "c" * 64, "student_id": "TEST-TYPE", "full_name": "Test",
+                "sessions_list": "10:00 17.12.2026, 10:00 17.12.2026",
+            })
+            html = self.client.get("/students/sessions?student_id=TEST-TYPE", headers=headers).get_data(as_text=True)
+            self.assertIn("duplicate session times", html)
+            with self.client.session_transaction() as state:
+                token = state["guidance_session_type_csrf"]
+            form = {
+                "_whs_test_view": "c" * 64, "csrf": token, "student_id": "TEST-TYPE",
+                "session_time": "2026-12-17 10:00", "session_type": "Phone",
+            }
+            self.assertEqual(self.client.post("/students/sessions/type", headers=headers, data=form).status_code, 409)
+            self.assertEqual(self.client.post("/students/sessions/type", headers=headers, data={**form, "csrf": "bad"}).status_code, 403)
+            self.assertEqual(self.client.post("/students/sessions/type", headers=self.headers("ADMIN"), data=form).status_code, 409)
+            self.assertEqual(self.client.post("/students/sessions/type", headers=self.headers("AppBuilder"), data={
+                **form, "_whs_test_view": "",
+            }).status_code, 403)
+            self.client.post("/students/edit", headers=headers, data={
+                "_whs_test_view": "c" * 64, "student_id": "TEST-TYPE", "full_name": "Test",
+                "sessions_list": "10:00 17.12.2026",
+            })
+            self.assertEqual(self.client.post("/students/sessions/type", headers=headers, data=form).status_code, 302)
+            self.assertIn('value="Phone"', self.client.get(
+                "/students/sessions?student_id=TEST-TYPE", headers=headers
+            ).get_data(as_text=True))
+            self.assertIsNone(guidance.find_student_by_id("TEST-TYPE"))
 
     def test_old_role_forms_redirect_to_global_control_without_writes(self):
         with patch.object(guidance.backend, "set_user_role", side_effect=AssertionError("Legacy role write")):
