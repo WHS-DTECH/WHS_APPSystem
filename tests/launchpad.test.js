@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const express = require('express');
 const session = require('express-session');
 const crypto = require('node:crypto');
@@ -63,11 +64,96 @@ test('rendered Launchpad escapes text, excludes hidden cards and uses relative l
   assert.match(output, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(output, /href="\/launchpad\/apps\/example-module"/);
   assert.doesNotMatch(output, /Private draft|LAUNCHPAD_CARDS|<script>alert/i);
-  assert.equal((output.match(/<script\b/gi) || []).length, 1);
+  assert.equal((output.match(/<script\b/gi) || []).length, 2);
   assert.match(output, /<script src="\/launchpad-visit\.js" defer><\/script>/);
+  assert.match(output, /<script src="\/launchpad-filter\.js" defer><\/script>/);
   assert.equal((output.match(/class="app"/g) || []).length, 1);
   assert.match(renderLaunchpad([]), /No active apps are assigned/);
   assert.throws(() => renderLaunchpad([{ ...links[0], url: 'javascript:alert(1)' }]));
+  assert.throws(() => renderLaunchpad([{ ...links[0], group: 'unknown' }]), /unknown group/);
+});
+
+test('Launchpad groups authorised cards by navigation category and keeps configured ordering', async () => {
+  const modules = [
+    { module_key: 'late', display_name: 'Zebra', navigation_category: 'module' },
+    { module_key: 'first', display_name: 'Alpha', navigation_category: 'module' },
+    { module_key: 'example-project', display_name: 'Project', navigation_category: 'project' },
+    { module_key: 'dtech-hub', display_name: 'ClassSystem' },
+    { module_key: 'food-room', display_name: 'Food Room' },
+    { module_key: 'student-app-example', display_name: 'Student Work', app_moved_to_development_at: null },
+    { module_key: 'student-app-released', display_name: 'Released Work', app_moved_to_development_at: new Date(), app_hosted_module_released_at: new Date() },
+    { module_key: 'hidden', display_name: 'Hidden' },
+    { module_key: 'unassigned', display_name: 'Unassigned', has_access: false }
+  ].map(module => ({ is_active: true, has_access: true, ...module }));
+  const links = [
+    { module_key: 'late', title: 'Zebra', description: 'First by admin order', icon: 'hub', is_visible: true, sort_order: 1 },
+    { module_key: 'first', title: 'Alpha', description: 'Second by admin order', icon: 'hub', is_visible: true, sort_order: 20 },
+    { module_key: 'hidden', title: 'Hidden', description: 'Not visible', icon: 'hub', is_visible: false, sort_order: 1 }
+  ];
+  let output;
+  await createLaunchpad({ dbQuery: async sql => {
+    if (sql.includes('FROM modules m')) return { rows: modules };
+    if (sql.includes('FROM module_builder_projects')) return { rows: [{ id: 'dev', slug: 'dev', name: 'Development', app_url: null }] };
+    if (sql.includes('FROM launchpad_links')) return { rows: links };
+    throw new Error('Unexpected query');
+  } })({ user: { id: 'admin', roles: ['ADMIN'] }, query: {} }, {
+    set() { return this; }, type() { return this; }, send(value) { output = value; }
+  });
+  const { parseDocument, DomUtils } = require('htmlparser2');
+  const document = parseDocument(output);
+  const groups = DomUtils.findAll(node => node.attribs?.['data-app-group'] !== undefined, document.children);
+  const names = Object.fromEntries(groups.map(group => [group.attribs['data-group'],
+    DomUtils.findAll(node => node.name === 'h4', group.children).map(DomUtils.textContent)]));
+  assert.deepEqual(names, {
+    modules: ['Zebra', 'Alpha', 'Released Work'], core: ['ClassSystem'], projects: ['Project'],
+    development: ['Development'], hubs: ['Food Room'], student: ['Student Work']
+  });
+  const jumps = DomUtils.findAll(node => node.attribs?.['data-group-link'] !== undefined, document.children);
+  assert.deepEqual(jumps.map(link => link.attribs.href), Object.keys(names).map(key => `#group-${key}`));
+  assert.doesNotMatch(output, /Hidden|Unassigned/);
+  assert.match(output, /href="\/launchpad\/apps\/example-project"/);
+  assert.match(output, /In development · ADMIN only/);
+});
+
+test('Launchpad search filters names and descriptions and restores every group when cleared', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'launchpad-filter.js'), 'utf8');
+  const card = (title, description) => ({
+    hidden: false,
+    querySelector(selector) { return { textContent: selector === 'h4' ? title : description }; }
+  });
+  const group = (name, ...items) => ({
+    dataset: { group: name }, hidden: false, count: { textContent: '' },
+    querySelector() { return this.count; }, querySelectorAll() { return items; }
+  });
+  const first = card('Café Planner', 'Teaching schedule');
+  const second = card('Library', 'Learning resources');
+  const third = card('Bus App', 'Transport services');
+  const groups = [group('modules', first, second), group('hubs', third)];
+  const jumps = { modules: { hidden: false }, hubs: { hidden: false } };
+  const input = { value: '', addEventListener(_name, listener) { this.filter = listener; } };
+  const panel = { hidden: true }, status = {}, empty = { hidden: true };
+  const elements = { 'app-search-panel': panel, 'app-search': input, 'app-search-status': status, 'app-search-empty': empty };
+  vm.runInNewContext(source, { document: {
+    getElementById(id) { return elements[id]; }, querySelectorAll() { return groups; },
+    querySelector(selector) { return jumps[selector.includes('modules') ? 'modules' : 'hubs']; }
+  } });
+  assert.equal(panel.hidden, false);
+  input.value = 'cafe'; input.filter();
+  assert.equal(first.hidden, false);
+  assert.equal(second.hidden, true);
+  assert.equal(groups[1].hidden, true);
+  assert.equal(jumps.hubs.hidden, true);
+  assert.equal(status.textContent, '1 app shown');
+  input.value = 'transport'; input.filter();
+  assert.equal(groups[0].hidden, true);
+  assert.equal(third.hidden, false);
+  input.value = 'not found'; input.filter();
+  assert.equal(empty.hidden, false);
+  input.value = ''; input.filter();
+  assert.equal(empty.hidden, true);
+  assert.equal(groups.every(item => !item.hidden), true);
+  assert.equal(jumps.hubs.hidden, false);
+  assert.equal(status.textContent, '3 apps shown');
 });
 
 test('Launchpad surfaces database failures rather than serving default service links', async t => {
@@ -429,7 +515,7 @@ test('authenticated Launchpad, admin cards, stable launch routes and direct modu
     assert.match(output, /New module/);
     assert.match(output, /International App/);
     assert.doesNotMatch(output, /Inactive App/);
-    assert.match(output, /In development · ADMIN only<\/span><h3>Tracker &lt;Dev&gt;<\/h3>/);
+    assert.match(output, /In development · ADMIN only<\/span><h4>Tracker &lt;Dev&gt;<\/h4>/);
     assert.match(output, /href="https:\/\/tracker-development\.onrender\.com\/"/);
     assert.match(output, /href="\/module-builder\/b0000000-0000-4000-8000-000000000003\/setup"/);
     assert.equal((output.match(/class="app app-dev"/g) || []).length, 2, 'apps that already have a Launchpad card are not duplicated');

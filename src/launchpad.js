@@ -21,6 +21,15 @@ const iconLabels = {
   guidance: 'Conversation', international: 'Globe', bus: 'Bus'
 };
 const cardRegion = /<!-- LAUNCHPAD_CARDS_START -->[\s\S]*?<!-- LAUNCHPAD_CARDS_END -->/;
+const groups = [
+  { key: 'modules', title: 'Modules', label: 'Everyday essentials', description: 'Your everyday school tools and services.' },
+  { key: 'core', title: 'Core Administration features', label: 'System tools', description: 'Shared tools that support the school system.' },
+  { key: 'projects', title: 'Projects', label: 'Specialist apps', description: 'School projects and specialist apps.' },
+  { key: 'development', title: 'In Development', label: 'Coming soon', description: 'Apps being prepared for release.' },
+  { key: 'hubs', title: 'Hubs', label: 'Learning areas', description: 'Explore learning areas and their resources.' },
+  { key: 'student', title: 'Student Apps', label: 'Student created', description: 'Apps created by our students.' }
+];
+const hubKeys = new Set(['technology-hub', 'food-room', 'sewing-hub', 'workshop']);
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
@@ -42,18 +51,48 @@ function linkInput(body) {
 
 function renderLaunchpad(links) {
   if (!cardRegion.test(template)) throw new Error('Launchpad template is missing its card markers.');
-  const cards = links.filter(link => link.is_visible).map(link => {
+  const visible = links.filter(link => link.is_visible);
+  if (visible.some(link => !groups.some(group => group.key === (link.group || 'modules')))) {
+    throw new Error('Launchpad card has an unknown group.');
+  }
+  const card = link => {
     if (!Object.hasOwn(icons, link.icon)) throw new Error('Unknown Launchpad icon.');
     const destination = appDestination(link.url);
     const badge = link.development ? '<span class="dev-badge">In development · ADMIN only</span>' : '';
-    return `<a class="app${link.development ? ' app-dev' : ''}" href="${escapeHtml(destination)}">
+    return `<a class="app${link.development ? ' app-dev' : ''}" data-app-card href="${escapeHtml(destination)}">
       <span class="icon" aria-hidden="true">${icons[link.icon]}</span>
-      ${badge}<h3>${escapeHtml(link.title)}</h3>
+      ${badge}<h4>${escapeHtml(link.title)}</h4>
       <p class="description">${escapeHtml(link.description)}</p>
       <span class="open">Open ${escapeHtml(link.title)} <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
     </a>`;
+  };
+  const populated = groups.map(group => ({
+    ...group,
+    items: visible.filter(link => (link.group || 'modules') === group.key)
+      .sort((a, b) => (a.sort_order ?? 100) - (b.sort_order ?? 100) || a.title.localeCompare(b.title))
+  })).filter(group => group.items.length);
+  const jumps = populated.map(group =>
+    `<a href="#group-${group.key}" data-group-link="${group.key}" data-group="${group.key}">${group.title}</a>`).join('');
+  const sections = populated.map(group => {
+    return `<section class="app-group" data-app-group data-group="${group.key}" aria-labelledby="group-${group.key}">
+      <div class="group-heading"><div><p class="group-label">${group.label}</p>
+        <h3 id="group-${group.key}">${group.title}</h3><p>${group.description}</p></div>
+        <span class="group-count">${group.items.length} ${group.items.length === 1 ? 'app' : 'apps'}</span></div>
+      <div class="apps">${group.items.map(card).join('\n')}</div>
+    </section>`;
   }).join('\n');
-  return template.replace(cardRegion, () => `<div class="apps">${cards || '<p>No active apps are assigned to your account. Ask your module Lead Teacher or a Global Control administrator for access.</p>'}</div>`);
+  const content = sections ? `<nav class="group-jumps" aria-label="App categories">${jumps}</nav>${sections}`
+    : '<p class="empty-state">No active apps are assigned to your account. Ask your module Lead Teacher or a Global Control administrator for access.</p>';
+  return template.replace(cardRegion, () => content);
+}
+
+function launchpadGroup(module, development) {
+  if (development) return 'development';
+  if (module.navigation_category === 'project') return 'projects';
+  if (['dtech-hub', 'module-builder'].includes(module.module_key)) return 'core';
+  if (hubKeys.has(module.module_key)) return 'hubs';
+  if (/^(?:student-app-|app-)/.test(module.module_key) && !module.app_moved_to_development_at) return 'student';
+  return 'modules';
 }
 
 function createLaunchpadVisit({ dbQuery = query, enabled = process.env.LAUNCHPAD_METRICS_ENABLED !== 'false' } = {}) {
@@ -98,9 +137,10 @@ function createLaunchpad({ dbQuery = query } = {}) {
       const cards = modules.map(module => {
         const configured = rows.find(link => link.module_key === module.module_key);
         const inDevelopment = development.some(project => project.slug === module.module_key);
-        return configured ? { ...configured, development: inDevelopment, url: `/launchpad/apps/${encodeURIComponent(module.module_key)}` } : {
+        const group = launchpadGroup(module, inDevelopment);
+        return configured ? { ...configured, group, development: inDevelopment, url: `/launchpad/apps/${encodeURIComponent(module.module_key)}` } : {
           title: module.display_name, description: module.description || 'Open your assigned school app.',
-          icon: 'hub', is_visible: true, sort_order: 100, development: inDevelopment,
+          icon: 'hub', is_visible: true, sort_order: 100, group, development: inDevelopment,
           url: `/launchpad/apps/${encodeURIComponent(module.module_key)}`
         };
       }).sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title));
@@ -111,7 +151,7 @@ function createLaunchpad({ dbQuery = query } = {}) {
       for (const project of development) {
         if (shownNames.has(project.name.trim().toLowerCase()) || shownOrigins.has(origin(project.app_url))) continue;
         cards.push({
-          title: project.name, icon: 'hub', is_visible: true, development: true,
+          title: project.name, icon: 'hub', is_visible: true, development: true, group: 'development',
           description: project.description || (project.app_url
             ? 'New app in development. Only global administrators can see this card.'
             : 'Not deployed yet. Open its setup in Module Builder.'),

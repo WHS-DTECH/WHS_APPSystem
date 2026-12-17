@@ -422,12 +422,19 @@ card is presentation only: remove the assignment or deactivate the module to
 revoke access. Custom links that cannot be mapped during migration are preserved
 as drafts for administrator review.
 
+Launchpad groups authorised cards using the sidebar's Modules, Core Administration
+features, Projects, In Development, Hubs and Student Apps categories. Within each
+group, Launchpad Management's configured order applies, with names used to break
+ties. Category links jump to each group. Search filters the displayed names and
+descriptions in the browser; it does not change access or send the search to a
+server. Without JavaScript, all assigned cards remain available.
+
 Cards use stable relative `/launchpad/apps/<module-key>` links. These recheck
 current access and resolve the latest destination from App Module Management.
 The **Projects** navigation section appears between Modules and In Development.
 It shows each signed-in user only their authorised, active projects; moving an
-app does not change Launchpad cards, assignments, destinations, databases or
-its release stage. Global ADMINs can use **Project Transition** in Core
+app changes its Launchpad group but not its card, assignments, destination,
+database or release stage. Global ADMINs can use **Project Transition** in Core
 Administration (`/admin/project-transition`) to move released embedded apps,
 reviewed hosted modules or existing teaching modules between Modules and Projects
 and back. Core, Hubs, Student Apps and development apps have separate workflows.
