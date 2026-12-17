@@ -104,7 +104,6 @@
       link(nav, 'Fault / feature request', '/faults/new');
       link(nav, 'My fault reports', '/faults');
       if (data.isAdmin) {
-        link(nav, 'Admin', '/admin');
         link(nav, 'Helpdesk', '/admin/helpdesk');
       }
       if (data.roleViews && data.roleViews.length) {
@@ -125,6 +124,9 @@
       var projects = modules.filter(function (module) { return module.isProject; });
       modules = modules.filter(function (module) { return !module.isProject; });
       var used = {};
+      modules.forEach(function (module) {
+        if (/^\/dtech-hub\/?$/.test(module.path)) used[module.path] = true;
+      });
       function section(title, order, match, rename, headLink) {
         nav.appendChild(el('div', { 'class': 'gn-head' }, title));
         if (headLink) link(nav, headLink[0], headLink[1]);
@@ -148,11 +150,6 @@
         used[module.path] = true;
         link(nav, module.name, module.launchPath || module.path);
       });
-      if (modules.some(function (module) { return /^\/dtech-hub\/?$/.test(module.path); })) {
-        section('Core Administration features', ['/dtech-hub'], function (module, prefix) {
-          return module.path.replace(/\/+$/, '') === prefix;
-        });
-      }
       nav.appendChild(el('div', { 'class': 'gn-head' }, 'Projects'));
       projects.forEach(function (project) {
         link(nav, project.name, project.launchPath || project.path);
