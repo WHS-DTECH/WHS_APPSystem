@@ -51,14 +51,14 @@
             <label><input type="checkbox" name="workflowConfirmed" value="yes" required> I reviewed the workflows and recorded any limitations.</label>
           </fieldset>
           <fieldset>
-            <legend>3. Database backup</legend>
-            <p>Verify the app uses its separate database and has a current, recoverable backup; check who can restore it and how.</p>
+            <legend>3. Data and backup</legend>
+            <p>Review the app's separate database, other data sources and available backups. Record the recovery options and any limitations, including whether a restore has been tested. Testing or performing a database restore is not required.</p>
             <label>Evidence reference <input name="backup" minlength="10" maxlength="500" required></label>
-            <label><input type="checkbox" name="backupConfirmed" value="yes" required> I verified the backup and recovery arrangements.</label>
+            <label><input type="checkbox" name="backupConfirmed" value="yes" required> I reviewed data and backup arrangements and recorded any limitations.</label>
           </fieldset>
           <fieldset>
             <legend>4. Rollback and recovery</legend>
-            <p>Document and verify how to return navigation to In Development, restrict access if necessary, and recover the service and its separate data.</p>
+            <p>Document how to return navigation to In Development, restrict access if necessary, and recover the service and its separate data. Record any untested recovery steps; a database restore is not required.</p>
             <label>Evidence reference <input name="rollback" minlength="10" maxlength="500" required></label>
             <label><input type="checkbox" name="rollbackConfirmed" value="yes" required> I checked the rollback and recovery plan.</label>
           </fieldset>

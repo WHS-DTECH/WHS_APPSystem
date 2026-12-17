@@ -626,6 +626,10 @@ short evidence references without confidential information or credentials.
 Access and workflow reviews may use role previews, test data or automated tests;
 a real user's login is not required. Record the methods and any unverified access
 or workflows, since a role preview may not prove a real user's access.
+Review the separate database, other data sources, available backups and recovery
+options, and record any limitations. Performing or testing a database restore is
+not required; note whether recovery steps have been tested. Files such as CSVs or
+PDFs may not contain all data held in the database.
 Only then can they approve the move to Modules. The review, administrator and
 time are recorded. No service is provisioned or suspended and no database,
 access assignment, destination or student credit is changed.
