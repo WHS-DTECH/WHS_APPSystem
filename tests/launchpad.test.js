@@ -112,6 +112,7 @@ test('Launchpad groups authorised cards by navigation category and keeps configu
   });
   const jumps = DomUtils.findAll(node => node.attribs?.['data-group-link'] !== undefined, document.children);
   assert.deepEqual(jumps.map(link => link.attribs.href), Object.keys(names).map(key => `#group-${key}`));
+  assert.equal(DomUtils.findAll(node => node.name === 'button' && node.attribs?.['data-group-all'] !== undefined && node.attribs.hidden !== undefined, document.children).length, 1);
   assert.doesNotMatch(output, /Hidden|Unassigned|Custom ClassSystem title|<h4>Module Builder<\/h4>/);
   assert.match(output, /href="\/launchpad\/apps\/example-project"/);
   assert.match(output, /In development · ADMIN only/);
@@ -131,7 +132,7 @@ test('Core functions remain launchable when omitted from the Launchpad', async (
   }
 });
 
-test('Launchpad search filters names and descriptions and restores every group when cleared', () => {
+test('Launchpad category filters combine with search and can restore all groups', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'launchpad-filter.js'), 'utf8');
   const card = (title, description) => ({
     hidden: false,
@@ -145,15 +146,45 @@ test('Launchpad search filters names and descriptions and restores every group w
   const second = card('Library', 'Learning resources');
   const third = card('Bus App', 'Transport services');
   const groups = [group('modules', first, second), group('hubs', third)];
-  const jumps = { modules: { hidden: false }, hubs: { hidden: false } };
+  const control = () => ({
+    hidden: false, attributes: {}, listeners: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(name, listener) { this.listeners[name] = listener; },
+    click() {
+      const event = { preventDefault() { this.prevented = true; } };
+      this.listeners.click(event);
+      return event;
+    }
+  });
+  const jumps = { modules: control(), hubs: control() };
+  const all = control(); all.hidden = true;
   const input = { value: '', addEventListener(_name, listener) { this.filter = listener; } };
   const panel = { hidden: true }, status = {}, empty = { hidden: true };
   const elements = { 'app-search-panel': panel, 'app-search': input, 'app-search-status': status, 'app-search-empty': empty };
   vm.runInNewContext(source, { document: {
     getElementById(id) { return elements[id]; }, querySelectorAll() { return groups; },
-    querySelector(selector) { return jumps[selector.includes('modules') ? 'modules' : 'hubs']; }
+    querySelector(selector) { return selector === '[data-group-all]' ? all : jumps[selector.includes('modules') ? 'modules' : 'hubs']; }
   } });
   assert.equal(panel.hidden, false);
+  assert.equal(all.hidden, false);
+  assert.equal(all.attributes['aria-pressed'], 'true');
+  assert.equal(jumps.hubs.click().prevented, true);
+  assert.equal(groups[0].hidden, true);
+  assert.equal(groups[1].hidden, false);
+  assert.equal(jumps.hubs.attributes['aria-pressed'], 'true');
+  assert.equal(status.textContent, '1 app shown');
+  input.value = 'cafe'; input.filter();
+  assert.equal(empty.hidden, false);
+  assert.equal(jumps.hubs.hidden, false);
+  assert.equal(jumps.modules.hidden, false);
+  jumps.modules.click();
+  assert.equal(first.hidden, false);
+  assert.equal(groups[0].hidden, false);
+  assert.equal(groups[1].hidden, true);
+  assert.equal(empty.hidden, true);
+  all.click();
+  assert.equal(all.attributes['aria-pressed'], 'true');
+  assert.equal(groups[1].hidden, true);
   input.value = 'cafe'; input.filter();
   assert.equal(first.hidden, false);
   assert.equal(second.hidden, true);
@@ -170,6 +201,14 @@ test('Launchpad search filters names and descriptions and restores every group w
   assert.equal(groups.every(item => !item.hidden), true);
   assert.equal(jumps.hubs.hidden, false);
   assert.equal(status.textContent, '3 apps shown');
+  jumps.modules.click();
+  assert.equal(groups[1].hidden, true);
+  jumps.modules.click();
+  assert.equal(groups.every(item => !item.hidden), true);
+  let prevented = false;
+  jumps.hubs.listeners.keydown({ key: ' ', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(groups[0].hidden, true);
 });
 
 test('Launchpad surfaces database failures rather than serving default service links', async t => {

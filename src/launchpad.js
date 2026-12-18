@@ -81,7 +81,7 @@ function renderLaunchpad(links) {
       <div class="apps">${group.items.map(card).join('\n')}</div>
     </section>`;
   }).join('\n');
-  const content = sections ? `<nav class="group-jumps" aria-label="App categories">${jumps}</nav>${sections}`
+  const content = sections ? `<nav class="group-jumps" aria-label="App categories"><button type="button" data-group-all hidden>All apps</button>${jumps}</nav>${sections}`
     : '<p class="empty-state">No active apps are assigned to your account. Ask your module Lead Teacher or a Global Control administrator for access.</p>';
   return template.replace(cardRegion, () => content);
 }
