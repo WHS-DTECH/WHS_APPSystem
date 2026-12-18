@@ -14,7 +14,7 @@
     [hidden] { display: none !important; }
     body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Segoe UI", Arial, sans-serif; line-height: 1.55; }
     a { color: inherit; }
-    a:focus-visible, input:focus-visible { outline: 3px solid #a56614; outline-offset: 4px; }
+    a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #a56614; outline-offset: 4px; }
     .skip-link { position: absolute; left: 1rem; top: -6rem; background: white; padding: .8rem 1rem; z-index: 10; }
     .skip-link:focus { top: 1rem; }
     .wrap { width: min(1180px, calc(100% - 3rem)); margin-inline: auto; }
@@ -38,13 +38,13 @@
     .search-panel input { width: 100%; min-height: 46px; border: 1px solid #b8c8c8; border-radius: 10px; background: #f8faf9; color: var(--ink); padding: .65rem .85rem; font: inherit; }
     .search-status { margin: .55rem 0 0; color: var(--muted); font-size: .85rem; }
     .group-jumps { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1.8rem; }
-    .group-jumps a, .app-group { --accent: #3058ad; --soft: #edf2ff; }
+    .group-jumps a, .group-jumps button, .app-group { --accent: #3058ad; --soft: #edf2ff; }
     .group-jumps a[data-group="projects"], .app-group[data-group="projects"] { --accent: #ad542d; --soft: #fff1e9; }
     .group-jumps a[data-group="development"], .app-group[data-group="development"] { --accent: #865c0d; --soft: #fff6df; }
     .group-jumps a[data-group="hubs"], .app-group[data-group="hubs"] { --accent: #157462; --soft: #e7f6f0; }
     .group-jumps a[data-group="student"], .app-group[data-group="student"] { --accent: #a13e68; --soft: #fceef4; }
-    .group-jumps a { background: var(--soft); color: var(--accent); border: 1px solid transparent; border-radius: 999px; padding: .5rem .85rem; text-decoration: none; font-size: .82rem; font-weight: 700; }
-    .group-jumps a:hover { border-color: var(--accent); }
+    .group-jumps a, .group-jumps button { background: var(--soft); color: var(--accent); border: 1px solid transparent; border-radius: 999px; padding: .5rem .85rem; text-decoration: none; font: 700 .82rem "Segoe UI", Arial, sans-serif; cursor: pointer; }
+    .group-jumps a:hover, .group-jumps button:hover, .group-jumps [aria-pressed="true"] { border-color: var(--accent); }
     .app-group { margin-top: 2.2rem; scroll-margin-top: 80px; }
     .group-heading { display: flex; justify-content: space-between; align-items: end; gap: 1rem; border-left: 4px solid var(--accent); padding-left: 1rem; margin-bottom: 1rem; }
     .group-heading h3 { font-size: 1.3rem; line-height: 1.2; margin: .15rem 0 .2rem; scroll-margin-top: 80px; }

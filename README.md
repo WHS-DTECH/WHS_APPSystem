@@ -427,9 +427,11 @@ as drafts for administrator review.
 Launchpad groups authorised cards using the sidebar's Modules, Projects, In
 Development, Hubs and Student Apps categories. Within each
 group, Launchpad Management's configured order applies, with names used to break
-ties. Category links jump to each group. Search filters the displayed names and
-descriptions in the browser; it does not change access or send the search to a
-server. Without JavaScript, all assigned cards remain available.
+ties. Category controls show only the selected group; **All apps** restores all
+groups. Search filters the displayed names and descriptions within the selected
+group in the browser; it does not change access or send the search to a server.
+Without JavaScript, all assigned cards remain available and category links jump
+to each group.
 
 Cards use stable relative `/launchpad/apps/<module-key>` links. These recheck
 current access and resolve the latest destination from App Module Management.
