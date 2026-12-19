@@ -37,6 +37,9 @@ test('only an active ADMIN with a reviewed PDF and confirmation can request clea
   const cookie = page.headers.get('set-cookie').split(';')[0];
   const html = await page.text();
   const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
+  assert.match(html, /class="button button-primary" href="\/admin\/student-data-cleanup\?continue=1#confirmation">Continue to confirmation/);
+  const beforeReview = await fetch(base + '?continue=1', { headers: { cookie } });
+  assert.match(await beforeReview.text(), /No current review/);
   const post = (route, data) => fetch(base + route, { method: 'POST', redirect: 'manual',
     headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data) });
   assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
@@ -45,6 +48,11 @@ test('only an active ADMIN with a reviewed PDF and confirmation can request clea
   assert.equal(review.status, 200);
   assert.match(review.headers.get('content-type'), /application\/pdf/);
   assert.equal(calls[0].year, 2025);
+  const confirmation = await fetch(base + '?continue=1', { headers: { cookie } });
+  const confirmationHtml = await confirmation.text();
+  assert.match(confirmationHtml, /Confirm cleanup: 2025/);
+  assert.doesNotMatch(confirmationHtml, /No current review/);
+  assert.deepEqual(calls.map(call => call.operation), ['prepare']);
   assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA' })).status, 409);
   assert.equal((await post('/cancel', { csrf })).status, 302);
   assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
