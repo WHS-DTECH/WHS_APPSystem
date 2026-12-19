@@ -13,22 +13,47 @@
   </section>
 <% } %>
 <section class="panel">
+  <h2>Select a module or app</h2>
+  <p>Only reviewed modules are available for cleanup. More will be added as they are reviewed.</p>
+  <form method="get" action="/admin/student-data-cleanup">
+    <label for="module">Module or app</label>
+    <select id="module" name="module" required>
+      <option value="">Choose a module or app</option>
+      <option value="student-tracker" <%= selectedModule === 'student-tracker' ? 'selected' : '' %>>Student Tracker</option>
+    </select>
+    <button class="button" type="submit">Select module</button>
+  </form>
+</section>
+<% if (selectedModule === 'student-tracker') { %>
+<section class="panel">
   <h2>Student Tracker</h2>
   <p>This removes award and attendance import revisions, audit reviews, name corrections and PDF-derived snapshots for the selected year or all years. Database tables remain intact.</p>
   <p>It does not delete KAMAR Uploader or Teacher Planner records, original CSV files or Drive PDFs. Later imports or PDF refreshes can add data again. Provider-managed backups are not controlled here.</p>
   <p><strong>The summary PDF is not a restorable backup and cannot establish completeness of individual student information.</strong> Cleanup cannot be undone through this tool.</p>
+  <h3>Student Tracker PDF sync</h3>
+  <% if (sync.paused) { %>
+    <p role="status"><strong>Paused for all users.</strong> To resume later, open <a href="/launchpad/apps/whs-techstudent-tracker">Student Tracker</a>, then choose Setup Student Tracker and Resume PDF sync.</p>
+  <% } else { %>
+    <p role="status"><strong>Active.</strong> Pause PDF sync before generating a review. The pause does not affect other modules or manual CSV imports.</p>
+    <form method="post" action="/admin/student-data-cleanup/pause-sync">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <input type="hidden" name="module" value="student-tracker">
+      <button class="button button-primary" type="submit">Pause Student Tracker PDF sync</button>
+    </form>
+  <% } %>
   <form method="post" action="/admin/student-data-cleanup/review">
     <input type="hidden" name="csrf" value="<%= csrf %>">
+    <input type="hidden" name="module" value="student-tracker">
     <label for="year">School year</label>
     <select id="year" name="year" required>
       <option value="">Choose a year or all years</option>
       <option value="all">All years</option>
       <% for (let year = new Date().getFullYear() + 1; year >= 2000; year--) { %><option value="<%= year %>"><%= year %></option><% } %>
     </select>
-    <button class="button" type="submit">Download required review PDF</button>
+    <button class="button" type="submit" <%= sync.paused ? '' : 'disabled' %>>Download required review PDF</button>
   </form>
   <p>After downloading and reviewing the PDF, continue to the confirmation step. A review expires after 30 minutes.</p>
-  <p><a class="button button-primary" href="/admin/student-data-cleanup?continue=1#confirmation">Continue to confirmation</a></p>
+  <p><a class="button button-primary" href="/admin/student-data-cleanup?module=student-tracker&amp;continue=1#confirmation">Continue to confirmation</a></p>
 </section>
 <% if (confirmationRequested && !reviewed) { %>
   <section class="panel" id="confirmation" role="status">
@@ -41,18 +66,21 @@
     <h2>Confirm cleanup: <%= reviewed.year === null ? 'all years' : reviewed.year %></h2>
     <ul><% reviewed.counts.forEach(item => { %><li><%= item.label %>:
       <%= item.years.length ? item.years.map(entry => entry.year + ': ' + entry.count).join(', ') : 'None' %></li><% }) %></ul>
-    <p>If any selected record changes after the PDF is generated, cleanup is blocked until a new PDF is reviewed.</p>
+    <p>If any selected record or the PDF sync setting changes after the PDF is generated, cleanup is blocked until a new PDF is reviewed.</p>
+    <% if (!sync.paused) { %><p role="alert">PDF sync is active. Pause it and download a new review PDF before cleanup.</p><% } %>
     <form method="post" action="/admin/student-data-cleanup/delete">
       <input type="hidden" name="csrf" value="<%= csrf %>">
+      <input type="hidden" name="module" value="student-tracker">
       <p><label><input type="checkbox" name="reviewed" value="yes" required> I have reviewed the PDF and understand deletion is irreversible.</label></p>
       <p><label for="confirm">Type DELETE STUDENT DATA to confirm</label>
         <input id="confirm" name="confirm" type="text" required autocomplete="off"></p>
-      <button class="button" type="submit">Delete selected Student Tracker data</button>
+      <button class="button" type="submit" <%= sync.paused ? '' : 'disabled' %>>Delete selected Student Tracker data</button>
     </form>
     <form method="post" action="/admin/student-data-cleanup/cancel">
       <input type="hidden" name="csrf" value="<%= csrf %>">
       <button class="button" type="submit">Cancel review</button>
     </form>
   </section>
+<% } %>
 <% } %>
 <%- include('../partials/footer') %>

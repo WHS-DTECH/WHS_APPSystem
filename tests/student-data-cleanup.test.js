@@ -6,8 +6,9 @@ const express = require('express');
 const session = require('express-session');
 const { createStudentDataCleanupRouter, createTrackerCleanupClient } = require('../src/studentDataCleanup');
 
-test('only an active ADMIN with a reviewed PDF and confirmation can request cleanup', async t => {
+test('only an active ADMIN can select Tracker, pause sync and confirm a reviewed cleanup', async t => {
   const calls = [];
+  let paused = false;
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
@@ -22,9 +23,13 @@ test('only an active ADMIN with a reviewed PDF and confirmation can request clea
   });
   app.use('/admin/student-data-cleanup', createStudentDataCleanupRouter({ callTracker: async body => {
     calls.push(body);
-    return body.operation === 'prepare'
-      ? { report: Buffer.from('%PDF-fixture').toString('base64'), token: 'fixture', counts: [] }
-      : { deleted: [{ label: 'Audit reviews', count: 1 }] };
+    if (body.operation === 'sync-status') return { paused };
+    if (body.operation === 'pause-sync') { paused = true; return { paused }; }
+    if (body.operation === 'prepare') {
+      if (!paused) throw Object.assign(new Error('Pause Student Tracker PDF sync first.'), { status: 409 });
+      return { report: Buffer.from('%PDF-fixture').toString('base64'), token: 'fixture', counts: [] };
+    }
+    return { deleted: [{ label: 'Audit reviews', count: 1 }] };
   } }));
   const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
   t.after(() => server.close());
@@ -35,32 +40,50 @@ test('only an active ADMIN with a reviewed PDF and confirmation can request clea
   assert.equal(inactive.status, 403);
   const page = await fetch(base);
   const cookie = page.headers.get('set-cookie').split(';')[0];
-  const html = await page.text();
+  const selectorHtml = await page.text();
+  assert.match(selectorHtml, /Choose a module or app/);
+  assert.doesNotMatch(selectorHtml, /Download required review PDF/);
+  assert.equal((await fetch(base + '?module=other', { headers: { cookie } })).status, 400);
+  const selected = await fetch(base + '?module=student-tracker', { headers: { cookie } });
+  const html = await selected.text();
   const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
-  assert.match(html, /class="button button-primary" href="\/admin\/student-data-cleanup\?continue=1#confirmation">Continue to confirmation/);
-  const beforeReview = await fetch(base + '?continue=1', { headers: { cookie } });
+  assert.match(html, /Pause Student Tracker PDF sync/);
+  assert.match(html, /disabled>Download required review PDF/);
+  assert.match(html, /class="button button-primary" href="\/admin\/student-data-cleanup\?module=student-tracker&amp;continue=1#confirmation">Continue to confirmation/);
+  const beforeReview = await fetch(base + '?module=student-tracker&continue=1', { headers: { cookie } });
   assert.match(await beforeReview.text(), /No current review/);
   const post = (route, data) => fetch(base + route, { method: 'POST', redirect: 'manual',
     headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data) });
-  assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
-  assert.equal((await post('/review', { csrf: 'wrong', year: 'all' })).status, 403);
-  const review = await post('/review', { csrf, year: '2025' });
+  const module = 'student-tracker';
+  const deniedPause = await fetch(base + '/pause-sync', { method: 'POST', redirect: 'manual',
+    headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', 'x-role': 'Teacher' },
+    body: new URLSearchParams({ csrf, module }) });
+  assert.equal(deniedPause.status, 403);
+  assert.equal(calls.some(call => call.operation === 'pause-sync'), false);
+  assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
+  assert.equal((await post('/review', { csrf: 'wrong', module, year: 'all' })).status, 403);
+  assert.equal((await post('/pause-sync', { csrf, module: 'other' })).status, 400);
+  assert.equal((await post('/review', { csrf, module, year: '2025' })).status, 409);
+  assert.equal((await post('/pause-sync', { csrf, module })).status, 302);
+  const pausedPage = await fetch(base + '?module=student-tracker', { headers: { cookie } });
+  assert.match(await pausedPage.text(), /Paused for all users/);
+  const review = await post('/review', { csrf, module, year: '2025' });
   assert.equal(review.status, 200);
   assert.match(review.headers.get('content-type'), /application\/pdf/);
-  assert.equal(calls[0].year, 2025);
-  const confirmation = await fetch(base + '?continue=1', { headers: { cookie } });
+  assert.equal(calls.filter(call => call.operation === 'prepare').at(-1).year, 2025);
+  const confirmation = await fetch(base + '?module=student-tracker&continue=1', { headers: { cookie } });
   const confirmationHtml = await confirmation.text();
   assert.match(confirmationHtml, /Confirm cleanup: 2025/);
   assert.doesNotMatch(confirmationHtml, /No current review/);
-  assert.deepEqual(calls.map(call => call.operation), ['prepare']);
-  assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA' })).status, 409);
+  assert.equal(calls.some(call => call.operation === 'delete'), false);
+  assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA' })).status, 409);
   assert.equal((await post('/cancel', { csrf })).status, 302);
-  assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
-  assert.equal((await post('/review', { csrf, year: '2025' })).status, 200);
-  assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 302);
-  assert.deepEqual(calls.map(call => call.operation), ['prepare', 'prepare', 'delete']);
-  assert.equal(calls[2].token, 'fixture');
-  assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
+  assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
+  assert.equal((await post('/review', { csrf, module, year: '2025' })).status, 200);
+  assert.equal((await post('/delete', { csrf, module: 'other', confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
+  assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 302);
+  assert.equal(calls.filter(call => call.operation === 'delete')[0].token, 'fixture');
+  assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
 });
 
 test('bridge requires its own key and an HTTPS origin', async () => {
