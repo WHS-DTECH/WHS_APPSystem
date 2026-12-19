@@ -13,20 +13,42 @@
     <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Student App</span>
     <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
   </header>
-  <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 space-y-6 md:space-y-8">
-    <div class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm">
-      <h1 class="font-headline-md text-xl md:text-2xl font-bold text-primary">Monthly Reports</h1>
+  <main class="student-reports-page flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 space-y-6 md:space-y-8">
+    <div class="student-reports-welcome">
+      <div>
+        <p class="student-reports-eyebrow">International Student App</p>
+        <h1>My monthly reports</h1>
+        <p>Share how things are going with your International team.</p>
+      </div>
+      <span class="student-reports-welcome-icon material-symbols-outlined" aria-hidden="true">forum</span>
       <% if (!live) { %><p>Test project only. This page uses test data only. It does not connect to the live International database.</p><% } %>
     </div>
-    <section id="student-reports" data-live="<%= live ? 'true' : 'false' %>" class="space-y-6">
-      <button class="international-control" type="button" id="load-reports" data-auto-load="true">Reload my <%= live ? '' : 'test ' %>reports</button>
-      <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load reports.</p>
-      <section id="google-report" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4" hidden>
-        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Complete your report</h2>
-        <p>Use your school Google account to answer the form. Google saves your responses. If the same form is used each month, submit a new response rather than editing an earlier one.</p>
-        <p id="google-report-preview" hidden>This is a test-student preview. Do not submit a test response to the live form.</p>
-        <a id="google-report-link" class="international-control" target="_blank" rel="noopener noreferrer" hidden>Open Google Form</a>
-        <p id="google-report-closed" hidden>The Google form is not currently accepting responses. Contact International staff.</p>
+    <section id="student-reports" data-live="<%= live ? 'true' : 'false' %>" class="student-reports-content">
+      <div class="student-reports-toolbar">
+        <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load reports.</p>
+        <button class="student-reports-refresh" type="button" id="load-reports" data-auto-load="true">Refresh my <%= live ? '' : 'test ' %>reports</button>
+      </div>
+      <section id="google-report" class="student-checkin" hidden>
+        <div class="student-checkin-heading">
+          <div class="student-checkin-icon" aria-hidden="true"><span class="material-symbols-outlined">edit_note</span></div>
+          <div>
+            <p class="student-reports-eyebrow">Your check-in</p>
+            <h2>Let's hear from you</h2>
+            <p>Your monthly report is in Google Forms.</p>
+          </div>
+        </div>
+        <p id="google-report-preview" class="student-checkin-notice" hidden>This is a test-student preview. Do not submit a test response to the live form.</p>
+        <p id="google-report-name" class="student-checkin-form-name"></p>
+        <a id="google-report-link" class="student-checkin-button" target="_blank" rel="noopener noreferrer" hidden>Open my report (opens in a new tab)</a>
+        <p id="google-report-closed" class="student-checkin-notice" hidden>The Google form is not currently accepting responses. Contact International staff.</p>
+        <div id="google-report-guidance" hidden>
+          <div class="student-checkin-steps">
+            <div><span aria-hidden="true">1</span><p>Sign in with your school Google account and confirm your email.</p></div>
+            <div><span aria-hidden="true">2</span><p>Answer the questions in the form.</p></div>
+            <div><span aria-hidden="true">3</span><p>Select <strong>Submit</strong> when you're ready.</p></div>
+          </div>
+          <p class="student-checkin-tip">Using the same form each month? Submit a new response instead of editing an earlier one.</p>
+        </div>
       </section>
       <form id="report-form" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-6" hidden>
         <div class="border-b border-outline-variant pb-3">
@@ -63,13 +85,16 @@
         <button class="international-control" type="button" id="save-draft" hidden>Save draft</button>
         <button class="international-control" type="submit" id="submit-report">Submit <%= live ? '' : 'test ' %>report</button>
       </form>
-      <section id="drafts-section" hidden>
-        <h2 class="font-headline-md text-lg md:text-xl font-bold text-primary">Drafts and version history</h2>
+      <section id="drafts-section" class="student-report-history" hidden>
+        <div class="student-history-heading"><span class="material-symbols-outlined" aria-hidden="true">draft</span><h2>Drafts and version history</h2></div>
         <p>Historical drafts are read-only. Parents cannot see drafts.</p>
         <div id="drafts-list"></div>
       </section>
-      <h2 class="font-headline-md text-lg md:text-xl font-bold text-primary">Report Archive</h2>
-      <div id="reports-list"></div>
+      <section class="student-report-history">
+        <div class="student-history-heading"><span class="material-symbols-outlined" aria-hidden="true">history_edu</span><h2>My submitted reports</h2></div>
+        <p>Look back at reports you've already submitted.</p>
+        <div id="reports-list"></div>
+      </section>
       <% if (contentEnabled) { %><%- include('partials/international-audience-content', { initiallyHidden: false }) %><% } %>
     </section>
   </main>

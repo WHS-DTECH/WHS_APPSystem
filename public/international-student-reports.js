@@ -11,6 +11,8 @@
   const draftsList = document.getElementById('drafts-list');
   const googleSection = document.getElementById('google-report');
   const googleLink = document.getElementById('google-report-link');
+  const googleName = document.getElementById('google-report-name');
+  const googleGuidance = document.getElementById('google-report-guidance');
   const googleClosed = document.getElementById('google-report-closed');
   const googlePreview = document.getElementById('google-report-preview');
   const test = document.getElementById('student-reports').dataset.live === 'true' ? '' : 'test ';
@@ -33,6 +35,8 @@
       googleSection.hidden = true;
       googleLink.hidden = true;
       googleLink.href = '';
+      googleName.textContent = '';
+      googleGuidance.hidden = true;
       googleClosed.hidden = true;
       googlePreview.hidden = true;
     }
@@ -113,11 +117,14 @@
             throw new Error('The Google form link is invalid.');
           }
           googleLink.href = url.href;
-          googleLink.textContent = `Open ${data.googleForm.title || 'Google Form'}`;
+          googleName.textContent = typeof data.googleForm.title === 'string' && data.googleForm.title.trim()
+            ? data.googleForm.title : 'Monthly report';
+          googleLink.textContent = 'Open my report (opens in a new tab)';
           googleLink.hidden = false;
+          googleGuidance.hidden = false;
           status.textContent = data.googlePreview === true
             ? 'You are viewing the form as a test student.'
-            : 'Open the Google form to submit your report.';
+            : 'Your report form is ready.';
         } else {
           googleClosed.hidden = false;
           status.textContent = 'The Google form is not currently open.';

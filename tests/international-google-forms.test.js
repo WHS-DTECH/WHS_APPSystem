@@ -379,12 +379,13 @@ test('student page presents the Google form and archived reports without showing
     },
     createElement: element
   };
+  let googleForm = { title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' };
   const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-reports.js'), 'utf8');
   vm.runInNewContext(script, {
     document, URL, window: { renderInternationalContentText: (node, text) => { node.textContent = text; } },
     fetch: async () => ({ ok: true, json: async () => ({
       period: null, submitted: false, submissionEnabled: false, draftsEnabled: false, googleConnected: true,
-      googleForm: { title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' },
+      googleForm,
       reports: [{ month: 'March', year: '2026', report: 'Saved response', source: 'google' }]
     }) })
   });
@@ -392,7 +393,15 @@ test('student page presents the Google form and archived reports without showing
   assert.equal(nodes.get('report-form').hidden, true);
   assert.equal(nodes.get('google-report').hidden, false);
   assert.equal(nodes.get('google-report-link').href, 'https://docs.google.com/forms/d/e/form_123/viewform');
+  assert.equal(nodes.get('google-report-name').textContent, 'Monthly');
+  assert.equal(nodes.get('google-report-guidance').hidden, false);
   assert.match(nodes.get('reports-list').children[0].children[0].textContent, /Google Form/);
+  googleForm = null;
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('google-report-link').hidden, true);
+  assert.equal(nodes.get('google-report-guidance').hidden, true);
+  assert.equal(nodes.get('google-report-name').textContent, '');
+  assert.equal(nodes.get('google-report-closed').hidden, false);
 });
 
 test('test student page labels the Google form as a preview', async () => {
