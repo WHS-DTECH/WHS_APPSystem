@@ -1,0 +1,47 @@
+<%- include('../partials/header') %>
+<section class="page-title">
+  <p class="eyebrow">Core Administration</p>
+  <h1>Student Data Cleanup</h1>
+  <p>Review and remove student data module by module. Cleanup is manual and restricted to Global ADMINs.</p>
+  <p><a href="/admin">Administration</a></p>
+</section>
+<% if (notice) { %>
+  <section class="panel" role="status">
+    <h2>Student Tracker cleanup completed</h2>
+    <p>Scope: <%= notice.year === null ? 'All years' : notice.year %></p>
+    <ul><% notice.deleted.forEach(item => { %><li><%= item.label %>: <%= item.count %> removed</li><% }) %></ul>
+  </section>
+<% } %>
+<section class="panel">
+  <h2>Student Tracker</h2>
+  <p>This removes award and attendance import revisions, audit reviews, name corrections and PDF-derived snapshots for the selected year or all years. Database tables remain intact.</p>
+  <p>It does not delete KAMAR Uploader or Teacher Planner records, original CSV files or Drive PDFs. Later imports or PDF refreshes can add data again. Provider-managed backups are not controlled here.</p>
+  <p><strong>The summary PDF is not a restorable backup and cannot establish completeness of individual student information.</strong> Cleanup cannot be undone through this tool.</p>
+  <form method="post" action="/admin/student-data-cleanup/review">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <label for="year">School year</label>
+    <select id="year" name="year" required>
+      <option value="">Choose a year or all years</option>
+      <option value="all">All years</option>
+      <% for (let year = new Date().getFullYear() + 1; year >= 2000; year--) { %><option value="<%= year %>"><%= year %></option><% } %>
+    </select>
+    <button class="button" type="submit">Download required review PDF</button>
+  </form>
+  <p>After downloading and reviewing the PDF, <a href="/admin/student-data-cleanup">continue to confirmation</a>. A review expires after 30 minutes.</p>
+</section>
+<% if (reviewed) { %>
+  <section class="panel">
+    <h2>Confirm cleanup: <%= reviewed.year === null ? 'all years' : reviewed.year %></h2>
+    <ul><% reviewed.counts.forEach(item => { %><li><%= item.label %>:
+      <%= item.years.length ? item.years.map(entry => entry.year + ': ' + entry.count).join(', ') : 'None' %></li><% }) %></ul>
+    <p>If any selected record changes after the PDF is generated, cleanup is blocked until a new PDF is reviewed.</p>
+    <form method="post" action="/admin/student-data-cleanup/delete">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <p><label><input type="checkbox" name="reviewed" value="yes" required> I have reviewed the PDF and understand deletion is irreversible.</label></p>
+      <p><label for="confirm">Type DELETE STUDENT DATA to confirm</label>
+        <input id="confirm" name="confirm" type="text" required autocomplete="off"></p>
+      <button class="button" type="submit">Delete selected Student Tracker data</button>
+    </form>
+  </section>
+<% } %>
+<%- include('../partials/footer') %>
