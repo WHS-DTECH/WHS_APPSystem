@@ -7,8 +7,6 @@
   const save = document.getElementById('save-draft');
   const status = document.getElementById('reports-status');
   const list = document.getElementById('reports-list');
-  const draftsSection = document.getElementById('drafts-section');
-  const draftsList = document.getElementById('drafts-list');
   const googleSection = document.getElementById('google-report');
   const googleLink = document.getElementById('google-report-link');
   const googleName = document.getElementById('google-report-name');
@@ -20,6 +18,8 @@
   let draftRevision = 0;
   let dirty = false;
   const fields = ['hostFamily', 'hostSiblings', 'happiness', 'school', 'activities', 'friends', 'concerns'];
+  const months = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
   if (document.getElementById('audience-content')) {
     window.createInternationalContentViewer({ baseUrl: '/international-student' });
   }
@@ -30,7 +30,6 @@
     period = null;
     draftRevision = 0;
     save.hidden = true;
-    draftsSection.hidden = true;
     if (googleSection) {
       googleSection.hidden = true;
       googleLink.hidden = true;
@@ -40,7 +39,6 @@
       googleClosed.hidden = true;
       googlePreview.hidden = true;
     }
-    draftsList.replaceChildren();
     form.reset();
     list.replaceChildren();
     status.textContent = `Loading ${test}reports...`;
@@ -56,18 +54,31 @@
           (data.period !== null && (typeof data.period?.month !== 'string' || typeof data.period?.year !== 'string'))) {
         throw new Error('The report response is invalid.');
       }
+      const groups = new Map();
+      const addToHistory = (record, article, kind) => {
+        const month = typeof record.month === 'string' || typeof record.month === 'number' ? String(record.month).trim() : '';
+        const year = typeof record.year === 'string' || typeof record.year === 'number' ? String(record.year).trim() : '';
+        const monthIndex = months.findIndex(value => value.toLowerCase() === month.toLowerCase());
+        const label = [monthIndex < 0 ? month : months[monthIndex], year].filter(Boolean).join(' ') || 'Period not recorded';
+        const key = JSON.stringify([month.toLowerCase(), year]);
+        if (!groups.has(key)) groups.set(key, {
+          label, order: monthIndex >= 0 && /^\d{4}$/.test(year) ? Number(year) * 12 + monthIndex : null,
+          articles: [], submitted: 0, drafts: 0
+        });
+        const group = groups.get(key);
+        group.articles.push(article);
+        group[kind]++;
+      };
       for (const report of data.reports) {
         if (!report || typeof report !== 'object' || Array.isArray(report)) throw new Error('The report response is invalid.');
         const article = document.createElement('article');
         const heading = document.createElement('h3');
         const content = document.createElement('pre');
-        heading.textContent = [report.month, report.year].filter((value) =>
-          typeof value === 'string' || typeof value === 'number').join(' ') || 'Period not recorded';
-        if (report.source === 'google') heading.textContent += ' - Google Form';
+        heading.textContent = report.source === 'google' ? 'Submitted report - Google Form' : 'Submitted report';
         window.renderInternationalContentText(content,
           typeof report.report === 'string' ? report.report : 'Report content is unavailable.', { bold: true });
         article.append(heading, content);
-        list.append(article);
+        addToHistory(report, article, 'submitted');
       }
       period = data.period;
       if (data.draftsEnabled === true) {
@@ -80,12 +91,13 @@
           const article = document.createElement('article');
           const heading = document.createElement('h3');
           const content = document.createElement('pre');
-          heading.textContent = `${[draft.month, draft.year].filter(Boolean).join(' ') || 'Period not recorded'} - ${draft.revision ? 'Draft' : 'Historical draft (read-only)'}`;
+          heading.textContent = draft.revision ? 'Draft' : 'Historical draft (read-only)';
           window.renderInternationalContentText(content,
             typeof draft.report === 'string' ? draft.report : 'Draft content is unavailable.', { bold: true });
           article.append(heading, content);
           for (const version of draft.versions) {
             const details = document.createElement('details');
+            details.className = 'student-history-version';
             const summary = document.createElement('summary');
             const text = document.createElement('pre');
             summary.textContent = `Version ${version.revision} - ${version.savedAt || 'date unavailable'}`;
@@ -93,17 +105,37 @@
             details.append(summary, text);
             article.append(details);
           }
-          draftsList.append(article);
+          addToHistory(draft, article, 'drafts');
           if (period && !data.submitted && draft.month === period.month && draft.year === period.year &&
               Number.isSafeInteger(draft.revision) && draft.revision > 0 && draft.fields) {
             draftRevision = draft.revision;
             for (const field of fields) document.getElementById(field).value = draft.fields[field];
           }
         }
-        if (!draftData.drafts.length) draftsList.textContent = 'No drafts are available.';
-        draftsSection.hidden = false;
         save.hidden = !data.submissionEnabled;
       }
+      const history = [...groups.values()].sort((a, b) => {
+        if (a.order === null) return b.order === null ? 0 : 1;
+        if (b.order === null) return -1;
+        return b.order - a.order;
+      });
+      for (const group of history) {
+        const details = document.createElement('details');
+        details.className = 'student-history-month';
+        const summary = document.createElement('summary');
+        const label = document.createElement('span');
+        const count = document.createElement('span');
+        label.textContent = group.label;
+        count.className = 'student-history-count';
+        count.textContent = [
+          group.submitted ? `${group.submitted} submitted` : '',
+          group.drafts ? `${group.drafts} ${group.drafts === 1 ? 'draft' : 'drafts'}` : ''
+        ].filter(Boolean).join(' | ');
+        summary.append(label, count);
+        details.append(summary, ...group.articles);
+        list.append(details);
+      }
+      if (!history.length) list.textContent = `No ${test}reports or drafts yet.`;
       if (data.googleConnected === true) {
         googleSection.hidden = false;
         googlePreview.hidden = data.googlePreview !== true;
@@ -137,7 +169,6 @@
         form.hidden = false;
         status.textContent = `Complete your ${test}report below.`;
       }
-      if (!data.reports.length) list.textContent = `No submitted ${test}reports.`;
     } catch (error) {
       list.replaceChildren();
       status.textContent = error.message || 'Reports could not be loaded.';

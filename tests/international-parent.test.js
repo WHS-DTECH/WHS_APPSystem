@@ -1847,30 +1847,53 @@ test('student drafts restore saved answers and display separate historical versi
       if (id === 'student-reports') nodes.get(id).dataset.live = 'true';
       return nodes.get(id);
     },
-    createElement: element
+    createElement: tag => ({ ...element(), tagName: tag, open: false })
   };
   const values = { hostFamily: 'Good', hostSiblings: '', happiness: '', school: 'Saved answer',
     activities: '', friends: '', concerns: '' };
+  let drafts = [
+    { month: 'March', year: '2026', report: 'Saved draft', revision: 2, fields: values,
+      versions: [{ revision: 1, report: 'Earlier draft', savedAt: '2026-01-01' }] },
+    { month: 'March', year: '2026', report: 'Historical', revision: null, versions: [] }
+  ];
+  let reports = [
+    { month: 'March', year: '2026', report: 'First submission' },
+    { month: 'march', year: 2026, report: 'Second submission', source: 'google' },
+    { month: 'April', year: '2026', report: 'Newer submission' },
+    { month: null, year: null, report: 'Undated submission' }
+  ];
   const requests = [];
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-reports.js'), 'utf8'), {
     document, window: { renderInternationalContentText: (node, text) => { node.textContent = text; } },
     fetch: async url => {
       requests.push(url);
-      return { ok: true, json: async () => url.endsWith('/drafts') ? { drafts: [
-        { month: 'March', year: '2026', report: 'Saved draft', revision: 2, fields: values,
-          versions: [{ revision: 1, report: 'Earlier draft', savedAt: '2026-01-01' }] },
-        { month: 'March', year: '2026', report: 'Historical', revision: null, versions: [] }
-      ] } : { period: { month: 'March', year: '2026' }, submitted: false, reports: [],
+      return { ok: true, json: async () => url.endsWith('/drafts') ? { drafts } :
+        { period: { month: 'March', year: '2026' }, submitted: false, reports,
         submissionEnabled: true, draftsEnabled: true } };
     }
   });
   await nodes.get('load-reports').click();
   assert.deepEqual(requests, ['/international-student/reports', '/international-student/drafts']);
   assert.equal(nodes.get('school').value, 'Saved answer');
-  assert.equal(nodes.get('drafts-list').children.length, 2);
-  assert.equal(nodes.get('drafts-list').children[0].children[2].children[1].textContent, 'Earlier draft');
-  assert.match(nodes.get('drafts-list').children[1].children[0].textContent, /read-only/);
+  const groups = nodes.get('reports-list').children;
+  assert.equal(groups.length, 3);
+  assert.equal(groups[1].tagName, 'details');
+  assert.equal(groups[1].open, false);
+  assert.equal(groups[0].children[0].children[0].textContent, 'April 2026');
+  assert.equal(groups[1].children[0].children[0].textContent, 'March 2026');
+  assert.equal(groups[1].children[0].children[1].textContent, '2 submitted | 2 drafts');
+  assert.equal(groups[1].children[1].children[1].textContent, 'First submission');
+  assert.equal(groups[1].children[2].children[1].textContent, 'Second submission');
+  assert.equal(groups[1].children[3].children[2].children[1].textContent, 'Earlier draft');
+  assert.match(groups[1].children[4].children[0].textContent, /read-only/);
+  assert.equal(groups[2].children[0].children[0].textContent, 'Period not recorded');
   assert.equal(nodes.get('save-draft').hidden, false);
+  reports = [];
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('reports-list').children[0].children[0].children[1].textContent, '2 drafts');
+  drafts = [];
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('reports-list').textContent, 'No reports or drafts yet.');
 });
 
 test('International report and student pages load their authorised data on opening', async () => {

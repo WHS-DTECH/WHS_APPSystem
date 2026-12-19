@@ -85,14 +85,9 @@
         <button class="international-control" type="button" id="save-draft" hidden>Save draft</button>
         <button class="international-control" type="submit" id="submit-report">Submit <%= live ? '' : 'test ' %>report</button>
       </form>
-      <section id="drafts-section" class="student-report-history" hidden>
-        <div class="student-history-heading"><span class="material-symbols-outlined" aria-hidden="true">draft</span><h2>Drafts and version history</h2></div>
-        <p>Historical drafts are read-only. Parents cannot see drafts.</p>
-        <div id="drafts-list"></div>
-      </section>
       <section class="student-report-history">
-        <div class="student-history-heading"><span class="material-symbols-outlined" aria-hidden="true">history_edu</span><h2>My submitted reports</h2></div>
-        <p>Look back at reports you've already submitted.</p>
+        <div class="student-history-heading"><span class="material-symbols-outlined" aria-hidden="true">history_edu</span><h2>My reports and drafts</h2></div>
+        <p>Choose a month to see your reports and drafts. Parents cannot see drafts.</p>
         <div id="reports-list"></div>
       </section>
       <% if (contentEnabled) { %><%- include('partials/international-audience-content', { initiallyHidden: false }) %><% } %>

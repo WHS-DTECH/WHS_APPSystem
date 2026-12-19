@@ -70,11 +70,18 @@
 .student-history-heading > span { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: .65rem; background: #e3f3e8; }
 .student-history-heading h2 { font-size: 1.25rem; font-weight: 700; }
 .student-report-history > p { color: #50665a; font-size: .9rem; }
-#student-reports #drafts-list article { margin-top: .75rem; padding: 1.25rem; border: 1px solid #d5e2da; border-radius: .75rem; background: #fff; overflow-wrap: anywhere; }
-#student-reports #drafts-list h3 { color: #003527; font-weight: 700; }
-#student-reports #drafts-list pre, #student-reports #reports-list pre { margin-top: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.6; }
-#student-reports #drafts-list details { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #d5e2da; }
-#student-reports #drafts-list summary { color: #005b40; cursor: pointer; font-weight: 600; }
+#student-reports .student-history-month { margin-top: .75rem; overflow: hidden; border: 1px solid #c9ded1; border-radius: .85rem; background: #fff; }
+#student-reports .student-history-month > summary { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: 1rem 1.25rem; color: #003527; cursor: pointer; font-weight: 700; }
+#student-reports .student-history-month > summary::after { content: '+'; margin-left: auto; font-size: 1.35rem; line-height: 1; }
+#student-reports .student-history-month[open] > summary { border-bottom: 1px solid #d5e2da; background: #f0faf4; }
+#student-reports .student-history-month[open] > summary::after { content: '-'; }
+#student-reports .student-history-month > summary:focus-visible { outline: 3px solid #007557; outline-offset: -3px; }
+#student-reports .student-history-count { color: #50665a; font-size: .85rem; font-weight: 400; }
+#student-reports #reports-list .student-history-month article { margin: 0; padding: 1.25rem; border: 0; border-radius: 0; box-shadow: none; }
+#student-reports #reports-list .student-history-month article + article { border-top: 1px solid #d5e2da; }
+#student-reports #reports-list pre { margin-top: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.6; }
+#student-reports .student-history-version { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #d5e2da; }
+#student-reports .student-history-version summary { color: #005b40; cursor: pointer; font-weight: 600; }
 @media (max-width: 640px) {
   .student-reports-welcome .student-reports-welcome-icon { display: none; }
   .student-checkin-steps { grid-template-columns: minmax(0, 1fr); }
