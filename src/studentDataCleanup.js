@@ -103,6 +103,13 @@ function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClie
       res.redirect('/admin/student-data-cleanup');
     } catch (error) { next(error); }
   });
+  router.post('/cancel', async (req, res, next) => {
+    try {
+      delete req.session.studentCleanupReview;
+      await save(req);
+      res.redirect('/admin/student-data-cleanup');
+    } catch (error) { next(error); }
+  });
   router.use((error, req, res, next) => {
     console.error('Student data cleanup:', error.message);
     if (res.headersSent) return next(error);
