@@ -46,9 +46,12 @@ test('only an active ADMIN with a reviewed PDF and confirmation can request clea
   assert.match(review.headers.get('content-type'), /application\/pdf/);
   assert.equal(calls[0].year, 2025);
   assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA' })).status, 409);
+  assert.equal((await post('/cancel', { csrf })).status, 302);
+  assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
+  assert.equal((await post('/review', { csrf, year: '2025' })).status, 200);
   assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 302);
-  assert.deepEqual(calls.map(call => call.operation), ['prepare', 'delete']);
-  assert.equal(calls[1].token, 'fixture');
+  assert.deepEqual(calls.map(call => call.operation), ['prepare', 'prepare', 'delete']);
+  assert.equal(calls[2].token, 'fixture');
   assert.equal((await post('/delete', { csrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
 });
 
