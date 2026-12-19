@@ -210,7 +210,7 @@ function googleFormsEnabled(env) {
   return env.INTERNATIONAL_GOOGLE_FORMS_ENABLED === 'true';
 }
 
-function createInternationalGoogleFormsService({ env = process.env, pool, reader } = {}) {
+function createInternationalGoogleFormsService({ env = process.env, pool, reader, now = () => new Date() } = {}) {
   let database = pool;
   let api = reader;
   const getPool = () => {
@@ -290,6 +290,15 @@ function createInternationalGoogleFormsService({ env = process.env, pool, reader
         VALUES ($1,'google-form-active',$2)`, [actorId, JSON.stringify({ formId, active })]);
     });
   }
+  async function describeActiveForm(entry) {
+    const form = await getReader().activeForm(entry);
+    if (!form) return null;
+    return {
+      ...form,
+      period: responsePeriod({ createTime: now().toISOString() }, entry.period),
+      periodMode: entry.period ? 'fixed' : 'submission'
+    };
+  }
   async function studentReports(email, coreUserId) {
     if (typeof email !== 'string' || !schoolEmail.test(email.trim()) || !coreUserId) {
       throw new Error('A verified International student is required.');
@@ -304,13 +313,13 @@ function createInternationalGoogleFormsService({ env = process.env, pool, reader
     for (const entry of entries) {
       const responses = await getReader().studentResponses(entry, email, entry.period);
       reports.push(...responses.map(response => ({ ...response, source: 'google' })));
-      if (entry.active) activeForm = await getReader().activeForm(entry);
+      if (entry.active) activeForm = await describeActiveForm(entry);
     }
     return { connected: entries.length > 0, activeForm, reports };
   }
   async function activeForm() {
     const entry = (await registrations()).find(form => form.active);
-    return entry ? getReader().activeForm(entry) : null;
+    return entry ? describeActiveForm(entry) : null;
   }
   async function staffReports() {
     const entries = await registrations();

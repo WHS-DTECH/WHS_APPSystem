@@ -182,6 +182,35 @@ test('form preview uses only the active registration and respects a closed form'
   assert.equal(await service.activeForm(), null);
 });
 
+test('active form period uses New Zealand submission time or the configured fixed period', async () => {
+  let time = '2026-03-31T10:59:59Z';
+  let fixed = null;
+  const service = createInternationalGoogleFormsService({
+    now: () => new Date(time),
+    pool: { query: async sql => sql.includes('FROM international_students')
+      ? { rows: [{ id: 'student-1' }] }
+      : { rows: [{ form_id: id, title: 'Monthly', sheet_id: 'sheet', question_fingerprint: 'hash',
+        period_month: fixed?.month || null, period_year: fixed?.year || null, active: true,
+        registered_at: new Date('2026-01-01') }] } },
+    reader: {
+      studentResponses: async () => [],
+      activeForm: async () => ({ title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' })
+    }
+  });
+  assert.deepEqual((await service.activeForm()).period, { month: 'March', year: '2026' });
+  time = '2026-03-31T11:00:00Z';
+  let form = (await service.studentReports('pupil@westlandhigh.school.nz', 'core-1')).activeForm;
+  assert.deepEqual(form.period, { month: 'April', year: '2026' });
+  assert.equal(form.periodMode, 'submission');
+  time = '2026-12-31T11:00:00Z';
+  assert.deepEqual((await service.activeForm()).period, { month: 'January', year: '2027' });
+  fixed = { month: 'December', year: '2025' };
+  form = (await service.studentReports('pupil@westlandhigh.school.nz', 'core-1')).activeForm;
+  assert.deepEqual(form.period, fixed);
+  assert.equal(form.periodMode, 'fixed');
+  assert.deepEqual((await service.activeForm()).period, fixed);
+});
+
 test('legacy submission and draft transactions lock against connecting a Google form', async () => {
   const queries = [];
   const client = {
@@ -436,6 +465,63 @@ test('test student page labels the Google form as a preview', async () => {
   assert.equal(nodes.get('google-report-preview').hidden, false);
   assert.equal(nodes.get('google-report-link').hidden, false);
   assert.match(nodes.get('reports-status').textContent, /test student/);
+});
+
+test('student month summary shows submitted periods, not drafts, and handles unavailable data', async () => {
+  const nodes = new Map();
+  const element = () => ({
+    dataset: {}, children: [], hidden: false,
+    addEventListener(name, callback) { this[name] = callback; },
+    replaceChildren() { this.children = []; },
+    append(...children) { this.children.push(...children); },
+    reset() {}
+  });
+  const document = {
+    getElementById(id) {
+      if (id === 'audience-content') return null;
+      if (!nodes.has(id)) nodes.set(id, element());
+      if (id === 'student-reports') nodes.get(id).dataset.live = 'true';
+      return nodes.get(id);
+    },
+    createElement: element
+  };
+  const data = {
+    period: null, submitted: false, submissionEnabled: false, draftsEnabled: true, googleConnected: true,
+    googleForm: { title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform',
+      period: { month: 'April', year: '2026' }, periodMode: 'submission' },
+    reports: [
+      { month: 'March', year: '2026' }, { month: 'march', year: '2026' },
+      { month: 'December', year: '2025' }, { month: 'unknown', year: '2026' }
+    ]
+  };
+  const drafts = [{ month: 'January', year: '2027', versions: [] }];
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-reports.js'), 'utf8');
+  vm.runInNewContext(script, {
+    document, URL, window: { renderInternationalContentText: (node, text) => { node.textContent = text; } },
+    fetch: async url => ({ ok: true, json: async () => url.endsWith('/drafts') ? { drafts } : data })
+  });
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('google-report-current-month').textContent, 'April 2026');
+  assert.match(nodes.get('google-report-period-note').textContent, /New Zealand/);
+  assert.deepEqual(nodes.get('google-report-submitted-months').children.map(item => item.textContent), ['March 2026', 'December 2025']);
+  assert.equal(nodes.get('google-report-months').hidden, false);
+  assert.equal(nodes.get('google-report-no-months').hidden, true);
+  assert.equal(nodes.get('google-report-unknown-months').hidden, false);
+
+  data.reports = [];
+  data.googlePreview = true;
+  data.googleForm.periodMode = 'fixed';
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('google-report-no-months').hidden, false);
+  assert.equal(nodes.get('google-report-unknown-months').hidden, true);
+  assert.equal(nodes.get('google-report-months-preview').hidden, false);
+  assert.match(nodes.get('google-report-period-note').textContent, /set for this month/);
+  data.googleForm.period = null;
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('google-report-current-month').textContent, 'Month unavailable');
+  data.googleError = 'Reports are unavailable.';
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('google-report-months').hidden, true);
 });
 
 test('staff form controls submit the chosen period and show connection results', async () => {

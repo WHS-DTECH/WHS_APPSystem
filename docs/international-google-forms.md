@@ -54,6 +54,9 @@ Forms** on the International reports page:
    changes. For a reusable form, students must submit a new response each
    month rather than edit an earlier response; the first submission date
    determines its reporting month.
+   The student page shows the current reporting month and months with submitted
+   reports. For reusable forms, the month shown can change at the New Zealand
+   month boundary before the student submits.
 4. To change questions, create and connect a **new form**. Keep previously
    connected forms and their response data available for the archive. Forms
    can be made current again or stopped in the app. Stop accepting responses

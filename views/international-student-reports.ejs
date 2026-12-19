@@ -29,25 +29,40 @@
         <button class="student-reports-refresh" type="button" id="load-reports" data-auto-load="true">Refresh my <%= live ? '' : 'test ' %>reports</button>
       </div>
       <section id="google-report" class="student-checkin" hidden>
-        <div class="student-checkin-heading">
-          <div class="student-checkin-icon" aria-hidden="true"><span class="material-symbols-outlined">edit_note</span></div>
+        <div class="student-checkin-layout">
           <div>
-            <p class="student-reports-eyebrow">Your check-in</p>
-            <h2>Let's hear from you</h2>
-            <p>Your monthly report is in Google Forms.</p>
+            <div class="student-checkin-heading">
+              <div class="student-checkin-icon" aria-hidden="true"><span class="material-symbols-outlined">edit_note</span></div>
+              <div>
+                <p class="student-reports-eyebrow">Your check-in</p>
+                <h2>Let's hear from you</h2>
+                <p>Your monthly report is in Google Forms.</p>
+              </div>
+            </div>
+            <p id="google-report-preview" class="student-checkin-notice" hidden>This is a test-student preview. Do not submit a test response to the live form.</p>
+            <p id="google-report-name" class="student-checkin-form-name"></p>
+            <a id="google-report-link" class="student-checkin-button" target="_blank" rel="noopener noreferrer" hidden>Open my report (opens in a new tab)</a>
+            <p id="google-report-closed" class="student-checkin-notice" hidden>The Google form is not currently accepting responses. Contact International staff.</p>
+            <div id="google-report-guidance" hidden>
+              <div class="student-checkin-steps">
+                <div><span aria-hidden="true">1</span><p>Sign in with your school Google account and confirm your email.</p></div>
+                <div><span aria-hidden="true">2</span><p>Answer the questions in the form.</p></div>
+                <div><span aria-hidden="true">3</span><p>Select <strong>Submit</strong> when you're ready.</p></div>
+              </div>
+              <p class="student-checkin-tip">Using the same form each month? Submit a new response instead of editing an earlier one.</p>
+            </div>
           </div>
-        </div>
-        <p id="google-report-preview" class="student-checkin-notice" hidden>This is a test-student preview. Do not submit a test response to the live form.</p>
-        <p id="google-report-name" class="student-checkin-form-name"></p>
-        <a id="google-report-link" class="student-checkin-button" target="_blank" rel="noopener noreferrer" hidden>Open my report (opens in a new tab)</a>
-        <p id="google-report-closed" class="student-checkin-notice" hidden>The Google form is not currently accepting responses. Contact International staff.</p>
-        <div id="google-report-guidance" hidden>
-          <div class="student-checkin-steps">
-            <div><span aria-hidden="true">1</span><p>Sign in with your school Google account and confirm your email.</p></div>
-            <div><span aria-hidden="true">2</span><p>Answer the questions in the form.</p></div>
-            <div><span aria-hidden="true">3</span><p>Select <strong>Submit</strong> when you're ready.</p></div>
-          </div>
-          <p class="student-checkin-tip">Using the same form each month? Submit a new response instead of editing an earlier one.</p>
+          <aside id="google-report-months" class="student-months" aria-labelledby="student-months-heading" hidden>
+            <h3 id="student-months-heading">Your report months</h3>
+            <p class="student-months-label">New responses count for</p>
+            <p id="google-report-current-month" class="student-months-current"></p>
+            <p id="google-report-period-note" class="student-months-note"></p>
+            <h4>Submitted reports</h4>
+            <ul id="google-report-submitted-months" class="student-months-list"></ul>
+            <p id="google-report-no-months" class="student-months-note" hidden>No submitted reports yet.</p>
+            <p id="google-report-unknown-months" class="student-months-note" hidden>Some reports don't have a recorded month.</p>
+            <p id="google-report-months-preview" class="student-months-note" hidden>These are test-student reports.</p>
+          </aside>
         </div>
       </section>
       <form id="report-form" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-6" hidden>

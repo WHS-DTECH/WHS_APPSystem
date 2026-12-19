@@ -13,6 +13,13 @@
   const googleGuidance = document.getElementById('google-report-guidance');
   const googleClosed = document.getElementById('google-report-closed');
   const googlePreview = document.getElementById('google-report-preview');
+  const googleMonths = document.getElementById('google-report-months');
+  const currentMonth = document.getElementById('google-report-current-month');
+  const periodNote = document.getElementById('google-report-period-note');
+  const submittedMonths = document.getElementById('google-report-submitted-months');
+  const noMonths = document.getElementById('google-report-no-months');
+  const unknownMonths = document.getElementById('google-report-unknown-months');
+  const monthsPreview = document.getElementById('google-report-months-preview');
   const test = document.getElementById('student-reports').dataset.live === 'true' ? '' : 'test ';
   let period = null;
   let draftRevision = 0;
@@ -38,6 +45,13 @@
       googleGuidance.hidden = true;
       googleClosed.hidden = true;
       googlePreview.hidden = true;
+      googleMonths.hidden = true;
+      currentMonth.textContent = '';
+      periodNote.textContent = '';
+      submittedMonths.replaceChildren();
+      noMonths.hidden = true;
+      unknownMonths.hidden = true;
+      monthsPreview.hidden = true;
     }
     form.reset();
     list.replaceChildren();
@@ -154,6 +168,27 @@
           googleLink.textContent = 'Open my report (opens in a new tab)';
           googleLink.hidden = false;
           googleGuidance.hidden = false;
+          const current = data.googleForm.period;
+          if (current && months.includes(current.month) && typeof current.year === 'string' && /^\d{4}$/.test(current.year) &&
+              ['fixed', 'submission'].includes(data.googleForm.periodMode)) {
+            currentMonth.textContent = `${current.month} ${current.year}`;
+            periodNote.textContent = data.googleForm.periodMode === 'submission'
+              ? 'Based on when you submit in New Zealand time.' : 'This form is set for this month.';
+          } else {
+            currentMonth.textContent = 'Month unavailable';
+            periodNote.textContent = 'Contact International staff to check the reporting month.';
+          }
+          const completed = history.filter(group => group.submitted > 0 && group.order !== null);
+          for (const group of completed) {
+            const item = document.createElement('li');
+            item.textContent = group.label;
+            submittedMonths.append(item);
+          }
+          const unknown = history.some(group => group.submitted > 0 && group.order === null);
+          noMonths.hidden = completed.length > 0 || unknown;
+          unknownMonths.hidden = !unknown;
+          monthsPreview.hidden = data.googlePreview !== true;
+          googleMonths.hidden = false;
           status.textContent = data.googlePreview === true
             ? 'You are viewing the form as a test student.'
             : 'Your report form is ready.';

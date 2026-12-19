@@ -50,6 +50,17 @@
 .student-reports-refresh { color: #005b40; font-weight: 600; text-decoration: underline; }
 .student-reports-refresh:disabled { opacity: .6; cursor: not-allowed; }
 .student-checkin { padding: clamp(1.25rem, 4vw, 2rem); border: 1px solid #b5d7c4; border-radius: 1.25rem; background: #f0faf4; box-shadow: 0 6px 20px rgba(0,53,39,.06); }
+.student-checkin-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 15rem); gap: 1.5rem; align-items: start; }
+.student-checkin-layout > div { min-width: 0; }
+.student-months { padding: 1rem; border: 1px solid #c9ded1; border-radius: .85rem; background: #fff; }
+.student-months h3, .student-months h4 { color: #003527; font-weight: 700; }
+.student-months h4 { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #d5e2da; font-size: .9rem; }
+.student-months-label { margin-top: .75rem; color: #50665a; font-size: .8rem; }
+.student-months-current { margin-top: .2rem; color: #005b40; font-size: 1.1rem; font-weight: 700; }
+.student-months-note { margin-top: .35rem; color: #50665a; font-size: .8rem; }
+.student-months-list { display: grid; gap: .45rem; margin-top: .65rem; }
+.student-months-list li { display: flex; align-items: center; gap: .5rem; color: #30483d; font-size: .9rem; }
+.student-months-list li::before { content: '\2713'; display: grid; flex: 0 0 1.3rem; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #e3f3e8; color: #005b40; font-weight: 700; }
 .student-checkin-heading { display: flex; align-items: flex-start; gap: 1rem; }
 .student-checkin-icon { display: grid; flex: 0 0 3.5rem; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 1rem; background: #d3efde; color: #005b40; }
 .student-checkin-icon .material-symbols-outlined { font-size: 2rem; }
@@ -86,6 +97,7 @@
   .student-reports-welcome .student-reports-welcome-icon { display: none; }
   .student-checkin-steps { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 760px) { .student-checkin-layout { grid-template-columns: minmax(0, 1fr); } }
 .student-management-page { max-width: 76rem; }
 .student-management-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
 .student-management-column { min-width: 0; padding: 1.25rem; border: 1px solid #d5e2da; border-radius: 1rem; background: #fff; }
