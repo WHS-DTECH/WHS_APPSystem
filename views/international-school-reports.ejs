@@ -15,15 +15,41 @@
   <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 space-y-6 md:space-y-8">
     <div class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm">
       <h1 class="font-headline-md text-xl md:text-2xl font-bold text-primary">Monthly Reports</h1>
-      <p class="text-xs md:text-sm text-on-surface-variant mt-1"><% if (live) { %>This <%= periodManagementEnabled ? 'page' : 'read-only page' %> shows International reports, including drafts.<% } else { %>This page shows test reports, including drafts. It does not connect to the live International database.<% } %></p>
+      <p class="text-xs md:text-sm text-on-surface-variant mt-1"><% if (live) { %>This <%= periodManagementEnabled || (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) ? 'page' : 'read-only page' %> shows International reports, including drafts.<% } else { %>This page shows test reports, including drafts. It does not connect to the live International database.<% } %></p>
       <% if (contentReviewEnabled) { %><p><a href="/international-school/content-view">Review <%= live ? '' : 'test ' %>Information, Activities and Calendar</a></p><% } %>
       <% if (studentDirectoryEnabled) { %><p><a href="/international-school/students-view">View International students</a></p><% } %>
       <% if (accountReviewEnabled) { %><p><a href="/international-school/account-reviews">Review accounts needing teacher review</a></p><% } %>
     </div>
+    <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>
+      <section id="google-forms-management" data-enabled="true" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
+        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Google Forms</h2>
+        <p>Connect a new, unpublished form with no responses, verified email collection and a linked response spreadsheet. Share the form with international-account-review@whsinternational.iam.gserviceaccount.com first.</p>
+        <p>Keep verified email collection enabled. Create a new form when questions change; do not edit questions on connected forms. Publish or close the form in Google to control submissions.</p>
+        <button class="international-control" type="button" id="load-google-forms">Reload connected forms</button>
+        <p id="google-forms-status" role="status" aria-live="polite">Loading Google Forms...</p>
+        <ul id="google-forms-list"></ul>
+        <form id="connect-google-form" class="space-y-4">
+          <label class="block">Google Form edit link or ID <input id="google-form-id" class="w-full" type="text" required></label>
+          <label class="block">Reporting period
+            <select id="google-period-mode"><option value="submission">Use submission month (reusable form)</option><option value="fixed">Use one month for this form</option></select>
+          </label>
+          <div id="google-fixed-period" hidden>
+            <label>Month <select id="google-period-month"><option value="">Choose a month</option>
+              <option>January</option><option>February</option><option>March</option><option>April</option>
+              <option>May</option><option>June</option><option>July</option><option>August</option>
+              <option>September</option><option>October</option><option>November</option><option>December</option>
+            </select></label>
+            <label>Year <input id="google-period-year" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label>
+          </div>
+          <button class="international-control" type="submit">Connect form</button>
+        </form>
+      </section>
+    <% } %>
     <% if (periodManagementEnabled) { %>
       <section class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-6">
         <h2 class="font-headline-md text-base md:text-lg font-bold text-primary border-b border-outline-variant pb-2">Admin Control Panel</h2>
         <p>Opening a period does not create empty reports or notify students.</p>
+        <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %><p>Google Forms are opened and closed in Google, independently of this reporting period.</p><% } %>
         <button class="international-control" type="button" id="load-period" data-auto-load="true">Reload reporting period</button>
         <p id="period-status" role="status" aria-live="polite">Load the current <%= live ? '' : 'test ' %>period before making changes.</p>
         <form id="open-period" class="flex flex-col sm:flex-row gap-4" hidden>

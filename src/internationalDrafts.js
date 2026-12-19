@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { withTransaction } = require('./internationalDatabase');
+const { withTransaction, assertLegacyReportsWritable } = require('./internationalDatabase');
 const { periodState } = require('./internationalReporting');
 const { validReportingPeriod } = require('./internationalParent');
 
@@ -40,7 +40,7 @@ function conflict() {
   return Object.assign(new Error('International draft changed.'), { code: 'link-review-conflict' });
 }
 
-function createInternationalDraftsService(pool) {
+function createInternationalDraftsService(pool, { blockGoogleForms = false } = {}) {
   async function student(client, coreUserId, isTest, lock = false) {
     const result = await client.query(`SELECT s.id,s.first_name,s.last_name FROM international_students s
       WHERE s.core_user_id=$1 AND (
@@ -83,6 +83,7 @@ function createInternationalDraftsService(pool) {
       throw new Error('Invalid International draft.');
     }
     return withTransaction(pool, async client => {
+      if (blockGoogleForms) await assertLegacyReportsWritable(client);
       const owner = await student(client, coreUserId, isTest, true);
       if (!owner) return null;
       const current = periodState((await client.query(

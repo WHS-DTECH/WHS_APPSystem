@@ -3,6 +3,111 @@
 (() => {
   const live = document.getElementById('load-reports').dataset?.live === 'true';
   const scope = live ? '' : 'test ';
+  if (document.getElementById('google-forms-management')?.dataset?.enabled === 'true') {
+    const form = document.getElementById('connect-google-form');
+    const loadForms = document.getElementById('load-google-forms');
+    const formStatus = document.getElementById('google-forms-status');
+    const formList = document.getElementById('google-forms-list');
+    const mode = document.getElementById('google-period-mode');
+    const fixed = document.getElementById('google-fixed-period');
+    const month = document.getElementById('google-period-month');
+    const year = document.getElementById('google-period-year');
+    const updateMode = () => {
+      fixed.hidden = mode.value !== 'fixed';
+      month.required = !fixed.hidden;
+      year.required = !fixed.hidden;
+    };
+    mode.addEventListener('change', updateMode);
+    updateMode();
+
+    async function changeActive(formId, active) {
+      if (!window.confirm(active
+        ? 'Make this the current form? The previous form remains in the archive.'
+        : 'Stop offering this form in the app? Close it in Google Forms too.')) return;
+      formStatus.textContent = 'Updating Google form...';
+      try {
+        const response = await fetch('/international-school/google-forms/active', {
+          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ formId, active, confirmed: true })
+        });
+        const data = await response.json();
+        if (!response.ok || data.changed !== true) throw new Error(data.error || 'Could not change the form.');
+        await refreshForms();
+      } catch (error) {
+        formStatus.textContent = error.message || 'Could not change the form.';
+      }
+    }
+
+    async function refreshForms() {
+      loadForms.disabled = true;
+      formList.replaceChildren();
+      formStatus.textContent = 'Loading Google Forms...';
+      try {
+        const response = await fetch('/international-school/google-forms', { credentials: 'same-origin', cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not load Google Forms.');
+        if (!Array.isArray(data.forms)) throw new Error('The Google Forms response is invalid.');
+        for (const entry of data.forms) {
+          if (!entry || !/^[a-zA-Z0-9_-]{20,200}$/.test(entry.formId) ||
+              typeof entry.title !== 'string' || typeof entry.active !== 'boolean') {
+            throw new Error('The Google Forms response is invalid.');
+          }
+          const item = document.createElement('li');
+          const label = document.createElement('span');
+          label.textContent = `${entry.title} - ${entry.active ? 'Current' : 'Archived'} - ` +
+            (entry.period ? `${entry.period.month} ${entry.period.year}` : 'Submission month');
+          const edit = document.createElement('a');
+          edit.href = `https://docs.google.com/forms/d/${entry.formId}/edit`;
+          edit.target = '_blank';
+          edit.rel = 'noopener noreferrer';
+          edit.textContent = ' Open form and analysis';
+          item.append(label, edit);
+          if (typeof entry.sheetId === 'string' && /^[a-zA-Z0-9_-]+$/.test(entry.sheetId)) {
+            const sheet = document.createElement('a');
+            sheet.href = `https://docs.google.com/spreadsheets/d/${entry.sheetId}/edit`;
+            sheet.target = '_blank';
+            sheet.rel = 'noopener noreferrer';
+            sheet.textContent = ' Open response spreadsheet';
+            item.append(sheet);
+          }
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'international-control';
+          button.textContent = entry.active ? 'Stop offering' : 'Make current';
+          button.addEventListener('click', () => changeActive(entry.formId, !entry.active));
+          item.append(button);
+          formList.append(item);
+        }
+        formStatus.textContent = data.forms.length ? `${data.forms.length} connected form(s).` : 'No Google forms are connected.';
+      } catch (error) {
+        formList.replaceChildren();
+        formStatus.textContent = error.message || 'Could not load Google Forms.';
+      } finally {
+        loadForms.disabled = false;
+      }
+    }
+    loadForms.addEventListener('click', refreshForms);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!form.reportValidity() || !window.confirm('Connect this form and make it current? Existing reports remain archived.')) return;
+      const period = mode.value === 'fixed' ? { month: month.value, year: year.value } : null;
+      formStatus.textContent = 'Connecting Google form...';
+      try {
+        const response = await fetch('/international-school/google-forms', {
+          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ form: document.getElementById('google-form-id').value, period, confirmed: true })
+        });
+        const data = await response.json();
+        if (!response.ok || data.connected !== true) throw new Error(data.error || 'Could not connect the form.');
+        form.reset();
+        updateMode();
+        await refreshForms();
+      } catch (error) {
+        formStatus.textContent = error.message || 'Could not connect the form.';
+      }
+    });
+    refreshForms();
+  }
   const loadPeriod = document.getElementById('load-period');
   if (loadPeriod) {
     const periodStatus = document.getElementById('period-status');
@@ -89,7 +194,8 @@
         throw new Error('The reporting tracker response is invalid.');
       }
       if (!data.period) {
-        trackerStatus.textContent = `No ${scope}reporting period is open.`;
+        trackerStatus.textContent = `No ${scope}reporting period is open.` +
+          (data.googleFormsConnected ? ' Google Form submissions are not included in this tracker.' : '');
         return;
       }
       const labels = { submitted: 'Submitted', 'not-submitted': 'Not submitted', 'needs-review': 'Needs review' };
@@ -103,7 +209,8 @@
         fragment.append(item);
       }
       trackerList.append(fragment);
-      trackerStatus.textContent = `${data.period.month} ${data.period.year}: ${data.students.length} active student(s).`;
+      trackerStatus.textContent = `${data.period.month} ${data.period.year}: ${data.students.length} active student(s).` +
+        (data.googleFormsConnected ? ' Google Form submissions are not included in this tracker; use Google Forms analysis.' : '');
     } catch (error) {
       trackerStatus.textContent = error.message || 'The reporting tracker could not be loaded.';
     } finally {
@@ -141,7 +248,8 @@
         const content = document.createElement('pre');
         title.textContent = shown(report.studentName);
         details.textContent = [
-          report.studentId ? `Student UID: ${shown(report.studentId)}` : 'Unassigned - identity not confirmed',
+          report.source === 'google' ? 'Google Form response' :
+            report.studentId ? `Student UID: ${shown(report.studentId)}` : 'Unassigned - identity not confirmed',
           [period(report.month), period(report.year)].filter(Boolean).join(' ') || 'Period not recorded',
           report.submitted === true ? 'Submitted' : 'Draft'
         ].join(' | ');
@@ -163,6 +271,7 @@
       }
       list.append(fragment);
       status.textContent = data.reports.length ? `Loaded ${data.reports.length} ${scope}report(s).` : `No ${scope}reports are available.`;
+      if (data.googleError) status.textContent += ` ${data.googleError}`;
     } catch (error) {
       status.textContent = error.message || 'Reports could not be loaded.';
     } finally {

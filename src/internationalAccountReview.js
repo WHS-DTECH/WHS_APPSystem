@@ -25,6 +25,7 @@ const { createInternationalParentViewProfiles } = require('./internationalParent
 const { createInternationalStudentsStore } = require('./internationalStudentsStore');
 const { createInternationalContentStore } = require('./internationalContentStore');
 const { createInternationalAccountReviewStore } = require('./internationalAccountReviewStore');
+const { createInternationalGoogleFormsService, googleFormsEnabled } = require('./internationalGoogleForms');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
@@ -102,12 +103,16 @@ function createLiveAccountReviewService(env) {
     return database;
   };
   const getReporting = () => {
-    if (!reporting) reporting = createInternationalReportingService(getDatabase());
+    if (!reporting) reporting = createInternationalReportingService(getDatabase(), {
+      blockGoogleForms: googleFormsEnabled(env)
+    });
     return reporting;
   };
   const getDrafts = () => {
     if (!postgresReports) throw new Error('International draft history requires PostgreSQL cutover.');
-    if (!drafts) drafts = createInternationalDraftsService(getDatabase());
+    if (!drafts) drafts = createInternationalDraftsService(getDatabase(), {
+      blockGoogleForms: googleFormsEnabled(env)
+    });
     return drafts;
   };
   const getParentLinks = () => {
@@ -281,9 +286,14 @@ function createLiveAccountReviewService(env) {
 }
 
 function createLiveAccountReviewRouter({ env = process.env, authorise = authorisedModuleUser,
-  service, dbQuery = query, directoryQuery = kamarQuery } = {}) {
+  service, dbQuery = query, directoryQuery = kamarQuery, googleForms } = {}) {
   const router = express.Router();
   let firebase = service;
+  let googleFormsService = googleForms;
+  const getGoogleForms = () => {
+    if (!googleFormsService) googleFormsService = createInternationalGoogleFormsService({ env });
+    return googleFormsService;
+  };
   const guard = async (req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     if (!req.user?.id || req.user.is_active === false) {
@@ -353,7 +363,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       title: 'International reports', activeRole: 'Teacher', live: true,
       periodManagementEnabled: env.INTERNATIONAL_REPORTING_PERIOD_MANAGEMENT_LIVE_ENABLED === 'true',
       contentReviewEnabled: env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true',
-      studentDirectoryEnabled: true, accountReviewEnabled: true
+      studentDirectoryEnabled: true, accountReviewEnabled: true, googleFormsEnabled: googleFormsEnabled(env)
     }));
   router.get('/reports-view.js', liveStaffOnly, guard, (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-school-reports.js')));
@@ -374,6 +384,19 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       try {
         if (!firebase) firebase = createLiveAccountReviewService(env);
         const result = await firebase[method]();
+        if (googleFormsEnabled(env) && route === '/reports') {
+          try {
+            const googleReports = await getGoogleForms().staffReports();
+            return res.json({ reports: [...result, ...googleReports] });
+          } catch (error) {
+            console.error('[international-account-review] Unable to load Google form reports.');
+            return res.json({ reports: result,
+              googleError: 'Google Form reports are unavailable. Check the form settings and service access.' });
+          }
+        }
+        if (googleFormsEnabled(env) && route === '/reporting-tracker') {
+          return res.json({ ...result, googleFormsConnected: (await getGoogleForms().registrations()).length > 0 });
+        }
         return res.json(field ? { [field]: result } : result);
       } catch (error) {
         console.error('[international-account-review] Unable to load International staff data.');
@@ -381,6 +404,68 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
       }
     });
   }
+  const googleOnly = (req, res, next) => googleFormsEnabled(env) ? next() : next('route');
+  const sameOrigin = (req, res, next) => {
+    let origin;
+    try { origin = new URL(env.APP_BASE_URL || env.RENDER_EXTERNAL_URL).origin; }
+    catch {
+      console.error('[international-account-review] Google Forms origin is not configured.');
+      return res.status(503).json({ error: 'Google Forms setup is temporarily unavailable.' });
+    }
+    if (!req.is('application/json') || req.get('origin') !== origin ||
+        (req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin')) {
+      return res.status(403).json({ error: 'Change forms from the International app.' });
+    }
+    return next();
+  };
+  router.get('/google-forms', liveStaffOnly, googleOnly, guard, async (req, res) => {
+    try {
+      const entries = await getGoogleForms().registrations();
+      return res.json({ forms: entries.map(({ formId, title, sheetId, period, active }) =>
+        ({ formId, title, sheetId, period, active })) });
+    } catch (error) {
+      console.error('[international-account-review] Unable to load Google form configuration.');
+      return res.status(503).json({ error: 'Google Forms setup is temporarily unavailable.' });
+    }
+  });
+  router.post('/google-forms', liveStaffOnly, googleOnly, guard, sameOrigin, async (req, res) => {
+    const body = req.body || {};
+    if (body.confirmed !== true || typeof body.form !== 'string' ||
+        (body.period !== null && !validReportingPeriod(body.period))) {
+      return res.status(400).json({ error: 'Confirm a valid form and reporting period.' });
+    }
+    try {
+      await getGoogleForms().register(body.form, body.period, req.user.id);
+      return res.json({ connected: true });
+    } catch (error) {
+      const messages = new Set([
+        'Enter a valid Google form and reporting period.',
+        'The Google form must collect verified email addresses.',
+        'The linked Google response spreadsheet is missing or has changed.',
+        'The Google form questions are unavailable.',
+        'Connect a new, unpublished Google form before accepting responses.',
+        'Connect a new Google form with no existing responses.'
+      ]);
+      if (messages.has(error.message)) return res.status(400).json({ error: error.message });
+      if (error.code === '23505') return res.status(409).json({ error: 'This form is already connected.' });
+      console.error('[international-account-review] Unable to connect Google form.');
+      return res.status(503).json({ error: 'Could not connect the Google form. Check access and try again.' });
+    }
+  });
+  router.post('/google-forms/active', liveStaffOnly, googleOnly, guard, sameOrigin, async (req, res) => {
+    const body = req.body || {};
+    if (body.confirmed !== true || typeof body.formId !== 'string' || typeof body.active !== 'boolean') {
+      return res.status(400).json({ error: 'Confirm a valid form selection.' });
+    }
+    try {
+      await getGoogleForms().setActive(body.formId, body.active, req.user.id);
+      return res.json({ changed: true });
+    } catch (error) {
+      if (error.status === 400 || error.status === 404) return res.status(error.status).json({ error: error.message });
+      console.error('[international-account-review] Unable to change Google form selection.');
+      return res.status(503).json({ error: 'Could not change the Google form. Please try again.' });
+    }
+  });
   router.get('/reporting-period', livePeriodOnly, guard, async (req, res) => {
     try {
       if (!firebase) firebase = createLiveAccountReviewService(env);

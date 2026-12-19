@@ -19,6 +19,7 @@ const { captureSource, captureDigest } = require('../src/internationalLegacyCapt
 const { prepareCutover } = require('../src/internationalCutover');
 const { createInternationalProfilesRouter, legacySuggestions } = require('../src/internationalProfiles');
 const { sendPendingNotifications } = require('../src/internationalPendingNotifications');
+const { createInternationalGoogleFormsReader, createInternationalGoogleFormsService } = require('../src/internationalGoogleForms');
 
 test('International PostgreSQL reporting, content and parent links use isolated transactional data', {
   skip: process.env.INTERNATIONAL_POSTGRES_TEST !== 'true'
@@ -84,6 +85,7 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     const matches = await legacySuggestions(pool.query, {
       id: student, first_name: 'Synthetic', last_name: 'Student', school_email: 'student@example.test'
     });
+
     assert.deepEqual(Object.fromEntries(matches.map(match => [match.uid, match.link_status])), {
       'same-email': 'unlinked', 'already-linked': 'this-student', 'other-link': 'other-student',
       'same-name': 'unlinked', 'first-name': 'unlinked', 'partial-name': 'unlinked'
@@ -632,6 +634,93 @@ test('International PostgreSQL reporting, content and parent links use isolated 
     assert.equal((await client.query("SELECT count(*)::int AS count FROM international_legacy_documents WHERE document_id='audit-2'")).rows[0].count, 0);
     await client.query('ROLLBACK TO SAVEPOINT reconcile_fixture');
     await client.query('RELEASE SAVEPOINT reconcile_fixture');
+  } finally {
+    await client.query('ROLLBACK');
+    await client.end();
+  }
+});
+
+test('Google Forms registration and reports keep the parent archive separate in PostgreSQL', {
+  skip: process.env.INTERNATIONAL_POSTGRES_TEST !== 'true'
+}, async () => {
+  const client = new Client(databaseOptions());
+  await client.connect();
+  let savepoint = 0;
+  const pool = {
+    query: (...args) => client.query(...args),
+    async connect() {
+      const name = `google_forms_test_${++savepoint}`;
+      return {
+        async query(sql, params) {
+          if (sql === 'BEGIN') return client.query(`SAVEPOINT ${name}`);
+          if (sql === 'COMMIT') return client.query(`RELEASE SAVEPOINT ${name}`);
+          if (sql === 'ROLLBACK') {
+            await client.query(`ROLLBACK TO SAVEPOINT ${name}`);
+            return client.query(`RELEASE SAVEPOINT ${name}`);
+          }
+          return client.query(sql, params);
+        },
+        release() {}
+      };
+    }
+  };
+  try {
+    await client.query('BEGIN');
+    await client.query('CREATE TEMP TABLE international_test_probe(id integer)');
+    await client.query('SET LOCAL search_path TO pg_temp');
+    const directory = path.join(__dirname, '..', 'src', 'international-migrations');
+    for (const file of (await fs.readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
+      await client.query(await fs.readFile(path.join(directory, file), 'utf8'));
+    }
+    const student = '11111111-1111-4111-8111-111111111111';
+    const core = '22222222-2222-4222-8222-222222222222';
+    await client.query(`INSERT INTO international_students
+      (id,kamar_id,core_user_id,first_name,last_name,school_email,kamar_status,kamar_refreshed_at)
+      VALUES ($1,'synthetic',$2,'Synthetic','Student','student@westlandhigh.school.nz','Current',now())`, [student, core]);
+    await client.query(`INSERT INTO international_parent_students(parent_uid,student_id,active)
+      VALUES ('parent-1',$1,true)`, [student]);
+    await client.query(`INSERT INTO international_reports
+      (id,student_id,student_name,month,year,report,submitted,reported_at)
+      VALUES ('33333333-3333-4333-8333-333333333333',$1,'Synthetic Student','March','2026','Legacy report',true,1)`, [student]);
+    const id = 'test-google-form-id-123456789';
+    const form = {
+      formId: id, info: { title: 'Monthly' }, settings: { emailCollectionType: 'VERIFIED' }, linkedSheetId: 'sheet',
+      publishSettings: { publishState: { isPublished: false, isAcceptingResponses: false } },
+      items: [{ title: 'Question', questionItem: { question: { questionId: 'q1' } } }]
+    };
+    let responses = [];
+    const reader = createInternationalGoogleFormsReader({
+      forms: {
+        get: async () => ({ data: form }),
+        responses: { list: async () => ({ data: { responses } }) }
+      }
+    });
+    const googleForms = createInternationalGoogleFormsService({ pool, reader });
+    const period = { month: 'March', year: '2026' };
+    await googleForms.register(id, period, core);
+    await assert.rejects(googleForms.register(id, period, core), { code: '23505' });
+    assert.equal((await googleForms.registrations())[0].active, true);
+    form.publishSettings.publishState = { isPublished: true, isAcceptingResponses: true };
+    form.responderUri = 'https://docs.google.com/forms/d/e/test_form/viewform';
+    responses = [
+      { respondentEmail: 'student@westlandhigh.school.nz', createTime: new Date(Date.now() + 1000).toISOString(),
+        answers: { q1: { textAnswers: { answers: [{ value: 'Private Google response' }] } } } },
+      { respondentEmail: 'other@westlandhigh.school.nz', createTime: new Date(Date.now() + 1000).toISOString(),
+        answers: { q1: { textAnswers: { answers: [{ value: 'Other response' }] } } } }
+    ];
+    const result = await googleForms.studentReports('student@westlandhigh.school.nz', core);
+    assert.equal(result.reports.length, 1);
+    assert.match(result.reports[0].report, /Private Google response/);
+    assert.equal((await googleForms.staffReports()).length, 2);
+    const reporting = createInternationalReportingService(pool, { blockGoogleForms: true });
+    assert.deepEqual((await reporting.parentReports('parent-1')).map(report => report.report), ['Legacy report']);
+    await assert.rejects(reporting.submitStudentReport(core, period, 'Should not save'), { code: 'google-forms-active' });
+    await googleForms.setActive(id, false, core);
+    assert.equal((await googleForms.studentReports('student@westlandhigh.school.nz', core)).activeForm, null);
+    await googleForms.setActive(id, true, core);
+    assert.equal((await googleForms.registrations())[0].active, true);
+    assert.equal((await client.query(`SELECT count(*)::int AS count FROM international_reporting_audit
+      WHERE action LIKE 'google-form-%'`)).rows[0].count, 3);
   } finally {
     await client.query('ROLLBACK');
     await client.end();

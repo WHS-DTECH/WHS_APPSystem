@@ -76,4 +76,12 @@ async function withTransaction(pool, callback) {
   }
 }
 
-module.exports = { databaseOptions, createInternationalPool, requireCutover, withTransaction };
+async function assertLegacyReportsWritable(client) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('international-google-forms'))");
+  const result = await client.query('SELECT 1 FROM international_google_forms LIMIT 1');
+  if (result.rows.length) {
+    throw Object.assign(new Error('Google Forms has replaced legacy submissions.'), { code: 'google-forms-active' });
+  }
+}
+
+module.exports = { databaseOptions, createInternationalPool, requireCutover, withTransaction, assertLegacyReportsWritable };

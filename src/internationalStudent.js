@@ -4,14 +4,16 @@ const { query } = require('./db');
 const { createFirebaseService, validAudienceContentRequest, validReportingPeriod } = require('./internationalParent');
 const { createLiveAccountReviewService } = require('./internationalAccountReview');
 const { draftFields } = require('./internationalDrafts');
+const { createInternationalGoogleFormsService, googleFormsEnabled } = require('./internationalGoogleForms');
 
 const relationships = ['Excellent', 'Good', 'Okay', 'Bad', 'Really bad'];
 const happinessValues = ['Really happy', 'Happy', 'Mostly happy', 'Okay', 'Really bad'];
 
-function createInternationalStudentRouter({ env = process.env, dbQuery = query, service, studentEligibility } = {}) {
+function createInternationalStudentRouter({ env = process.env, dbQuery = query, service, studentEligibility, googleForms } = {}) {
   const router = express.Router();
   let testFirebase = service;
   let liveFirebase = service;
+  let googleFormsService = googleForms;
   const liveEnabled = () => env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
     env.INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED === 'true';
   const testEnabled = () => env.INTERNATIONAL_SCHOOL_API_ENABLED === 'true' &&
@@ -33,6 +35,12 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
     if (!testFirebase) testFirebase = createFirebaseService(env);
     return testFirebase;
   };
+  const googleEnabled = () => liveEnabled() && googleFormsEnabled(env);
+  const getGoogleForms = () => {
+    if (!googleFormsService) googleFormsService = createInternationalGoogleFormsService({ env });
+    return googleFormsService;
+  };
+  const legacyWritable = async () => !googleEnabled() || (await getGoogleForms().registrations()).length === 0;
   router.use(async (req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     if (!liveEnabled() && !testEnabled()) {
@@ -125,6 +133,32 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
     try {
       const result = await getFirebase().studentReports(req.user.id);
       if (!result) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+      if (googleEnabled() && (await getGoogleForms().registrations()).length) {
+        const eligible = studentEligibility || require('./internationalStudentAccess').approvedInternationalStudent;
+        if (!await eligible(req.user.id)) {
+          return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+        }
+        const account = await dbQuery('SELECT email FROM users WHERE id=$1 AND is_active=true', [req.user.id]);
+        if (account.rows.length !== 1 || typeof account.rows[0].email !== 'string') {
+          return res.status(403).json({ error: 'Your school account cannot access student reports.' });
+        }
+        let google;
+        try {
+          google = await getGoogleForms().studentReports(account.rows[0].email, req.user.id);
+        } catch (error) {
+          console.error('[international-student] Unable to load Google form reports.');
+          return res.json({
+            ...result, submissionEnabled: false, draftsEnabled: draftsEnabled(),
+            googleForm: null, googleConnected: true,
+            googleError: 'Google Form reports are temporarily unavailable. Contact International staff.'
+          });
+        }
+        return res.json({
+          ...result, reports: [...result.reports, ...google.reports],
+          submissionEnabled: false, draftsEnabled: draftsEnabled(),
+          googleForm: google.activeForm, googleConnected: true
+        });
+      }
       return res.json({ ...result, submissionEnabled: submissionEnabled(), draftsEnabled: draftsEnabled() });
     } catch (error) {
       console.error('[international-student] Unable to load reports.');
@@ -162,10 +196,16 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
       return res.status(400).json({ error: 'The draft details are invalid.' });
     }
     try {
+      if (!await legacyWritable()) {
+        return res.status(409).json({ error: 'Use the connected Google form for new reports.' });
+      }
       const result = await getFirebase().saveStudentDraft(req.user.id, period, fields, revision);
       if (!result) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
       return res.json(result);
     } catch (error) {
+      if (error.code === 'google-forms-active') {
+        return res.status(409).json({ error: 'Use the connected Google form for new reports.' });
+      }
       if (error.code === 'link-review-conflict') {
         return res.status(409).json({ error: 'The draft or reporting period changed. Copy your work and reload before saving.' });
       }
@@ -198,10 +238,16 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
       ['Concerns', body.concerns.trim()]
     ].map(([label, answer]) => `**${label}:**\n${answer}`).join('\n\n');
     try {
+      if (!await legacyWritable()) {
+        return res.status(409).json({ error: 'Use the connected Google form for new reports.' });
+      }
       const result = await getFirebase().submitStudentReport(req.user.id, { month: body.month, year: body.year }, report);
       if (!result) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
       return res.json(result);
     } catch (error) {
+      if (error.code === 'google-forms-active') {
+        return res.status(409).json({ error: 'Use the connected Google form for new reports.' });
+      }
       if (error.code === 'link-review-conflict') {
         return res.status(409).json({ error: 'The reporting period changed or closed, or a conflicting report exists. Reload or contact International staff.' });
       }

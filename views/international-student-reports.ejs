@@ -21,6 +21,12 @@
     <section id="student-reports" data-live="<%= live ? 'true' : 'false' %>" class="space-y-6">
       <button class="international-control" type="button" id="load-reports" data-auto-load="true">Reload my <%= live ? '' : 'test ' %>reports</button>
       <p id="reports-status" role="status" aria-live="polite">JavaScript is required to load reports.</p>
+      <section id="google-report" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4" hidden>
+        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Complete your report</h2>
+        <p>Use your school Google account to answer the form. Google saves your responses. If the same form is used each month, submit a new response rather than editing an earlier one.</p>
+        <a id="google-report-link" class="international-control" target="_blank" rel="noopener noreferrer" hidden>Open Google Form</a>
+        <p id="google-report-closed" hidden>The Google form is not currently accepting responses. Contact International staff.</p>
+      </section>
       <form id="report-form" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-6" hidden>
         <div class="border-b border-outline-variant pb-3">
           <h2 class="font-headline-md text-base md:text-lg font-bold text-primary" id="report-period"></h2>

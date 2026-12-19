@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { withTransaction } = require('./internationalDatabase');
+const { withTransaction, assertLegacyReportsWritable } = require('./internationalDatabase');
 const { validReportingPeriod } = require('./internationalParent');
 
 function conflict() {
@@ -27,7 +27,7 @@ function reportFields(row) {
   };
 }
 
-function createInternationalReportingService(pool) {
+function createInternationalReportingService(pool, { blockGoogleForms = false } = {}) {
   async function reportingPeriod() {
     const result = await pool.query('SELECT month,year,revision FROM international_reporting_period WHERE singleton=true');
     return periodState(result.rows[0]);
@@ -103,6 +103,7 @@ function createInternationalReportingService(pool) {
 
   async function submitStudentReport(coreUserId, requestedPeriod, report) {
     return withTransaction(pool, async client => {
+      if (blockGoogleForms) await assertLegacyReportsWritable(client);
       const result = await client.query(`SELECT id,first_name,last_name FROM international_students
         WHERE core_user_id=$1 AND kamar_status='Current' FOR UPDATE`, [coreUserId]);
       if (result.rows.length !== 1) return null;

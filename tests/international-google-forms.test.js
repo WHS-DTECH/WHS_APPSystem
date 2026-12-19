@@ -1,0 +1,371 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { createInternationalGoogleFormsReader, createInternationalGoogleFormsService, parseFormId } = require('../src/internationalGoogleForms');
+const { createInternationalStudentRouter } = require('../src/internationalStudent');
+const { createLiveAccountReviewRouter } = require('../src/internationalAccountReview');
+const { createInternationalReportingService } = require('../src/internationalReporting');
+const { createInternationalDraftsService } = require('../src/internationalDrafts');
+
+const id = 'test-google-form-id-123456789';
+
+function fixture() {
+  const form = {
+    formId: id,
+    info: { title: 'Monthly report' },
+    settings: { emailCollectionType: 'VERIFIED' },
+    linkedSheetId: 'sheet-1',
+    publishSettings: { publishState: { isPublished: false, isAcceptingResponses: false } },
+    items: [{ title: 'How are you?', questionItem: { question: { questionId: 'q1' } } }]
+  };
+  let pages = [{ responses: [] }];
+  const reader = createInternationalGoogleFormsReader({
+    forms: {
+      get: async () => ({ data: form }),
+      responses: {
+        list: async ({ pageToken }) => ({ data: pages[pageToken ? Number(pageToken) : 0] })
+      }
+    }
+  });
+  return { form, reader, setPages: value => { pages = value; } };
+}
+
+test('only an empty, unpublished form collecting verified email can be connected', async () => {
+  const { form, reader, setPages } = fixture();
+  const registration = await reader.prepare(id);
+  assert.equal(registration.sheetId, 'sheet-1');
+  form.settings.emailCollectionType = 'RESPONDER_INPUT';
+  await assert.rejects(reader.prepare(id), /verified email/);
+  form.settings.emailCollectionType = 'VERIFIED';
+  form.publishSettings.publishState.isPublished = true;
+  await assert.rejects(reader.prepare(id), /unpublished/);
+  form.publishSettings.publishState.isPublished = false;
+  setPages([{ responses: [{ responseId: 'existing' }] }]);
+  await assert.rejects(reader.prepare(id), /no existing responses/);
+});
+
+test('only the matching school account receives its responses, across pages', async () => {
+  const { reader, setPages } = fixture();
+  const registration = await reader.prepare(id);
+  setPages([
+    { responses: [{ respondentEmail: 'other@westlandhigh.school.nz', createTime: '2026-03-01T10:00:00Z',
+      answers: { q1: { textAnswers: { answers: [{ value: 'Private' }] } } } }], nextPageToken: '1' },
+    { responses: [{ respondentEmail: 'PUPIL@westlandhigh.school.nz', createTime: '2026-03-31T12:00:00Z',
+      answers: { q1: { textAnswers: { answers: [{ value: 'Good' }] } } } }] }
+  ]);
+  const reports = await reader.studentResponses(registration, 'pupil@westlandhigh.school.nz');
+  assert.equal(reports.length, 1);
+  assert.match(reports[0].report, /Good/);
+  assert.doesNotMatch(reports[0].report, /Private/);
+  assert.equal(reports[0].month, 'April');
+  await assert.rejects(reader.studentResponses(registration, 'pupil@example.com'), /school email/);
+});
+
+test('a changed question, linked sheet, or email setting blocks response access', async () => {
+  const { form, reader } = fixture();
+  const registration = await reader.prepare(id);
+  form.items[0].title = 'A different question';
+  await assert.rejects(reader.studentResponses(registration, 'pupil@westlandhigh.school.nz'), /questions have changed/);
+  form.items[0].title = 'How are you?';
+  form.linkedSheetId = 'sheet-2';
+  await assert.rejects(reader.studentResponses(registration, 'pupil@westlandhigh.school.nz'), /spreadsheet/);
+  form.linkedSheetId = 'sheet-1';
+  form.settings.emailCollectionType = 'RESPONDER_INPUT';
+  await assert.rejects(reader.studentResponses(registration, 'pupil@westlandhigh.school.nz'), /verified email/);
+});
+
+test('a fixed reporting period is applied and unknown questions are not mislabeled', async () => {
+  const { reader, setPages } = fixture();
+  const registration = await reader.prepare(id);
+  const response = { respondentEmail: 'pupil@westlandhigh.school.nz', createTime: '2026-03-31T12:00:00Z',
+    answers: { q1: { textAnswers: { answers: [{ value: 'Good' }] } } } };
+  setPages([{ responses: [response] }]);
+  const reports = await reader.studentResponses(registration, response.respondentEmail, { month: 'February', year: '2026' });
+  assert.equal(reports[0].month, 'February');
+  response.answers = { unknown: { textAnswers: { answers: [{ value: 'Good' }] } } };
+  await assert.rejects(reader.studentResponses(registration, response.respondentEmail), /unknown question/);
+});
+
+test('responses with missing identity and repeated pagination fail closed', async () => {
+  const { reader, setPages } = fixture();
+  const registration = await reader.prepare(id);
+  setPages([{ responses: [{ createTime: '2026-03-01T10:00:00Z' }] }]);
+  await assert.rejects(reader.studentResponses(registration, 'pupil@westlandhigh.school.nz'), /missing its respondent email/);
+  setPages([{ nextPageToken: '1' }, { nextPageToken: '1' }]);
+  await assert.rejects(reader.studentResponses(registration, 'pupil@westlandhigh.school.nz'), /repeated page token/);
+});
+
+test('active form links are restricted to Google and responses cannot predate registration', async () => {
+  const { form, reader, setPages } = fixture();
+  const registration = { ...await reader.prepare(id), registeredAt: '2026-03-01T10:00:00Z' };
+  assert.equal(await reader.activeForm(registration), null);
+  form.publishSettings.publishState = { isPublished: true, isAcceptingResponses: true };
+  form.responderUri = 'https://docs.google.com/forms/d/e/form_123/viewform';
+  assert.equal((await reader.activeForm(registration)).url, form.responderUri);
+  form.responderUri = 'https://example.test/forms/d/e/form_123/viewform';
+  await assert.rejects(reader.activeForm(registration), /responder link/);
+  setPages([{ responses: [{ respondentEmail: 'pupil@westlandhigh.school.nz',
+    createTime: '2026-03-01T09:59:59Z', answers: {} }] }]);
+  await assert.rejects(reader.studentResponses(registration, 'pupil@westlandhigh.school.nz'), /before it was connected/);
+});
+
+test('staff can review Google responses without returning another student to a student reader', async () => {
+  const { reader, setPages } = fixture();
+  const registration = { ...await reader.prepare(id), period: { month: 'March', year: '2026' } };
+  setPages([{ responses: [
+    { respondentEmail: 'pupil@westlandhigh.school.nz', createTime: '2026-03-01T10:00:00Z',
+      answers: { q1: { textAnswers: { answers: [{ value: 'First' }] } } } },
+    { respondentEmail: 'other@westlandhigh.school.nz', createTime: '2026-03-02T10:00:00Z',
+      answers: { q1: { textAnswers: { answers: [{ value: 'Second' }] } } } }
+  ] }]);
+  const staff = await reader.staffResponses(registration);
+  assert.deepEqual(staff.map(report => report.studentName), ['pupil@westlandhigh.school.nz', 'other@westlandhigh.school.nz']);
+  assert.equal(staff[0].submitted, true);
+  assert.equal((await reader.studentResponses(registration, 'pupil@westlandhigh.school.nz', registration.period)).length, 1);
+});
+
+test('form IDs are accepted only from Google edit links or plain IDs', () => {
+  assert.equal(parseFormId(`https://docs.google.com/forms/d/${id}/edit`), id);
+  assert.equal(parseFormId(id), id);
+  assert.equal(parseFormId(`https://example.test/forms/d/${id}/edit`), null);
+  assert.equal(parseFormId(`https://docs.google.com.evil.test/forms/d/${id}/edit`), null);
+});
+
+test('the service requires the current International profile to match the school email', async () => {
+  let matches = true;
+  const pool = {
+    query: async (sql, params) => {
+      if (sql.includes('FROM international_students')) {
+        assert.deepEqual(params, ['core-1', 'pupil@westlandhigh.school.nz']);
+        return { rows: matches ? [{ id: 'student-1' }] : [] };
+      }
+      return { rows: [{ form_id: id, title: 'Monthly', sheet_id: 'sheet', question_fingerprint: 'hash',
+        period_month: null, period_year: null, active: true, registered_at: new Date('2026-01-01') }] };
+    }
+  };
+  const reader = {
+    studentResponses: async (entry, email) => {
+      assert.equal(email, 'pupil@westlandhigh.school.nz');
+      return [{ report: 'My response', month: 'March', year: '2026' }];
+    },
+    activeForm: async () => ({ title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form/viewform' })
+  };
+  const service = createInternationalGoogleFormsService({ pool, reader });
+  const result = await service.studentReports('pupil@westlandhigh.school.nz', 'core-1');
+  assert.equal(result.connected, true);
+  assert.equal(result.reports[0].source, 'google');
+  matches = false;
+  await assert.rejects(service.studentReports('pupil@westlandhigh.school.nz', 'core-1'), /no longer matches/);
+});
+
+test('legacy submission and draft transactions lock against connecting a Google form', async () => {
+  const queries = [];
+  const client = {
+    query: async sql => {
+      queries.push(sql);
+      if (sql.includes('SELECT 1 FROM international_google_forms')) return { rows: [{}] };
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = { connect: async () => client };
+  const reporting = createInternationalReportingService(pool, { blockGoogleForms: true });
+  await assert.rejects(reporting.submitStudentReport('core-1', { month: 'March', year: '2026' }, 'Text'),
+    { code: 'google-forms-active' });
+  const drafts = createInternationalDraftsService(pool, { blockGoogleForms: true });
+  const fields = { hostFamily: '', hostSiblings: '', happiness: '', school: '', activities: '', friends: '', concerns: '' };
+  await assert.rejects(drafts.saveDraft('core-1', { month: 'March', year: '2026' }, fields, 0),
+    { code: 'google-forms-active' });
+  assert.equal(queries.filter(sql => sql.includes('pg_advisory_xact_lock')).length, 2);
+  assert.equal(queries.some(sql => sql.includes('INSERT INTO international_reports')), false);
+});
+
+async function serve(app) {
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  return { server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+test('student route requires current eligibility, blocks legacy writes, and retains the old archive on Google errors', async () => {
+  const env = {
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED: 'true',
+    INTERNATIONAL_STUDENT_REPORT_WRITE_LIVE_ENABLED: 'true', INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true',
+    INTERNATIONAL_POSTGRES_CONTENT_ENABLED: 'true', INTERNATIONAL_GOOGLE_FORMS_ENABLED: 'true'
+  };
+  let eligible = true;
+  let connected = true;
+  let fail = false;
+  let writes = 0;
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: 'core-1', is_active: true }; next(); });
+  app.use('/student', createInternationalStudentRouter({
+    env,
+    studentEligibility: async () => eligible,
+    dbQuery: async sql => ({ rows: sql.includes('SELECT email') ? [{ email: 'pupil@westlandhigh.school.nz' }] : [{ id: 'core-1' }] }),
+    service: {
+      studentReports: async () => ({ period: { month: 'March', year: '2026' }, submitted: false,
+        reports: [{ report: 'Legacy report' }] }),
+      submitStudentReport: async () => { writes++; return { submitted: true }; }
+    },
+    googleForms: {
+      registrations: async () => connected ? [{}] : [],
+      studentReports: async (email, core) => {
+        assert.equal(email, 'pupil@westlandhigh.school.nz');
+        assert.equal(core, 'core-1');
+        if (fail) throw new Error('Google unavailable');
+        return { activeForm: null, reports: [{ report: 'Own Google report', source: 'google' }] };
+      }
+    }
+  }));
+  const { server, base } = await serve(app);
+  const body = { month: 'March', year: '2026', hostFamily: 'Good', hostSiblings: 'Good', happiness: 'Happy',
+    school: 'School', activities: 'Activity', friends: 'Friends', concerns: 'None' };
+  const post = () => fetch(`${base}/student/reports`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    let response = await fetch(`${base}/student/reports?email=other@westlandhigh.school.nz`);
+    let data = await response.json();
+    assert.deepEqual(data.reports.map(report => report.report), ['Legacy report', 'Own Google report']);
+    assert.equal(data.submissionEnabled, false);
+    assert.equal((await post()).status, 409);
+    assert.equal(writes, 0);
+    eligible = false;
+    assert.equal((await fetch(`${base}/student/reports`)).status, 403);
+    eligible = true;
+    fail = true;
+    data = await (await fetch(`${base}/student/reports`)).json();
+    assert.equal(data.reports[0].report, 'Legacy report');
+    assert.match(data.googleError, /unavailable/);
+    assert.equal(data.submissionEnabled, false);
+    connected = false;
+    data = await (await fetch(`${base}/student/reports`)).json();
+    assert.equal(data.submissionEnabled, true);
+    assert.equal((await post()).status, 200);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('Google Forms administration is gated, staff-only, same-origin, and explicitly confirmed', async () => {
+  const env = { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STAFF_READ_LIVE_ENABLED: 'true',
+    INTERNATIONAL_GOOGLE_FORMS_ENABLED: 'true', APP_BASE_URL: 'https://school.example' };
+  let role = { roles: [], module_roles: ['teacher'] };
+  let registered = 0;
+  const googleForms = {
+    registrations: async () => [{ formId: id, title: 'Monthly', sheetId: 'sheet', active: true, period: null }],
+    register: async (form, period, actor) => { assert.equal(actor, 'staff'); registered++; },
+    setActive: async () => {},
+    staffReports: async () => [{ studentName: 'pupil@westlandhigh.school.nz', source: 'google', submitted: true }]
+  };
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: 'staff', is_active: true }; next(); });
+  app.use('/staff', createLiveAccountReviewRouter({
+    env, authorise: async () => role, googleForms,
+    service: { staffReports: async () => [{ report: 'Legacy', submitted: true }],
+      reportingTracker: async () => ({ period: null, students: [] }) }
+  }));
+  const { server, base } = await serve(app);
+  const post = (body, origin = 'https://school.example') => fetch(`${base}/staff/google-forms`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body)
+  });
+  try {
+    assert.equal((await fetch(`${base}/staff/google-forms`)).status, 200);
+    const reports = await (await fetch(`${base}/staff/reports`)).json();
+    assert.equal(reports.reports.length, 2);
+    assert.equal((await (await fetch(`${base}/staff/reporting-tracker`)).json()).googleFormsConnected, true);
+    assert.equal((await post({ form: id, period: null, confirmed: true }, 'https://evil.example')).status, 403);
+    assert.equal((await post({ form: id, period: null })).status, 400);
+    assert.equal((await post({ form: id, period: null, confirmed: true })).status, 200);
+    assert.equal(registered, 1);
+    role = { roles: [], module_roles: ['technician'] };
+    assert.equal((await fetch(`${base}/staff/google-forms`)).status, 403);
+    assert.equal((await post({ form: id, period: null, confirmed: true })).status, 403);
+    role = { roles: [], module_roles: ['teacher'] };
+    env.INTERNATIONAL_GOOGLE_FORMS_ENABLED = 'false';
+    assert.equal((await fetch(`${base}/staff/google-forms`)).status, 404);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('student page presents the Google form and archived reports without showing the legacy form', async () => {
+  const nodes = new Map();
+  const element = () => ({
+    dataset: {}, children: [], value: '', hidden: false, disabled: false,
+    addEventListener(name, callback) { this[name] = callback; },
+    replaceChildren() { this.children = []; },
+    append(...children) { this.children.push(...children); },
+    reset() {}
+  });
+  const document = {
+    getElementById(id) {
+      if (id === 'audience-content') return null;
+      if (!nodes.has(id)) nodes.set(id, element());
+      if (id === 'student-reports') nodes.get(id).dataset.live = 'true';
+      return nodes.get(id);
+    },
+    createElement: element
+  };
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-reports.js'), 'utf8');
+  vm.runInNewContext(script, {
+    document, URL, window: { renderInternationalContentText: (node, text) => { node.textContent = text; } },
+    fetch: async () => ({ ok: true, json: async () => ({
+      period: null, submitted: false, submissionEnabled: false, draftsEnabled: false, googleConnected: true,
+      googleForm: { title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' },
+      reports: [{ month: 'March', year: '2026', report: 'Saved response', source: 'google' }]
+    }) })
+  });
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('report-form').hidden, true);
+  assert.equal(nodes.get('google-report').hidden, false);
+  assert.equal(nodes.get('google-report-link').href, 'https://docs.google.com/forms/d/e/form_123/viewform');
+  assert.match(nodes.get('reports-list').children[0].children[0].textContent, /Google Form/);
+});
+
+test('staff form controls submit the chosen fixed reporting period', async () => {
+  const nodes = new Map();
+  const element = () => ({
+    dataset: {}, children: [], value: '', hidden: false, disabled: false, textContent: '',
+    addEventListener(name, callback) { this[name] = callback; },
+    replaceChildren() { this.children = []; },
+    append(...children) { this.children.push(...children); },
+    reportValidity() { return true; },
+    reset() {}
+  });
+  const document = {
+    getElementById(id) {
+      if (id === 'load-period') return null;
+      if (!nodes.has(id)) nodes.set(id, element());
+      if (id === 'load-reports') nodes.get(id).dataset.live = 'true';
+      if (id === 'google-forms-management') nodes.get(id).dataset.enabled = 'true';
+      return nodes.get(id);
+    },
+    createElement: element
+  };
+  let posted;
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
+  vm.runInNewContext(script, {
+    document, window: { confirm: () => true },
+    fetch: async (url, options) => {
+      if (options?.method === 'POST') {
+        posted = JSON.parse(options.body);
+        return { ok: true, json: async () => ({ connected: true }) };
+      }
+      return { ok: true, json: async () => ({ forms: [] }) };
+    }
+  });
+  document.getElementById('google-form-id').value = id;
+  nodes.get('google-period-mode').value = 'fixed';
+  nodes.get('google-period-mode').change();
+  nodes.get('google-period-month').value = 'March';
+  nodes.get('google-period-year').value = '2026';
+  await nodes.get('connect-google-form').submit({ preventDefault() {} });
+  assert.deepEqual(posted, { form: id, period: { month: 'March', year: '2026' }, confirmed: true });
+  assert.equal(nodes.get('google-fixed-period').hidden, false);
+});

@@ -9,6 +9,9 @@
   const list = document.getElementById('reports-list');
   const draftsSection = document.getElementById('drafts-section');
   const draftsList = document.getElementById('drafts-list');
+  const googleSection = document.getElementById('google-report');
+  const googleLink = document.getElementById('google-report-link');
+  const googleClosed = document.getElementById('google-report-closed');
   const test = document.getElementById('student-reports').dataset.live === 'true' ? '' : 'test ';
   let period = null;
   let draftRevision = 0;
@@ -25,6 +28,12 @@
     draftRevision = 0;
     save.hidden = true;
     draftsSection.hidden = true;
+    if (googleSection) {
+      googleSection.hidden = true;
+      googleLink.hidden = true;
+      googleLink.href = '';
+      googleClosed.hidden = true;
+    }
     draftsList.replaceChildren();
     form.reset();
     list.replaceChildren();
@@ -48,6 +57,7 @@
         const content = document.createElement('pre');
         heading.textContent = [report.month, report.year].filter((value) =>
           typeof value === 'string' || typeof value === 'number').join(' ') || 'Period not recorded';
+        if (report.source === 'google') heading.textContent += ' - Google Form';
         window.renderInternationalContentText(content,
           typeof report.report === 'string' ? report.report : 'Report content is unavailable.', { bold: true });
         article.append(heading, content);
@@ -88,7 +98,26 @@
         draftsSection.hidden = false;
         save.hidden = !data.submissionEnabled;
       }
-      if (!period) status.textContent = 'There is no active reporting window.';
+      if (data.googleConnected === true) {
+        googleSection.hidden = false;
+        if (data.googleError) {
+          status.textContent = data.googleError;
+          googleSection.hidden = true;
+        } else if (data.googleForm) {
+          const url = new URL(data.googleForm.url);
+          if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' ||
+              !/^\/forms\/d\/e\/[a-zA-Z0-9_-]+\/viewform$/.test(url.pathname)) {
+            throw new Error('The Google form link is invalid.');
+          }
+          googleLink.href = url.href;
+          googleLink.textContent = `Open ${data.googleForm.title || 'Google Form'}`;
+          googleLink.hidden = false;
+          status.textContent = 'Open the Google form to submit your report.';
+        } else {
+          googleClosed.hidden = false;
+          status.textContent = 'The Google form is not currently open.';
+        }
+      } else if (!period) status.textContent = 'There is no active reporting window.';
       else if (data.submitted) status.textContent = `Your report for ${period.month} ${period.year} has been submitted.`;
       else if (!data.submissionEnabled) status.textContent = 'Report submission is not enabled.';
       else {

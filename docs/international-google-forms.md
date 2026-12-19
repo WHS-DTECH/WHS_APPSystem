@@ -1,0 +1,84 @@
+# International student reports with Google Forms
+
+This optional integration is for International student reports. Students
+answer the Google Form directly. The app reads responses from the Google Forms
+API, not from editable spreadsheet cells. International staff can review the
+responses in the app or use the form's analysis and linked spreadsheet.
+Changes made directly in the spreadsheet do not change the app's responses.
+Google Form reports are not included in parent views. Host-family forms are
+not part of this integration.
+
+## Setup and rollout
+
+The feature is off by default. It requires the existing, verified International
+PostgreSQL cutover, including `INTERNATIONAL_POSTGRES_PROFILES_ENABLED`,
+`INTERNATIONAL_POSTGRES_REPORTS_ENABLED` and
+`INTERNATIONAL_POSTGRES_CONTENT_ENABLED`. It uses the separate International
+database, never Core or KAMAR for its form configuration. Apply migrations with
+`node src/internationalMigrate.js` in the configured service environment,
+including `013_google_forms.sql`, before enabling
+`INTERNATIONAL_GOOGLE_FORMS_ENABLED=true`.
+
+The existing International workload identity and Google application default
+credentials must be configured as described in the International account
+review setup. Enable the Google Forms API in the `whsinternational` project.
+The app requests only the `forms.body.readonly` and `forms.responses.readonly`
+OAuth scopes. A form must be shared with
+`international-account-review@whsinternational.iam.gserviceaccount.com`.
+Google's form editor permission can also change the form and delete responses,
+even though the app requests read-only scopes. Share the linked spreadsheet
+separately with staff who need it.
+
+Test with an unpublished, empty test form and synthetic information before
+connecting any real student form. Do not register the test form in the live
+app: connecting the first form replaces new legacy submissions. The existing
+submitted report and draft archives remain available. Once connected, legacy
+report submissions and draft saves are blocked, even if no form is currently
+offered. Disabling the feature flag is an administrative rollback; do not
+re-enable old submissions without considering existing Google responses.
+
+## Staff workflow
+
+Global ADMINs and International Lead Teachers and Teachers can use **Google
+Forms** on the International reports page:
+
+1. Create a new form, set email collection to **Verified**, link its response
+   spreadsheet and share the form with the service account. Keep it
+   unpublished and without responses while connecting it.
+2. Connect its edit link or ID. Choose either the submission month in New
+   Zealand time for a reusable form, or one fixed month and year for a form
+   for that period. Connecting a form makes it the current form.
+3. Publish and control acceptance in Google Forms. Students open the actual
+   Google Form from their reports page, signed in with their school account.
+   The app does not open or close Google Forms when its legacy reporting period
+   changes. For a reusable form, students must submit a new response each
+   month rather than edit an earlier response; the first submission date
+   determines its reporting month.
+4. To change questions, create and connect a **new form**. Keep previously
+   connected forms and their response data available for the archive. Forms
+   can be made current again or stopped in the app. Stop accepting responses
+   in Google as well: someone with an existing form link could otherwise still
+   submit it.
+
+The existing submission tracker shows legacy records only; it explicitly says
+when Google responses are excluded. Use Google Forms analysis or the linked
+spreadsheet for Google response tracking. The app displays file-upload answers
+as an upload indicator rather than providing the file itself.
+
+## Identity and historical questions
+
+Only uniquely eligible current International students whose Core account,
+school email and current KAMAR record match may see their own Google
+responses. The app checks that each connected form currently collects verified
+Google emails, retains the linked spreadsheet, and has unchanged questions.
+It refuses to display responses if those checks fail or responses predate
+registration. Each form must be empty and unpublished when connected.
+
+Google does not provide per-response proof that verified email collection was
+enabled at submission, nor a reliable historical copy of changed question
+wording. Checks made when the app reads a form cannot detect a setting or
+question changed and restored between reads. Therefore trusted form editors
+must **never turn off verified email collection** on a connected form and
+must create a new form for question changes. Review or remove access when a
+form or its editors are no longer trusted. These operational controls are
+required; the app's checks do not replace them.
