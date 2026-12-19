@@ -1143,7 +1143,7 @@ test('Manager clears loading after each route renders but keeps request errors v
     });
   }
 });
-function fixture({ page = 'overview', id = record, data = {}, setupOnly = false, saveFails = false, staff = [], departments = [], staffRequest, standardRequest, consentRequest, previewRequest, referenceRequest, recordRequest, recordsRequest, markingRequest, markingDocumentsRequest, teachingRequest, classSizeRequest, libraryRequest, verifierRequest, mutation, importResult, myStandards, selectedLevel = '3', selectedTopic = 'Database', displayName = 'Synthetic Teacher', userEmail = '', confirmResponse = true, clock = Date } = {}) {
+function fixture({ page = 'overview', id = record, data = {}, setupOnly = false, saveFails = false, staff = [], departments = [], staffRequest, standardRequest, consentRequest, previewRequest, referenceRequest, recordRequest, recordsRequest, markingRequest, markingDocumentsRequest, teachingRequest, classSizeRequest, libraryRequest, verifierRequest, evaluationsRequest, mutation, importResult, myStandards, selectedLevel = '3', selectedTopic = 'Database', displayName = 'Synthetic Teacher', userEmail = '', confirmResponse = true, clock = Date } = {}) {
   const host = node(), saved = [], calls = [], notices = [], navigation = [];
   const file = { id: 'document_id_123', name: 'Existing assessment', mimeType: 'application/vnd.google-apps.document',
     modifiedTime: '2026-10-22T00:00:00Z', parents: ['student_folder_123'], capabilities: { canEdit: true, canAddChildren: true } };
@@ -1230,6 +1230,7 @@ function fixture({ page = 'overview', id = record, data = {}, setupOnly = false,
     coversheetTemplateUrl: '/teacher-planner/api/planner/moderation/templates/coversheet',
     request: async path => {
       calls.push(['request', path]);
+      if (path.startsWith('evaluations/')) return evaluationsRequest ? evaluationsRequest(path) : { records: [] };
       if (path.startsWith('verifiers')) return verifierRequest ? verifierRequest(path) : { verifiers: [], linked: [], manual: [] };
       if (path.startsWith('students-audit')) return markingRequest ? markingRequest(path) : { departments: [] };
       if (path.startsWith('resource-library')) return libraryRequest ? libraryRequest(path) : { records: [], total: 0 };
@@ -1270,6 +1271,21 @@ function fixture({ page = 'overview', id = record, data = {}, setupOnly = false,
   };
   return { host, saved, calls, notices, navigation, click, access, controller, set chosen(value) { chosen = value; }, set missing(value) { missing = value; } };
 }
+test('assessment evaluations tab shows standard details, empty evaluations and a PDF action', async () => {
+  const f = fixture({ page: 'evaluations', id: '', evaluationsRequest: async () => ({ records: [
+    { standardNumber: '92004', standardTitle: 'Digital', version: '2', evaluationName: 'Teacher',
+      evaluationPosition: 'HoLA', evaluationDate: '2026-03-05', evaluationComments: 'First line\nSecond line' },
+    { standardNumber: '92008', standardTitle: 'Unevaluated' }
+  ] }) });
+  await flush();
+  assert.ok(f.host.find(item => item.tag === 'button' && item.textContent === 'Assessment Evaluations'));
+  assert.ok(f.host.find(item => item.tag === 'h3' && item.textContent.includes('92004')));
+  assert.ok(f.host.find(item => item.textContent === 'First line\nSecond line'));
+  assert.ok(f.host.find(item => item.tag === 'h3' && item.textContent.includes('92008')));
+  assert.ok(f.host.find(item => item.textContent === 'Not recorded'));
+  assert.ok(f.host.find(item => item.tag === 'button' && item.textContent === 'Export summary to PDF'));
+  assert.ok(f.calls.some(call => call[1] === 'evaluations/2026/summary'));
+});
 test('results completion follows named students and fills an empty loaded date from the latest KAMAR date', async () => {
   const f = fixture({ page: 'internal', data: { internal: JSON.stringify({ samples: [
     { student: 'Learner A', reportedGrade: 'A', reportedDate: '2026-10-20' }, {}
@@ -1963,7 +1979,7 @@ test('Confirmation launch rejects mismatched parents and failed saves without na
 test('top year contents tabs navigate to year-wide lists instead of the current record', async () => {
   const f = fixture({ page: 'schedule' }); await flush();
   const tabs = f.host.find(n => n.attrs.class === 'moderation-tabs');
-  assert.equal(tabs.children.length, 6);
+  assert.equal(tabs.children.length, 7);
   assert.equal(tabs.children[2].attrs['aria-current'], 'page');
   await tabs.children[1].events.click();
   assert.deepEqual(f.navigation.at(-1), ['', 'internal']);
@@ -1971,6 +1987,8 @@ test('top year contents tabs navigate to year-wide lists instead of the current 
   assert.deepEqual(f.navigation.at(-1), ['', 'feedback']);
   await tabs.children[5].events.click();
   assert.deepEqual(f.navigation.at(-1), ['', 'verifiers']);
+  await tabs.children[6].events.click();
+  assert.deepEqual(f.navigation.at(-1), ['', 'evaluations']);
   assert.equal(f.host.find(n => n.tag === 'button' && n.textContent === 'Email verifier'), undefined);
 });
 test('year contents group shared and individual schedules by standard and open the selected form', async () => {

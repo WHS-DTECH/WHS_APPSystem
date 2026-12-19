@@ -22,6 +22,16 @@ function validHistory(value) {
 const columns = 'id,name,school,position,email,nzqa_expert,notes,revision,updated_at';
 const visible = "(owner_id=$1 OR $3 OR lower(btrim(department))=ANY($2::text[]))";
 
+async function moderationAccess(req, loadModerationAccess) {
+  if (typeof loadModerationAccess !== 'function') throw new Error('Current HoLA authority is not configured.');
+  const result = await loadModerationAccess(req);
+  if (!result || typeof result.all !== 'boolean' || result.all && !req.user.roles.includes('ADMIN') ||
+      !Array.isArray(result.departments) || !result.departments.every(name => text(name, 200) && name.trim())) {
+    throw new Error('Current HoLA authority returned invalid data.');
+  }
+  return [req.user.id, result.departments.map(name => name.trim().toLowerCase()), result.all];
+}
+
 function createVerifiersRouter({ query, loadModerationAccess }) {
   const router = express.Router();
   const wrap = handler => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
@@ -32,15 +42,7 @@ function createVerifiersRouter({ query, loadModerationAccess }) {
     if (typeof query !== 'function') return res.status(503).json({ error: 'Verifier storage is not configured.' });
     next();
   });
-  async function access(req) {
-    if (typeof loadModerationAccess !== 'function') throw new Error('Current HoLA authority is not configured.');
-    const result = await loadModerationAccess(req);
-    if (!result || typeof result.all !== 'boolean' || result.all && !req.user.roles.includes('ADMIN') ||
-        !Array.isArray(result.departments) || !result.departments.every(name => text(name, 200) && name.trim())) {
-      throw new Error('Current HoLA authority returned invalid data.');
-    }
-    return [req.user.id, result.departments.map(name => name.trim().toLowerCase()), result.all];
-  }
+  const access = req => moderationAccess(req, loadModerationAccess);
   router.param('id', (req, res, next, id) => {
     if (!UUID.test(id)) return res.status(400).json({ error: 'Choose a valid verifier.' });
     next();
@@ -115,4 +117,4 @@ function createVerifiersRouter({ query, loadModerationAccess }) {
   return router;
 }
 
-module.exports = { createVerifiersRouter, validVerifier, validHistory };
+module.exports = { createVerifiersRouter, moderationAccess, validVerifier, validHistory };

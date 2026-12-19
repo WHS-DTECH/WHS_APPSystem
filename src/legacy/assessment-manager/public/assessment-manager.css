@@ -413,3 +413,7 @@
 }
 .moderation-class-size { margin: .35rem 0 0; font-size: .85rem; color: #4a5568; }
 .moderation-nzqa-preview { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.moderation-evaluation-comments {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
