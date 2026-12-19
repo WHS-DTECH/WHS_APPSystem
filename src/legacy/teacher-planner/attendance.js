@@ -390,6 +390,12 @@ function createAttendanceRouter({ query, loadClasses }) {
       res.json(result.rows[0]);
     } catch (error) { next(error); }
   });
+  router.use((error, req, res, next) => {
+    if (error.code === '55000' && error.message === 'Attendance changes are paused for student data cleanup') {
+      return reject(res, 'Attendance changes are paused by an administrator. Try again after Attendance is resumed.', 409);
+    }
+    next(error);
+  });
   return router;
 }
 module.exports = { createAttendanceRouter, validGroups, validDay, validWeek, validStudentRange,

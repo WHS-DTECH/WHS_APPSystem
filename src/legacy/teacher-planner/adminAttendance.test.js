@@ -19,7 +19,9 @@ async function serve(t, options) {
     if (userId) req.user = { id: userId, roles: req.get('x-admin') === 'true' ? ['ADMIN'] : [] };
     next();
   });
-  app.use('/attendance-admin', createAdminAttendanceRouter(options));
+  const query = async (sql, ...args) => sql === 'SELECT paused FROM planner_attendance_cleanup_lock WHERE singleton'
+    ? { rows: [{ paused: options.paused === true }] } : options.query(sql, ...args);
+  app.use('/attendance-admin', createAdminAttendanceRouter({ ...options, query }));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise((resolve, reject) =>
@@ -83,6 +85,21 @@ test('admin attendance API enforces ADMIN access and returns settings without st
     driveAccess: true, googleEmail: 'admin@example.test'
   });
   assert.equal(JSON.stringify(settings).includes('mark'), false);
+});
+
+test('paused Attendance rejects new admin imports before contacting Drive or changing data', async t => {
+  const url = await serve(t, {
+    paused: true,
+    query: async () => assert.fail('Paused imports must not query or change Attendance data.'),
+    loadTeachers: async () => assert.fail('Paused imports must not load teachers.')
+  });
+  for (const route of ['/sync', '/pdf-preview/2026/' + teacherId, '/pdf-apply']) {
+    const response = await fetch(url + route, {
+      method: 'POST', headers: { ...headers(), 'content-type': 'application/json' }, body: '{}'
+    });
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /paused by an administrator/);
+  }
 });
 
 test('admin attendance view is read-only, scoped to the current teacher and rechecks access', async t => {

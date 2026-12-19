@@ -38,6 +38,9 @@ function createAdminAttendanceRouter({ query, loadTeachers, authorizeTarget, loa
     return async (req, res, next) => {
       try { await handler(req, res); }
       catch (error) {
+        if (error.code === '55000' && error.message === 'Attendance changes are paused for student data cleanup') {
+          return reject(res, 'Attendance changes are paused by an administrator. Try again after Attendance is resumed.', 409);
+        }
         if (error.status) return reject(res, error.message, error.status);
         next(error);
       }
@@ -63,6 +66,17 @@ function createAdminAttendanceRouter({ query, loadTeachers, authorizeTarget, loa
     res.set('Cache-Control', 'no-store');
     if (!req.user?.roles?.includes('ADMIN')) return reject(res, 'Global ADMIN access is required.', req.user ? 403 : 401);
     next();
+  });
+  router.use(['/sync', '/pdf-preview/:year/:teacherId', '/pdf-apply'], async (req, res, next) => {
+    if (req.method !== 'POST') return next();
+    try {
+      const state = await query('SELECT paused FROM planner_attendance_cleanup_lock WHERE singleton');
+      if (state.rows.length !== 1 || typeof state.rows[0].paused !== 'boolean') {
+        throw new Error('Attendance pause status is unavailable.');
+      }
+      if (state.rows[0].paused) return reject(res, 'Attendance changes are paused by an administrator. Try again after Attendance is resumed.', 409);
+      next();
+    } catch (error) { next(error); }
   });
   async function settings(adminId, year) {
     return (await query(`SELECT folder_id,enabled,processed,revision FROM planner_attendance_admin_sync

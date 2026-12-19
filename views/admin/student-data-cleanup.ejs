@@ -21,25 +21,30 @@
       <option value="">Choose a module or app</option>
       <option value="student-tracker" <%= selectedModule === 'student-tracker' ? 'selected' : '' %>>Student Tracker</option>
       <option value="assessment-manager" <%= selectedModule === 'assessment-manager' ? 'selected' : '' %>>Assessment Manager</option>
+      <option value="teacher-planner-attendance" <%= selectedModule === 'teacher-planner-attendance' ? 'selected' : '' %>>Teacher Planner Attendance</option>
     </select>
     <button class="button" type="submit">Select module</button>
   </form>
 </section>
-<% if (selectedModule) { const tracker = selectedModule === 'student-tracker'; const moduleName = labels[selectedModule]; const syncName = tracker ? 'PDF sync' : 'audit syncs'; %>
+<% if (selectedModule) { const tracker = selectedModule === 'student-tracker'; const planner = selectedModule === 'teacher-planner-attendance'; const moduleName = labels[selectedModule]; const syncName = tracker ? 'PDF sync' : planner ? 'changes' : 'audit syncs'; %>
 <section class="panel">
   <h2><%= moduleName %></h2>
   <% if (tracker) { %>
   <p>This removes award and attendance import revisions, audit reviews, name corrections and PDF-derived snapshots for the selected year or all years. Database tables remain intact.</p>
   <p>It does not delete KAMAR Uploader or Teacher Planner records, original CSV files or Drive PDFs. Later imports or PDF refreshes can add data again. Provider-managed backups are not controlled here.</p>
+  <% } else if (planner) { %>
+  <p>For all teachers, this removes Attendance marks, saved class student lists, import history and Drive checkpoints for the selected year or all years. Class tabs, their configuration and Drive folder settings remain.</p>
+  <p>Other Planner modules, KAMAR, original Drive PDFs and provider-managed backups are not changed. Reporting and other systems that read Planner Attendance will no longer see the removed marks. After resuming, imports, class refreshes or edits can recreate student data.</p>
   <% } else { %>
   <p>This removes individual student marking records, audit snapshots and enrolment decisions for the selected year or all years. Parent moderation records and non-student moderation checks remain, but their marking documents, evaluations, student details, instructions and criteria are cleared. Database tables remain intact.</p>
   <p>Selected standards and the shared Resource Library are retained. Original Drive files, KAMAR data and provider-managed backups are not changed; later imports, syncs or edits can recreate student data.</p>
   <% } %>
   <p><strong>The summary PDF is not a restorable backup and cannot establish completeness of individual student information.</strong> Cleanup cannot be undone through this tool.</p>
   <fieldset>
-    <legend><strong><%= moduleName %> sync lock</strong></legend>
+    <legend><strong><%= moduleName %> <%= planner ? 'pause' : 'sync lock' %></strong></legend>
     <% if (sync.paused) { %>
-      <p role="status"><strong><%= tracker ? 'PDF sync' : 'Both audit syncs' %> <%= tracker ? 'is' : 'are' %> paused for all users.</strong> The cleanup safeguard is active.</p>
+      <p role="status"><strong><%= tracker ? 'PDF sync is' : planner ? 'Attendance changes are' : 'Both audit syncs are' %> paused for all users.</strong> The cleanup safeguard is active.</p>
+      <% if (planner) { %><p>Attendance class edits, marks, roster refresh and PDF imports are paused for all years until resumed. Other Planner modules remain available.</p><% } %>
       <p>Resuming allows <%= syncName %> for all users and may allow deleted data to be recreated. Any current cleanup review will need a new PDF.</p>
       <form method="post" action="/admin/student-data-cleanup/resume-sync">
         <input type="hidden" name="csrf" value="<%= csrf %>">
@@ -47,7 +52,8 @@
         <button class="button button-primary" type="submit">Resume <%= moduleName %> <%= syncName %></button>
       </form>
     <% } else { %>
-      <p role="status"><strong><%= tracker ? 'PDF sync is' : 'Audit syncs are' %> active.</strong> Pause <%= tracker ? 'it' : 'them' %> before generating a review. The pause does not affect other modules<%= tracker ? ' or manual CSV imports' : '' %>.</p>
+      <p role="status"><strong><%= tracker ? 'PDF sync is' : planner ? 'Attendance changes are' : 'Audit syncs are' %> active.</strong> Pause <%= tracker ? 'it' : 'them' %> before generating a review. The pause does not affect other modules<%= tracker ? ' or manual CSV imports' : '' %>.</p>
+      <% if (planner) { %><p>Pausing stops Attendance class edits, marks, roster refresh and PDF imports for all users and years until resumed.</p><% } %>
       <form method="post" action="/admin/student-data-cleanup/pause-sync">
         <input type="hidden" name="csrf" value="<%= csrf %>">
         <input type="hidden" name="module" value="<%= selectedModule %>">
@@ -81,7 +87,7 @@
     <ul><% reviewed.counts.forEach(item => { %><li><%= item.label %>:
       <%= item.years.length ? item.years.map(entry => entry.year + ': ' + entry.count).join(', ') : 'None' %></li><% }) %></ul>
     <p>If any selected record or the <%= syncName %> setting changes after the PDF is generated, cleanup is blocked until a new PDF is reviewed.</p>
-    <% if (!sync.paused) { %><p role="alert"><%= tracker ? 'PDF sync is' : 'Audit syncs are' %> active. Pause <%= tracker ? 'it' : 'them' %> and download a new review PDF before cleanup.</p><% } %>
+    <% if (!sync.paused) { %><p role="alert"><%= tracker ? 'PDF sync is' : planner ? 'Attendance changes are' : 'Audit syncs are' %> active. Pause <%= tracker ? 'it' : 'them' %> and download a new review PDF before cleanup.</p><% } %>
     <form method="post" action="/admin/student-data-cleanup/delete">
       <input type="hidden" name="csrf" value="<%= csrf %>">
       <input type="hidden" name="module" value="<%= selectedModule %>">

@@ -326,6 +326,18 @@ completed week in Teacher Planner indicates that an import-history record exists
 it does not prove that every student matched. Review the Kamar Uploader file-level
 match warnings when attendance is missing.
 
+Global ADMINs can select **Teacher Planner Attendance** in Core Administration's
+Student Data Cleanup. Pause Attendance changes for all users and years, then
+download the counts-only review PDF for one year or all years before confirming
+cleanup. Marks, saved student lists, import history and Drive checkpoints are
+removed for all teachers; class tabs, their configuration and Drive folder
+settings remain. Manual students must be added again when needed. The pause also
+blocks manual Attendance edits and remains in place until resumed on the cleanup
+page. Other Planner modules, KAMAR, source Drive files and provider backups are
+not deleted. Reporting and connected systems lose access to removed marks; roster
+refreshes, imports and edits may recreate data after resuming. The review PDF is
+not a restorable backup.
+
 The signed-in, CSRF-protected preview endpoint
 `POST /api/planner/attendance/:year/import-preview` accepts `application/pdf`,
 does not save the upload or write marks, and returns private, non-cacheable data.
