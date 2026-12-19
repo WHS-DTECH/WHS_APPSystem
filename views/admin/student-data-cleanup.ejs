@@ -27,10 +27,17 @@
     </select>
     <button class="button" type="submit">Download required review PDF</button>
   </form>
-  <p>After downloading and reviewing the PDF, <a href="/admin/student-data-cleanup">continue to confirmation</a>. A review expires after 30 minutes.</p>
+  <p>After downloading and reviewing the PDF, continue to the confirmation step. A review expires after 30 minutes.</p>
+  <p><a class="button button-primary" href="/admin/student-data-cleanup?continue=1#confirmation">Continue to confirmation</a></p>
 </section>
+<% if (confirmationRequested && !reviewed) { %>
+  <section class="panel" id="confirmation" role="status">
+    <h2>No current review</h2>
+    <p>Download and review a PDF first. If your previous review expired, download a new one.</p>
+  </section>
+<% } %>
 <% if (reviewed) { %>
-  <section class="panel">
+  <section class="panel" id="confirmation">
     <h2>Confirm cleanup: <%= reviewed.year === null ? 'all years' : reviewed.year %></h2>
     <ul><% reviewed.counts.forEach(item => { %><li><%= item.label %>:
       <%= item.years.length ? item.years.map(entry => entry.year + ': ' + entry.count).join(', ') : 'None' %></li><% }) %></ul>

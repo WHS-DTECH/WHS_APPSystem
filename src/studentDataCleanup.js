@@ -63,7 +63,8 @@ function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClie
     const notice = req.session.studentCleanupNotice;
     delete req.session.studentCleanupNotice;
     res.render('admin/student-data-cleanup', { title: 'Student Data Cleanup',
-      csrf: req.session.studentCleanupCsrf, reviewed: req.session.studentCleanupReview, notice });
+      csrf: req.session.studentCleanupCsrf, reviewed: req.session.studentCleanupReview, notice,
+      confirmationRequested: req.query.continue === '1' });
   });
   router.post('/review', async (req, res, next) => {
     try {
