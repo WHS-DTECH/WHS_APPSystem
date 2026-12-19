@@ -30,12 +30,12 @@ async function readWorkbook(req, loadSeniorAudit, year) {
   catch (error) { throw Object.assign(new Error(error.message), { status: 422 }); }
 }
 
-function createSeniorAuditRouter({ query, loadSeniorAudit } = {}) {
+function createSeniorAuditRouter({ query, withAuditSync, loadSeniorAudit } = {}) {
   const router = express.Router();
-  const loadDecisions = async year => (await query(`SELECT student_id,standard_number,standard_version,not_enrolled,revision
+  const loadDecisions = async (year, db = query) => (await db(`SELECT student_id,standard_number,standard_version,not_enrolled,revision
     FROM senior_audit_enrolment WHERE assessment_year=$1`, [year])).rows;
-  const loadSnapshot = async (year, owner) => {
-    const result = await query('SELECT * FROM senior_audit_sync WHERE assessment_year=$1 AND owner_id=$2', [year, owner]);
+  const loadSnapshot = async (year, owner, db = query) => {
+    const result = await db('SELECT * FROM senior_audit_sync WHERE assessment_year=$1 AND owner_id=$2', [year, owner]);
     return result.rows[0];
   };
   const loadJob = async (year, owner) => (await query(`SELECT status,error_message,
@@ -79,6 +79,9 @@ function createSeniorAuditRouter({ query, loadSeniorAudit } = {}) {
     }
   });
   router.post('/', async (req, res) => {
+    if (typeof withAuditSync !== 'function') return res.status(503).json({ error: 'Assessment audit sync protection is not configured.' });
+    try {
+      await withAuditSync(async query => {
     const { year, compareWorkbook } = req.body || {};
     const started = new Date().toISOString();
     if (!Number.isInteger(year) || year < 2000 || year > 2100) return res.status(400).json({ error: 'Choose a valid assessment year.' });
@@ -177,7 +180,7 @@ function createSeniorAuditRouter({ query, loadSeniorAudit } = {}) {
         [year, key, file.id, timestamp, file.version]);
       }
       const saved = await query('SELECT source AS file, report FROM senior_audit_reports WHERE assessment_year=$1', [year]);
-      const decisions = await loadDecisions(year);
+      const decisions = await loadDecisions(year, query);
       const verifiedRoster = await loadSeniorAudit(req, { year, action: 'senior-audit-roster' });
       if (JSON.stringify(canonical(verifiedRoster)) !== JSON.stringify(canonical(roster))) {
         throw Object.assign(new Error('Technology class links or enrolments changed during the audit. Retry.'), { status: 409 });
@@ -201,7 +204,7 @@ function createSeniorAuditRouter({ query, loadSeniorAudit } = {}) {
       [year, req.user.id, started, complete, failures.length, JSON.stringify(failures), missingSaved,
         JSON.stringify(listing.folders), JSON.stringify(saved.rows), workbook ? started : null,
         workbook?.modifiedTime || null, workbook ? JSON.stringify(workbook.entries) : null, Boolean(workbook && complete)]);
-      const sync = await loadSnapshot(year, req.user.id);
+      const sync = await loadSnapshot(year, req.user.id, query);
       await query(`UPDATE senior_audit_sync_jobs SET status='complete',error_message=NULL
         WHERE assessment_year=$1 AND owner_id=$2 AND run_id=$3`, [year, req.user.id, runId]);
       res.json(snapshotResult({ roster: verifiedRoster, reports: saved.rows, decisions, sync }));
@@ -216,6 +219,12 @@ function createSeniorAuditRouter({ query, loadSeniorAudit } = {}) {
       }
       res.status(Number.isInteger(error.status) && error.status >= 400 && error.status < 600 ? error.status : 502)
         .json({ error: message });
+    }
+      });
+    } catch (error) {
+      console.error('Senior audit sync protection failed:', error.message);
+      if (!res.headersSent) res.status(error.status === 409 ? 409 : 503)
+        .json({ error: error.status === 409 ? error.message : 'Assessment audit sync protection is unavailable.' });
     }
   });
   router.post('/enrolment', async (req, res) => {

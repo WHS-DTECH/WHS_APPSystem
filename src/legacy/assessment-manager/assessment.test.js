@@ -84,7 +84,7 @@ test('marking evidence is assessment-owned, version-scoped and uses verified sch
     ] };
   };
   const app = express(); app.use((req, _res, next) => { req.user = { id: owner }; next(); });
-  app.use('/audit', createStudentsAuditRouter({ query, loadSeniorAudit }));
+  app.use('/audit', createStudentsAuditRouter({ query, withAuditSync: work => work(query), loadSeniorAudit }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -148,7 +148,7 @@ test('Students Audit rechecks department access, saves summary counts and lists 
   };
   const app = express(); app.use(express.json());
   app.use((req, _res, next) => { req.user = { id: owner }; next(); });
-  app.use('/audit', createStudentsAuditRouter({ query, loadSeniorAudit }));
+  app.use('/audit', createStudentsAuditRouter({ query, withAuditSync: work => work(query), loadSeniorAudit }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -625,7 +625,7 @@ test('senior audit API authorises before reading the workbook and does not expos
     return { rows: [...saved.values()] };
   };
   const app = express(); app.use(express.json()); app.use((req, _res, next) => { req.user = { id: currentUser }; next(); });
-  app.use('/audit', createSeniorAuditRouter({ query, loadSeniorAudit }));
+  app.use('/audit', createSeniorAuditRouter({ query, withAuditSync: work => work(query), loadSeniorAudit }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));

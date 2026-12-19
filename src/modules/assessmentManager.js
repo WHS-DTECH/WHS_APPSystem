@@ -10,6 +10,7 @@ const { staffDirectory } = require('../kamarDirectory');
 const { createStudentTrackerService } = require('../studentTracker');
 const { createModuleRouter } = require('../legacy/assessment-manager/app');
 const { pickerPolicy } = require('../legacy/assessment-manager/googleDrive');
+const { withAuditSync } = require('../legacy/assessment-manager/auditSyncLock');
 
 const PREFIX = '/whs-assessment-manager';
 const MODULE_KEY = 'whs-assessment-manager';
@@ -21,7 +22,7 @@ const TABLES = [
   'assessment_suppliers', 'assessment_supplier_reminders', 'assessment_exam_timetable_cache',
   'assessment_verifiers', 'assessment_verifier_history',
   'senior_audit_reports', 'senior_audit_enrolment', 'senior_audit_sync',
-  'senior_audit_sync_jobs', 'students_audit_sync'
+  'senior_audit_sync_jobs', 'students_audit_sync', 'assessment_cleanup_sync_lock', 'assessment_cleanup_receipts'
 ];
 const MIGRATIONS = [
   '001_initial.sql', '002_assessment_records.sql', '003_resource_library.sql',
@@ -29,7 +30,7 @@ const MIGRATIONS = [
   '007_suppliers.sql', '008_exam_timetable_cache.sql', '009_verifiers.sql',
   '010_senior_audit_reports.sql', '011_senior_audit_enrolment.sql',
   '012_senior_audit_sync.sql', '013_senior_audit_automatic_enrolment.sql',
-  '014_students_audit.sql', '015_students_audit_workbook.sql'
+  '014_students_audit.sql', '015_students_audit_workbook.sql', '016_cleanup_sync_lock.sql'
 ];
 
 function databaseOptions(env = process.env, coreUrl = config.databaseUrl) {
@@ -71,7 +72,7 @@ function createAssessmentManagerRouter({ env = process.env, dbQuery = coreQuery,
       if (applied.rows.length !== MIGRATIONS.length) throw new Error('Assessment Manager database migrations are incomplete.');
       for (const table of TABLES) await query(`SELECT * FROM ${table} LIMIT 0`);
       module = createModuleRouter({
-        query, env: { ...env,
+        query, withAuditSync: work => withAuditSync(database, work), env: { ...env,
           GOOGLE_DRIVE_CLIENT_ID: env.ASSESSMENT_MANAGER_GOOGLE_DRIVE_CLIENT_ID,
           GOOGLE_DRIVE_API_KEY: env.ASSESSMENT_MANAGER_GOOGLE_DRIVE_API_KEY,
           GOOGLE_DRIVE_APP_ID: env.ASSESSMENT_MANAGER_GOOGLE_DRIVE_APP_ID

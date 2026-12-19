@@ -3,7 +3,7 @@ const { matchStudentsAuditIdentities } = require('./studentsAuditMatch');
 const { readWorkbook } = require('./seniorAudit');
 const { UUID } = require('./moderation');
 
-function createStudentsAuditRouter({ query, loadSeniorAudit } = {}) {
+function createStudentsAuditRouter({ query, withAuditSync, loadSeniorAudit } = {}) {
   const router = express.Router();
   const wrap = handler => async (req, res) => {
     try {
@@ -116,6 +116,8 @@ function createStudentsAuditRouter({ query, loadSeniorAudit } = {}) {
     evidence, evidenceSyncedAt, evidenceComplete, unresolved, identityMatching });
   }));
   router.post('/', wrap(async (req, res) => {
+    if (typeof withAuditSync !== 'function') throw Object.assign(new Error('Assessment audit sync protection is not configured.'), { status: 503 });
+    await withAuditSync(async query => {
     const { year, departmentId } = req.body || {};
     const started = new Date().toISOString();
     const { department } = await scope(req, year, departmentId);
@@ -153,6 +155,7 @@ function createStudentsAuditRouter({ query, loadSeniorAudit } = {}) {
     [year, departmentId, started, JSON.stringify(source.file), JSON.stringify(entries), JSON.stringify(workbook)]);
     if (!written.rows.length) throw Object.assign(new Error('A newer sync finished first. Reload Students Audit.'), { status: 409 });
     res.json({ syncedAt: written.rows[0].completed_at });
+    });
   }));
   return router;
 }

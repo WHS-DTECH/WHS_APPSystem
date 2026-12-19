@@ -294,6 +294,26 @@ Normal startup migration creates `assessment_resource_library` and
 The history insert and revision-checked save are atomic. No Core database changes,
 additional Google permissions or new environment variables are required.
 
+## Annual student data cleanup
+
+Core Administration's Global ADMIN-only Student Data Cleanup supports this
+module by year or for all years. Pause both audit syncs, download the required
+summary PDF, review and confirm the deletion. The sync pause remains in effect
+until resumed from the cleanup page. The PDF contains counts, not a restorable
+backup. A changed record or sync setting invalidates the review.
+
+The cleanup removes student marking records, audit snapshots and enrolment
+decisions. It preserves parent moderation records and non-student checks, while
+clearing their student details, evaluations, marking documents and reusable
+free-text instructions and criteria. Selected standards, the shared Resource
+Library, original Drive files, KAMAR and provider backups are not changed.
+Later edits or resumed syncs can recreate data.
+
+Migration `016_cleanup_sync_lock.sql` must be applied to the separate Assessment
+Manager database before using the cleanup. Both standalone and embedded app
+versions must support the sync lease; older versions cannot write audit syncs
+after migration. Core does not run module migrations at startup.
+
 ## Assessment and Moderation
 
 Assessment standards and moderation records are stored in this app's separate

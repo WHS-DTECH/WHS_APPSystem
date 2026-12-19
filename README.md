@@ -1974,7 +1974,7 @@ database must be separate from Core, KAMAR and Teacher Planner. Missing settings
 incomplete migrations or a database outage make only this module unavailable;
 there is no fallback. Schema changes are not run on application startup. The
 embedded application includes the standalone release at `37bcdd1` and requires
-Assessment Manager migrations 001 through 015.
+Assessment Manager migrations 001 through 016.
 
 Before cutover, back up the existing database and verify the configured target.
 If migrations are needed, run `npm run db:migrate:assessment` against that
