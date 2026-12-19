@@ -12,6 +12,7 @@
   const googleSection = document.getElementById('google-report');
   const googleLink = document.getElementById('google-report-link');
   const googleClosed = document.getElementById('google-report-closed');
+  const googlePreview = document.getElementById('google-report-preview');
   const test = document.getElementById('student-reports').dataset.live === 'true' ? '' : 'test ';
   let period = null;
   let draftRevision = 0;
@@ -33,6 +34,7 @@
       googleLink.hidden = true;
       googleLink.href = '';
       googleClosed.hidden = true;
+      googlePreview.hidden = true;
     }
     draftsList.replaceChildren();
     form.reset();
@@ -100,6 +102,7 @@
       }
       if (data.googleConnected === true) {
         googleSection.hidden = false;
+        googlePreview.hidden = data.googlePreview !== true;
         if (data.googleError) {
           status.textContent = data.googleError;
           googleSection.hidden = true;
@@ -112,7 +115,9 @@
           googleLink.href = url.href;
           googleLink.textContent = `Open ${data.googleForm.title || 'Google Form'}`;
           googleLink.hidden = false;
-          status.textContent = 'Open the Google form to submit your report.';
+          status.textContent = data.googlePreview === true
+            ? 'You are viewing the form as a test student.'
+            : 'Open the Google form to submit your report.';
         } else {
           googleClosed.hidden = false;
           status.textContent = 'The Google form is not currently open.';

@@ -65,6 +65,10 @@ when Google responses are excluded. Use Google Forms analysis or the linked
 spreadsheet for Google response tracking. The app displays file-upload answers
 as an upload indicator rather than providing the file itself.
 
+The configured administrator test-student account can preview the current
+form link without accessing Google student responses. Do not submit test
+answers to the live form. This preview does not verify a real student's access.
+
 ## Identity and historical questions
 
 Only uniquely eligible current International students whose Core account,

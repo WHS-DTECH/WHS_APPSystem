@@ -54,31 +54,34 @@
           }
           const item = document.createElement('li');
           const label = document.createElement('span');
-          label.textContent = `${entry.title} - ${entry.active ? 'Current' : 'Archived'} - ` +
-            (entry.period ? `${entry.period.month} ${entry.period.year}` : 'Submission month');
+          label.textContent = `${entry.title} - ${entry.active ? 'Current form' : 'Previous form'} - ` +
+            (entry.period ? `${entry.period.month} ${entry.period.year}` : 'Used each month');
+          label.className = 'block font-bold';
           const edit = document.createElement('a');
           edit.href = `https://docs.google.com/forms/d/${entry.formId}/edit`;
           edit.target = '_blank';
           edit.rel = 'noopener noreferrer';
-          edit.textContent = ' Open form and analysis';
+          edit.className = 'block underline';
+          edit.textContent = 'Open form and Google analysis';
           item.append(label, edit);
           if (typeof entry.sheetId === 'string' && /^[a-zA-Z0-9_-]+$/.test(entry.sheetId)) {
             const sheet = document.createElement('a');
             sheet.href = `https://docs.google.com/spreadsheets/d/${entry.sheetId}/edit`;
             sheet.target = '_blank';
             sheet.rel = 'noopener noreferrer';
-            sheet.textContent = ' Open response spreadsheet';
+            sheet.className = 'block underline';
+            sheet.textContent = 'Open response spreadsheet';
             item.append(sheet);
           }
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'international-control';
-          button.textContent = entry.active ? 'Stop offering' : 'Make current';
+          button.textContent = entry.active ? 'Stop showing to students' : 'Make current';
           button.addEventListener('click', () => changeActive(entry.formId, !entry.active));
           item.append(button);
           formList.append(item);
         }
-        formStatus.textContent = data.forms.length ? `${data.forms.length} connected form(s).` : 'No Google forms are connected.';
+        formStatus.textContent = data.forms.length ? `${data.forms.length} form(s) connected.` : 'No forms connected yet.';
       } catch (error) {
         formList.replaceChildren();
         formStatus.textContent = error.message || 'Could not load Google Forms.';

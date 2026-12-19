@@ -66,6 +66,7 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
         if (admin.rows.length !== 1 || !await getFirebase().isTestStudent(req.user.id)) {
           return res.status(403).json({ error: 'Your school account cannot access student reports.' });
         }
+        res.locals.internationalTestStudent = true;
       } else if (result.rows.length !== 1) {
         return res.status(403).json({ error: 'Your school account cannot access student reports.' });
       } else if (draftsEnabled()) {
@@ -134,6 +135,22 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
       const result = await getFirebase().studentReports(req.user.id);
       if (!result) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
       if (googleEnabled() && (await getGoogleForms().registrations()).length) {
+        if (res.locals.internationalTestStudent) {
+          try {
+            const googleForm = await getGoogleForms().activeForm();
+            return res.json({
+              ...result, submissionEnabled: false, draftsEnabled: draftsEnabled(),
+              googleForm, googleConnected: true, googlePreview: true
+            });
+          } catch (error) {
+            console.error('[international-student] Unable to load the Google form preview.');
+            return res.json({
+              ...result, submissionEnabled: false, draftsEnabled: draftsEnabled(),
+              googleForm: null, googleConnected: true, googlePreview: true,
+              googleError: 'The Google form is temporarily unavailable. Contact International staff.'
+            });
+          }
+        }
         const eligible = studentEligibility || require('./internationalStudentAccess').approvedInternationalStudent;
         if (!await eligible(req.user.id)) {
           return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });

@@ -22,16 +22,27 @@
     </div>
     <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>
       <section id="google-forms-management" data-enabled="true" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
-        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Google Forms</h2>
-        <p>Connect a new, unpublished form with no responses, verified email collection and a linked response spreadsheet. Share the form with international-account-review@whsinternational.iam.gserviceaccount.com first.</p>
-        <p>Keep verified email collection enabled. Create a new form when questions change; do not edit questions on connected forms. Publish or close the form in Google to control submissions.</p>
-        <button class="international-control" type="button" id="load-google-forms">Reload connected forms</button>
-        <p id="google-forms-status" role="status" aria-live="polite">Loading Google Forms...</p>
-        <ul id="google-forms-list"></ul>
+        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Student report forms</h2>
+        <p>Students complete their reports in Google Forms. Open the form to see Google's charts or open the spreadsheet to review answers.</p>
+        <p>If Google says you need access, ask the form owner to share the form or spreadsheet with you.</p>
+        <p><strong>Changing questions?</strong> Create and connect a new form rather than editing the current one. Always keep verified email collection switched on.</p>
+        <p id="google-forms-status" role="status" aria-live="polite">Loading forms...</p>
+        <ul id="google-forms-list" class="space-y-4"></ul>
+        <button class="international-control" type="button" id="load-google-forms">Refresh forms</button>
+        <details>
+          <summary>Connect a new student report form</summary>
+          <p>Before connecting, create a new Google Form and:</p>
+          <ol>
+            <li>In Settings, set Collect email addresses to <strong>Verified</strong>. Leave it on.</li>
+            <li>In Responses, link a spreadsheet for the answers.</li>
+            <li>Share the form as an editor with <strong>international-account-review@whsinternational.iam.gserviceaccount.com</strong>.</li>
+            <li>Leave the form unpublished and empty, then paste its edit link below.</li>
+          </ol>
+          <p>After connecting, publish the form in Google so students can answer it. Close it in Google when you want to stop responses.</p>
         <form id="connect-google-form" class="space-y-4">
-          <label class="block">Google Form edit link or ID <input id="google-form-id" class="w-full" type="text" required></label>
+          <label class="block">Paste the Google Form edit link <input id="google-form-id" class="w-full" type="text" required></label>
           <label class="block">Reporting period
-            <select id="google-period-mode"><option value="submission">Use submission month (reusable form)</option><option value="fixed">Use one month for this form</option></select>
+            <select id="google-period-mode"><option value="submission">Use the same form each month</option><option value="fixed">Use this form for one month only</option></select>
           </label>
           <div id="google-fixed-period" hidden>
             <label>Month <select id="google-period-month"><option value="">Choose a month</option>
@@ -43,13 +54,14 @@
           </div>
           <button class="international-control" type="submit">Connect form</button>
         </form>
+        </details>
       </section>
     <% } %>
     <% if (periodManagementEnabled) { %>
       <section class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-6">
-        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary border-b border-outline-variant pb-2">Admin Control Panel</h2>
-        <p>Opening a period does not create empty reports or notify students.</p>
-        <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %><p>Google Forms are opened and closed in Google, independently of this reporting period.</p><% } %>
+        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary border-b border-outline-variant pb-2"><%= typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled ? 'Previous report system' : 'Admin Control Panel' %></h2>
+        <p><% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>This controls the previous report system. <% } %>Opening a period does not notify students.</p>
+        <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %><p>It does not open or close Google Forms; manage those in Google.</p><% } %>
         <button class="international-control" type="button" id="load-period" data-auto-load="true">Reload reporting period</button>
         <p id="period-status" role="status" aria-live="polite">Load the current <%= live ? '' : 'test ' %>period before making changes.</p>
         <form id="open-period" class="flex flex-col sm:flex-row gap-4" hidden>
@@ -69,7 +81,7 @@
     <% } %>
     <section class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
       <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Submission Tracker</h2>
-      <p>Shows active historical students and their current reporting status. Conflicting or invalid records need review.</p>
+      <p><% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>Shows reporting status for the previous report system only. Check Google Forms or the spreadsheet for Google submissions.<% } else { %>Shows active historical students and their current reporting status. Conflicting or invalid records need review.<% } %></p>
       <button class="international-control" type="button" id="load-tracker" data-auto-load="true">Reload reporting tracker</button>
       <p id="tracker-status" role="status" aria-live="polite">JavaScript is required to load the tracker.</p>
       <ul id="tracker-list"></ul>

@@ -161,6 +161,26 @@ test('the service requires the current International profile to match the school
   await assert.rejects(service.studentReports('pupil@westlandhigh.school.nz', 'core-1'), /no longer matches/);
 });
 
+test('form preview uses only the active registration and respects a closed form', async () => {
+  let active = true;
+  let accepting = true;
+  const service = createInternationalGoogleFormsService({
+    pool: { query: async () => ({ rows: [{
+      form_id: id, title: 'Monthly', sheet_id: 'sheet', question_fingerprint: 'hash',
+      period_month: null, period_year: null, active, registered_at: new Date('2026-01-01')
+    }] }) },
+    reader: { activeForm: async entry => {
+      assert.equal(entry.formId, id);
+      return accepting ? { title: entry.title, url: 'https://docs.google.com/forms/d/e/form_123/viewform' } : null;
+    } }
+  });
+  assert.equal((await service.activeForm()).title, 'Monthly');
+  accepting = false;
+  assert.equal(await service.activeForm(), null);
+  active = false;
+  assert.equal(await service.activeForm(), null);
+});
+
 test('legacy submission and draft transactions lock against connecting a Google form', async () => {
   const queries = [];
   const client = {
@@ -218,7 +238,8 @@ test('student route requires current eligibility, blocks legacy writes, and reta
         assert.equal(email, 'pupil@westlandhigh.school.nz');
         assert.equal(core, 'core-1');
         if (fail) throw new Error('Google unavailable');
-        return { activeForm: null, reports: [{ report: 'Own Google report', source: 'google' }] };
+        return { activeForm: { title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' },
+          reports: [{ report: 'Own Google report', source: 'google' }] };
       }
     }
   }));
@@ -231,6 +252,7 @@ test('student route requires current eligibility, blocks legacy writes, and reta
     let response = await fetch(`${base}/student/reports?email=other@westlandhigh.school.nz`);
     let data = await response.json();
     assert.deepEqual(data.reports.map(report => report.report), ['Legacy report', 'Own Google report']);
+    assert.equal(data.googleForm.title, 'Monthly');
     assert.equal(data.submissionEnabled, false);
     assert.equal((await post()).status, 409);
     assert.equal(writes, 0);
@@ -246,6 +268,50 @@ test('student route requires current eligibility, blocks legacy writes, and reta
     data = await (await fetch(`${base}/student/reports`)).json();
     assert.equal(data.submissionEnabled, true);
     assert.equal((await post()).status, 200);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('configured admin test student can preview the current form without reading Google responses', async () => {
+  const env = {
+    INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED: 'true',
+    INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true', INTERNATIONAL_POSTGRES_CONTENT_ENABLED: 'true',
+    INTERNATIONAL_GOOGLE_FORMS_ENABLED: 'true', INTERNATIONAL_TEST_STUDENT_ENABLED: 'true',
+    INTERNATIONAL_TEST_STUDENT_CORE_ID: 'test-admin'
+  };
+  let marked = true;
+  let user = { id: 'test-admin', is_active: true, roles: ['ADMIN'] };
+  const app = express();
+  app.use((req, res, next) => { req.user = user; next(); });
+  app.use('/student', createInternationalStudentRouter({
+    env,
+    dbQuery: async sql => ({ rows: sql.includes("r.name='ADMIN'") ? [{ id: 'test-admin' }] : [] }),
+    studentEligibility: async () => { throw new Error('Test accounts must not bypass student identity checks'); },
+    service: {
+      isTestStudent: async () => marked,
+      studentReports: async () => ({ period: null, submitted: false, reports: [{ report: 'Test archive' }] })
+    },
+    googleForms: {
+      registrations: async () => [{ active: true }],
+      activeForm: async () => ({ title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' }),
+      studentReports: async () => { throw new Error('Preview must not read Google responses'); }
+    }
+  }));
+  const { server, base } = await serve(app);
+  try {
+    let response = await fetch(`${base}/student/reports`);
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.googlePreview, true);
+    assert.equal(data.googleForm.title, 'Monthly');
+    assert.equal(data.submissionEnabled, false);
+    assert.deepEqual(data.reports, [{ report: 'Test archive' }]);
+    marked = false;
+    assert.equal((await fetch(`${base}/student/reports`)).status, 403);
+    marked = true;
+    user = { id: 'other-admin', is_active: true, roles: ['ADMIN'] };
+    assert.equal((await fetch(`${base}/student/reports`)).status, 403);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
@@ -326,6 +392,39 @@ test('student page presents the Google form and archived reports without showing
   assert.equal(nodes.get('google-report').hidden, false);
   assert.equal(nodes.get('google-report-link').href, 'https://docs.google.com/forms/d/e/form_123/viewform');
   assert.match(nodes.get('reports-list').children[0].children[0].textContent, /Google Form/);
+});
+
+test('test student page labels the Google form as a preview', async () => {
+  const nodes = new Map();
+  const element = () => ({
+    dataset: {}, hidden: false, children: [],
+    addEventListener(name, callback) { this[name] = callback; },
+    replaceChildren() { this.children = []; },
+    append(...children) { this.children.push(...children); },
+    reset() {}
+  });
+  const document = {
+    getElementById(id) {
+      if (id === 'audience-content') return null;
+      if (!nodes.has(id)) nodes.set(id, element());
+      if (id === 'student-reports') nodes.get(id).dataset.live = 'true';
+      return nodes.get(id);
+    },
+    createElement: element
+  };
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-reports.js'), 'utf8');
+  vm.runInNewContext(script, {
+    document, URL, window: {},
+    fetch: async () => ({ ok: true, json: async () => ({
+      period: null, submitted: false, submissionEnabled: false, draftsEnabled: false,
+      googleConnected: true, googlePreview: true,
+      googleForm: { title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' }, reports: []
+    }) })
+  });
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('google-report-preview').hidden, false);
+  assert.equal(nodes.get('google-report-link').hidden, false);
+  assert.match(nodes.get('reports-status').textContent, /test student/);
 });
 
 test('staff form controls submit the chosen fixed reporting period', async () => {
