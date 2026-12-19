@@ -8,6 +8,37 @@
 .international-review-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 2rem; color: #064e3b; text-decoration: underline; }
 .international-control { display: inline-block; padding: .625rem 1.25rem; border: 0; border-radius: .5rem; background: #003527; color: #fff; font-weight: 600; }
 .international-control:disabled { opacity: .6; cursor: not-allowed; }
+.report-forms-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.report-forms-heading p, .report-forms-status, .report-forms-help { color: #50665a; font-size: .9rem; }
+.report-forms-heading p { margin-top: .35rem; }
+.report-forms-new-tab { font-size: .8rem; font-weight: 400; }
+.report-forms-list-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-top: .5rem; border-top: 1px solid #d5e2da; }
+.report-forms-list-header h3 { color: #003527; font-weight: 700; }
+.report-forms-text-button { color: #005b40; font-weight: 600; text-decoration: underline; }
+.report-forms-text-button:disabled { opacity: .6; }
+.report-forms-list { display: grid; gap: .75rem; }
+.report-form-card { padding: 1rem; border: 1px solid #d5e2da; border-radius: .75rem; background: #f5faf7; overflow-wrap: anywhere; }
+.report-form-card h4 { color: #003527; font-weight: 700; }
+.report-form-card p { margin-top: .25rem; color: #50665a; font-size: .85rem; }
+.report-form-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
+.report-forms-action { display: inline-block; padding: .5rem .75rem; border: 1px solid #8eaa9b; border-radius: .5rem; background: #fff; color: #003527; font-weight: 600; }
+.report-forms-action:hover { background: #e6f0ec; }
+.report-forms-action-muted { color: #485e52; font-weight: 500; }
+.report-forms-connect { border: 1px solid #a9c5b6; border-radius: .75rem; background: #f5faf7; }
+.report-forms-connect > summary { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .85rem 1rem; color: #003527; font-weight: 700; cursor: pointer; }
+.report-forms-connect > summary::after { content: '+'; font-size: 1.4rem; line-height: 1; }
+.report-forms-connect[open] > summary::after { content: '-'; }
+.report-forms-connect > summary:focus-visible, .report-forms-action:focus-visible { outline: 3px solid #007557; outline-offset: 2px; }
+.report-forms-connect-body { display: grid; gap: 1rem; padding: 0 1rem 1rem; overflow-wrap: anywhere; }
+.report-forms-connect-body ol { display: grid; gap: .45rem; padding-left: 1.5rem; list-style: decimal; }
+.report-forms-email { overflow-wrap: anywhere; }
+.report-forms-connect-form { display: grid; gap: .85rem; }
+.report-forms-connect-form label { display: grid; gap: .35rem; font-weight: 600; }
+.report-forms-connect-form input, .report-forms-connect-form select { width: 100%; max-width: 100%; color: #1d2922; font-weight: 400; }
+.report-forms-connect-form button { justify-self: start; }
+.report-forms-connect-form #google-connect-status:empty { display: none; }
+.report-forms-period { display: flex; flex-wrap: wrap; gap: .75rem; }
+.report-forms-reminder { padding: .75rem; border-left: 3px solid #007557; background: #e6f0ec; }
 .student-management-page { max-width: 76rem; }
 .student-management-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
 .student-management-column { min-width: 0; padding: 1.25rem; border: 1px solid #d5e2da; border-radius: 1rem; background: #fff; }

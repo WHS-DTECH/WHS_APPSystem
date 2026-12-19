@@ -42,10 +42,10 @@ re-enable old submissions without considering existing Google responses.
 Global ADMINs and International Lead Teachers and Teachers can use **Google
 Forms** on the International reports page:
 
-1. Create a new form, set email collection to **Verified**, link its response
+1. Use **Create new form** to open Google Forms, set email collection to **Verified**, link its response
    spreadsheet and share the form with the service account. Keep it
    unpublished and without responses while connecting it.
-2. Connect its edit link or ID. Choose either the submission month in New
+2. Select **Connect a new form** and paste its edit link or ID. Choose either the submission month in New
    Zealand time for a reusable form, or one fixed month and year for a form
    for that period. Connecting a form makes it the current form.
 3. Publish and control acceptance in Google Forms. Students open the actual

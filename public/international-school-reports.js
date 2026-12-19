@@ -8,6 +8,8 @@
     const loadForms = document.getElementById('load-google-forms');
     const formStatus = document.getElementById('google-forms-status');
     const formList = document.getElementById('google-forms-list');
+    const connectStatus = document.getElementById('google-connect-status');
+    const connectSubmit = document.getElementById('connect-google-submit');
     const mode = document.getElementById('google-period-mode');
     const fixed = document.getElementById('google-fixed-period');
     const month = document.getElementById('google-period-month');
@@ -53,35 +55,42 @@
             throw new Error('The Google Forms response is invalid.');
           }
           const item = document.createElement('li');
-          const label = document.createElement('span');
-          label.textContent = `${entry.title} - ${entry.active ? 'Current form' : 'Previous form'} - ` +
-            (entry.period ? `${entry.period.month} ${entry.period.year}` : 'Used each month');
-          label.className = 'block font-bold';
+          item.className = 'report-form-card';
+          const label = document.createElement('h4');
+          label.textContent = entry.title;
+          const detail = document.createElement('p');
+          detail.textContent = `${entry.active ? 'Current in app' : 'Previous form'} | ` +
+            (entry.period ? `${entry.period.month} ${entry.period.year}` : 'Every month');
+          const actions = document.createElement('div');
+          actions.className = 'report-form-actions';
           const edit = document.createElement('a');
           edit.href = `https://docs.google.com/forms/d/${entry.formId}/edit`;
           edit.target = '_blank';
           edit.rel = 'noopener noreferrer';
-          edit.className = 'block underline';
-          edit.textContent = 'Open form and Google analysis';
-          item.append(label, edit);
+          edit.className = 'report-forms-action';
+          edit.textContent = 'Open form & charts';
+          item.append(label, detail);
+          actions.append(edit);
           if (typeof entry.sheetId === 'string' && /^[a-zA-Z0-9_-]+$/.test(entry.sheetId)) {
             const sheet = document.createElement('a');
             sheet.href = `https://docs.google.com/spreadsheets/d/${entry.sheetId}/edit`;
             sheet.target = '_blank';
             sheet.rel = 'noopener noreferrer';
-            sheet.className = 'block underline';
-            sheet.textContent = 'Open response spreadsheet';
-            item.append(sheet);
+            sheet.className = 'report-forms-action';
+            sheet.textContent = 'Open spreadsheet';
+            actions.append(sheet);
           }
           const button = document.createElement('button');
           button.type = 'button';
-          button.className = 'international-control';
+          button.className = 'report-forms-action report-forms-action-muted';
           button.textContent = entry.active ? 'Stop showing to students' : 'Make current';
           button.addEventListener('click', () => changeActive(entry.formId, !entry.active));
-          item.append(button);
+          actions.append(button);
+          item.append(actions);
           formList.append(item);
         }
-        formStatus.textContent = data.forms.length ? `${data.forms.length} form(s) connected.` : 'No forms connected yet.';
+        formStatus.textContent = data.forms.length
+          ? `${data.forms.length} connected ${data.forms.length === 1 ? 'form' : 'forms'}.` : 'No forms connected yet.';
       } catch (error) {
         formList.replaceChildren();
         formStatus.textContent = error.message || 'Could not load Google Forms.';
@@ -94,7 +103,8 @@
       event.preventDefault();
       if (!form.reportValidity() || !window.confirm('Connect this form and make it current? Existing reports remain archived.')) return;
       const period = mode.value === 'fixed' ? { month: month.value, year: year.value } : null;
-      formStatus.textContent = 'Connecting Google form...';
+      connectSubmit.disabled = true;
+      connectStatus.textContent = 'Connecting form...';
       try {
         const response = await fetch('/international-school/google-forms', {
           method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
@@ -105,8 +115,11 @@
         form.reset();
         updateMode();
         await refreshForms();
+        connectStatus.textContent = 'Form connected. Publish it in Google to let students respond.';
       } catch (error) {
-        formStatus.textContent = error.message || 'Could not connect the form.';
+        connectStatus.textContent = error.message || 'Could not connect the form.';
+      } finally {
+        connectSubmit.disabled = false;
       }
     });
     refreshForms();

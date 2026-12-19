@@ -22,39 +22,49 @@
     </div>
     <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>
       <section id="google-forms-management" data-enabled="true" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
-        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Student report forms</h2>
-        <p>Students complete their reports in Google Forms. Open the form to see Google's charts or open the spreadsheet to review answers.</p>
-        <p>If Google says you need access, ask the form owner to share the form or spreadsheet with you.</p>
-        <p><strong>Changing questions?</strong> Create and connect a new form rather than editing the current one. Always keep verified email collection switched on.</p>
-        <p id="google-forms-status" role="status" aria-live="polite">Loading forms...</p>
-        <ul id="google-forms-list" class="space-y-4"></ul>
-        <button class="international-control" type="button" id="load-google-forms">Refresh forms</button>
-        <details>
-          <summary>Connect a new student report form</summary>
-          <p>Before connecting, create a new Google Form and:</p>
-          <ol>
-            <li>In Settings, set Collect email addresses to <strong>Verified</strong>. Leave it on.</li>
-            <li>In Responses, link a spreadsheet for the answers.</li>
-            <li>Share the form as an editor with <strong>international-account-review@whsinternational.iam.gserviceaccount.com</strong>.</li>
-            <li>Leave the form unpublished and empty, then paste its edit link below.</li>
-          </ol>
-          <p>After connecting, publish the form in Google so students can answer it. Close it in Google when you want to stop responses.</p>
-        <form id="connect-google-form" class="space-y-4">
-          <label class="block">Paste the Google Form edit link <input id="google-form-id" class="w-full" type="text" required></label>
-          <label class="block">Reporting period
-            <select id="google-period-mode"><option value="submission">Use the same form each month</option><option value="fixed">Use this form for one month only</option></select>
-          </label>
-          <div id="google-fixed-period" hidden>
-            <label>Month <select id="google-period-month"><option value="">Choose a month</option>
-              <option>January</option><option>February</option><option>March</option><option>April</option>
-              <option>May</option><option>June</option><option>July</option><option>August</option>
-              <option>September</option><option>October</option><option>November</option><option>December</option>
-            </select></label>
-            <label>Year <input id="google-period-year" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label>
+        <div class="report-forms-heading">
+          <div>
+            <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Student report forms</h2>
+            <p>Create forms in Google, then connect them here for students.</p>
           </div>
-          <button class="international-control" type="submit">Connect form</button>
-        </form>
+          <a class="international-control" href="https://docs.google.com/forms/create" target="_blank" rel="noopener noreferrer">Create new form <span class="report-forms-new-tab">(opens Google)</span></a>
+        </div>
+        <div class="report-forms-list-header">
+          <h3>Connected forms</h3>
+          <button class="report-forms-text-button" type="button" id="load-google-forms">Refresh</button>
+        </div>
+        <p id="google-forms-status" class="report-forms-status" role="status" aria-live="polite">Loading forms...</p>
+        <ul id="google-forms-list" class="report-forms-list"></ul>
+        <details class="report-forms-connect">
+          <summary>Connect a new form</summary>
+          <div class="report-forms-connect-body">
+            <p>For new questions, create a new form instead of changing an existing one.</p>
+            <ol>
+              <li>In Google Forms, set <strong>Collect email addresses</strong> to <strong>Verified</strong> and leave it on.</li>
+              <li>On the Responses tab, link a spreadsheet.</li>
+              <li>Share the form as an editor with <strong class="report-forms-email">international-account-review@whsinternational.iam.gserviceaccount.com</strong>.</li>
+              <li>Keep the form unpublished and empty, then paste its edit link below.</li>
+            </ol>
+            <form id="connect-google-form" class="report-forms-connect-form">
+              <label>Google Form edit link <input id="google-form-id" type="text" placeholder="Paste the link to your form" required></label>
+              <label>How often will this form be used?
+                <select id="google-period-mode"><option value="submission">Every month</option><option value="fixed">One month only</option></select>
+              </label>
+              <div id="google-fixed-period" class="report-forms-period" hidden>
+                <label>Month <select id="google-period-month"><option value="">Choose a month</option>
+                  <option>January</option><option>February</option><option>March</option><option>April</option>
+                  <option>May</option><option>June</option><option>July</option><option>August</option>
+                  <option>September</option><option>October</option><option>November</option><option>December</option>
+                </select></label>
+                <label>Year <input id="google-period-year" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label>
+              </div>
+              <button class="international-control" id="connect-google-submit" type="submit">Connect form</button>
+              <p id="google-connect-status" role="status" aria-live="polite"></p>
+            </form>
+            <p class="report-forms-reminder"><strong>Final step:</strong> Publish the form in Google so students can answer it. Close it in Google when responses should stop.</p>
+          </div>
         </details>
+        <p class="report-forms-help">Need access to a form or spreadsheet? Ask its owner to share it with you.</p>
       </section>
     <% } %>
     <% if (periodManagementEnabled) { %>

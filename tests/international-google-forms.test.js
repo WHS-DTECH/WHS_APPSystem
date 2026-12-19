@@ -4,6 +4,7 @@ const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const ejs = require('ejs');
 const { createInternationalGoogleFormsReader, createInternationalGoogleFormsService, parseFormId } = require('../src/internationalGoogleForms');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
 const { createLiveAccountReviewRouter } = require('../src/internationalAccountReview');
@@ -427,7 +428,7 @@ test('test student page labels the Google form as a preview', async () => {
   assert.match(nodes.get('reports-status').textContent, /test student/);
 });
 
-test('staff form controls submit the chosen fixed reporting period', async () => {
+test('staff form controls submit the chosen period and show connection results', async () => {
   const nodes = new Map();
   const element = () => ({
     dataset: {}, children: [], value: '', hidden: false, disabled: false, textContent: '',
@@ -448,15 +449,19 @@ test('staff form controls submit the chosen fixed reporting period', async () =>
     createElement: element
   };
   let posted;
+  let fail = false;
   const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
   vm.runInNewContext(script, {
     document, window: { confirm: () => true },
     fetch: async (url, options) => {
       if (options?.method === 'POST') {
         posted = JSON.parse(options.body);
+        if (fail) return { ok: false, json: async () => ({ error: 'Form needs verified email.' }) };
         return { ok: true, json: async () => ({ connected: true }) };
       }
-      return { ok: true, json: async () => ({ forms: [] }) };
+      return { ok: true, json: async () => ({ forms: [
+        { formId: id, title: 'Monthly', active: true, period: null, sheetId: 'sheet-1' }
+      ] }) };
     }
   });
   document.getElementById('google-form-id').value = id;
@@ -467,4 +472,29 @@ test('staff form controls submit the chosen fixed reporting period', async () =>
   await nodes.get('connect-google-form').submit({ preventDefault() {} });
   assert.deepEqual(posted, { form: id, period: { month: 'March', year: '2026' }, confirmed: true });
   assert.equal(nodes.get('google-fixed-period').hidden, false);
+  assert.match(nodes.get('google-connect-status').textContent, /connected.*Publish/);
+  assert.equal(nodes.get('connect-google-submit').disabled, false);
+  const card = nodes.get('google-forms-list').children[0];
+  assert.equal(card.children[0].textContent, 'Monthly');
+  assert.equal(card.children[2].children[0].href, `https://docs.google.com/forms/d/${id}/edit`);
+  assert.equal(card.children[2].children[1].href, 'https://docs.google.com/spreadsheets/d/sheet-1/edit');
+  fail = true;
+  await nodes.get('connect-google-form').submit({ preventDefault() {} });
+  assert.equal(nodes.get('google-connect-status').textContent, 'Form needs verified email.');
+  assert.equal(nodes.get('connect-google-submit').disabled, false);
+});
+
+test('staff page offers form creation and an accessible connection panel only when enabled', () => {
+  const file = path.join(__dirname, '..', 'views', 'international-school-reports.ejs');
+  const template = fs.readFileSync(file, 'utf8');
+  const locals = { live: true, periodManagementEnabled: false, contentReviewEnabled: false,
+    studentDirectoryEnabled: false, accountReviewEnabled: false, googleFormsEnabled: true };
+  const html = ejs.render(template, locals, { filename: file });
+  assert.match(html, /href="https:\/\/docs\.google\.com\/forms\/create"/);
+  assert.match(html, /<summary>Connect a new form<\/summary>/);
+  assert.match(html, /Collect email addresses.*Verified/);
+  assert.match(html, /Keep the form unpublished and empty/);
+  assert.match(html, /Publish the form in Google/);
+  assert.doesNotMatch(ejs.render(template, { ...locals, googleFormsEnabled: false }, { filename: file }),
+    /href="https:\/\/docs\.google\.com\/forms\/create"/);
 });
