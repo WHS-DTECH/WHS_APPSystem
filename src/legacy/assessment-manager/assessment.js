@@ -12,6 +12,7 @@ const { createResourceLibraryRouter } = require('./resourceLibrary');
 const { createSuppliersRouter } = require('./suppliers');
 const { createAssessmentHomeRouter, moderationTask } = require('./assessmentHome');
 const { createVerifiersRouter } = require('./verifiers');
+const { createAssessmentEvaluationsRouter } = require('./assessmentEvaluations');
 const { createSeniorAuditRouter } = require('./seniorAudit');
 const { createStudentsAuditRouter } = require('./studentsAudit');
 const { createAssessmentTrello, createAssessmentTrelloRouter } = require('./assessmentTrello');
@@ -101,6 +102,7 @@ function createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadCl
   router.use('/resource-library', createResourceLibraryRouter({ query }));
   router.use('/suppliers', createSuppliersRouter({ query }));
   router.use('/verifiers', createVerifiersRouter({ query, loadModerationAccess }));
+  router.use('/evaluations', createAssessmentEvaluationsRouter({ query, loadModerationAccess }));
   router.use('/home', createAssessmentHomeRouter({ query, loadTeachingSubjects }));
   router.use('/trello-tasks', createAssessmentTrelloRouter(trello));
   router.use('/senior-audit', createSeniorAuditRouter({ query, loadSeniorAudit, env }));

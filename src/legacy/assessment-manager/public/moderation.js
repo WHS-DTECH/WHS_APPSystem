@@ -538,11 +538,63 @@
     const contentsPage = page === 'marking' ? 'overview' : documents[page] ? page : 'internal';
     const tabs = el('nav', '', { class: 'moderation-tabs', 'aria-label': 'Year moderation contents', 'data-planner-navigation': '' });
     for (const [key, title] of [['overview', 'Records'], ['internal', 'Internal Moderation'],
-      ['schedule', 'Marking Schedule'], ['feedback', 'Marking Confirmation & Feedback'], ['coversheet', 'WHS Coversheet'], ['verifiers', 'Verifiers']]) {
+      ['schedule', 'Marking Schedule'], ['feedback', 'Marking Confirmation & Feedback'], ['coversheet', 'WHS Coversheet'],
+      ['verifiers', 'Verifiers'], ['evaluations', 'Assessment Evaluations']]) {
       const tab = button(title, () => navigate('', key).catch(error => message(error.message, true)), tabs);
       if (key === (record ? contentsPage : page)) tab.setAttribute('aria-current', 'page');
     }
     area.append(tabs);
+    if (!record && page === 'evaluations') {
+      area.append(el('h2', 'Assessment Evaluations — ' + year, { class: 'paper-heading' }),
+        el('p', 'Shows your standards and authorised moderation records for this year, including those without an evaluation. ' +
+          'HoLAs see other teachers’ authorised moderation records, but not their unlinked setup standards. ' +
+          'Export uses the latest saved data. Store the PDF securely because evaluations can contain sensitive notes.'));
+      const listing = el('section', '', { class: 'moderation-panel', 'aria-label': 'Assessment evaluation summary' });
+      area.append(listing, feedback);
+      async function loadEvaluations() {
+        listing.replaceChildren(el('p', 'Loading assessment evaluations…', { role: 'status' }));
+        try {
+          const result = await request('evaluations/' + year + '/summary');
+          if (!area.isConnected) return;
+          listing.replaceChildren();
+          const exportButton = button('Export summary to PDF', async () => {
+            exportButton.disabled = true;
+            try {
+              const blob = await binaryRequest('evaluations/' + year + '/pdf', { blobResponse: true });
+              const url = URL.createObjectURL(blob);
+              const link = el('a', '', { href: url, download: 'assessment-evaluations-' + year + '.pdf' });
+              document.body.append(link);
+              link.click();
+              link.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              message('The evaluation PDF download has started.');
+            } catch (error) { message(error.message, true); }
+            finally { exportButton.disabled = false; }
+          }, listing);
+          button('Refresh summary', loadEvaluations, listing);
+          if (!result.records.length) listing.append(el('p', 'No accessible standards or moderation records were found.'));
+          for (const item of result.records) {
+            const card = el('section', '', { class: 'moderation-contents-group' });
+            card.append(el('h3', [item.standardNumber || 'Unnumbered assessment', item.standardTitle || item.title].filter(Boolean).join(' — ')));
+            for (const [label, key] of [['Assessment', 'title'], ['Version', 'version'], ['Level', 'level'], ['Credits', 'credits'],
+              ['Subject', 'subject'], ['Course', 'course'], ['Department', 'department'], ['Evaluator name', 'evaluationName'],
+              ['Evaluator position', 'evaluationPosition'], ['Evaluation date', 'evaluationDate'], ['Evaluation comments', 'evaluationComments']]) {
+              const row = el('p');
+              row.append(el('strong', label + ': '), el('span', item[key] || 'Not recorded',
+                key === 'evaluationComments' ? { class: 'moderation-evaluation-comments' } : {}));
+              card.append(row);
+            }
+            listing.append(card);
+          }
+        } catch (error) {
+          console.error('Assessment evaluation summary failed.');
+          listing.replaceChildren(el('p', error.message, { role: 'alert' }));
+          button('Retry loading evaluations', loadEvaluations, listing);
+        }
+      }
+      loadEvaluations();
+      return;
+    }
     if (!record) {
       const reusable = {
         feedback: { title: 'Confirmation & Feedback', url: options.feedbackTemplateUrl, filename: 'confirmation-feedback-template.docx',
