@@ -66,7 +66,11 @@ test('only an active ADMIN can select Tracker, pause sync and confirm a reviewed
   assert.equal((await post('/review', { csrf, module, year: '2025' })).status, 409);
   assert.equal((await post('/pause-sync', { csrf, module })).status, 302);
   const pausedPage = await fetch(base + '?module=student-tracker', { headers: { cookie } });
-  assert.match(await pausedPage.text(), /Paused for all users/);
+  const pausedHtml = await pausedPage.text();
+  assert.match(pausedHtml, /Student Tracker sync lock/);
+  assert.match(pausedHtml, /PDF sync is paused for all users/);
+  assert.match(pausedHtml, /disabled>PDF sync paused<\/button>/);
+  assert.match(pausedHtml, /If sync is resumed after the review PDF is generated, cleanup is blocked/);
   const review = await post('/review', { csrf, module, year: '2025' });
   assert.equal(review.status, 200);
   assert.match(review.headers.get('content-type'), /application\/pdf/);
