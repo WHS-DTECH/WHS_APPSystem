@@ -6,9 +6,10 @@ const express = require('express');
 const session = require('express-session');
 const { createStudentDataCleanupRouter, createTrackerCleanupClient } = require('../src/studentDataCleanup');
 
-test('only an active ADMIN can select Tracker, pause sync and confirm a reviewed cleanup', async t => {
+test('only an active ADMIN can select Tracker, manage sync and confirm a reviewed cleanup', async t => {
   const calls = [];
   let paused = false;
+  let invalidResumeResponse = false;
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
@@ -25,6 +26,11 @@ test('only an active ADMIN can select Tracker, pause sync and confirm a reviewed
     calls.push(body);
     if (body.operation === 'sync-status') return { paused };
     if (body.operation === 'pause-sync') { paused = true; return { paused }; }
+    if (body.operation === 'resume-sync') {
+      if (invalidResumeResponse) return {};
+      paused = false;
+      return { paused };
+    }
     if (body.operation === 'prepare') {
       if (!paused) throw Object.assign(new Error('Pause Student Tracker PDF sync first.'), { status: 409 });
       return { report: Buffer.from('%PDF-fixture').toString('base64'), token: 'fixture', counts: [] };
@@ -60,6 +66,17 @@ test('only an active ADMIN can select Tracker, pause sync and confirm a reviewed
     body: new URLSearchParams({ csrf, module }) });
   assert.equal(deniedPause.status, 403);
   assert.equal(calls.some(call => call.operation === 'pause-sync'), false);
+  const deniedResume = await fetch(base + '/resume-sync', { method: 'POST', redirect: 'manual',
+    headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', 'x-role': 'Teacher' },
+    body: new URLSearchParams({ csrf, module }) });
+  assert.equal(deniedResume.status, 403);
+  assert.equal((await post('/resume-sync', { csrf: 'wrong', module })).status, 403);
+  assert.equal((await post('/resume-sync', { csrf, module: 'other' })).status, 400);
+  const inactiveResume = await fetch(base + '/resume-sync', { method: 'POST', redirect: 'manual',
+    headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', 'x-inactive': 'yes' },
+    body: new URLSearchParams({ csrf, module }) });
+  assert.equal(inactiveResume.status, 403);
+  assert.equal(calls.some(call => call.operation === 'resume-sync'), false);
   assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
   assert.equal((await post('/review', { csrf: 'wrong', module, year: 'all' })).status, 403);
   assert.equal((await post('/pause-sync', { csrf, module: 'other' })).status, 400);
@@ -69,8 +86,9 @@ test('only an active ADMIN can select Tracker, pause sync and confirm a reviewed
   const pausedHtml = await pausedPage.text();
   assert.match(pausedHtml, /Student Tracker sync lock/);
   assert.match(pausedHtml, /PDF sync is paused for all users/);
-  assert.match(pausedHtml, /disabled>PDF sync paused<\/button>/);
-  assert.match(pausedHtml, /If sync is resumed after the review PDF is generated, cleanup is blocked/);
+  assert.match(pausedHtml, /action="\/admin\/student-data-cleanup\/resume-sync"/);
+  assert.match(pausedHtml, /Resume Student Tracker PDF sync/);
+  assert.match(pausedHtml, /Any current cleanup review will need a new PDF/);
   const review = await post('/review', { csrf, module, year: '2025' });
   assert.equal(review.status, 200);
   assert.match(review.headers.get('content-type'), /application\/pdf/);
@@ -80,6 +98,21 @@ test('only an active ADMIN can select Tracker, pause sync and confirm a reviewed
   assert.match(confirmationHtml, /Confirm cleanup: 2025/);
   assert.doesNotMatch(confirmationHtml, /No current review/);
   assert.equal(calls.some(call => call.operation === 'delete'), false);
+  invalidResumeResponse = true;
+  assert.equal((await post('/resume-sync', { csrf, module })).status, 502);
+  assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
+  invalidResumeResponse = false;
+  assert.equal((await post('/review', { csrf, module, year: '2025' })).status, 200);
+  assert.equal((await post('/resume-sync', { csrf, module })).status, 302);
+  assert.equal(paused, false);
+  const resumedPage = await fetch(base + '?module=student-tracker&continue=1', { headers: { cookie } });
+  const resumedHtml = await resumedPage.text();
+  assert.match(resumedHtml, /PDF sync is active/);
+  assert.match(resumedHtml, /disabled>Download required review PDF/);
+  assert.match(resumedHtml, /No current review/);
+  assert.equal((await post('/pause-sync', { csrf, module })).status, 302);
+  assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);
+  assert.equal((await post('/review', { csrf, module, year: '2025' })).status, 200);
   assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA' })).status, 409);
   assert.equal((await post('/cancel', { csrf })).status, 302);
   assert.equal((await post('/delete', { csrf, module, confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 409);

@@ -86,6 +86,16 @@ function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClie
       res.redirect('/admin/student-data-cleanup?module=student-tracker');
     } catch (error) { next(error); }
   });
+  router.post('/resume-sync', async (req, res, next) => {
+    try {
+      if (req.body.module !== 'student-tracker') throw fail('Choose an available module.');
+      delete req.session.studentCleanupReview;
+      await save(req);
+      const result = await callTracker({ operation: 'resume-sync', actor: req.user.id });
+      if (result.paused !== false) throw fail('Student Tracker could not confirm that PDF sync is resumed.', 502);
+      res.redirect('/admin/student-data-cleanup?module=student-tracker');
+    } catch (error) { next(error); }
+  });
   router.post('/review', async (req, res, next) => {
     try {
       if (req.body.module !== 'student-tracker') throw fail('Choose an available module.');
