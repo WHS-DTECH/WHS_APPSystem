@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const express = require('express');
 const { ensureAuthenticated, ensureRole } = require('./middleware');
+const { createAssessmentCleanupClient } = require('./assessmentManagerCleanup');
 
 const PATH = '/integrations/core/student-data-cleanup';
 const validKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -41,8 +42,14 @@ function createTrackerCleanupClient({ env = process.env, fetcher = fetch, now = 
   };
 }
 
-function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClient(), now = Date.now } = {}) {
+function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClient(), callAssessment = createAssessmentCleanupClient(), now = Date.now } = {}) {
   const router = express.Router();
+  const modules = { 'student-tracker': callTracker, 'assessment-manager': callAssessment };
+  const labels = { 'student-tracker': 'Student Tracker', 'assessment-manager': 'Assessment Manager' };
+  const getModule = value => {
+    if (!Object.hasOwn(modules, value)) throw fail('Choose an available module.');
+    return modules[value];
+  };
   router.use(ensureAuthenticated, ensureRole('ADMIN'));
   router.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
@@ -60,87 +67,88 @@ function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClie
   router.get('/', async (req, res, next) => {
     try {
       const selectedModule = req.query.module || '';
-      if (selectedModule !== '' && selectedModule !== 'student-tracker') throw fail('Choose an available module.');
+      if (selectedModule !== '') getModule(selectedModule);
       const reviewed = req.session.studentCleanupReview;
-      if (reviewed && (reviewed.module !== 'student-tracker' || reviewed.actor !== req.user.id ||
+      if (reviewed && (!Object.hasOwn(modules, reviewed.module) || reviewed.actor !== req.user.id ||
           now() - reviewed.generated > 30 * 60 * 1000)) delete req.session.studentCleanupReview;
       let sync = null;
-      if (selectedModule === 'student-tracker') {
-        sync = await callTracker({ operation: 'sync-status', actor: req.user.id });
-        if (typeof sync.paused !== 'boolean') throw fail('Student Tracker returned an invalid sync status.', 502);
+      if (selectedModule) {
+        sync = await getModule(selectedModule)({ operation: 'sync-status', actor: req.user.id });
+        if (typeof sync.paused !== 'boolean') throw fail('The module returned an invalid sync status.', 502);
       }
       const notice = req.session.studentCleanupNotice;
       delete req.session.studentCleanupNotice;
-      res.render('admin/student-data-cleanup', { title: 'Student Data Cleanup', selectedModule, sync,
-        csrf: req.session.studentCleanupCsrf, reviewed: selectedModule ? req.session.studentCleanupReview : null, notice,
+      res.render('admin/student-data-cleanup', { title: 'Student Data Cleanup', selectedModule, sync, labels,
+        csrf: req.session.studentCleanupCsrf, reviewed: reviewed?.module === selectedModule ? req.session.studentCleanupReview : null, notice,
         confirmationRequested: req.query.continue === '1' });
     } catch (error) { next(error); }
   });
   router.post('/pause-sync', async (req, res, next) => {
     try {
-      if (req.body.module !== 'student-tracker') throw fail('Choose an available module.');
-      const result = await callTracker({ operation: 'pause-sync', actor: req.user.id });
-      if (result.paused !== true) throw fail('Student Tracker could not confirm that PDF sync is paused.', 502);
+      const callModule = getModule(req.body.module);
+      const result = await callModule({ operation: 'pause-sync', actor: req.user.id });
+      if (result.paused !== true) throw fail('The module could not confirm that sync is paused.', 502);
       delete req.session.studentCleanupReview;
       await save(req);
-      res.redirect('/admin/student-data-cleanup?module=student-tracker');
+      res.redirect('/admin/student-data-cleanup?module=' + encodeURIComponent(req.body.module));
     } catch (error) { next(error); }
   });
   router.post('/resume-sync', async (req, res, next) => {
     try {
-      if (req.body.module !== 'student-tracker') throw fail('Choose an available module.');
+      const callModule = getModule(req.body.module);
       delete req.session.studentCleanupReview;
       await save(req);
-      const result = await callTracker({ operation: 'resume-sync', actor: req.user.id });
-      if (result.paused !== false) throw fail('Student Tracker could not confirm that PDF sync is resumed.', 502);
-      res.redirect('/admin/student-data-cleanup?module=student-tracker');
+      const result = await callModule({ operation: 'resume-sync', actor: req.user.id });
+      if (result.paused !== false) throw fail('The module could not confirm that sync is resumed.', 502);
+      res.redirect('/admin/student-data-cleanup?module=' + encodeURIComponent(req.body.module));
     } catch (error) { next(error); }
   });
   router.post('/review', async (req, res, next) => {
     try {
-      if (req.body.module !== 'student-tracker') throw fail('Choose an available module.');
+      const callModule = getModule(req.body.module);
       const year = req.body.year === 'all' ? null : Number(req.body.year);
       if (!(year === null || (/^\d{4}$/.test(req.body.year || '') && Number.isInteger(year) && year >= 2000 && year <= 2100))) {
         throw fail('Select all years or a year between 2000 and 2100.');
       }
       delete req.session.studentCleanupReview;
       await save(req);
-      const result = await callTracker({ operation: 'prepare', actor: req.user.id, year });
+      const result = await callModule({ operation: 'prepare', actor: req.user.id, year });
       if (typeof result.report !== 'string' || typeof result.token !== 'string' || !Array.isArray(result.counts)) {
-        throw fail('Student Tracker returned an invalid review. No deletion was requested.', 502);
+        throw fail('The module returned an invalid review. No deletion was requested.', 502);
       }
       const report = Buffer.from(result.report, 'base64');
       if (report.length > 5 * 1024 * 1024 || report.subarray(0, 5).toString() !== '%PDF-') {
-        throw fail('Student Tracker returned an invalid PDF. No deletion was requested.', 502);
+        throw fail('The module returned an invalid PDF. No deletion was requested.', 502);
       }
-      req.session.studentCleanupReview = { module: 'student-tracker', year, actor: req.user.id, generated: now(), token: result.token, counts: result.counts };
+      req.session.studentCleanupReview = { module: req.body.module, year, actor: req.user.id, generated: now(), token: result.token, counts: result.counts };
       await save(req);
-      res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="student-tracker-cleanup-review.pdf"' });
+      res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${req.body.module}-cleanup-review.pdf"` });
       res.send(report);
     } catch (error) { next(error); }
   });
   router.post('/delete', async (req, res, next) => {
     try {
       const reviewed = req.session.studentCleanupReview;
-      if (!reviewed || reviewed.module !== 'student-tracker' || req.body.module !== reviewed.module ||
+      if (!reviewed || !Object.hasOwn(modules, reviewed.module) || req.body.module !== reviewed.module ||
           reviewed.actor !== req.user.id || now() - reviewed.generated > 30 * 60 * 1000 ||
           req.body.confirm !== 'DELETE STUDENT DATA' || req.body.reviewed !== 'yes') {
         throw fail('Download and review the PDF, then confirm the exact deletion wording.', 409);
       }
       delete req.session.studentCleanupReview;
       await save(req);
-      const result = await callTracker({ operation: 'delete', actor: req.user.id, year: reviewed.year, token: reviewed.token });
-      if (!Array.isArray(result.deleted)) throw fail('Deletion result could not be verified. Check Student Tracker logs.', 502);
-      req.session.studentCleanupNotice = { year: reviewed.year, deleted: result.deleted };
+      const result = await getModule(reviewed.module)({ operation: 'delete', actor: req.user.id, year: reviewed.year, token: reviewed.token });
+      if (!Array.isArray(result.deleted)) throw fail('Deletion result could not be verified. Check the module logs.', 502);
+      req.session.studentCleanupNotice = { module: reviewed.module, year: reviewed.year, deleted: result.deleted };
       await save(req);
-      res.redirect('/admin/student-data-cleanup?module=student-tracker');
+      res.redirect('/admin/student-data-cleanup?module=' + encodeURIComponent(reviewed.module));
     } catch (error) { next(error); }
   });
   router.post('/cancel', async (req, res, next) => {
     try {
+      const module = req.session.studentCleanupReview?.module || 'student-tracker';
       delete req.session.studentCleanupReview;
       await save(req);
-      res.redirect('/admin/student-data-cleanup?module=student-tracker');
+      res.redirect('/admin/student-data-cleanup?module=' + encodeURIComponent(module));
     } catch (error) { next(error); }
   });
   router.use((error, req, res, next) => {

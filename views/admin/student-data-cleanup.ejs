@@ -7,7 +7,7 @@
 </section>
 <% if (notice) { %>
   <section class="panel" role="status">
-    <h2>Student Tracker cleanup completed</h2>
+    <h2><%= labels[notice.module || 'student-tracker'] %> cleanup completed</h2>
     <p>Scope: <%= notice.year === null ? 'All years' : notice.year %></p>
     <ul><% notice.deleted.forEach(item => { %><li><%= item.label %>: <%= item.count %> removed</li><% }) %></ul>
   </section>
@@ -20,38 +20,44 @@
     <select id="module" name="module" required>
       <option value="">Choose a module or app</option>
       <option value="student-tracker" <%= selectedModule === 'student-tracker' ? 'selected' : '' %>>Student Tracker</option>
+      <option value="assessment-manager" <%= selectedModule === 'assessment-manager' ? 'selected' : '' %>>Assessment Manager</option>
     </select>
     <button class="button" type="submit">Select module</button>
   </form>
 </section>
-<% if (selectedModule === 'student-tracker') { %>
+<% if (selectedModule) { const tracker = selectedModule === 'student-tracker'; const moduleName = labels[selectedModule]; const syncName = tracker ? 'PDF sync' : 'audit syncs'; %>
 <section class="panel">
-  <h2>Student Tracker</h2>
+  <h2><%= moduleName %></h2>
+  <% if (tracker) { %>
   <p>This removes award and attendance import revisions, audit reviews, name corrections and PDF-derived snapshots for the selected year or all years. Database tables remain intact.</p>
   <p>It does not delete KAMAR Uploader or Teacher Planner records, original CSV files or Drive PDFs. Later imports or PDF refreshes can add data again. Provider-managed backups are not controlled here.</p>
+  <% } else { %>
+  <p>This removes individual student marking records, audit snapshots and enrolment decisions for the selected year or all years. Parent moderation records and non-student moderation checks remain, but their marking documents, evaluations, student details, instructions and criteria are cleared. Database tables remain intact.</p>
+  <p>Selected standards and the shared Resource Library are retained. Original Drive files, KAMAR data and provider-managed backups are not changed; later imports, syncs or edits can recreate student data.</p>
+  <% } %>
   <p><strong>The summary PDF is not a restorable backup and cannot establish completeness of individual student information.</strong> Cleanup cannot be undone through this tool.</p>
   <fieldset>
-    <legend><strong>Student Tracker sync lock</strong></legend>
+    <legend><strong><%= moduleName %> sync lock</strong></legend>
     <% if (sync.paused) { %>
-      <p role="status"><strong>PDF sync is paused for all users.</strong> The cleanup safeguard is active.</p>
-      <p>Resuming allows PDF sync for all users and may allow deleted data to be recreated. Any current cleanup review will need a new PDF.</p>
+      <p role="status"><strong><%= tracker ? 'PDF sync' : 'Both audit syncs' %> <%= tracker ? 'is' : 'are' %> paused for all users.</strong> The cleanup safeguard is active.</p>
+      <p>Resuming allows <%= syncName %> for all users and may allow deleted data to be recreated. Any current cleanup review will need a new PDF.</p>
       <form method="post" action="/admin/student-data-cleanup/resume-sync">
         <input type="hidden" name="csrf" value="<%= csrf %>">
-        <input type="hidden" name="module" value="student-tracker">
-        <button class="button button-primary" type="submit">Resume Student Tracker PDF sync</button>
+        <input type="hidden" name="module" value="<%= selectedModule %>">
+        <button class="button button-primary" type="submit">Resume <%= moduleName %> <%= syncName %></button>
       </form>
     <% } else { %>
-      <p role="status"><strong>PDF sync is active.</strong> Pause it before generating a review. The pause does not affect other modules or manual CSV imports.</p>
+      <p role="status"><strong><%= tracker ? 'PDF sync is' : 'Audit syncs are' %> active.</strong> Pause <%= tracker ? 'it' : 'them' %> before generating a review. The pause does not affect other modules<%= tracker ? ' or manual CSV imports' : '' %>.</p>
       <form method="post" action="/admin/student-data-cleanup/pause-sync">
         <input type="hidden" name="csrf" value="<%= csrf %>">
-        <input type="hidden" name="module" value="student-tracker">
-        <button class="button button-primary" type="submit">Pause Student Tracker PDF sync</button>
+        <input type="hidden" name="module" value="<%= selectedModule %>">
+        <button class="button button-primary" type="submit">Pause <%= moduleName %> <%= syncName %></button>
       </form>
     <% } %>
   </fieldset>
   <form method="post" action="/admin/student-data-cleanup/review">
     <input type="hidden" name="csrf" value="<%= csrf %>">
-    <input type="hidden" name="module" value="student-tracker">
+    <input type="hidden" name="module" value="<%= selectedModule %>">
     <label for="year">School year</label>
     <select id="year" name="year" required>
       <option value="">Choose a year or all years</option>
@@ -61,7 +67,7 @@
     <button class="button" type="submit" <%= sync.paused ? '' : 'disabled' %>>Download required review PDF</button>
   </form>
   <p>After downloading and reviewing the PDF, continue to the confirmation step. A review expires after 30 minutes.</p>
-  <p><a class="button button-primary" href="/admin/student-data-cleanup?module=student-tracker&amp;continue=1#confirmation">Continue to confirmation</a></p>
+  <p><a class="button button-primary" href="/admin/student-data-cleanup?module=<%= selectedModule %>&amp;continue=1#confirmation">Continue to confirmation</a></p>
 </section>
 <% if (confirmationRequested && !reviewed) { %>
   <section class="panel" id="confirmation" role="status">
@@ -74,15 +80,15 @@
     <h2>Confirm cleanup: <%= reviewed.year === null ? 'all years' : reviewed.year %></h2>
     <ul><% reviewed.counts.forEach(item => { %><li><%= item.label %>:
       <%= item.years.length ? item.years.map(entry => entry.year + ': ' + entry.count).join(', ') : 'None' %></li><% }) %></ul>
-    <p>If any selected record or the PDF sync setting changes after the PDF is generated, cleanup is blocked until a new PDF is reviewed.</p>
-    <% if (!sync.paused) { %><p role="alert">PDF sync is active. Pause it and download a new review PDF before cleanup.</p><% } %>
+    <p>If any selected record or the <%= syncName %> setting changes after the PDF is generated, cleanup is blocked until a new PDF is reviewed.</p>
+    <% if (!sync.paused) { %><p role="alert"><%= tracker ? 'PDF sync is' : 'Audit syncs are' %> active. Pause <%= tracker ? 'it' : 'them' %> and download a new review PDF before cleanup.</p><% } %>
     <form method="post" action="/admin/student-data-cleanup/delete">
       <input type="hidden" name="csrf" value="<%= csrf %>">
-      <input type="hidden" name="module" value="student-tracker">
+      <input type="hidden" name="module" value="<%= selectedModule %>">
       <p><label><input type="checkbox" name="reviewed" value="yes" required> I have reviewed the PDF and understand deletion is irreversible.</label></p>
       <p><label for="confirm">Type DELETE STUDENT DATA to confirm</label>
         <input id="confirm" name="confirm" type="text" required autocomplete="off"></p>
-      <button class="button" type="submit" <%= sync.paused ? '' : 'disabled' %>>Delete selected Student Tracker data</button>
+      <button class="button" type="submit" <%= sync.paused ? '' : 'disabled' %>>Delete selected <%= moduleName %> data</button>
     </form>
     <form method="post" action="/admin/student-data-cleanup/cancel">
       <input type="hidden" name="csrf" value="<%= csrf %>">

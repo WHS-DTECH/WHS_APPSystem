@@ -71,7 +71,7 @@ function safeOwnerId(req) {
     ? req.user.id : null;
 }
 
-function createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadClassSize, loadModerationAccess, loadSeniorAudit, checkConsent = checkBsas, env = process.env } = {}) {
+function createAssessmentRouter({ query, withAuditSync, loadStaff, loadTeachingSubjects, loadClassSize, loadModerationAccess, loadSeniorAudit, checkConsent = checkBsas, env = process.env } = {}) {
   const router = express.Router();
   const trello = createAssessmentTrello({ query, env });
   trello.startReconciliation();
@@ -105,8 +105,8 @@ function createAssessmentRouter({ query, loadStaff, loadTeachingSubjects, loadCl
   router.use('/evaluations', createAssessmentEvaluationsRouter({ query, loadModerationAccess }));
   router.use('/home', createAssessmentHomeRouter({ query, loadTeachingSubjects }));
   router.use('/trello-tasks', createAssessmentTrelloRouter(trello));
-  router.use('/senior-audit', createSeniorAuditRouter({ query, loadSeniorAudit, env }));
-  router.use('/students-audit', createStudentsAuditRouter({ query, loadSeniorAudit }));
+  router.use('/senior-audit', createSeniorAuditRouter({ query, withAuditSync, loadSeniorAudit, env }));
+  router.use('/students-audit', createStudentsAuditRouter({ query, withAuditSync, loadSeniorAudit }));
 
   router.get('/google-drive/config', (_req, res, next) => {
     try { res.json(pickerConfiguration(env)); }

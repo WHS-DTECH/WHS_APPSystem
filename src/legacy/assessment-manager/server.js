@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { Pool } = require('pg');
 const { createModuleRouter } = require('./app');
 const { pickerPolicy } = require('./googleDrive');
+const { withAuditSync } = require('./auditSyncLock');
 
 const env = process.env;
 const appBaseUrl = env.APP_BASE_URL || env.RENDER_EXTERNAL_URL;
@@ -147,7 +148,7 @@ if (missing.length) {
     }
     res.json(await response.json());
   }));
-  app.use('/', createModuleRouter({ query: pool.query.bind(pool), loadStaff, loadTeachingSubjects, loadClassSize, env }));
+  app.use('/', createModuleRouter({ query: pool.query.bind(pool), withAuditSync: work => withAuditSync(pool, work), loadStaff, loadTeachingSubjects, loadClassSize, env }));
 }
 app.use((error, req, res, next) => {
   console.error('Module request failed.');
