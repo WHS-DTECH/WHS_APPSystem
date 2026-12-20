@@ -8,12 +8,14 @@
   const days = document.getElementById('calendar-days');
   const clear = document.getElementById('calendar-clear');
   const overview = document.getElementById('content-overview');
+  const combined = Boolean(document.getElementById('shared-calendar'));
   let month = new Date();
   month = new Date(month.getFullYear(), month.getMonth(), 1);
   let selected = null;
   const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
   function filter() {
+    if (combined) return;
     for (const article of list.querySelectorAll('article')) {
       article.hidden = Boolean(selected && !(article.dataset.start <= selected && article.dataset.end >= selected));
     }
@@ -35,7 +37,7 @@
     }
   }
   function render() {
-    calendar.hidden = kind.value !== 'calendar';
+    calendar.hidden = combined || kind.value !== 'calendar';
     heading.textContent = month.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' });
     days.replaceChildren();
     const offset = (month.getDay() + 6) % 7;
@@ -53,9 +55,6 @@
     }
     filter();
     renderOverview();
-    document.dispatchEvent(new CustomEvent('international-calendar-change', {
-      detail: { year: month.getFullYear(), month: month.getMonth() + 1, selected }
-    }));
   }
   document.getElementById('calendar-prev').addEventListener('click', () => {
     month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render();

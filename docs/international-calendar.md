@@ -2,18 +2,14 @@
 
 The International Event Calendar combines the public KAMAR school feed with
 explicitly selected Google calendars. Existing International events remain in
-their original store and remain editable; all three sources appear together in
-the app's chronological event list. Google events marked private are excluded
-from the app's event list. The embedded Google view is subject to each
-viewer's Google Calendar permissions; the app's authorised parent view does not
-require parents to have Google Calendar access.
+their original store and remain editable. All three sources appear in one
+app calendar and chronological event list. Google events marked private are
+excluded. Authorised parents do not need Google Calendar access.
 
 The KAMAR feed is read-only and loaded independently. Do not select its Google
 subscription as an additional Google source, or it may appear twice. Google
-cannot be assumed to share the system account's personal subscriptions with
-other viewers; the embedded Google view therefore does not replace the app's
-combined event list. Its own month controls are independent of the app's
-month selector.
+does not share the system account's subscription with other viewers. The app
+reads the KAMAR feed directly instead of embedding that subscription.
 
 ## Setup
 
@@ -35,7 +31,7 @@ month selector.
 5. Select only shared calendars whose events are suitable for students and
    linked parents, choose the International calendar for new events, and
    confirm. Reconnecting clears the selection until it is confirmed again.
-   The school calendar is displayed separately and must not be selected twice.
+   The school calendar is included automatically and must not be selected twice.
 
 International teachers may add events to the designated writable calendar.
 The app does not import, copy or alter KAMAR events. If an event submission

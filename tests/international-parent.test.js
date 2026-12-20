@@ -551,6 +551,7 @@ test('International calendar filters events by selected date including multi-day
   }
   const document = {
     getElementById(id) {
+      if (id === 'shared-calendar') return null;
       if (!nodes.has(id)) nodes.set(id, element());
       return nodes.get(id);
     },
@@ -1618,6 +1619,15 @@ test('International content editing opens the editor only on request, including 
     nodes['cancel-edit'].events.click();
     assert.equal(nodes['content-editor-modal'].hidden, true);
   }
+  nodes['shared-calendar'] = element();
+  let opened = false;
+  const shared = { refresh() {}, clear() {}, render() {}, openNewEvent() { opened = true; } };
+  vm.runInNewContext(script, { document, fetch, window: { createInternationalSharedCalendar: () => shared } });
+  nodes['content-kind'].value = 'calendar';
+  await form.events.submit({ preventDefault() {} });
+  nodes['add-content'].events.click();
+  assert.equal(opened, true);
+  assert.equal(nodes['content-editor-modal'].hidden, true);
 });
 
 test('International translation review requires saving edited draft before approving', async () => {

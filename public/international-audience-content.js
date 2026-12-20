@@ -1,6 +1,6 @@
 'use strict';
 
-window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUrl, calendarUrl, embedGoogle = false }) => {
+window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUrl, calendarUrl }) => {
   const form = document.getElementById('audience-content-form');
   const kind = document.getElementById('audience-content-kind');
   const language = document.getElementById('audience-content-language');
@@ -18,7 +18,7 @@ window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUr
     ? window.createInternationalSharedCalendar({ url: calendarUrl || (() => {
       const base = typeof baseUrl === 'function' ? baseUrl() : baseUrl;
       return `${base}/calendar`;
-    }), authorization, embedGoogle, targetList: list }) : null;
+    }), authorization, targetList: list }) : null;
 
   function reset() {
     version += 1;
@@ -102,7 +102,8 @@ window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUr
       if (request !== version) return;
       list.replaceChildren(fragment);
       if (sharedCalendar && selectedKind === 'calendar') sharedCalendar.render();
-      status.textContent = data.entries.length ? 'Content loaded.' : 'No content is available.';
+      status.textContent = data.entries.length ? 'Content loaded.' :
+        sharedCalendar && selectedKind === 'calendar' ? 'No existing International events.' : 'No content is available.';
     } catch (error) {
       if (request === version) {
         list.replaceChildren();

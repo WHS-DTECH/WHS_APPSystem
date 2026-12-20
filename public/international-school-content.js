@@ -219,7 +219,8 @@
       current = { kind: selectedKind, language: selectedLanguage, revision: data.revision };
       resetEditor();
       if (addContent) addContent.disabled = false;
-      status.textContent = data.entries.length ? `Loaded ${data.entries.length} ${contentLabel} item(s).` : `No ${contentLabel} content is available.`;
+      status.textContent = data.entries.length ? `Loaded ${data.entries.length} ${contentLabel} item(s).` :
+        sharedCalendar && selectedKind === 'calendar' ? 'No existing International events.' : `No ${contentLabel} content is available.`;
     } catch (error) {
       status.textContent = error.message || `${contentLabel === 'live' ? 'Live' : 'Test'} content could not be loaded.`;
     } finally {
@@ -233,7 +234,11 @@
   if (form.dataset?.autoLoad === 'true') load();
   if (editor) {
     if (addContent && editorModal) {
-      addContent.addEventListener('click', () => { if (current) { resetEditor(); editorModal.hidden = false; } });
+      addContent.addEventListener('click', () => {
+        if (!current) return;
+        if (current.kind === 'calendar' && sharedCalendar) sharedCalendar.openNewEvent();
+        else { resetEditor(); editorModal.hidden = false; }
+      });
       editorModal.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') { resetEditor(); editorModal.hidden = true; }
       });

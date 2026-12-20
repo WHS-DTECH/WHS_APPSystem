@@ -1,21 +1,106 @@
 'use strict';
 
-window.createInternationalSharedCalendar = ({ url, authorization, staff = false, embedGoogle = false, targetList }) => {
+window.createInternationalSharedCalendar = ({ url, authorization, staff = false, targetList }) => {
   const host = document.getElementById('shared-calendar');
   if (!host) return { refresh() {}, clear() {} };
   let month = new Date();
   let selected = null;
   let version = 0;
   let entries = [];
+  let openNewEvent = null;
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
   const list = targetList || document.createElement('div');
   if (!targetList) list.className = 'international-shared-events';
-  const embed = document.createElement('div');
+  const calendar = document.createElement('section');
+  calendar.className = 'international-combined-calendar';
+  const toolbar = document.createElement('div');
+  toolbar.className = 'international-combined-toolbar';
+  const previous = document.createElement('button');
+  previous.type = 'button';
+  previous.textContent = '‹';
+  previous.setAttribute('aria-label', 'Previous month');
   const heading = document.createElement('h2');
-  heading.textContent = 'Shared calendar events';
-  host.append(heading, status, embed);
+  const next = document.createElement('button');
+  next.type = 'button';
+  next.textContent = '›';
+  next.setAttribute('aria-label', 'Next month');
+  toolbar.append(previous, heading, next);
+  const weekdays = document.createElement('div');
+  weekdays.className = 'international-combined-weekdays';
+  for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+    const label = document.createElement('span');
+    label.textContent = day;
+    weekdays.append(label);
+  }
+  const days = document.createElement('div');
+  days.className = 'international-combined-days';
+  const clearSelection = document.createElement('button');
+  clearSelection.type = 'button';
+  clearSelection.textContent = 'Show all events this month';
+  clearSelection.hidden = true;
+  const legend = document.createElement('p');
+  legend.className = 'international-combined-legend';
+  legend.textContent = 'Green: KAMAR  ·  Blue: International and shared events. Select a day for details below.';
+  calendar.append(toolbar, weekdays, days, clearSelection, legend);
+  host.append(status, calendar);
   if (!targetList) host.append(list);
+
+  const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  function updateView() {
+    if (host.hidden) return;
+    const first = iso(new Date(month.getFullYear(), month.getMonth(), 1));
+    const last = iso(new Date(month.getFullYear(), month.getMonth() + 1, 0));
+    const articles = [...list.querySelectorAll('article')];
+    for (const article of articles) {
+      const { start, end } = article.dataset;
+      article.hidden = !start || !end || start > last || end < first ||
+        Boolean(selected && (start > selected || end < selected));
+    }
+    heading.textContent = month.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' });
+    days.replaceChildren();
+    const offset = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
+    for (let i = 0; i < offset; i++) days.append(document.createElement('span'));
+    for (let day = 1; day <= new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate(); day++) {
+      const date = iso(new Date(month.getFullYear(), month.getMonth(), day));
+      const matches = articles.filter(article => article.dataset.start <= date && article.dataset.end >= date);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'international-combined-day';
+      button.setAttribute('aria-label', `${date}${matches.length ? `, ${matches.length} event${matches.length === 1 ? '' : 's'}` : ', no events'}`);
+      button.setAttribute('aria-pressed', String(date === selected));
+      const number = document.createElement('span');
+      number.className = 'international-combined-date';
+      number.textContent = String(day);
+      button.append(number);
+      for (const article of matches.slice(0, 3)) {
+        const title = article.querySelector('h2, h3');
+        if (!title) continue;
+        const label = document.createElement('span');
+        label.className = article.dataset.internationalSource === 'KAMAR' ? 'international-event-kamar' : 'international-event-other';
+        label.textContent = title.textContent;
+        button.append(label);
+      }
+      if (matches.length > 3) {
+        const more = document.createElement('span');
+        more.className = 'international-event-more';
+        more.textContent = `+${matches.length - 3} more`;
+        button.append(more);
+      }
+      button.addEventListener('click', () => { selected = date; updateView(); });
+      days.append(button);
+    }
+    clearSelection.hidden = !selected;
+  }
+  function changeMonth(amount) {
+    month = new Date(month.getFullYear(), month.getMonth() + amount, 1);
+    selected = null;
+    refresh();
+  }
+  previous.addEventListener('click', () => changeMonth(-1));
+  next.addEventListener('click', () => changeMonth(1));
+  clearSelection.addEventListener('click', () => { selected = null; updateView(); });
+  if (targetList) new MutationObserver(updateView).observe(list, { childList: true });
 
   function localDay(value, exclusive, allDay) {
     if (allDay || !/(?:Z|[+-]\d\d:\d\d)$/i.test(value)) {
@@ -37,9 +122,9 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
     for (const event of entries) {
       const start = localDay(event.start, false, event.allDay);
       const end = localDay(event.end, true, event.allDay);
-      if (selected && (start > selected || end < selected)) continue;
       const article = document.createElement('article');
       article.dataset.internationalShared = 'true';
+      article.dataset.internationalSource = event.source;
       article.dataset.start = start;
       article.dataset.end = end;
       const title = document.createElement('h3');
@@ -61,6 +146,7 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
       articles.sort((a, b) => (a.dataset.start || '').localeCompare(b.dataset.start || ''));
       for (const article of articles) list.append(article);
     }
+    updateView();
   }
   async function request(target, options = {}) {
     const headers = { ...(options.headers || {}) };
@@ -113,6 +199,10 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
       labels.start.firstChild.textContent = allDay.checked ? 'Start date' : 'Start (your local time)';
       labels.end.firstChild.textContent = allDay.checked ? 'Last day (inclusive)' : 'End (your local time)';
     });
+    openNewEvent = () => {
+      tools.open = true;
+      fields.title.focus();
+    };
     const create = document.createElement('button');
     create.type = 'submit';
     create.textContent = 'Add event to International Google Calendar';
@@ -228,6 +318,8 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
     const target = typeof url === 'function' ? url() : url;
     if (!target || host.hidden) return;
     const current = ++version;
+    entries = [];
+    display();
     status.textContent = 'Loading shared calendar events...';
     try {
       const data = await request(`${target}?year=${month.getFullYear()}&month=${month.getMonth() + 1}`);
@@ -237,30 +329,11 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
       if (current !== version) return;
       entries = data.events.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
       display();
-      embed.replaceChildren();
-      if ((staff || embedGoogle) && data.calendars.length) {
-        const iframe = document.createElement('iframe');
-        const src = new URL('https://calendar.google.com/calendar/embed');
-        src.searchParams.set('ctz', 'Pacific/Auckland');
-        for (const item of data.calendars) {
-          if (typeof item.id !== 'string') throw new Error('The calendar response is invalid.');
-          src.searchParams.append('src', item.id);
-        }
-        iframe.src = src.href;
-        iframe.title = 'Selected Google calendars';
-        iframe.width = '100%';
-        iframe.height = '600';
-        iframe.loading = 'lazy';
-        const note = document.createElement('p');
-        note.textContent = 'Google shows calendars your Google account can access. All selected Google, KAMAR and existing International events are listed together below.';
-        embed.append(note, iframe);
-      }
       status.textContent = entries.length ? 'Shared events loaded.' : 'No shared events this month.';
     } catch (error) {
       if (current !== version) return;
       entries = [];
       display();
-      embed.replaceChildren();
       status.textContent = error.message || 'The shared calendar could not be loaded.';
     }
   }
@@ -268,15 +341,7 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
     version++;
     entries = [];
     for (const article of list.querySelectorAll('article[data-international-shared]')) article.remove();
-    embed.replaceChildren();
     status.textContent = '';
   }
-  document.addEventListener('international-calendar-change', event => {
-    const next = new Date(event.detail.year, event.detail.month - 1, 1);
-    const changed = next.getFullYear() !== month.getFullYear() || next.getMonth() !== month.getMonth();
-    month = next;
-    selected = event.detail.selected;
-    if (changed) refresh(); else display();
-  });
-  return { refresh, clear, render: display };
+  return { refresh, clear, render: display, openNewEvent };
 };

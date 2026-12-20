@@ -17,8 +17,9 @@ const env = {
 
 test('shared calendar combines and sorts Google, KAMAR and existing events without losing existing content', async () => {
   class Element {
-    constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.hidden = false; }
-    setAttribute() {}
+    constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.hidden = false; this.attributes = {}; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    addEventListener(name, callback) { this[name] = callback; }
     append(...items) {
       for (const item of items) {
         if (item.parent) item.remove();
@@ -38,13 +39,21 @@ test('shared calendar combines and sorts Google, KAMAR and existing events witho
       return this.children.filter(child => child.tag === 'article' &&
         (selector === 'article' || child.dataset.internationalShared));
     }
+    querySelector(selector) {
+      return selector === 'h2, h3' ? this.children.find(child => ['h2', 'h3'].includes(child.tag)) : null;
+    }
   }
   const host = new Element('div');
   const list = new Element('div');
+  const now = new Date();
+  const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const legacy = new Element('article');
-  legacy.dataset.start = '2026-09-10';
-  legacy.dataset.end = '2026-09-10';
+  legacy.dataset.start = `${prefix}-10`;
+  legacy.dataset.end = `${prefix}-10`;
   legacy.textContent = 'Existing';
+  const legacyTitle = new Element('h3');
+  legacyTitle.textContent = 'Existing';
+  legacy.append(legacyTitle);
   list.append(legacy);
   const document = {
     getElementById: () => host,
@@ -52,20 +61,34 @@ test('shared calendar combines and sorts Google, KAMAR and existing events witho
     addEventListener() {}
   };
   const window = {};
-  const fetch = async () => ({ ok: true, json: async () => ({
+  const requests = [];
+  const fetch = async url => { requests.push(url); return ({ ok: true, json: async () => ({
     calendars: [], events: [
-      { title: 'Google', source: 'International', start: '2026-09-20', end: '2026-09-21', allDay: true },
-      { title: 'KAMAR', source: 'KAMAR', start: '2026-09-05', end: '2026-09-06', allDay: true }
+      { title: 'Google', source: 'International', start: `${prefix}-20`, end: `${prefix}-21`, allDay: true },
+      { title: 'KAMAR', source: 'KAMAR', start: `${prefix}-05`, end: `${prefix}-06`, allDay: true }
     ]
-  }) });
+  }) }); };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-shared-calendar.js'), 'utf8'),
-    { document, window, fetch, URL, Intl, Date });
+    { document, window, fetch, URL, Intl, Date, MutationObserver: class { observe() {} } });
   const calendar = window.createInternationalSharedCalendar({ url: '/events', targetList: list });
   await calendar.refresh();
   assert.deepEqual(list.children.map(item => item === legacy ? 'Existing' : item.children[0].textContent),
     ['KAMAR', 'Existing', 'Google']);
+  const grid = host.children.find(item => item.className === 'international-combined-calendar')
+    .children.find(item => item.className === 'international-combined-days');
+  const day = grid.children.find(item => item.attributes['aria-label'] === `${prefix}-05, 1 event`);
+  assert.equal(day.children[1].textContent, 'KAMAR');
+  day.click();
+  assert.deepEqual(list.children.map(item => item.hidden), [false, true, true]);
+  const googleDay = grid.children.find(item => item.attributes['aria-label'] === `${prefix}-20, 1 event`);
+  assert.equal(googleDay.children[1].textContent, 'Google');
   calendar.render();
   assert.equal(list.children.length, 3);
+  const toolbar = host.children.find(item => item.className === 'international-combined-calendar').children[0];
+  toolbar.children[2].click();
+  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  assert.match(requests.at(-1), new RegExp(`year=${next.getFullYear()}&month=${next.getMonth() + 1}$`));
+  assert.equal(legacy.hidden, true);
   calendar.clear();
   assert.deepEqual(list.children, [legacy]);
 });

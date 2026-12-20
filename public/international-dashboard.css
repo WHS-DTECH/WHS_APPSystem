@@ -234,7 +234,6 @@
 #shared-calendar h2 { color: #003527; font-size: 1.25rem; font-weight: 700; }
 #shared-calendar details, #shared-calendar article { padding: 1rem; border: 1px solid #bfc9c3; border-radius: .75rem; background: white; }
 #shared-calendar summary { color: #003527; cursor: pointer; font-weight: 700; }
-#shared-calendar iframe { border: 1px solid #bfc9c3; border-radius: .75rem; }
 #shared-calendar button { padding: .5rem .75rem; border: 1px solid #8eaa9b; border-radius: .5rem; color: #003527; font-weight: 600; }
 #shared-calendar button:disabled { opacity: .6; }
 #shared-calendar pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
@@ -244,6 +243,21 @@
 .international-calendar-choice { display: flex; align-items: center; gap: .5rem; }
 .international-calendar-form input:not([type=checkbox]), .international-calendar-form select { width: 100%; max-width: 100%; border: 1px solid #8eaa9b; border-radius: .4rem; }
 .international-calendar-form button { justify-self: start; }
+.international-combined-calendar { overflow-x: auto; padding: 1rem; border: 1px solid #bfc9c3; border-radius: .75rem; background: #fff; }
+.international-combined-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-width: 30rem; margin-bottom: .75rem; }
+.international-combined-weekdays, .international-combined-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 30rem; }
+.international-combined-weekdays { color: #405b4f; text-align: center; font-size: .75rem; font-weight: 700; }
+.international-combined-days { gap: .2rem; }
+#shared-calendar .international-combined-day { display: flex; flex-direction: column; align-items: stretch; gap: .2rem; min-width: 0; min-height: 5.5rem; padding: .35rem; border: 1px solid #d5e2da; border-radius: .3rem; background: #fff; text-align: left; font-weight: 400; }
+#shared-calendar .international-combined-day:hover { background: #f0faf4; }
+#shared-calendar .international-combined-day:focus-visible { outline: 3px solid #007557; outline-offset: -3px; }
+#shared-calendar .international-combined-day[aria-pressed=true] { border: 2px solid #005b40; background: #f0faf4; }
+.international-combined-date { font-weight: 700; }
+.international-event-kamar, .international-event-other { overflow: hidden; padding: .15rem .25rem; border-radius: .2rem; font-size: .7rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.international-event-kamar { background: #d7eddd; color: #154e2b; }
+.international-event-other { background: #dceaff; color: #164479; }
+.international-event-more, .international-combined-legend { color: #405b4f; font-size: .75rem; }
+.international-combined-legend { margin-top: .75rem; }
 .international-content-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
 .international-content-actions button { padding: .35rem .65rem; border: 1px solid #bfc9c3; border-radius: .4rem; color: #003527; }
 .international-content-actions button:hover:not(:disabled) { background: #e6f0ec; }
