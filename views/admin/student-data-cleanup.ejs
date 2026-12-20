@@ -27,6 +27,11 @@
     <button class="button" type="submit">Select module</button>
   </form>
 </section>
+<section class="panel">
+  <h2>Guidance Counsellor App</h2>
+  <p>Guidance uses an encrypted database backup rather than a review PDF. Backup and restore does not delete student records.</p>
+  <p><a class="button" href="/admin/guidance-recovery">Guidance Backup and Restore</a></p>
+</section>
 <% if (selectedModule) { const tracker = selectedModule === 'student-tracker'; const planner = selectedModule === 'teacher-planner-attendance'; const international = selectedModule === 'international'; const moduleName = labels[selectedModule]; const syncName = tracker ? 'PDF sync' : planner || international ? 'changes' : 'audit syncs'; %>
 <section class="panel">
   <h2><%= moduleName %></h2>

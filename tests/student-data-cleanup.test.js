@@ -48,6 +48,8 @@ test('only an active ADMIN can select Tracker, manage sync and confirm a reviewe
   const cookie = page.headers.get('set-cookie').split(';')[0];
   const selectorHtml = await page.text();
   assert.match(selectorHtml, /Choose a module or app/);
+  assert.match(selectorHtml, /href="\/admin\/guidance-recovery">Guidance Backup and Restore<\/a>/);
+  assert.match(selectorHtml, /Backup and restore does not delete student records/);
   assert.doesNotMatch(selectorHtml, /Download required review PDF/);
   assert.equal((await fetch(base + '?module=other', { headers: { cookie } })).status, 400);
   const selected = await fetch(base + '?module=student-tracker', { headers: { cookie } });
