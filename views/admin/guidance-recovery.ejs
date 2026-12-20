@@ -1,0 +1,82 @@
+<%- include('../partials/header') %>
+<section class="page-title">
+  <p class="eyebrow">Core Administration</p>
+  <h1>Guidance Backup and Restore</h1>
+  <p>Restricted to active Global ADMINs. <a href="/admin">Administration</a></p>
+</section>
+<% if (notice) { %><section class="panel" role="status"><p><%= notice %></p></section><% } %>
+<section class="panel">
+  <h2>Scope and privacy</h2>
+  <p>The encrypted download contains the Guidance database, including student profiles, sessions and notes. It does not contain uploaded spreadsheet files, Core accounts or Global Control role assignments.</p>
+  <p>Keep the download and its recovery key separately in approved secure storage. The separate protected Guidance app key must also be retained. Do not send either key by email or chat.</p>
+  <p>Access to both keys and the backup can expose confidential information. The ordinary ADMIN view remains masked.</p>
+</section>
+<section class="panel">
+  <h2>Guidance changes</h2>
+  <% if (status.paused) { %>
+    <p role="status"><strong>Guidance changes are paused.</strong> Other apps are not paused.</p>
+    <p>Resuming invalidates any completed recovery test and old Guidance forms. Reload forms before editing.</p>
+    <form method="post" action="/admin/guidance-recovery/resume">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <button class="button button-primary" type="submit">Resume Guidance changes</button>
+    </form>
+  <% } else { %>
+    <p role="status"><strong>Guidance changes are active.</strong> Pause changes before backup or restore.</p>
+    <form method="post" action="/admin/guidance-recovery/pause">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <button class="button" type="submit">Pause Guidance changes</button>
+    </form>
+  <% } %>
+</section>
+<section class="panel">
+  <h2>1. Download encrypted backup</h2>
+  <p>Generate a new recovery key and save it in the school's approved password manager before downloading. It cannot be recovered if lost.</p>
+  <form method="post" action="/admin/guidance-recovery/download" id="guidance-backup-form">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <label for="guidance-recovery-key">Generated recovery key</label>
+    <input id="guidance-recovery-key" name="recoveryKey" type="text" readonly required autocomplete="off">
+    <button class="button" type="button" id="guidance-generate-key">Generate recovery key</button>
+    <p><label><input type="checkbox" name="saved" value="yes" required> I have saved this key securely and separately from the backup.</label></p>
+    <button class="button button-primary" type="submit" <%= status.paused ? '' : 'disabled' %>>Download encrypted backup</button>
+  </form>
+  <p>Store the downloaded file securely. Uploaded spreadsheets must be managed separately.</p>
+</section>
+<section class="panel" id="restore">
+  <h2>2. Test the backup in isolation</h2>
+  <p>This restores the selected backup to the dedicated, empty test database, verifies encrypted student records and options, then clears the test database. If cleanup fails, the test database may still contain sensitive records and must be checked.</p>
+  <form method="post" action="/admin/guidance-recovery/test" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <label for="test-backup">Encrypted backup file</label>
+    <input id="test-backup" name="backup" type="file" accept=".whsgba" required>
+    <label for="test-key">Recovery key</label>
+    <input id="test-key" name="recoveryKey" type="password" autocomplete="off" required>
+    <button class="button" type="submit" <%= status.paused ? '' : 'disabled' %>>Test backup</button>
+  </form>
+  <% if (review) { %>
+    <h3>Isolated test passed</h3>
+    <ul>
+      <li>Student profiles: <%= review.counts.students %></li>
+      <li>Custom options: <%= review.counts.custom_options %></li>
+      <li>Legacy local users: <%= review.counts.users %></li>
+      <li>Legacy local roles: <%= review.counts.user_roles %></li>
+      <li>Spreadsheet settings: <%= review.counts.spreadsheet_sync_config %></li>
+      <li>Spreadsheet upload records: <%= review.counts.spreadsheet_uploads %></li>
+    </ul>
+    <p>Uploaded files themselves are not included. The test expires after 30 minutes or when Guidance changes resume.</p>
+    <h2>3. Replace Guidance data</h2>
+    <p><strong>This replaces all current data in the Guidance database with the tested backup.</strong> Newer Guidance records will be lost. Other databases are not changed.</p>
+    <form method="post" action="/admin/guidance-recovery/restore" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <label for="restore-backup">Select the same tested backup file</label>
+      <input id="restore-backup" name="backup" type="file" accept=".whsgba" required>
+      <label for="restore-key">Recovery key</label>
+      <input id="restore-key" name="recoveryKey" type="password" autocomplete="off" required>
+      <p><label><input type="checkbox" name="understood" value="yes" required> I understand that current Guidance data will be replaced.</label></p>
+      <label for="restore-confirm">Type REPLACE GUIDANCE DATA to confirm</label>
+      <input id="restore-confirm" name="confirm" type="text" required autocomplete="off">
+      <button class="button" type="submit" <%= status.paused ? '' : 'disabled' %>>Replace Guidance data</button>
+    </form>
+  <% } %>
+</section>
+<script src="/guidance-recovery.js" defer></script>
+<%- include('../partials/footer') %>

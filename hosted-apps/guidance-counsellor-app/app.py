@@ -112,6 +112,14 @@ def enforce_hosted_role_control():
             abort(403, description="Spreadsheet access is unavailable in the test view.")
         if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in write_paths:
             abort(403, description="This action is unavailable in the test view.")
+    elif os.getenv("GUIDANCE_COUNSELLOR_RECOVERY_ENABLED") == "true":
+        state = live_backend.get_recovery_state()
+        g.guidance_generation = state["generation"]
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            if state["paused"]:
+                abort(503, description="Guidance changes are paused for recovery.")
+            if request.form.get("_guidance_generation", "") != state["generation"]:
+                abort(409, description="The Guidance view has changed. Reload the page before saving.")
     if request.path in {"/user-roles", "/account/restore-admin"}:
         return redirect(app.config["WHS_ROLE_MANAGEMENT_URL"], code=303)
     if request.path in {"/login", "/register", "/auth/google/login", "/auth/google/callback"}:
@@ -135,6 +143,10 @@ def hosted_screen_layout(response):
         prefix = request.script_root or os.getenv("SCRIPT_NAME", "")
         stylesheet = f'{prefix.rstrip("/")}/static/hosted-layout.css'
         html = html.replace("</head>", f'<link rel="stylesheet" href="{stylesheet}"></head>')
+        if hasattr(g, "guidance_generation"):
+            marker = f'<input type="hidden" name="_guidance_generation" value="{g.guidance_generation}">'
+            html = re.sub(r'(<form\b[^>]*\bmethod\s*=\s*["\']?post["\']?[^>]*>)',
+                          lambda match: match.group(1) + marker, html, flags=re.IGNORECASE)
         if getattr(g, "whs_test_id", ""):
             banner = ('<div role="status" style="background:#fff3cd;color:#432;'
                       'padding:12px;text-align:center;font-weight:bold">'

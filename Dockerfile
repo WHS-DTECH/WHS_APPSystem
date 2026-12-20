@@ -1,9 +1,19 @@
+FROM postgres:18-bookworm AS postgresql-tools
 FROM node:22.23.4-bookworm-slim
 
+COPY --from=postgresql-tools /usr/local/share/keyrings/postgres.gpg.asc /usr/local/share/keyrings/postgres.gpg.asc
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates python3 python3-venv \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && echo 'deb [signed-by=/usr/local/share/keyrings/postgres.gpg.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main 18' > /etc/apt/sources.list.d/pgdg.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-venv postgresql-client-18 \
  && update-ca-certificates \
+ && /usr/lib/postgresql/18/bin/pg_dump --version \
+ && /usr/lib/postgresql/18/bin/pg_restore --version \
+ && /usr/lib/postgresql/18/bin/psql --version \
  && rm -rf /var/lib/apt/lists/*
+
+ENV PATH="/usr/lib/postgresql/18/bin:${PATH}"
 
 RUN node --version
 

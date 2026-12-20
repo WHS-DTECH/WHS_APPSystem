@@ -5,7 +5,8 @@ import sys
 import hashlib
 import secrets
 from urllib.parse import urlsplit
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, MultiFernet
+from flask import g, has_request_context
 
 try:
     import psycopg
@@ -34,6 +35,25 @@ class StudentBackend:
 
         self.key = b'***REMOVED***'
         self.cipher = Fernet(self.key)
+        configured_key = os.getenv("GUIDANCE_COUNSELLOR_ENCRYPTION_KEY", "").strip()
+        guarded = os.getenv("GUIDANCE_COUNSELLOR_RECOVERY_ENABLED") == "true" and not test_db_path
+        if guarded and (not configured_key or not self.use_postgres):
+            raise RuntimeError("Protected Guidance recovery requires PostgreSQL and an encryption key.")
+        if configured_key:
+            configured_cipher = Fernet(configured_key.encode("ascii"))
+            self.cipher = MultiFernet([configured_cipher, self.cipher])
+            if guarded:
+                with psycopg.connect(self.database_url) as connection:
+                    row = connection.execute(
+                        "SELECT paused,encryption_key_fingerprint FROM guidance_recovery_control WHERE singleton"
+                    ).fetchone()
+                if row is None:
+                    raise RuntimeError("Guidance recovery control is unavailable.")
+                expected = hashlib.sha256(configured_key.encode("ascii")).hexdigest()
+                if row[1] == expected:
+                    self.cipher = configured_cipher
+                elif row[1] is not None or not row[0]:
+                    raise RuntimeError("Guidance encryption key rotation is not valid for this database.")
         self._setup()
 
     def _resolve_database_url(self):
@@ -139,6 +159,15 @@ class StudentBackend:
             pg_query = self._adapt_postgres_query(query.replace("?", "%s"))
             with psycopg.connect(self.database_url) as conn:
                 with conn.cursor() as cursor:
+                    if os.getenv("GUIDANCE_COUNSELLOR_RECOVERY_ENABLED") == "true":
+                        generation = getattr(g, "guidance_generation", None) if has_request_context() else None
+                        if generation is None:
+                            cursor.execute("SELECT generation FROM guidance_recovery_control WHERE singleton")
+                            state = cursor.fetchone()
+                            if state is None:
+                                raise RuntimeError("Guidance recovery control is unavailable.")
+                            generation = str(state[0])
+                        cursor.execute("SELECT set_config('whs.guidance_generation', %s, true)", (str(generation),))
                     cursor.execute(pg_query, params)
                     if fetch == "one":
                         return cursor.fetchone()
@@ -196,6 +225,16 @@ class StudentBackend:
 
     def _decrypt(self, encrypted_blob):
         return json.loads(self.cipher.decrypt(bytes(encrypted_blob)).decode())
+
+    def get_recovery_state(self):
+        if not self.use_postgres:
+            raise RuntimeError("Guidance recovery requires PostgreSQL.")
+        row = self._execute(
+            "SELECT paused, generation FROM guidance_recovery_control WHERE singleton", fetch="one"
+        )
+        if row is None:
+            raise RuntimeError("Guidance recovery control is unavailable.")
+        return {"paused": row[0], "generation": str(row[1])}
 
     # --- BACKWARD COMPATIBILITY BRIDGE ---
     def get_stored_user(self):
@@ -326,14 +365,8 @@ class StudentBackend:
         return self._decrypt(row[0]) if row else None
 
     def get_all_students_list(self):
-        students = []
-        try:
-            rows = self._execute("SELECT encrypted_data FROM students", fetch="all") or []
-            for row in rows:
-                students.append(self._decrypt(row[0]))
-        except Exception as e:
-            print(f"Error loading students: {e}")
-        return students
+        rows = self._execute("SELECT encrypted_data FROM students", fetch="all") or []
+        return [self._decrypt(row[0]) for row in rows]
 
     def get_dummy_students(self):
         return [
@@ -343,30 +376,19 @@ class StudentBackend:
     
     # --- CUSTOM OPTIONS METHODS ---
     def add_custom_option(self, category, value):
-        try:
-            encrypted_val = self.cipher.encrypt(value.encode())
-            self._execute(
-                "INSERT OR IGNORE INTO custom_options (category, encrypted_value) VALUES (?, ?)",
-                (category, encrypted_val),
-            )
-        except Exception as e:
-            print(f"Error saving custom option: {e}")
+        encrypted_val = self.cipher.encrypt(value.encode())
+        self._execute(
+            "INSERT OR IGNORE INTO custom_options (category, encrypted_value) VALUES (?, ?)",
+            (category, encrypted_val),
+        )
 
     def get_custom_options(self, category):
-        try:
-            rows = self._execute(
-                "SELECT encrypted_value FROM custom_options WHERE category = ?",
-                (category,),
-                fetch="all",
-            ) or []
-            decrypted_options = []
-            for row in rows:
-                decrypted_options.append(self.cipher.decrypt(bytes(row[0])).decode())
-            decrypted_options.sort()
-            return decrypted_options
-        except Exception as e:
-            print(f"Error loading custom options: {e}")
-            return []
+        rows = self._execute(
+            "SELECT encrypted_value FROM custom_options WHERE category = ?",
+            (category,),
+            fetch="all",
+        ) or []
+        return sorted(self.cipher.decrypt(bytes(row[0])).decode() for row in rows)
 
     # --- AUTHENTICATION REGISTER ---
     def register_user(self, username, password):

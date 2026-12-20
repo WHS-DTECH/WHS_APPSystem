@@ -66,6 +66,12 @@ function appEnvironment(item, port) {
   };
   const databaseEnv = item.manifest.databaseEnv;
   if (databaseEnv && process.env[databaseEnv]) env.DATABASE_URL = process.env[databaseEnv];
+  if (item.slug === 'guidance-counsellor-app' && process.env.GUIDANCE_COUNSELLOR_ENCRYPTION_KEY) {
+    env.GUIDANCE_COUNSELLOR_ENCRYPTION_KEY = process.env.GUIDANCE_COUNSELLOR_ENCRYPTION_KEY;
+  }
+  if (item.slug === 'guidance-counsellor-app' && process.env.GUIDANCE_COUNSELLOR_RECOVERY_ENABLED) {
+    env.GUIDANCE_COUNSELLOR_RECOVERY_ENABLED = process.env.GUIDANCE_COUNSELLOR_RECOVERY_ENABLED;
+  }
   if (item.slug === 'dtech-class-training') {
     env.WHS_CORE_INTERNAL_URL = `http://127.0.0.1:${config.port}`;
     if (process.env.CLASS_TRAINING_CONTACT_EMAIL) env.ADMIN_EMAIL = process.env.CLASS_TRAINING_CONTACT_EMAIL;
