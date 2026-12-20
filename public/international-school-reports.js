@@ -308,6 +308,7 @@
     }
     const output = document.getElementById('monthly-print-content');
     const title = document.getElementById('monthly-print-title');
+    let originalTitle;
     const make = (tag, text, className) => {
       const element = document.createElement(tag);
       if (text) element.textContent = text;
@@ -315,6 +316,11 @@
       return element;
     };
     const cleanup = () => {
+      window.removeEventListener('afterprint', cleanup);
+      if (originalTitle !== undefined) {
+        document.title = originalTitle;
+        originalTitle = undefined;
+      }
       document.body.classList.remove('printing-monthly-report');
       output.replaceChildren();
       title.textContent = '';
@@ -367,6 +373,8 @@
       }
       window.addEventListener('afterprint', cleanup, { once: true });
       document.body.classList.add('printing-monthly-report');
+      originalTitle = document.title;
+      document.title = title.textContent;
       window.print();
     } catch (error) {
       cleanup();

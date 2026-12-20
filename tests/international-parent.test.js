@@ -1803,6 +1803,8 @@ test('staff report archive groups students and months without merging unconfirme
   const classes = new Set();
   let afterPrint;
   let printed = 0;
+  let titleAtPrint;
+  let printError = false;
   let googleError = null;
   const element = () => ({
     children: [], textContent: '', disabled: false, value: '', hidden: false,
@@ -1811,6 +1813,7 @@ test('staff report archive groups students and months without merging unconfirme
     append(...children) { this.children.push(...children.flatMap((child) => child.fragment ? child.children : [child])); }
   });
   const document = {
+    title: 'Monthly Reports | International Student App',
     body: { classList: { add: value => classes.add(value), remove: value => classes.delete(value) } },
     getElementById(id) {
       if (id === 'load-period') return null;
@@ -1823,7 +1826,13 @@ test('staff report archive groups students and months without merging unconfirme
   };
   const window = {
     addEventListener(name, callback) { if (name === 'afterprint') afterPrint = callback; },
-    print() { assert.equal(classes.has('printing-monthly-report'), true); printed++; }
+    removeEventListener(name, callback) { if (name === 'afterprint' && afterPrint === callback) afterPrint = undefined; },
+    print() {
+      assert.equal(classes.has('printing-monthly-report'), true);
+      titleAtPrint = document.title;
+      if (printError) throw new Error('Print failed');
+      printed++;
+    }
   };
   document.getElementById('monthly-print-logo').decode = async () => {};
   const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
@@ -1899,6 +1908,8 @@ test('staff report archive groups students and months without merging unconfirme
   assert.equal(nodes.get('archive-print').disabled, false);
   await nodes.get('archive-print').click();
   assert.equal(printed, 1);
+  assert.equal(titleAtPrint, 'March 2026 - Monthly reports');
+  assert.equal(document.title, titleAtPrint);
   assert.equal(nodes.get('monthly-print-title').textContent, 'March 2026 - Monthly reports');
   const text = node => [node.textContent, ...(node.children || []).map(text)].filter(Boolean).join(' ');
   const printText = text(nodes.get('monthly-print-content'));
@@ -1910,11 +1921,30 @@ test('staff report archive groups students and months without merging unconfirme
   assert.match(printText, /<Draft>/);
   assert.doesNotMatch(printText, /Earlier draft|Older|No period/);
   afterPrint();
+  assert.equal(document.title, 'Monthly Reports | International Student App');
+  assert.equal(afterPrint, undefined);
   assert.equal(classes.has('printing-monthly-report'), false);
   assert.equal(nodes.get('monthly-print-content').children.length, 0);
+  monthFilter.value = 'January';
+  yearFilter.value = '2025';
+  monthFilter.change();
+  await nodes.get('archive-print').click();
+  assert.equal(titleAtPrint, 'January 2025 - Monthly reports');
+  afterPrint();
+  assert.equal(document.title, 'Monthly Reports | International Student App');
+  monthFilter.value = 'March';
+  yearFilter.value = '2026';
+  monthFilter.change();
+  printError = true;
+  await nodes.get('archive-print').click();
+  assert.equal(document.title, 'Monthly Reports | International Student App');
+  assert.equal(afterPrint, undefined);
+  assert.match(nodes.get('archive-print-status').textContent, /could not be prepared/);
+  printError = false;
   nodes.get('monthly-print-logo').decode = async () => { throw new Error('Logo unavailable'); };
   await nodes.get('archive-print').click();
-  assert.equal(printed, 1);
+  assert.equal(printed, 2);
+  assert.equal(document.title, 'Monthly Reports | International Student App');
   assert.match(nodes.get('archive-print-status').textContent, /could not be prepared/);
   let finishLogo;
   nodes.get('monthly-print-logo').decode = () => new Promise(resolve => { finishLogo = resolve; });
@@ -1923,7 +1953,7 @@ test('staff report archive groups students and months without merging unconfirme
   yearFilter.change();
   finishLogo();
   await pendingPrint;
-  assert.equal(printed, 1);
+  assert.equal(printed, 2);
   assert.match(nodes.get('archive-print-status').textContent, /period changed/);
   yearFilter.value = '2025';
   yearFilter.change();
