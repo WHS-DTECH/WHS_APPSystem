@@ -121,7 +121,10 @@
 .archive-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
 .archive-filters label { display: grid; gap: .3rem; color: #003527; font-weight: 600; }
 .archive-filters select { min-width: 9rem; max-width: 100%; }
-#archive-filter-status:empty { display: none; }
+.archive-print-help { color: #50665a; font-size: .9rem; }
+#archive-filter-status:empty, #archive-print-status:empty { display: none; }
+#archive-print-status:not(:empty) { color: #763300; }
+#monthly-report-print { display: none; }
 .archive-month { margin: .75rem; overflow: hidden; border: 1px solid #d5e2da; border-radius: .6rem; }
 #reports-list .archive-month article { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 #reports-list .archive-month article + article { border-top: 1px solid #d5e2da; }
@@ -142,6 +145,26 @@
 .tracker-submitted .tracker-badge { background: #dff3e7; color: #005b40; }
 .tracker-not-submitted .tracker-badge { background: #f3e7d0; color: #704300; }
 @media (max-width: 900px) { .international-reports-layout { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  @page { margin: 15mm; }
+  body.printing-monthly-report { margin: 0 !important; background: #fff !important; color: #172a21; font: 10pt/1.45 Arial, sans-serif; }
+  body.printing-monthly-report > :not(#monthly-report-print) { display: none !important; }
+  body.printing-monthly-report #monthly-report-print { display: block !important; }
+  .monthly-print-header { display: flex; align-items: center; gap: 16pt; padding-bottom: 12pt; border-bottom: 2pt solid #005b40; }
+  .monthly-print-header img { width: 57pt; height: 57pt; object-fit: contain; }
+  .monthly-print-header p { margin: 0; color: #476354; font-size: 8pt; font-weight: 700; letter-spacing: .04em; }
+  .monthly-print-header h1 { margin: 4pt 0; color: #003527; font-size: 20pt; line-height: 1.15; }
+  .monthly-print-intro { margin: 12pt 0; color: #405b4f; }
+  .monthly-print-heading { margin: 16pt 0 7pt; color: #003527; font-size: 14pt; break-after: avoid; }
+  .monthly-print-table { width: 100%; border-collapse: collapse; margin-bottom: 12pt; }
+  .monthly-print-table th, .monthly-print-table td { border-bottom: 1px solid #d5e2da; padding: 6pt; text-align: left; vertical-align: top; }
+  .monthly-print-table th { color: #003527; font-size: 9pt; }
+  .monthly-print-table tr { break-inside: avoid; }
+  .monthly-print-student { margin-top: 16pt; }
+  .monthly-print-student h3 { margin: 0 0 6pt; padding-bottom: 5pt; border-bottom: 1px solid #bfcfc5; color: #003527; font-size: 12pt; break-after: avoid; overflow-wrap: anywhere; }
+  .monthly-print-record h4 { margin: 10pt 0 4pt; color: #405b4f; font-size: 9pt; break-after: avoid; }
+  .monthly-print-record pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+}
 .international-profile { max-width: 76rem; }
 .profile-heading { margin-bottom: 2rem; }
 .profile-heading h1 { margin: .35rem 0; }

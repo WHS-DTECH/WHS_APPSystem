@@ -83,6 +83,11 @@ verified school email uniquely matches the school email on an International
 student profile. Unmatched or ambiguous addresses remain listed by email.
 The archive's month and year filters narrow the student groups without changing
 or deleting reports; clear the filters to see all periods, including undated records.
+Select one month and year to print or save a confidential PDF containing an
+entry overview and report answers, including clearly marked drafts and unmatched
+responses. It is not a complete historical roll; students without entries are
+not listed, and earlier saved draft versions are not printed. Printing is
+disabled when Google Form reports cannot be loaded.
 
 The configured administrator test-student account may view Google responses
 submitted with its own matching school email. Earlier test reports and drafts

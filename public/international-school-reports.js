@@ -252,7 +252,11 @@
   const filterMonth = document.getElementById('archive-month');
   const filterYear = document.getElementById('archive-year');
   const filterStatus = document.getElementById('archive-filter-status');
+  const printButton = document.getElementById('archive-print');
+  const printStatus = document.getElementById('archive-print-status');
   let archiveStudents = [];
+  let printable = false;
+  let archiveRevision = 0;
 
   function applyArchiveFilters() {
     const month = (filterMonth.value || '').toLowerCase();
@@ -272,6 +276,7 @@
     }
     filterStatus.textContent = !month && !year ? '' :
       count ? `${count} report(s) shown.` : 'No reports match the selected filters.';
+    printButton.disabled = !printable || !month || !year || count === 0;
   }
   filterMonth.addEventListener('change', applyArchiveFilters);
   filterYear.addEventListener('change', applyArchiveFilters);
@@ -281,11 +286,97 @@
     applyArchiveFilters();
   });
 
+  printButton.addEventListener('click', async () => {
+    const selectedMonth = filterMonth.value || '';
+    const month = selectedMonth.toLowerCase();
+    const year = filterYear.value || '';
+    const revision = archiveRevision;
+    const selected = archiveStudents.map(student => ({
+      ...student, periods: student.periods.filter(entry => entry.month.toLowerCase() === month && entry.year === year)
+    })).filter(student => student.periods.length);
+    if (!printable || !month || !year || !selected.length) {
+      printStatus.textContent = 'Select a month and year with reports before printing.';
+      return;
+    }
+    const output = document.getElementById('monthly-print-content');
+    const title = document.getElementById('monthly-print-title');
+    const make = (tag, text, className) => {
+      const element = document.createElement(tag);
+      if (text) element.textContent = text;
+      if (className) element.className = className;
+      return element;
+    };
+    const cleanup = () => {
+      document.body.classList.remove('printing-monthly-report');
+      output.replaceChildren();
+      title.textContent = '';
+    };
+    printButton.disabled = true;
+    printStatus.textContent = '';
+    try {
+      await document.getElementById('monthly-print-logo').decode();
+      if (!printable || archiveRevision !== revision || filterMonth.value !== selectedMonth || filterYear.value !== year) {
+        printStatus.textContent = 'The reports or selected period changed. Please try again.';
+        return;
+      }
+      title.textContent = `${live ? '' : 'Test '}${selectedMonth} ${year} - Monthly reports`;
+      output.replaceChildren();
+      output.append(make('p', 'Only students and unmatched responses with entries are listed; this is not a complete student roll. Earlier saved draft versions are not included.', 'monthly-print-intro'));
+      output.append(make('h2', 'Submission overview', 'monthly-print-heading'));
+      const table = make('table', '', 'monthly-print-table');
+      const head = make('thead');
+      const headerRow = make('tr');
+      for (const label of ['Student / response', 'Submitted', 'Drafts']) {
+        const heading = make('th', label);
+        heading.scope = 'col';
+        headerRow.append(heading);
+      }
+      head.append(headerRow);
+      const rows = make('tbody');
+      for (const student of selected) {
+        const records = student.periods.flatMap(entry => entry.records);
+        const row = make('tr');
+        row.append(make('td', student.printName), make('td', String(records.filter(record => record.submitted).length)),
+          make('td', String(records.filter(record => !record.submitted).length)));
+        rows.append(row);
+      }
+      table.append(head, rows);
+      output.append(table, make('h2', 'Report details', 'monthly-print-heading'));
+      for (const student of selected) {
+        const section = make('section', '', 'monthly-print-student');
+        section.append(make('h3', student.printName));
+        for (const entry of student.periods) {
+          for (const record of entry.records) {
+            const article = make('article', '', 'monthly-print-record');
+            article.append(make('h4', `${record.source} | ${record.submitted ? 'Submitted' : 'Draft'}`));
+            const text = make('pre');
+            window.renderInternationalContentText(text, record.text, { bold: true });
+            article.append(text);
+            section.append(article);
+          }
+        }
+        output.append(section);
+      }
+      window.addEventListener('afterprint', cleanup, { once: true });
+      document.body.classList.add('printing-monthly-report');
+      window.print();
+    } catch (error) {
+      cleanup();
+      printStatus.textContent = 'The summary could not be prepared for printing. Please try again.';
+    } finally {
+      applyArchiveFilters();
+    }
+  });
+
   status.textContent = `Load ${scope}reports when ready.`;
   load.addEventListener('click', async () => {
     load.disabled = true;
     list.replaceChildren();
     archiveStudents = [];
+    printable = false;
+    archiveRevision++;
+    printButton.disabled = true;
+    printStatus.textContent = '';
     filterStatus.textContent = '';
     status.textContent = `Loading ${scope}reports...`;
     try {
@@ -308,6 +399,9 @@
         if (!students.has(key)) students.set(key, {
           name: studentId || (report.source === 'google' && name) ? name || '(not recorded)'
             : `${name || 'Unknown student'} (identity not confirmed)`,
+          printName: report.source === 'google' && !studentId && name
+            ? `${name} (unmatched Google response)` : studentId ? name || '(not recorded)'
+              : `${name || 'Unknown student'} (identity not confirmed)`,
           periods: new Map()
         });
         const student = students.get(key);
@@ -319,7 +413,7 @@
           label: [monthIndex < 0 ? month : months[monthIndex], year].filter(Boolean).join(' ') || 'Period not recorded',
           month, year,
           order: monthIndex >= 0 && /^\d{4}$/.test(year) ? Number(year) * 12 + monthIndex : null,
-          articles: []
+          articles: [], records: []
         });
         const article = document.createElement('article');
         const title = document.createElement('h2');
@@ -347,12 +441,18 @@
           }
         }
         student.periods.get(periodKey).articles.push(article);
+        student.periods.get(periodKey).records.push({
+          submitted: report.submitted,
+          source: report.source === 'google' ? (studentId ? 'Google Form response' : 'Unmatched Google response')
+            : report.source === 'test' ? 'Test report' : studentId ? 'Previous report system' : 'Unassigned report',
+          text: typeof report.report === 'string' ? report.report : 'Report content is unavailable.'
+        });
       }
       const fragment = document.createDocumentFragment();
       const years = new Set();
       for (const student of [...students.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))) {
         const studentGroup = document.createElement('details');
-        const archiveStudent = { element: studentGroup, periods: [] };
+        const archiveStudent = { element: studentGroup, printName: student.printName, periods: [] };
         studentGroup.className = 'archive-student';
         const studentSummary = document.createElement('summary');
         const studentName = document.createElement('span');
@@ -376,7 +476,9 @@
           monthSummary.append(label, count);
           monthGroup.append(monthSummary, ...entry.articles);
           studentGroup.append(monthGroup);
-          archiveStudent.periods.push({ element: monthGroup, month: entry.month, year: entry.year, count: entry.articles.length });
+          archiveStudent.periods.push({
+            element: monthGroup, month: entry.month, year: entry.year, count: entry.articles.length, records: entry.records
+          });
           if (/^\d{4}$/.test(entry.year)) years.add(entry.year);
         }
         archiveStudents.push(archiveStudent);
@@ -395,6 +497,8 @@
         filterYear.append(option);
       }
       filterYear.value = years.has(selectedYear) ? selectedYear : '';
+      printable = !data.googleError;
+      if (!printable) printStatus.textContent = 'Printing is unavailable while Google Form reports cannot be loaded.';
       applyArchiveFilters();
       status.textContent = data.reports.length ? `Loaded ${data.reports.length} ${scope}report(s).` : `No ${scope}reports are available.`;
       if (data.googleError) status.textContent += ` ${data.googleError}`;

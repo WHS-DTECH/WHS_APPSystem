@@ -1800,6 +1800,10 @@ test('reporting tracker renders statuses as text and clears them when the period
 
 test('staff report archive groups students and months without merging unconfirmed identities', async () => {
   const nodes = new Map();
+  const classes = new Set();
+  let afterPrint;
+  let printed = 0;
+  let googleError = null;
   const element = () => ({
     children: [], textContent: '', disabled: false, value: '', hidden: false,
     addEventListener(name, listener) { this[name] = listener; },
@@ -1807,6 +1811,7 @@ test('staff report archive groups students and months without merging unconfirme
     append(...children) { this.children.push(...children.flatMap((child) => child.fragment ? child.children : [child])); }
   });
   const document = {
+    body: { classList: { add: value => classes.add(value), remove: value => classes.delete(value) } },
     getElementById(id) {
       if (id === 'load-period') return null;
       if (!nodes.has(id)) nodes.set(id, element());
@@ -1816,9 +1821,15 @@ test('staff report archive groups students and months without merging unconfirme
     createElement: tag => ({ ...element(), tagName: tag, open: false }),
     createDocumentFragment: () => ({ ...element(), fragment: true })
   };
+  const window = {
+    addEventListener(name, callback) { if (name === 'afterprint') afterPrint = callback; },
+    print() { assert.equal(classes.has('printing-monthly-report'), true); printed++; }
+  };
+  document.getElementById('monthly-print-logo').decode = async () => {};
   const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
   vm.runInNewContext(script, {
-    document, window: {}, fetch: async () => ({ ok: true, json: async () => ({
+    document, window, fetch: async () => ({ ok: true, json: async () => ({
+      googleError,
       reports: [
         { studentId: 'student-a', studentName: '<Student>', month: 'March', year: '2026',
           report: '<Draft>', submitted: false, versions: [{ revision: 1, report: '<Earlier draft>', savedAt: '2026-01-01' }] },
@@ -1877,6 +1888,35 @@ test('staff report archive groups students and months without merging unconfirme
   assert.equal(google.hidden, false);
   assert.equal(groups.filter(group => !group.hidden).length, 3);
   assert.equal(nodes.get('archive-filter-status').textContent, '6 report(s) shown.');
+  assert.equal(nodes.get('archive-print').disabled, false);
+  await nodes.get('archive-print').click();
+  assert.equal(printed, 1);
+  assert.equal(nodes.get('monthly-print-title').textContent, 'March 2026 - Monthly reports');
+  const text = node => [node.textContent, ...(node.children || []).map(text)].filter(Boolean).join(' ');
+  const printText = text(nodes.get('monthly-print-content'));
+  assert.match(printText, /not a complete student roll/);
+  assert.match(printText, /Submission overview/);
+  assert.match(printText, /Unmatched Google response \| Submitted/);
+  assert.match(printText, /STUDENT@example.test \(unmatched Google response\)/);
+  assert.match(printText, /Previous report system \| Draft/);
+  assert.match(printText, /<Draft>/);
+  assert.doesNotMatch(printText, /Earlier draft|Older|No period/);
+  afterPrint();
+  assert.equal(classes.has('printing-monthly-report'), false);
+  assert.equal(nodes.get('monthly-print-content').children.length, 0);
+  nodes.get('monthly-print-logo').decode = async () => { throw new Error('Logo unavailable'); };
+  await nodes.get('archive-print').click();
+  assert.equal(printed, 1);
+  assert.match(nodes.get('archive-print-status').textContent, /could not be prepared/);
+  let finishLogo;
+  nodes.get('monthly-print-logo').decode = () => new Promise(resolve => { finishLogo = resolve; });
+  const pendingPrint = nodes.get('archive-print').click();
+  yearFilter.value = '2025';
+  yearFilter.change();
+  finishLogo();
+  await pendingPrint;
+  assert.equal(printed, 1);
+  assert.match(nodes.get('archive-print-status').textContent, /period changed/);
   yearFilter.value = '2025';
   yearFilter.change();
   assert.equal(groups.filter(group => !group.hidden).length, 0);
@@ -1890,6 +1930,14 @@ test('staff report archive groups students and months without merging unconfirme
   assert.equal(groups.filter(group => !group.hidden).length, 5);
   assert.equal(student.children[3].hidden, false);
   assert.equal(nodes.get('archive-filter-status').textContent, '');
+  assert.equal(nodes.get('archive-print').disabled, true);
+  monthFilter.value = 'March';
+  yearFilter.value = '2026';
+  googleError = 'Google reports unavailable.';
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('archive-print').disabled, true);
+  assert.match(nodes.get('archive-print-status').textContent, /unavailable/);
+  assert.match(nodes.get('reports-status').textContent, /Google reports unavailable/);
 });
 
 test('student drafts restore saved answers and display separate historical versions', async () => {

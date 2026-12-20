@@ -115,7 +115,10 @@
           <select id="archive-year"><option value="">All years</option></select>
         </label>
         <button id="archive-clear-filters" class="report-forms-action" type="button">Clear filters</button>
+        <button id="archive-print" class="international-control" type="button" disabled>Print / Save as PDF</button>
       </div>
+      <p class="archive-print-help">Select a month and year to print a summary.</p>
+      <p id="archive-print-status" role="status" aria-live="polite"></p>
       <p id="archive-filter-status" role="status" aria-live="polite"></p>
       <p>Choose a student, then a month to view reports and drafts. Unmatched Google responses are listed by email.</p>
       <div id="reports-list"></div>
@@ -131,6 +134,17 @@
     </div>
   </main>
   <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
+  <section id="monthly-report-print" aria-label="Printable monthly report summary">
+    <header class="monthly-print-header">
+      <img id="monthly-print-logo" src="/images/whs%20logo%20circular%20reo%20.png" alt="Westland High School logo" width="76" height="76">
+      <div>
+        <p>WESTLAND HIGH SCHOOL | INTERNATIONAL STUDENTS</p>
+        <h1 id="monthly-print-title"></h1>
+        <p>Confidential - authorised staff</p>
+      </div>
+    </header>
+    <div id="monthly-print-content"></div>
+  </section>
   <script src="/international-content-text.js" defer></script>
   <script src="/international-school/reports-view.js" defer></script>
 </body>
