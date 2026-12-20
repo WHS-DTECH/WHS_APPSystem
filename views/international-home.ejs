@@ -67,7 +67,7 @@
     <section id="parent-account" class="international-parent-dashboard bg-background text-on-surface font-body-md" <%= parentPreview ? '' : 'hidden' %>>
       <header class="w-full flex flex-wrap justify-between items-center gap-2 px-4 md:px-margin-desktop py-4 bg-surface border-b border-outline-variant">
         <div>
-          <span class="text-lg md:text-headline-md font-bold text-primary">International Students App · Parent View</span>
+          <button type="button" id="parent-dashboard-home" class="international-dashboard-home text-lg md:text-headline-md font-bold text-primary" aria-label="Return to Parent dashboard">International Students App · Parent View</button>
           <p id="parent-email-display"></p>
         </div>
         <button class="international-switch-account" id="parent-signout" type="button" <%= parentPreview ? 'hidden' : '' %>><%= parentPreview ? 'Choose another parent' : 'Sign out of parent account' %></button>
@@ -158,6 +158,7 @@
     <% if (!parentPreview || (typeof parentProfilesEnabled !== 'undefined' && parentProfilesEnabled)) { %><link rel="stylesheet" href="/international-parent/signin.css"><% } %>
     <script src="/international-language.js" defer></script>
     <script src="/international-settings.js" defer></script>
+    <script src="/international-parent-dashboard.js" defer></script>
     <script src="/international-content-text.js" defer></script>
     <script src="/international-parent-report-render.js" defer></script>
     <% if (typeof parentProfilesEnabled !== 'undefined' && parentProfilesEnabled) { %><script src="/international-parent-students.js" defer></script><% } %>

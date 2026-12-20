@@ -1,4 +1,7 @@
 .action-tile { display: flex; flex-direction: column; align-items: center; padding: 2rem; text-align: center; background: white; border: 1px solid #bfc9c3; border-radius: .75rem; transition: transform .2s, box-shadow .2s; }
+.international-dashboard-home { cursor: pointer; text-align: left; }
+.international-dashboard-home:hover { text-decoration: underline; }
+.international-dashboard-home:focus-visible { outline: 3px solid #007557; outline-offset: 3px; }
 .action-tile:hover { transform: translateY(-4px); box-shadow: 0 10px 25px -5px rgba(0,0,0,.1); }
 .action-tile.unavailable { opacity: .7; }
 .action-tile.unavailable:hover { transform: none; box-shadow: none; }

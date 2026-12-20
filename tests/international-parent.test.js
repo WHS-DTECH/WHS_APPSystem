@@ -39,6 +39,40 @@ const consumeMap = async (response) => {
   await response.arrayBuffer();
 };
 
+test('International app titles provide dashboard navigation for school users and parents', async () => {
+  const locals = {
+    profile: true, studentsUrl: '/international-school/students-view', waitingInvitesEnabled: false,
+    parentInvitesEnabled: false, contentKind: 'information', live: true, contentEnabled: false,
+    contentWriteEnabled: false, translationReviewEnabled: false, periodManagementEnabled: false,
+    contentReviewEnabled: false, studentDirectoryEnabled: false, accountReviewEnabled: false, identityReviewEnabled: false,
+    stagedProfilesEnabled: false, autoLoad: false, parentLinkAvailable: false, preview: null,
+    staff: false, staffContentAvailable: false, reportsAvailable: false, contentAvailable: false,
+    accountReviewAvailable: false
+  };
+  const files = ['international-dashboard', 'international-map', 'international-waiting-profile',
+    'international-student-reports', 'international-student-content', 'international-settings',
+    'international-school-students', 'international-school-reports', 'international-school-content',
+    'international-profiles'];
+  const findHome = node => node.attribs?.class?.split(/\s+/).includes('international-dashboard-home') ? node
+    : (node.children || []).map(findHome).find(Boolean);
+  for (const file of files) {
+    const html = await require('ejs').renderFile(path.join(__dirname, '..', 'views', `${file}.ejs`), locals);
+    const home = findHome(require('htmlparser2').parseDocument(html));
+    assert.ok(home, `${file} has a dashboard link`);
+    assert.equal(home.name, 'a', file);
+    assert.equal(home.attribs.href, '/international/dashboard', file);
+  }
+  for (const parentPreview of [false, true]) {
+    const html = await require('ejs').renderFile(path.join(__dirname, '..', 'views', 'international-home.ejs'), {
+      schoolUser: null, parentAvailable: true, parentPreview, contentEnabled: true, parentProfilesEnabled: true
+    });
+    const home = findHome(require('htmlparser2').parseDocument(html));
+    assert.equal(home.name, 'button');
+    assert.equal(home.attribs.id, 'parent-dashboard-home');
+    assert.match(html, /src="\/international-parent-dashboard\.js" defer/);
+  }
+});
+
 test('account reviews exclude confirmed current KAMAR students but retain unresolved accounts', async () => {
   const accounts = [{ uid: 'one', decision: 'pending' }, { uid: 'also-one', decision: 'current-student' },
     { uid: 'two', decision: 'pending' }, { uid: 'three', decision: 'pending' },
@@ -333,6 +367,7 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
   const element = () => ({
     children: [], events: {}, textContent: '', value: '', hidden: false, disabled: false,
     addEventListener(name, callback) { this.events[name] = callback; },
+    click() { return this.events.click?.(); },
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
     setAttribute() {},
@@ -342,9 +377,10 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
     'parent-account', 'parent-dashboard-tiles', 'parent-dashboard-status', 'parent-report-view',
     'parent-reports', 'parent-report-list', 'parent-settings', 'parent-email-display', 'parent-signout',
     'parent-verification', 'parent-send-verification', 'parent-check-verification', 'parent-load-reports',
-    'parent-open-settings', 'parent-close-settings', 'parent-reports-back', 'audience-content',
+    'parent-open-settings', 'parent-close-settings', 'parent-reports-back', 'parent-dashboard-home', 'audience-content',
     'audience-content-kind', 'audience-content-heading', 'audience-content-form', 'parent-content-back'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
+  for (const id of ['parent-settings', 'parent-report-view', 'audience-content']) nodes[id].hidden = true;
   nodes['parent-preview-form'].button = element();
   nodes['audience-content-kind'].dispatchEvent = () => {};
   nodes['audience-content-form'].requestSubmit = () => { nodes['audience-content-form'].submitted = true; };
@@ -379,6 +415,7 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
         : { reports: [{ studentName: '<Student>', month: 'March', year: 2026, report: '<script>text</script>' }] } };
     }
   });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-dashboard.js'), 'utf8'), { document });
   assert.equal(viewerOptions.baseUrl, '/international-parent-view/shared');
   await new Promise(resolve => setImmediate(resolve));
   nodes['parent-preview-student'].value = 'student-1';
@@ -390,7 +427,9 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
   contentButtons[0].events.click();
   assert.equal(nodes['audience-content-kind'].value, 'information');
   assert.equal(nodes['audience-content-form'].submitted, true);
-  nodes['parent-content-back'].events.click();
+  nodes['parent-dashboard-home'].click();
+  assert.equal(nodes['audience-content'].hidden, true);
+  assert.equal(nodes['parent-dashboard-tiles'].hidden, false);
   await nodes['parent-preview-form'].events.submit({ preventDefault() {} });
   assert.equal(nodes['parent-preview-select'].hidden, true);
   assert.equal(nodes['parent-account'].hidden, false);
@@ -402,6 +441,11 @@ test('Parent View opens the selected parent dashboard and renders submitted repo
   const article = nodes['parent-report-list'].children[0];
   assert.equal(article.children[0].textContent, '<Student> - March - 2026');
   assert.equal(article.children[1].textContent, '<script>text</script>');
+  nodes['parent-dashboard-home'].click();
+  assert.equal(nodes['parent-report-view'].hidden, true);
+  assert.equal(nodes['parent-report-list'].children.length, 0);
+  assert.equal(nodes['parent-dashboard-tiles'].hidden, false);
+  assert.equal(nodes['parent-preview-select'].hidden, true);
   verified = false;
   await nodes['parent-preview-form'].events.submit({ preventDefault() {} });
   assert.equal(nodes['parent-load-reports'].disabled, true);
@@ -568,6 +612,9 @@ test('parent dashboard requires email verification for reports and returns to si
   let googleUser = { email: 'pupil@westlandhigh.school.nz', emailVerified: true };
   let googleSignedOut = 0;
   document.getElementById('parent-dashboard-tiles').dataset.contentEnabled = 'false';
+  for (const id of ['parent-settings', 'parent-report-view', 'parent-student-view', 'audience-content']) {
+    document.getElementById(id).hidden = true;
+  }
   const context = {
     document, window: { createInternationalContentViewer: () => ({ reset() {} }) },
     Event: class {}, initializeApp: () => ({}), getAuth: () => ({}),
@@ -580,6 +627,7 @@ test('parent dashboard requires email verification for reports and returns to si
     signOut: async () => { googleSignedOut++; }
   };
   await vm.runInNewContext(`(async () => { ${script} })()`, context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-parent-dashboard.js'), 'utf8'), { document });
   nodes.get('parent-email').value = 'parent@example.org';
   nodes.get('parent-password').value = 'fixture';
   await nodes.get('parent-login').click();
@@ -604,17 +652,23 @@ test('parent dashboard requires email verification for reports and returns to si
   assert.equal(nodes.get('parent-dashboard-tiles').hidden, true);
   assert.equal(nodes.get('audience-content').hidden, false);
   assert.equal(nodes.get('audience-content-form').submitted, true);
-  nodes.get('parent-content-back').click();
+  nodes.get('parent-dashboard-home').click();
   assert.equal(nodes.get('audience-content').hidden, true);
   assert.equal(nodes.get('parent-dashboard-tiles').hidden, false);
   nodes.get('parent-open-settings').click();
   assert.equal(nodes.get('parent-settings').hidden, false);
   assert.equal(nodes.get('parent-dashboard-tiles').hidden, true);
   document.getElementById('languageSwitcher').value = 'fr';
-  nodes.get('parent-close-settings').click();
+  nodes.get('parent-dashboard-home').click();
   assert.equal(nodes.get('parent-settings').hidden, true);
   assert.equal(nodes.get('parent-dashboard-tiles').hidden, false);
   assert.equal(nodes.get('audience-content-language').value, 'fr');
+  assert.equal(nodes.get('parent-account').hidden, false);
+  nodes.get('parent-student-view').hidden = false;
+  nodes.get('parent-dashboard-tiles').hidden = true;
+  nodes.get('parent-dashboard-home').click();
+  assert.equal(nodes.get('parent-student-view').hidden, true);
+  assert.equal(nodes.get('parent-dashboard-tiles').hidden, false);
   nodes.get('parent-open-settings').click();
   await nodes.get('parent-signout').click();
   assert.equal(nodes.get('parent-account').hidden, true);
