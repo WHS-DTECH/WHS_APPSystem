@@ -193,6 +193,28 @@ test('current-month tracker uses submitted legacy reports even when the previous
   assert.equal(withTest.students[2].test, true);
 });
 
+test('tracker includes arrival and leaving months and preserves behaviour for incomplete dates', async () => {
+  const client = {
+    async query(sql) {
+      if (['BEGIN', 'COMMIT'].includes(sql)) return {};
+      return { rows: [
+        { id: 'arrival', arrival_date: '2026-04-30', leaving_date: '2026-08-01', submitted_count: 0 },
+        { id: 'leaving', arrival_date: '2026-01-31', leaving_date: '2026-04-01', submitted_count: 1 },
+        { id: 'future', arrival_date: '2026-05-01', leaving_date: '2026-10-01', submitted_count: 0 },
+        { id: 'left', arrival_date: '2025-12-01', leaving_date: '2026-03-31', submitted_count: 1 },
+        { id: 'missing', arrival_date: null, leaving_date: '2026-03-01', submitted_count: 0 },
+        { id: 'test', kamar_status: 'Test', arrival_date: null, leaving_date: null, submitted_count: 0 }
+      ] };
+    },
+    release() {}
+  };
+  const service = createInternationalReportingService({ connect: async () => client });
+  const tracker = await service.reportingTracker({ month: 'April', year: '2026' }, 'test-core');
+  assert.deepEqual(tracker.students.map(student => student.uid), ['arrival', 'leaving', 'missing', 'test']);
+  assert.deepEqual(tracker.students.map(student => student.status), ['not-submitted', 'submitted', 'not-submitted', 'not-submitted']);
+  assert.equal(tracker.students[3].test, true);
+});
+
 test('form IDs are accepted only from Google edit links or plain IDs', () => {
   assert.equal(parseFormId(`https://docs.google.com/forms/d/${id}/edit`), id);
   assert.equal(parseFormId(id), id);

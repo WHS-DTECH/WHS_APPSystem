@@ -17,12 +17,13 @@ test('Student profiles prioritize timetable and reports while keeping management
   const findId = id => DomUtils.findOne(node => node.attribs?.id === id, document.children, true);
   const details = findId('profile-details');
   const sections = details.children.filter(node => node.type === 'tag');
-  assert.deepEqual(sections.map(node => node.name), ['section', 'section', 'details']);
-  assert.equal(sections[0].attribs['aria-labelledby'], 'timetable-heading');
-  assert.equal(sections[1].attribs['aria-labelledby'], 'reports-heading');
-  assert.equal(Object.hasOwn(sections[2].attribs, 'open'), false);
+  assert.deepEqual(sections.map(node => node.name), ['section', 'section', 'section', 'details']);
+  assert.equal(sections[0].attribs['aria-labelledby'], 'attendance-heading');
+  assert.equal(sections[1].attribs['aria-labelledby'], 'timetable-heading');
+  assert.equal(sections[2].attribs['aria-labelledby'], 'reports-heading');
+  assert.equal(Object.hasOwn(sections[3].attribs, 'open'), false);
   for (const id of ['link-school-account', 'link-legacy-records', 'personal-email-form', 'refresh-kamar']) {
-    assert.ok(DomUtils.findOne(node => node.attribs?.id === id, sections[2].children, true), `${id} remains available`);
+    assert.ok(DomUtils.findOne(node => node.attribs?.id === id, sections[3].children, true), `${id} remains available`);
   }
 });
 
@@ -179,19 +180,27 @@ test('Historical selections link once and preserve remaining choices after a fai
     'school-account-link', 'profile-legacy', 'legacy-link-section',
     'legacy-suggestions-section', 'legacy-suggestions', 'legacy-suggestions-notice', 'profile-timetable', 'profile-reports',
     'personal-email-form', 'link-school-account', 'school-account-verified', 'legacy-search-form',
-    'legacy-results', 'legacy-search', 'link-legacy-records', 'refresh-kamar', 'profile-kamar-refresh'];
+    'legacy-results', 'legacy-search', 'link-legacy-records', 'refresh-kamar', 'profile-kamar-refresh',
+    'attendance-dates-form', 'attendance-dates-status', 'arrival-date', 'leaving-date'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
   nodes['international-profiles'].dataset = { profile: 'true' };
+  const datesButton = element();
+  nodes['attendance-dates-form'].querySelector = () => datesButton;
   const linked = new Set();
   let failSecond = true;
   let autoSucceeds = false;
   const writes = [];
+  const dateWrites = [];
   const student = {
     id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', first_name: 'Synthetic', last_name: 'Student',
     kamar_status: 'Test', kamar_refreshed_at: '2026-01-01', core_user_id: null, legacy_uids: [],
-    timetable: { mon_p1_1: 'Example class' }
+    arrival_date: '2026-02-01', leaving_date: null, timetable: { mon_p1_1: 'Example class' }
   };
   const fetch = async (url, options) => {
+    if (url.endsWith('/attendance-dates')) {
+      dateWrites.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ saved: true }) };
+    }
     if (url.endsWith('/school-account/auto')) return autoSucceeds
       ? { ok: true, json: async () => ({ linked: true }) }
       : { ok: false, json: async () => ({ error: 'Account unavailable.' }) };
@@ -229,6 +238,16 @@ test('Historical selections link once and preserve remaining choices after a fai
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(nodes['profile-name'].textContent, 'Synthetic Student (test student)');
+  assert.equal(nodes['arrival-date'].value, '2026-02-01');
+  assert.equal(nodes['leaving-date'].value, '');
+  nodes['leaving-date'].value = '2026-12-15';
+  await nodes['attendance-dates-form'].events.submit({
+    preventDefault() {}, currentTarget: nodes['attendance-dates-form']
+  });
+  assert.deepEqual(dateWrites[0], { arrivalDate: '2026-02-01', leavingDate: '2026-12-15',
+    previousArrivalDate: '2026-02-01', previousLeavingDate: null });
+  assert.match(nodes['attendance-dates-status'].textContent, /both arrival and leaving months/);
+  assert.equal(datesButton.disabled, false);
   assert.equal(nodes['profile-kamar-refresh'].hidden, true);
   assert.equal(nodes['legacy-suggestions-section'].hidden, false);
   assert.match(nodes['profiles-status'].textContent, /Account unavailable/);
@@ -266,6 +285,58 @@ test('Historical selections link once and preserve remaining choices after a fai
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(nodes['school-account-link'].hidden, true);
   assert.equal(nodes['profiles-status'].textContent, '');
+});
+
+test('Attendance dates are validated, authorised and saved with conflict protection', async () => {
+  const studentId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  let roles = { roles: [], module_roles: ['teacher'] };
+  let found = true;
+  const writes = [];
+  const client = {
+    async query(sql, params) {
+      writes.push({ sql, params });
+      if (sql.includes('UPDATE international_students')) return { rowCount: found ? 1 : 0 };
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: 'teacher', is_active: true }; next(); });
+  app.use(createInternationalProfilesRouter({
+    env: { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true', INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true',
+      INTERNATIONAL_POSTGRES_CONTENT_ENABLED: 'true', APP_BASE_URL: 'https://school.example' },
+    authorise: async () => roles,
+    pool: { query: async () => ({ rows: [{}] }), connect: async () => client }
+  }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const post = (body, origin = 'https://school.example') => fetch(
+    `http://127.0.0.1:${server.address().port}/profiles/${studentId}/attendance-dates`, {
+      method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify(body)
+    });
+  const dates = { arrivalDate: '2026-04-30', leavingDate: '2027-01-02',
+    previousArrivalDate: null, previousLeavingDate: null };
+  try {
+    assert.equal((await post(dates, 'https://other.example')).status, 403);
+    roles = { roles: [], module_roles: [] };
+    assert.equal((await post(dates)).status, 403);
+    roles = { roles: [], module_roles: ['teacher'] };
+    assert.equal((await post({ ...dates, arrivalDate: '2026-02-30' })).status, 400);
+    assert.equal((await post({ ...dates, leavingDate: '2026-04-01' })).status, 400);
+    assert.equal((await post({ ...dates, previousArrivalDate: undefined })).status, 400);
+    assert.equal((await post(dates)).status, 200);
+    const update = writes.find(item => item.sql.includes('UPDATE international_students'));
+    assert.match(update.sql, /IS NOT DISTINCT FROM/);
+    assert.deepEqual(update.params, [studentId, '2026-04-30', '2027-01-02', null, null]);
+    assert.ok(writes.some(item => item.sql.includes("'attendance-dates'")));
+    found = false;
+    assert.equal((await post(dates)).status, 409);
+    assert.equal(writes.filter(item => item.sql.includes("'attendance-dates'")).length, 1);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
 });
 
 test('Automatic school-account linking uses the unique KAMAR email and prepares an active Core account', async () => {

@@ -26,6 +26,21 @@
       <p id="profile-waiting-record" hidden><a id="profile-waiting-link">View waiting-list parent registrations</a></p>
     </div>
     <div id="profile-details" hidden>
+      <section class="profile-panel" aria-labelledby="attendance-heading">
+        <div class="profile-panel-heading">
+          <div>
+            <p class="profile-eyebrow">Time at WHS</p>
+            <h2 id="attendance-heading">Arrival and leaving dates</h2>
+            <p>Used for the monthly submission tracker. Both dates are needed to adjust reporting months.</p>
+          </div>
+        </div>
+        <form id="attendance-dates-form" class="profile-inline-form">
+          <label>Arrival date <input id="arrival-date" type="date"></label>
+          <label>Leaving date <input id="leaving-date" type="date"></label>
+          <button class="international-control" type="submit">Save dates</button>
+        </form>
+        <p id="attendance-dates-status" role="status" aria-live="polite"></p>
+      </section>
       <section class="profile-panel" aria-labelledby="timetable-heading">
         <div class="profile-panel-heading">
           <div>

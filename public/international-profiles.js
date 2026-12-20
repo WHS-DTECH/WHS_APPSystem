@@ -188,6 +188,8 @@
   let searchInputs = new Map();
   let searchResults = [];
   let busy = false;
+  let savedArrivalDate = null;
+  let savedLeavingDate = null;
 
   async function loadParents() {
     if (!parentForm) return;
@@ -384,6 +386,10 @@
     document.getElementById('legacy-link-section').hidden = false;
     document.getElementById('legacy-suggestions-section').hidden = false;
     email.value = student.personal_email || '';
+    savedArrivalDate = student.arrival_date || null;
+    savedLeavingDate = student.leaving_date || null;
+    document.getElementById('arrival-date').value = savedArrivalDate || '';
+    document.getElementById('leaving-date').value = savedLeavingDate || '';
     renderTimetable(student.timetable);
     const reportList = document.getElementById('profile-reports');
     reportList.replaceChildren();
@@ -432,6 +438,29 @@
     }
     await loadSuggestions();
   }
+  document.getElementById('attendance-dates-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    const dateStatus = document.getElementById('attendance-dates-status');
+    const arrivalDate = document.getElementById('arrival-date').value || null;
+    const leavingDate = document.getElementById('leaving-date').value || null;
+    button.disabled = true;
+    dateStatus.textContent = 'Saving dates...';
+    try {
+      await request(profileUrl + '/attendance-dates', {
+        arrivalDate, leavingDate, previousArrivalDate: savedArrivalDate, previousLeavingDate: savedLeavingDate
+      });
+      savedArrivalDate = arrivalDate;
+      savedLeavingDate = leavingDate;
+      dateStatus.textContent = arrivalDate && leavingDate
+        ? 'Dates saved. The tracker includes both arrival and leaving months.'
+        : 'Dates saved. The tracker will use its current behaviour until both dates are entered.';
+    } catch (error) {
+      dateStatus.textContent = error.message || 'The dates could not be saved.';
+    } finally {
+      button.disabled = false;
+    }
+  });
   document.getElementById('personal-email-form').addEventListener('submit', async event => {
     event.preventDefault();
     try {

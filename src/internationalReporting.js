@@ -2,6 +2,9 @@ const crypto = require('crypto');
 const { withTransaction, assertLegacyReportsWritable } = require('./internationalDatabase');
 const { validReportingPeriod } = require('./internationalParent');
 
+const reportMonths = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'];
+
 function conflict() {
   return Object.assign(new Error('International reporting state changed.'), { code: 'link-review-conflict' });
 }
@@ -66,6 +69,8 @@ function createInternationalReportingService(pool, { blockGoogleForms = false } 
         'SELECT month,year,revision FROM international_reporting_period WHERE singleton=true FOR SHARE')).rows[0]).period;
       if (!period) return { period: null, students: [] };
       const { rows } = await client.query(`SELECT s.id,s.first_name,s.last_name,s.kamar_status,
+          to_char(s.arrival_date,'YYYY-MM-DD') AS arrival_date,
+          to_char(s.leaving_date,'YYYY-MM-DD') AS leaving_date,
           count(r.id) FILTER (WHERE r.submitted=true)::int AS submitted_count
         FROM international_students s LEFT JOIN international_reports r ON r.student_id=s.id
           AND r.month=$1 AND r.year=$2
@@ -73,9 +78,11 @@ function createInternationalReportingService(pool, { blockGoogleForms = false } 
           AND EXISTS (SELECT 1 FROM international_test_students t WHERE t.student_id=s.id AND t.enabled=true))` : ''}
         GROUP BY s.id ORDER BY lower(s.last_name),lower(s.first_name),s.id`,
       testCoreUserId ? [period.month, period.year, testCoreUserId] : [period.month, period.year]);
+      const month = `${period.year}-${String(reportMonths.indexOf(period.month) + 1).padStart(2, '0')}`;
       return {
         period,
-        students: rows.map(row => ({
+        students: rows.filter(row => !row.arrival_date || !row.leaving_date ||
+          (row.arrival_date.slice(0, 7) <= month && month <= row.leaving_date.slice(0, 7))).map(row => ({
           uid: row.id,
           name: [row.first_name, row.last_name].filter(Boolean).join(' '),
           ...(row.kamar_status === 'Test' ? { test: true } : {}),

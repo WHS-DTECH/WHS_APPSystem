@@ -108,7 +108,7 @@
     </div>
     <aside class="report-tracker bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
       <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Submission Tracker</h2>
-      <p><% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>Current KAMAR students and any enabled test student. Google Form responses and submitted previous reports are included.<% } else { %>Shows active students and their reporting status. Conflicting records need review.<% } %></p>
+      <p><% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>Current KAMAR students and any enabled test student, within their recorded arrival and leaving months. Google Form responses and submitted previous reports are included.<% } else { %>Shows active students and their reporting status. Conflicting records need review.<% } %></p>
       <button class="international-control" type="button" id="load-tracker" data-auto-load="true">Refresh tracker</button>
       <p id="tracker-status" role="status" aria-live="polite">JavaScript is required to load the tracker.</p>
       <ul id="tracker-list"></ul>

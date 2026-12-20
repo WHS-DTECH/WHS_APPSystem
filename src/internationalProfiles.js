@@ -13,6 +13,13 @@ const { legacyReportFields } = require('./internationalLegacyReport');
 const uuid = value => typeof value === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
+function validOptionalDate(value) {
+  if (value === null) return true;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function problem(message, status = 409) {
   return Object.assign(new Error(message), { status });
 }
@@ -372,6 +379,8 @@ function createInternationalProfilesRouter({
     const result = await getPool().query(`SELECT s.id,s.kamar_id,s.first_name,s.last_name,s.school_email,s.core_user_id,
       (SELECT p.id FROM international_pending_students p WHERE p.matched_student_id=s.id AND p.removed_at IS NULL) AS pending_id,
       s.personal_email,s.kamar_status,s.timetable,s.kamar_refreshed_at,
+      to_char(s.arrival_date,'YYYY-MM-DD') AS arrival_date,
+      to_char(s.leaving_date,'YYYY-MM-DD') AS leaving_date,
       ARRAY(SELECT l.legacy_uid FROM international_student_legacy_ids l WHERE l.student_id=s.id ORDER BY l.legacy_uid) AS legacy_uids
       FROM international_students s WHERE s.id=$1`, [req.params.id]);
     if (!result.rows.length) throw problem('Student profile not found.', 404);
@@ -405,6 +414,25 @@ function createInternationalProfilesRouter({
       if (!result.rowCount) throw problem('Student profile not found.', 404);
       await client.query(`INSERT INTO international_profile_audit(student_id,actor_id,action)
         VALUES ($1,$2,'personal-email')`, [req.params.id, req.user.id]);
+    });
+    res.json({ saved: true });
+  }));
+  router.post('/profiles/:id/attendance-dates', handle(async (req, res) => {
+    const { arrivalDate, leavingDate, previousArrivalDate, previousLeavingDate } = req.body || {};
+    if (!uuid(req.params.id) || ![arrivalDate, leavingDate, previousArrivalDate, previousLeavingDate].every(validOptionalDate)) {
+      throw problem('Enter valid arrival and leaving dates.', 400);
+    }
+    if (arrivalDate && leavingDate && arrivalDate > leavingDate) {
+      throw problem('The leaving date cannot be before the arrival date.', 400);
+    }
+    await withTransaction(getPool(), async client => {
+      await invalidateStagedCutover(client);
+      const result = await client.query(`UPDATE international_students SET arrival_date=$2,leaving_date=$3,updated_at=now()
+        WHERE id=$1 AND arrival_date IS NOT DISTINCT FROM $4::date AND leaving_date IS NOT DISTINCT FROM $5::date
+        RETURNING id`, [req.params.id, arrivalDate, leavingDate, previousArrivalDate, previousLeavingDate]);
+      if (!result.rowCount) throw problem('The student dates changed or the profile no longer exists. Reload and try again.');
+      await client.query(`INSERT INTO international_profile_audit(student_id,actor_id,action)
+        VALUES ($1,$2,'attendance-dates')`, [req.params.id, req.user.id]);
     });
     res.json({ saved: true });
   }));

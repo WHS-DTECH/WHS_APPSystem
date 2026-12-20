@@ -16,7 +16,7 @@ PostgreSQL cutover, including `INTERNATIONAL_POSTGRES_PROFILES_ENABLED`,
 `INTERNATIONAL_POSTGRES_CONTENT_ENABLED`. It uses the separate International
 database, never Core or KAMAR for its form configuration. Apply migrations with
 `node src/internationalMigrate.js` in the configured service environment,
-including `013_google_forms.sql`, before enabling
+including `013_google_forms.sql` and `014_student_attendance_dates.sql`, before enabling
 `INTERNATIONAL_GOOGLE_FORMS_ENABLED=true`.
 
 The existing International workload identity and Google application default
@@ -65,7 +65,12 @@ Forms** on the International reports page:
 
 When a Google form is connected, the submission tracker shows the current New
 Zealand month for current KAMAR students and any enabled test student. It
-includes submitted Google and previous-system reports, but not drafts. If a
+includes submitted Google and previous-system reports, but not drafts.
+International staff can enter arrival and leaving dates on a student profile.
+When both dates are present, the tracker includes the arrival and leaving
+months and excludes months outside that range. When either date is missing,
+the tracker continues its existing current-student behaviour. The dates do not
+change form access or remove historical reports. If a
 Google response cannot be matched, students without a known submission are
 marked for review rather than assumed not to have submitted. If Google
 responses cannot be read, the tracker reports an error instead of showing

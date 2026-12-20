@@ -178,6 +178,9 @@
 .profile-management-group p { margin: .5rem 0; }
 .profile-inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
 .profile-inline-form input { min-width: 0; max-width: 100%; }
+#attendance-dates-form label { display: grid; gap: .35rem; color: #003527; font-weight: 600; }
+#attendance-dates-form button { align-self: end; }
+#attendance-dates-status:not(:empty) { margin-top: .75rem; color: #405b4f; }
 .international-profile #profiles-status:not(:empty) { position: sticky; bottom: 1rem; z-index: 1; padding: .85rem 1rem; border: 1px solid #a9c5b6; border-radius: .75rem; background: #fff; color: #003527; box-shadow: 0 4px 16px rgba(0,53,39,.14); }
 @media (max-width: 640px) {
   #profile-timetable table, #profile-timetable tbody, #profile-timetable tr { display: block; }
