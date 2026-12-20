@@ -9,6 +9,29 @@ The Docker build upgrades installed Debian Ghostscript packages and refuses an
 unpatched bookworm version or an unverified `gs` executable. Confirm the live
 deployment and check any separately bundled copies before closing the notice.
 
+### Dependency security review
+
+The 20 December 2026 production dependency review updated Multer, Nodemailer,
+PDF.js and Sharp, and applied compatible fixes for cross-spawn, body-parser
+and qs. SheetJS is pinned to the official 0.20.3 tarball because its npm
+package is no longer maintained; the lockfile records its integrity. Builds
+therefore require access to the SheetJS CDN.
+
+The remaining root `npm audit --omit=dev` findings are ten moderate package
+entries associated with the transitive `uuid` buffer-bounds advisory
+([GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq)).
+Application reachability has not been established. npm recommends major
+Firebase Admin and Google APIs upgrades for some dependency paths; review and
+test those integrations before upgrading. The embedded Hub, Teacher Planner
+and Assessment Manager lockfiles had no production npm audit findings at the
+time of review. The separate operational DTECH-HUB was not audited.
+
+Hosted Python dependencies are resolved at build time without a lockfile; the
+paused Guidance app's `cryptography` constraint resolved to an advisories-
+affected version during the review. The installed production versions were
+not verified. Review those advisories and the resolved environment before
+resuming Guidance; do not assume the Node audit covers Python.
+
 Unified Westland High School app shell for one Render Web Service and one Google Login configuration. Core data uses the shared Postgres database; DTECH keeps its existing separate legacy database.
 
 ## Automated checks

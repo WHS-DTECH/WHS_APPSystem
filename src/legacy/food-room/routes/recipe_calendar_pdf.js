@@ -765,8 +765,8 @@ router.post('/parse', async (req, res) => {
       return res.json(docxParsed);
     }
 
-    const pdfjsLib = require('pdfjs-dist/legacy/build/pdf');
-    const pdfDoc = await pdfjsLib.getDocument(new Uint8Array(fileBuffer)).promise;
+    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(fileBuffer) }).promise;
 
     // Extract links from PDF annotations in reading order.
     const pdfUrls = [];
