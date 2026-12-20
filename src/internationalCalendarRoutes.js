@@ -1,4 +1,5 @@
 const { createInternationalCalendarService, InternationalCalendarError } = require('./internationalCalendar');
+const { createInternationalProgrammeCalendar } = require('./internationalProgrammeCalendar');
 
 let calendar;
 function getCalendar() {
@@ -31,7 +32,14 @@ async function sendCalendar(req, res, service = getCalendar()) {
 }
 
 function registerCalendarStaffRoutes(router, { env, middleware, service = getCalendar }) {
+  let programme;
+  const getProgramme = () => {
+    if (!programme) programme = createInternationalProgrammeCalendar({ env, calendar: service() });
+    return programme;
+  };
   const checkEnabled = (req, res, next) => enabled(env) ? next() : res.status(503).json({ error: 'International Google Calendar is not enabled.' });
+  const checkProgramme = (req, res, next) => env.INTERNATIONAL_PROGRAMME_CALENDAR_ENABLED === 'true'
+    ? next() : res.status(503).json({ error: 'The programme review feed is not enabled.' });
   const manage = (req, res, next) => {
     const user = res.locals.internationalSchoolUser;
     if (!user?.roles?.includes('ADMIN') && !user?.module_roles?.includes('lead-teacher')) {
@@ -72,6 +80,17 @@ function registerCalendarStaffRoutes(router, { env, middleware, service = getCal
   router.post('/calendar/events', ...middleware, checkEnabled, json, wrap(async (req, res) => {
     await service().createEvent(req.body);
     res.json({ created: true });
+  }));
+  router.get('/calendar/programme', ...middleware, checkEnabled, checkProgramme, wrap(async (req, res) => {
+    res.json(await getProgramme().list());
+  }));
+  router.post('/calendar/programme', ...middleware, checkEnabled, checkProgramme, json, wrap(async (req, res) => {
+    await getProgramme().publish(req.body, req.user.id);
+    res.json({ created: true });
+  }));
+  router.post('/calendar/programme/remove', ...middleware, checkEnabled, checkProgramme, json, wrap(async (req, res) => {
+    await getProgramme().remove(req.body?.id, req.user.id, req.body?.confirmed);
+    res.json({ removed: true });
   }));
 }
 

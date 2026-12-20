@@ -297,13 +297,13 @@ function createInternationalSchoolRouter({ env = process.env, authorise = author
 }
 
 function registerContentReviewRoutes(router, { enabled, writeEnabled, translationReviewEnabled, getFirebase, live,
-  calendarEnabled = () => false, middleware = [] }) {
+  calendarEnabled = () => false, programmeEnabled = () => false, middleware = [] }) {
   router.get('/content-view', ...middleware, (req, res) => {
     if (!enabled()) return res.status(503).json({ error: 'International content review is not available.' });
     return res.render('international-school-content', {
       title: live ? 'International content review' : 'International content review (test)', activeRole: 'Teacher',
       live, contentWriteEnabled: writeEnabled(), translationReviewEnabled: translationReviewEnabled(),
-      calendarEnabled: calendarEnabled(),
+      calendarEnabled: calendarEnabled(), programmeEnabled: programmeEnabled(),
       contentKind: ['information', 'activities', 'calendar'].includes(req.query.kind) ? req.query.kind : 'information',
       autoLoad: ['information', 'activities', 'calendar'].includes(req.query.kind)
     });

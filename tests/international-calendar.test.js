@@ -183,6 +183,50 @@ test('selection must be explicit and events can only be written to the selected 
     start: '2026-09-01T00:00:00.000Z', end: '2026-09-01T01:00:00.000Z' }), /not been selected/);
 });
 
+test('programme publishing sends only reviewed fields and retries use the same linked Google event', async () => {
+  const row = {
+    connection_id: 'connection-1', email: 'tech@westlandhigh.school.nz',
+    encrypted_tokens: encryptTokens({ accessToken: 'token', refreshToken: 'refresh',
+      expiresAt: Date.now() + 3600000 }, key, 'international-shared-calendar'),
+    selected_calendars: ['shared'], writable_calendar: 'shared'
+  };
+  let event = null;
+  const calls = [];
+  const service = createInternationalCalendarService({
+    env: { ...env, INTERNATIONAL_PROGRAMME_STAGING_SHEET_ID: 'abcdefghijklmnopqrstuvwxyz123456' },
+    pool: { query: async () => ({ rows: [{ ...row }] }) },
+    fetchImpl: async (target, options) => {
+      const url = new URL(target);
+      calls.push({ url, options });
+      if (url.hostname === 'sheets.googleapis.com') return Response.json({ values: [['date', 'AM', 'private']] });
+      if (url.pathname.endsWith('/calendarList')) return Response.json({ items: [
+        { id: 'shared', summary: 'International', accessRole: 'owner' }
+      ] });
+      if (url.pathname.endsWith('/events/eventid')) {
+        if (options.method === 'DELETE') { event = null; return new Response(null, { status: 204 }); }
+        return event ? Response.json(event) : new Response(null, { status: 404 });
+      }
+      if (url.pathname.endsWith('/events') && options.method === 'POST') {
+        event = { ...JSON.parse(options.body), etag: '"version"' };
+        return Response.json(event);
+      }
+      throw new Error('Unexpected request');
+    }
+  });
+  assert.deepEqual(await service.programmeRows(), [['date', 'AM', 'private']]);
+  const record = { id: 'record', calendar_id: 'shared', google_event_id: 'eventid',
+    title: 'Reviewed title', start_date: '2026-11-04', end_date: '2026-11-04',
+    source_activity: 'confidential source note' };
+  await service.programmeCreate(record);
+  await service.programmeCreate(record);
+  const posts = calls.filter(call => call.options.method === 'POST');
+  assert.equal(posts.length, 1);
+  assert.doesNotMatch(posts[0].options.body, /confidential source note/);
+  assert.equal(JSON.parse(posts[0].options.body).summary, 'Reviewed title');
+  await service.programmeRemove(record);
+  assert.equal(event, null);
+});
+
 test('OAuth rejects a personal account and an invalid state before storing any connection', async () => {
   let writes = 0;
   const service = createInternationalCalendarService({ env,
@@ -242,5 +286,26 @@ test('only lead teachers and administrators can select calendars, while teachers
     assert.equal(writes, 1);
     roles = ['lead-teacher'];
     assert.equal((await fetch(`${base}/calendar/settings`)).status, 200);
+  });
+});
+
+test('programme review routes reject unauthorised school users before accessing spreadsheet data', async () => {
+  let roles = ['student'];
+  const router = express.Router();
+  router.use((req, res, next) => { req.user = { id: 'user', is_active: true }; next(); });
+  router.use(createLiveAccountReviewRouter({
+    env: { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED: 'true',
+      INTERNATIONAL_GOOGLE_CALENDAR_ENABLED: 'true', INTERNATIONAL_PROGRAMME_CALENDAR_ENABLED: 'true' },
+    authorise: async () => ({ roles: [], module_roles: roles }),
+    calendarService: { programmeRows: async () => { throw new Error('must not read source'); } }
+  }));
+  await serverFor(router, async base => {
+    for (const role of ['student', 'technician']) {
+      roles = [role];
+      assert.equal((await fetch(`${base}/calendar/programme`)).status, 403);
+      assert.equal((await fetch(`${base}/calendar/programme`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+      })).status, 403);
+    }
   });
 });

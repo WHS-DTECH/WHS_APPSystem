@@ -14,6 +14,15 @@
   </header>
   <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 flex flex-col lg:flex-row gap-6 md:gap-8">
     <div class="w-full lg:w-1/4">
+      <% if (typeof programmeEnabled !== 'undefined' && programmeEnabled) { %>
+        <section id="programme-review" class="programme-review" hidden>
+          <h2>Programme events to review</h2>
+          <p>Staff only. The source may contain private notes; only the title and dates you approve are published.</p>
+          <button type="button" id="programme-refresh">Refresh programme</button>
+          <p id="programme-status" role="status"></p>
+          <div id="programme-events"></div>
+        </section>
+      <% } %>
       <div id="content-calendar" class="bg-white border border-outline-variant rounded-xl p-4 md:p-5 shadow-sm mb-4" <%= contentKind === 'calendar' ? '' : 'hidden' %>>
         <div class="flex justify-between items-center mb-4">
           <button type="button" id="calendar-prev" aria-label="Previous month">‹</button>
@@ -85,6 +94,7 @@
   <script src="/international-language.js" defer></script>
   <script src="/international-content-text.js" defer></script>
   <script src="/international-shared-calendar.js" defer></script>
+  <% if (typeof programmeEnabled !== 'undefined' && programmeEnabled) { %><script src="/international-programme-calendar.js" defer></script><% } %>
   <script src="/international-school/content-view.js" defer></script>
   <script src="/international-calendar.js" defer></script>
 </body>

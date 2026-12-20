@@ -19,8 +19,12 @@
   let current = null;
   let editing = null;
   const sharedHost = document.getElementById('shared-calendar');
+  const programmeHost = document.getElementById('programme-review');
   const sharedCalendar = sharedHost && window.createInternationalSharedCalendar
     ? window.createInternationalSharedCalendar({ url: '/international-school/calendar/events', staff: true, targetList: list }) : null;
+  if (programmeHost) {
+    window.addEventListener('programme-calendar-changed', () => { if (sharedCalendar) sharedCalendar.refresh(); });
+  }
 
   function resetEditor() {
     editing = null;
@@ -77,6 +81,10 @@
   async function load() {
     const selectedKind = kind.value;
     if (sharedHost) sharedHost.hidden = selectedKind !== 'calendar';
+    if (programmeHost) {
+      programmeHost.hidden = selectedKind !== 'calendar';
+      if (selectedKind === 'calendar' && window.loadInternationalProgramme) window.loadInternationalProgramme();
+    }
     if (sharedCalendar && selectedKind !== 'calendar') sharedCalendar.clear();
     else if (sharedCalendar) sharedCalendar.refresh();
     else if (sharedHost && selectedKind === 'calendar') sharedHost.textContent = 'Shared calendar could not be loaded. Reload the page.';

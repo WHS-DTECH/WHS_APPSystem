@@ -7,7 +7,8 @@ const { loadCalendar } = require('./legacy/teacher-planner/kamarCalendar');
 const SCOPES = [
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
-  'https://www.googleapis.com/auth/calendar.events'
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/spreadsheets.readonly'
 ];
 const TOKEN_OWNER = 'international-shared-calendar';
 const ACCOUNT = 'tech@westlandhigh.school.nz';
@@ -75,15 +76,17 @@ function createInternationalCalendarService({ env = process.env, pool, fetchImpl
     return database;
   };
   const read = async () => (await db().query('SELECT * FROM international_google_calendar WHERE singleton=true')).rows[0];
-  async function google(url, options = {}) {
+  async function google(url, options = {}, allowNotFound = false) {
     let response;
     try { response = await fetchImpl(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(15000) }); }
     catch { throw new InternationalCalendarError('Google Calendar could not be reached.'); }
+    if (allowNotFound && response.status === 404) return null;
     if (!response.ok) {
       if ([400, 401].includes(response.status)) throw new InternationalCalendarError('Google access expired or was revoked. Reconnect the system account.', 409);
       if (response.status === 403) throw new InternationalCalendarError('Google denied calendar access. Check the Calendar API, consent and school policy.', 403);
       throw new InternationalCalendarError('Google Calendar is temporarily unavailable.');
     }
+    if (response.status === 204) return null;
     try { return await response.json(); }
     catch { throw new InternationalCalendarError('Google returned an unreadable response.'); }
   }
@@ -186,8 +189,12 @@ function createInternationalCalendarService({ env = process.env, pool, fetchImpl
       (singleton,connection_id,google_subject,email,encrypted_tokens,selected_calendars,writable_calendar)
       VALUES (true,$1,$2,$3,$4,'[]'::jsonb,NULL)
       ON CONFLICT(singleton) DO UPDATE SET connection_id=EXCLUDED.connection_id,
+      selected_calendars=CASE WHEN international_google_calendar.google_subject=EXCLUDED.google_subject
+        THEN international_google_calendar.selected_calendars ELSE '[]'::jsonb END,
+      writable_calendar=CASE WHEN international_google_calendar.google_subject=EXCLUDED.google_subject
+        THEN international_google_calendar.writable_calendar ELSE NULL END,
       google_subject=EXCLUDED.google_subject,email=EXCLUDED.email,encrypted_tokens=EXCLUDED.encrypted_tokens,
-      selected_calendars='[]'::jsonb,writable_calendar=NULL,updated_at=now()`,
+      updated_at=now()`,
     [crypto.randomUUID(), profile.id, profile.email.toLowerCase(), tokens]);
   }
   async function select(selected, writable) {
@@ -270,7 +277,91 @@ function createInternationalCalendarService({ env = process.env, pool, fetchImpl
         end: allDay ? { date: last.toISOString().slice(0, 10) } : { dateTime: input.end } })
     });
   }
-  return { status, connect, callback, select, events, createEvent };
+
+  async function programmeRows() {
+    const sheet = env.INTERNATIONAL_PROGRAMME_STAGING_SHEET_ID;
+    if (typeof sheet !== 'string' || !/^[a-zA-Z0-9_-]{20,200}$/.test(sheet)) {
+      throw new InternationalCalendarError('The private programme review spreadsheet is not configured.', 409);
+    }
+    const config = configFor(env);
+    const row = await read();
+    if (!row) throw new InternationalCalendarError('Connect the WHS Technology account first.', 409);
+    const token = await access(row, config);
+    const range = encodeURIComponent("'Sheet1'!A:C");
+    let result;
+    try {
+      result = await google(`https://sheets.googleapis.com/v4/spreadsheets/${sheet}/values/${range}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    } catch (error) {
+      if (error instanceof InternationalCalendarError && error.status === 403) {
+        throw new InternationalCalendarError('Google denied spreadsheet access. Enable the Sheets API and reconnect the WHS Technology account.', 403);
+      }
+      throw error;
+    }
+    if (!result || (result.values !== undefined && (!Array.isArray(result.values) || result.values.length > 10000))) {
+      throw new InternationalCalendarError('Google returned an invalid programme spreadsheet.');
+    }
+    await unchanged(row);
+    return result.values || [];
+  }
+
+  async function programmeTarget(expected) {
+    const config = configFor(env);
+    const row = await read();
+    if (!row?.writable_calendar || !row.selected_calendars.includes(row.writable_calendar) ||
+        (expected && expected !== row.writable_calendar)) {
+      throw new InternationalCalendarError('The selected International calendar changed. Review the calendar settings.', 409);
+    }
+    const token = await access(row, config);
+    const list = await calendars(token);
+    if (!list.some(item => item.id === row.writable_calendar && ['owner', 'writer'].includes(item.accessRole))) {
+      throw new InternationalCalendarError('The selected International calendar is no longer editable.', 409);
+    }
+    await unchanged(row);
+    return { row, token, id: row.writable_calendar };
+  }
+
+  async function programmeCreate(record) {
+    const target = await programmeTarget(record.calendar_id);
+    const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(target.id)}/events/${encodeURIComponent(record.google_event_id)}`;
+    const headers = { Authorization: `Bearer ${target.token}` };
+    const existing = await google(url, { headers }, true);
+    const last = new Date(`${record.end_date}T00:00:00Z`);
+    last.setUTCDate(last.getUTCDate() + 1);
+    const end = last.toISOString().slice(0, 10);
+    if (existing) {
+      if (existing.extendedProperties?.private?.internationalProgrammeId !== record.id ||
+          existing.summary !== record.title || existing.start?.date !== record.start_date || existing.end?.date !== end) {
+        throw new InternationalCalendarError('The linked Google event changed. Check Google Calendar before retrying.', 409);
+      }
+      return;
+    }
+    await unchanged(target.row);
+    await google(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(target.id)}/events`, {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: record.google_event_id, summary: record.title,
+        start: { date: record.start_date }, end: { date: end },
+        extendedProperties: { private: { internationalProgrammeId: record.id } } })
+    });
+  }
+
+  async function programmeRemove(record) {
+    const target = await programmeTarget(record.calendar_id);
+    const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(target.id)}/events/${encodeURIComponent(record.google_event_id)}`;
+    const headers = { Authorization: `Bearer ${target.token}` };
+    const existing = await google(url, { headers }, true);
+    if (!existing) return;
+    if (existing.extendedProperties?.private?.internationalProgrammeId !== record.id ||
+        typeof existing.etag !== 'string' || !existing.etag) {
+      throw new InternationalCalendarError('The linked Google event could not be verified. Check Google Calendar.', 409);
+    }
+    await unchanged(target.row);
+    await google(url, { method: 'DELETE', headers: { ...headers, 'If-Match': existing.etag } }, true);
+  }
+
+  return { status, connect, callback, select, events, createEvent, programmeRows,
+    programmeTarget, programmeCreate, programmeRemove };
 }
 
 module.exports = { createInternationalCalendarService, InternationalCalendarError, bounds, googleEvent, SCOPES };

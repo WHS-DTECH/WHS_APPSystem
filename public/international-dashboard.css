@@ -237,6 +237,13 @@
 #shared-calendar button { padding: .5rem .75rem; border: 1px solid #8eaa9b; border-radius: .5rem; color: #003527; font-weight: 600; }
 #shared-calendar button:disabled { opacity: .6; }
 #shared-calendar pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.programme-review { display: grid; gap: .75rem; margin-bottom: 1rem; padding: 1rem; border: 1px solid #bfc9c3; border-radius: .75rem; background: white; overflow-wrap: anywhere; }
+.programme-review h2 { color: #003527; font-weight: 700; }
+.programme-review button { padding: .5rem; border: 1px solid #8eaa9b; border-radius: .5rem; color: #003527; }
+.programme-review article { display: grid; gap: .4rem; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #d5e2da; }
+.programme-review label { display: grid; gap: .2rem; }
+.programme-review input { width: 100%; min-width: 0; border: 1px solid #8eaa9b; border-radius: .4rem; }
+#programme-events { max-height: 36rem; overflow-y: auto; }
 .international-shared-events, .international-calendar-settings, .international-calendar-form { display: grid; gap: .75rem; margin-top: .75rem; }
 .international-shared-events h3 { color: #003527; font-weight: 700; }
 .international-calendar-form label:not(.international-calendar-choice) { display: grid; gap: .3rem; }

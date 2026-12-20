@@ -348,6 +348,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     translationReviewEnabled: () => env.INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED === 'true' &&
       env.INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_LIVE_ENABLED === 'true',
     calendarEnabled: () => env.INTERNATIONAL_GOOGLE_CALENDAR_ENABLED === 'true',
+    programmeEnabled: () => env.INTERNATIONAL_PROGRAMME_CALENDAR_ENABLED === 'true',
     getFirebase: () => {
       if (!firebase) firebase = createLiveAccountReviewService(env);
       return firebase;
