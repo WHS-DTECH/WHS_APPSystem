@@ -147,9 +147,16 @@
 @media (max-width: 900px) { .international-reports-layout { grid-template-columns: minmax(0, 1fr); } }
 @media print {
   @page { margin: 15mm; }
+  @page monthly-report {
+    @bottom-right {
+      content: "Page " counter(page);
+      color: #476354;
+      font: 9pt Arial, sans-serif;
+    }
+  }
   body.printing-monthly-report { margin: 0 !important; background: #fff !important; color: #172a21; font: 10pt/1.45 Arial, sans-serif; }
   body.printing-monthly-report > :not(#monthly-report-print) { display: none !important; }
-  body.printing-monthly-report #monthly-report-print { display: block !important; }
+  body.printing-monthly-report #monthly-report-print { display: block !important; page: monthly-report; }
   .monthly-print-header { display: flex; align-items: center; gap: 16pt; padding-bottom: 12pt; border-bottom: 2pt solid #005b40; }
   .monthly-print-header img { width: 57pt; height: 57pt; object-fit: contain; }
   .monthly-print-header p { margin: 0; color: #476354; font-size: 8pt; font-weight: 700; letter-spacing: .04em; }

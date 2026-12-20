@@ -86,9 +86,10 @@ or deleting reports. The year defaults to the current New Zealand year; clear
 the filters to see all periods, including undated records.
 Select one month and year to print or save a confidential PDF containing an
 entry overview and report answers, including clearly marked drafts and unmatched
-responses. It is not a complete historical roll; students without entries are
-not listed, and earlier saved draft versions are not printed. Printing is
-disabled when Google Form reports cannot be loaded.
+responses. Pages are numbered at the bottom right in browsers that support
+printed page margin boxes. It is not a complete historical roll; students
+without entries are not listed, and earlier saved draft versions are not printed.
+Printing is disabled when Google Form reports cannot be loaded.
 
 The configured administrator test-student account may view Google responses
 submitted with its own matching school email. Earlier test reports and drafts
