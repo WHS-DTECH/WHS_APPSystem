@@ -240,6 +240,8 @@
   const list = document.getElementById('reports-list');
   const shown = (value) => typeof value === 'string' && value.trim() ? value : '(not recorded)';
   const period = (value) => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  const months = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
 
   status.textContent = `Load ${scope}reports when ready.`;
   load.addEventListener('click', async () => {
@@ -253,11 +255,31 @@
       if (!response.ok) throw new Error(`${live ? 'Reports' : 'Test reports'} are temporarily unavailable. Please try again.`);
       const data = await response.json();
       if (!Array.isArray(data.reports)) throw new Error('The report response is invalid.');
-      const fragment = document.createDocumentFragment();
-      for (const report of data.reports) {
+      const students = new Map();
+      for (const [index, report] of data.reports.entries()) {
         if (!report || typeof report !== 'object' || Array.isArray(report) || typeof report.submitted !== 'boolean') {
           throw new Error('The report response is invalid.');
         }
+        const studentId = typeof report.studentId === 'string' ? report.studentId.trim() : '';
+        const name = typeof report.studentName === 'string' ? report.studentName.trim() : '';
+        const key = studentId ? JSON.stringify(['student', studentId])
+          : report.source === 'google' && name ? JSON.stringify(['google', name.toLowerCase()])
+            : JSON.stringify(['unassigned', index]);
+        if (!students.has(key)) students.set(key, {
+          name: studentId || (report.source === 'google' && name) ? name || '(not recorded)'
+            : `${name || 'Unknown student'} (identity not confirmed)`,
+          studentId, periods: new Map()
+        });
+        const student = students.get(key);
+        const month = period(report.month).trim();
+        const year = period(report.year).trim();
+        const monthIndex = months.findIndex(value => value.toLowerCase() === month.toLowerCase());
+        const periodKey = JSON.stringify([month.toLowerCase(), year]);
+        if (!student.periods.has(periodKey)) student.periods.set(periodKey, {
+          label: [monthIndex < 0 ? month : months[monthIndex], year].filter(Boolean).join(' ') || 'Period not recorded',
+          order: monthIndex >= 0 && /^\d{4}$/.test(year) ? Number(year) * 12 + monthIndex : null,
+          articles: []
+        });
         const article = document.createElement('article');
         const title = document.createElement('h2');
         const details = document.createElement('p');
@@ -283,7 +305,42 @@
             article.append(history);
           }
         }
-        fragment.append(article);
+        student.periods.get(periodKey).articles.push(article);
+      }
+      const fragment = document.createDocumentFragment();
+      for (const student of [...students.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))) {
+        const studentGroup = document.createElement('details');
+        studentGroup.className = 'archive-student';
+        const studentSummary = document.createElement('summary');
+        const studentName = document.createElement('span');
+        studentName.textContent = student.name;
+        studentSummary.append(studentName);
+        if (student.studentId) {
+          const identity = document.createElement('span');
+          identity.className = 'archive-identity';
+          identity.textContent = `Student UID: ${student.studentId}`;
+          studentSummary.append(identity);
+        }
+        studentGroup.append(studentSummary);
+        const periods = [...student.periods.values()].sort((a, b) => {
+          if (a.order === null) return b.order === null ? 0 : 1;
+          if (b.order === null) return -1;
+          return b.order - a.order;
+        });
+        for (const entry of periods) {
+          const monthGroup = document.createElement('details');
+          monthGroup.className = 'archive-month';
+          const monthSummary = document.createElement('summary');
+          const label = document.createElement('span');
+          const count = document.createElement('span');
+          label.textContent = entry.label;
+          count.className = 'archive-count';
+          count.textContent = `${entry.articles.length} ${entry.articles.length === 1 ? 'record' : 'records'}`;
+          monthSummary.append(label, count);
+          monthGroup.append(monthSummary, ...entry.articles);
+          studentGroup.append(monthGroup);
+        }
+        fragment.append(studentGroup);
       }
       list.append(fragment);
       status.textContent = data.reports.length ? `Loaded ${data.reports.length} ${scope}report(s).` : `No ${scope}reports are available.`;

@@ -1797,7 +1797,7 @@ test('reporting tracker renders statuses as text and clears them when the period
   assert.match(nodes.get('tracker-status').textContent, /No test reporting period/);
 });
 
-test('live staff report view renders drafts as text without test-project labels', async () => {
+test('staff report archive groups students and months without merging unconfirmed identities', async () => {
   const nodes = new Map();
   const element = () => ({
     children: [], textContent: '', disabled: false,
@@ -1812,23 +1812,51 @@ test('live staff report view renders drafts as text without test-project labels'
       if (id === 'load-reports') nodes.get(id).dataset = { live: 'true' };
       return nodes.get(id);
     },
-    createElement: element,
+    createElement: tag => ({ ...element(), tagName: tag, open: false }),
     createDocumentFragment: () => ({ ...element(), fragment: true })
   };
   const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
   vm.runInNewContext(script, {
     document, window: {}, fetch: async () => ({ ok: true, json: async () => ({
-      reports: [{ studentId: 'student-a', studentName: '<Student>', report: '<Draft>', submitted: false,
-        versions: [{ revision: 1, report: '<Earlier draft>', savedAt: '2026-01-01' }] }]
+      reports: [
+        { studentId: 'student-a', studentName: '<Student>', month: 'March', year: '2026',
+          report: '<Draft>', submitted: false, versions: [{ revision: 1, report: '<Earlier draft>', savedAt: '2026-01-01' }] },
+        { studentId: 'student-a', studentName: '<Student>', month: 'march', year: 2026,
+          report: 'Submitted', submitted: true },
+        { studentId: 'student-a', studentName: '<Student>', month: 'January', year: '2025',
+          report: 'Older', submitted: true },
+        { studentId: 'student-a', studentName: '<Student>', report: 'No period', submitted: true },
+        { studentId: 'student-b', studentName: '<Student>', month: 'March', year: '2026',
+          report: 'Different student', submitted: true },
+        { studentName: 'STUDENT@example.test', source: 'google', month: 'March', year: '2026',
+          report: 'Google response', submitted: true },
+        { studentName: 'student@example.test', source: 'google', month: 'March', year: '2026',
+          report: 'Another Google response', submitted: true },
+        { studentName: '<Student>', report: 'Unassigned one', submitted: true },
+        { studentName: '<Student>', report: 'Unassigned two', submitted: true }
+      ]
     }) })
   });
   await nodes.get('load-reports').click();
-  const report = nodes.get('reports-list').children[0];
-  assert.equal(report.children[0].textContent, '<Student>');
+  const groups = nodes.get('reports-list').children;
+  assert.equal(groups.length, 5);
+  const student = groups.find(group => group.children[0].children[1]?.textContent === 'Student UID: student-a');
+  assert.equal(student.tagName, 'details');
+  assert.equal(student.open, false);
+  assert.equal(student.children[0].children[0].textContent, '<Student>');
+  assert.equal(student.children[1].children[0].children[0].textContent, 'March 2026');
+  assert.equal(student.children[1].children[0].children[1].textContent, '2 records');
+  assert.equal(student.children[2].children[0].children[0].textContent, 'January 2025');
+  assert.equal(student.children[3].children[0].children[0].textContent, 'Period not recorded');
+  const report = student.children[1].children[1];
   assert.equal(report.children[2].textContent, '<Draft>');
   assert.equal(report.children[3].children[1].textContent, '<Earlier draft>');
   assert.match(report.children[1].textContent, /Draft/);
-  assert.equal(nodes.get('reports-status').textContent, 'Loaded 1 report(s).');
+  const google = groups.find(group => group.children[0].children[0].textContent === 'STUDENT@example.test');
+  assert.equal(google.children[1].children[0].children[1].textContent, '2 records');
+  assert.equal(groups.filter(group => group.children[0].children[0].textContent === '<Student> (identity not confirmed)' &&
+    group.children[0].children.length === 1).length, 2);
+  assert.equal(nodes.get('reports-status').textContent, 'Loaded 9 report(s).');
 });
 
 test('student drafts restore saved answers and display separate historical versions', async () => {
