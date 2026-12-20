@@ -109,10 +109,13 @@
 #print-students { margin-top: .75rem; }
 #international-student-list-print { display: none; }
 #profile-students-list article, #pending-students-list article { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .75rem 1rem; border: 1px solid #bfc9c3; border-radius: .75rem; overflow-wrap: anywhere; }
-#profile-students-list article a { flex: 1; min-width: 0; }
+#profile-students-list article a { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; }
+#profile-students-list article a h2, #profile-students-list article a p { grid-column: 1; }
+.profile-student-dates { grid-column: 2; grid-row: 1 / span 2; color: #50665a; font-size: .85rem; text-align: right; }
 #pending-students-list button { color: #704300; text-decoration: underline; }
 .pending-warning { color: #704300; font-size: .85rem; }
 @media (max-width: 800px) { .student-management-columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .profile-student-dates { grid-column: 1 / -1; grid-row: auto; text-align: left; } }
 #reports-list article, #parent-report-list article, #students-list article { overflow-wrap: anywhere; background: #fff; border: 1px solid #bfc9c3; border-radius: .75rem; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 #reports-list article + article, #parent-report-list article + article, #students-list article + article, #profile-students-list article + article { margin-top: 1rem; }
 #reports-list h2, #reports-list h3, #parent-report-list h3, #students-list h2, #profile-students-list h2, #pending-students-list h3 { font-weight: 700; color: #003527; }

@@ -121,6 +121,31 @@ test('Standalone KAMAR overview retains its controls and status', async () => {
   }
 });
 
+test('student overview returns saved arrival and leaving dates', async () => {
+  const app = express();
+  app.use((req, res, next) => { req.user = { id: 'teacher', is_active: true }; next(); });
+  app.use(createInternationalProfilesRouter({
+    env: { INTERNATIONAL_POSTGRES_PROFILES_ENABLED: 'true' },
+    authorise: async () => ({ roles: [], module_roles: ['teacher'] }),
+    pool: { query: async sql => ({ rows: [{
+      id: 'student', arrival_date: /to_char\(arrival_date,'YYYY-MM-DD'\) AS arrival_date/.test(sql) ? '2026-09-01' : undefined,
+      leaving_date: /to_char\(leaving_date,'YYYY-MM-DD'\) AS leaving_date/.test(sql) ? '2027-04-30' : undefined
+    }] }) }
+  }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/profiles`);
+    assert.equal(response.status, 200);
+    const { students } = await response.json();
+    assert.equal(students[0].arrival_date, '2026-09-01');
+    assert.equal(students[0].leaving_date, '2027-04-30');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('International database must be separate from Core and KAMAR', () => {
   const international = 'postgresql://user:password@db.example/international';
   assert.throws(() => databaseOptions({}), /INTERNATIONAL_DATABASE_URL/);
@@ -151,7 +176,8 @@ test('Student cards hide KAMAR IDs while retaining ID filtering', async () => {
   nodes['pending-student-form'].querySelector = () => element();
   const document = { getElementById: id => nodes[id], createElement: element, createDocumentFragment: element };
   const student = { id: 'student', first_name: 'Sample', last_name: 'Student',
-    school_email: 'sample@example.test', kamar_id: '12345' };
+    school_email: 'sample@example.test', kamar_id: '12345',
+    arrival_date: '2026-09-01', leaving_date: '2027-04-30' };
   const fetch = async url => ({ ok: true, json: async () =>
     url.endsWith('/pending') ? { students: [] } : url.endsWith('/pending/sync') ? { matched: 0, ambiguous: 0, ambiguousIds: [] }
       : { students: [student] } });
@@ -163,8 +189,22 @@ test('Student cards hide KAMAR IDs while retaining ID filtering', async () => {
   const link = nodes['profile-students-list'].children[0].children[0].children[0];
   const details = link.children[1];
   assert.equal(details.textContent, 'sample@example.test');
+  assert.equal(link.children[2].textContent, 'Sept 2026 to Apr 2027');
   assert.equal(link.href, '/international-school/profile-view?id=student&returnTo=overview');
   assert.equal(nodes['profiles-status'].textContent, '1 student(s) shown.');
+  student.leaving_date = null;
+  nodes['profile-student-filter'].events.input();
+  assert.equal(nodes['profile-students-list'].children[0].children[0].children[0].children[2].textContent,
+    'Sept 2026 to Leaving not set');
+  student.arrival_date = null;
+  student.leaving_date = '2027-04-30';
+  nodes['profile-student-filter'].events.input();
+  assert.equal(nodes['profile-students-list'].children[0].children[0].children[0].children[2].textContent,
+    'Arrival not set to Apr 2027');
+  student.leaving_date = null;
+  nodes['profile-student-filter'].events.input();
+  assert.equal(nodes['profile-students-list'].children[0].children[0].children[0].children[2].textContent,
+    'Dates not set');
 });
 
 test('student printout includes filtered names and school emails plus the separate waiting list', async () => {

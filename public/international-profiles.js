@@ -25,6 +25,15 @@
     return [student.first_name, student.last_name].filter(Boolean).join(' ') || 'Name not recorded';
   }
 
+  function attendanceMonth(value) {
+    if (!value) return null;
+    const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(value);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+    const month = match && months[Number(match[2]) - 1];
+    if (!month) throw new Error('The student attendance dates are invalid.');
+    return `${month} ${match[1]}`;
+  }
+
   if (root.dataset.profile !== 'true') {
     const list = document.getElementById('profile-students-list');
     const filter = document.getElementById('profile-student-filter');
@@ -60,10 +69,16 @@
         const link = document.createElement('a');
         const heading = document.createElement('h2');
         const details = document.createElement('p');
+        const dates = document.createElement('span');
+        const arrival = attendanceMonth(student.arrival_date);
+        const leaving = attendanceMonth(student.leaving_date);
         link.href = profileLink(student.id);
         heading.textContent = studentName(student) + (student.kamar_status === 'Test' ? ' (test student)' : '');
         details.textContent = student.school_email || 'School email not recorded';
-        link.append(heading, details);
+        dates.className = 'profile-student-dates';
+        dates.textContent = arrival || leaving
+          ? `${arrival || 'Arrival not set'} to ${leaving || 'Leaving not set'}` : 'Dates not set';
+        link.append(heading, details, dates);
         article.append(link);
         fragment.append(article);
       }

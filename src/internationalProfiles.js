@@ -186,7 +186,9 @@ function createInternationalProfilesRouter({
   router.get('/profiles.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-profiles.js')));
   router.get('/profiles', handle(async (req, res) => {
-    const result = await getPool().query(`SELECT id,first_name,last_name,school_email,kamar_id,kamar_status
+    const result = await getPool().query(`SELECT id,first_name,last_name,school_email,kamar_id,kamar_status,
+      to_char(arrival_date,'YYYY-MM-DD') AS arrival_date,
+      to_char(leaving_date,'YYYY-MM-DD') AS leaving_date
       FROM international_students ORDER BY lower(last_name),lower(first_name),id`);
     res.json({ students: result.rows });
   }));
