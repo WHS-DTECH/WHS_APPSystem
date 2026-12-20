@@ -106,6 +106,8 @@
 .student-management-form input { width: 100%; min-width: 0; }
 .student-management-form > div input { flex: 1 1 12rem; }
 .student-management-form > button { justify-self: start; }
+#print-students { margin-top: .75rem; }
+#international-student-list-print { display: none; }
 #profile-students-list article, #pending-students-list article { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .75rem 1rem; border: 1px solid #bfc9c3; border-radius: .75rem; overflow-wrap: anywhere; }
 #profile-students-list article a { flex: 1; min-width: 0; }
 #pending-students-list button { color: #704300; text-decoration: underline; }
@@ -150,6 +152,14 @@
 @media (max-width: 900px) { .international-reports-layout { grid-template-columns: minmax(0, 1fr); } }
 @media print {
   @page { margin: 15mm; }
+  body.printing-international-students { margin: 0 !important; background: #fff !important; color: #172a21; font: 10pt/1.45 Arial, sans-serif; }
+  body.printing-international-students > :not(#international-student-list-print) { display: none !important; }
+  body.printing-international-students #international-student-list-print { display: block !important; }
+  #international-student-list-print h1 { margin: 0 0 14pt; color: #003527; font-size: 20pt; }
+  #international-student-list-print h2 { margin: 16pt 0 7pt; color: #003527; font-size: 14pt; break-after: avoid; }
+  #international-student-list-print table { width: 100%; border-collapse: collapse; margin-bottom: 12pt; }
+  #international-student-list-print th, #international-student-list-print td { border-bottom: 1px solid #d5e2da; padding: 6pt; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  #international-student-list-print tr { break-inside: avoid; }
   @page monthly-report {
     @bottom-right {
       content: "Page " counter(page);

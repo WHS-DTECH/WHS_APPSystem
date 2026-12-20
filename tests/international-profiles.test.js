@@ -116,7 +116,7 @@ test('Standalone KAMAR overview retains its controls and status', async () => {
     { profile: false, studentsUrl: '/students' });
   const document = parseDocument(html);
   for (const id of ['profile-student-filter', 'profile-students-list', 'kamar-search-form', 'profiles-status',
-    'pending-student-form', 'pending-students-list', 'pending-status']) {
+    'pending-student-form', 'pending-students-list', 'pending-status', 'print-students']) {
     assert.equal(DomUtils.findAll(node => node.attribs?.id === id, document.children).length, 1);
   }
 });
@@ -144,7 +144,8 @@ test('Student cards hide KAMAR IDs while retaining ID filtering', async () => {
     };
   }
   const ids = ['international-profiles', 'profiles-status', 'profile-students-list', 'profile-student-filter',
-    'kamar-search-form', 'kamar-results', 'pending-student-form', 'pending-students-list', 'pending-status'];
+    'kamar-search-form', 'kamar-results', 'pending-student-form', 'pending-students-list', 'pending-status',
+    'print-students'];
   const nodes = Object.fromEntries(ids.map(id => [id, element()]));
   nodes['international-profiles'].dataset.returnTo = 'overview';
   nodes['pending-student-form'].querySelector = () => element();
@@ -164,6 +165,63 @@ test('Student cards hide KAMAR IDs while retaining ID filtering', async () => {
   assert.equal(details.textContent, 'sample@example.test');
   assert.equal(link.href, '/international-school/profile-view?id=student&returnTo=overview');
   assert.equal(nodes['profiles-status'].textContent, '1 student(s) shown.');
+});
+
+test('student printout includes filtered names and school emails plus the separate waiting list', async () => {
+  function element(tag = '') {
+    return {
+      tag, dataset: {}, children: [], events: {}, textContent: '', value: '', disabled: false,
+      classList: { add() {}, remove() {} },
+      append(...items) { for (const item of items) { item.parent = this; this.children.push(item); } },
+      replaceChildren(...items) { this.children = []; this.append(...items); },
+      remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); },
+      addEventListener(name, listener) { this.events[name] = listener; },
+      setAttribute() {}
+    };
+  }
+  const ids = ['international-profiles', 'profiles-status', 'profile-students-list', 'profile-student-filter',
+    'kamar-search-form', 'kamar-results', 'pending-student-form', 'pending-students-list', 'pending-status',
+    'print-students'];
+  const nodes = Object.fromEntries(ids.map(id => [id, element()]));
+  nodes['pending-student-form'].querySelector = () => element();
+  const document = { getElementById: id => nodes[id], createElement: element,
+    createDocumentFragment: () => element('fragment'), body: element('body'), title: 'Student Management' };
+  const students = [
+    { id: 'one', first_name: 'Sample', last_name: 'Student', school_email: 'sample@example.test', kamar_id: '123' },
+    { id: 'two', first_name: 'Other', last_name: 'Student', school_email: 'other@example.test', kamar_id: '456' }
+  ];
+  const waiting = [{ id: 'waiting', first_name: 'Waiting', last_name: 'Student', personal_email: 'private@example.test' }];
+  let releaseSync;
+  const sync = new Promise(resolve => { releaseSync = resolve; });
+  const fetch = async url => ({ ok: true, json: async () => url.endsWith('/pending') ? { students: waiting }
+    : url.endsWith('/pending/sync') ? sync : { students } });
+  let printed;
+  let afterPrint;
+  const window = {
+    addEventListener(name, listener) { if (name === 'afterprint') afterPrint = listener; },
+    removeEventListener() {},
+    print() { printed = document.body.children[0]; afterPrint(); }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-profiles.js'), 'utf8'),
+    { document, window, fetch, encodeURIComponent });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes['print-students'].disabled, true);
+  releaseSync({ matched: 0, ambiguous: 0, ambiguousIds: [] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes['print-students'].disabled, false);
+  nodes['profile-student-filter'].value = '123';
+  nodes['profile-student-filter'].events.input();
+  nodes['print-students'].events.click();
+  const text = node => [node.textContent, ...node.children.flatMap(child => text(child))].filter(Boolean);
+  assert.deepEqual(text(printed), ['International student list', 'KAMAR students', 'Name', 'School email',
+    'Sample Student', 'sample@example.test', 'Not yet in KAMAR', 'Name', 'Waiting Student']);
+  assert.equal(document.body.children.length, 0);
+  assert.equal(document.title, 'Student Management');
+  nodes['profile-student-filter'].value = 'no matching student';
+  nodes['profile-student-filter'].events.input();
+  nodes['print-students'].events.click();
+  assert.deepEqual(text(printed), ['International student list', 'KAMAR students', 'None.',
+    'Not yet in KAMAR', 'Name', 'Waiting Student']);
 });
 
 test('Historical selections link once and preserve remaining choices after a failure', async () => {

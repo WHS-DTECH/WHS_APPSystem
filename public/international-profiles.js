@@ -34,16 +34,26 @@
     const pendingList = document.getElementById('pending-students-list');
     const pendingStatus = document.getElementById('pending-status');
     const pendingButton = pendingForm.querySelector('button[type="submit"]');
+    const printButton = document.getElementById('print-students');
     function profileLink(id) {
       return '/international-school/profile-view?id=' + encodeURIComponent(id) +
         (root.dataset.returnTo === 'overview' ? '&returnTo=overview' : '');
     }
-    let students = [];
-    function render() {
+    let students = null;
+    let pendingStudents = null;
+    let pendingOperations = 0;
+    function updatePrintButton() {
+      printButton.disabled = !students || !pendingStudents || pendingOperations > 0;
+    }
+    function visibleStudents() {
       const term = filter.value.trim().toLowerCase();
-      const visible = students.filter(student =>
+      return students.filter(student =>
         [studentName(student), student.school_email, student.kamar_id]
           .some(value => String(value || '').toLowerCase().includes(term)));
+    }
+    function render() {
+      if (!students) return;
+      const visible = visibleStudents();
       const fragment = document.createDocumentFragment();
       for (const student of visible) {
         const article = document.createElement('article');
@@ -61,12 +71,19 @@
       status.textContent = `${visible.length} student(s) shown.`;
     }
     async function load() {
+      students = null;
+      updatePrintButton();
       const data = await request(endpoint);
+      if (!Array.isArray(data.students)) throw new Error('The student list response is invalid.');
       students = data.students;
       render();
+      updatePrintButton();
     }
     async function loadPending(ambiguousIds = []) {
+      pendingStudents = null;
+      updatePrintButton();
       const data = await request(endpoint + '/pending');
+      if (!Array.isArray(data.students)) throw new Error('The waiting student list response is invalid.');
       const fragment = document.createDocumentFragment();
       for (const student of data.students) {
         const article = document.createElement('article');
@@ -88,6 +105,8 @@
         remove.addEventListener('click', async () => {
           if (!window.confirm(`Remove ${studentName(student)} from the waiting list?`)) return;
           remove.disabled = true;
+          pendingOperations++;
+          updatePrintButton();
           try {
             await request(endpoint + '/pending/' + encodeURIComponent(student.id) + '/remove', { confirmed: true });
             try { await loadPending(); }
@@ -96,15 +115,22 @@
           } catch (error) {
             remove.disabled = false;
             pendingStatus.textContent = error.message || 'The waiting student could not be removed.';
+          } finally {
+            pendingOperations--;
+            updatePrintButton();
           }
         });
         article.append(info, remove);
         fragment.append(article);
       }
       pendingList.replaceChildren(fragment);
+      pendingStudents = data.students;
+      updatePrintButton();
       return data.students.length;
     }
     async function syncPending() {
+      pendingOperations++;
+      updatePrintButton();
       pendingButton.disabled = true;
       pendingStatus.textContent = 'Checking KAMAR for waiting students...';
       try {
@@ -117,11 +143,15 @@
         pendingStatus.textContent = `KAMAR check failed: ${error.message || 'Please try again.'}`;
       } finally {
         pendingButton.disabled = false;
+        pendingOperations--;
+        updatePrintButton();
       }
     }
     pendingForm.addEventListener('submit', async event => {
       event.preventDefault();
       pendingButton.disabled = true;
+      pendingOperations++;
+      updatePrintButton();
       try {
         await request(endpoint + '/pending', {
           firstName: document.getElementById('pending-first-name').value,
@@ -135,6 +165,61 @@
         pendingStatus.textContent = error.message || 'The waiting student could not be added.';
       } finally {
         pendingButton.disabled = false;
+        pendingOperations--;
+        updatePrintButton();
+      }
+    });
+    printButton.addEventListener('click', () => {
+      if (!students || !pendingStudents || pendingOperations > 0) return;
+      const output = document.createElement('section');
+      output.id = 'international-student-list-print';
+      const make = (tag, text) => {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        return node;
+      };
+      const addTable = (heading, rows, withEmail) => {
+        output.append(make('h2', heading));
+        if (!rows.length) {
+          output.append(make('p', 'None.'));
+          return;
+        }
+        const table = document.createElement('table');
+        const head = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        headRow.append(make('th', 'Name'));
+        if (withEmail) headRow.append(make('th', 'School email'));
+        head.append(headRow);
+        const body = document.createElement('tbody');
+        for (const student of rows) {
+          const row = document.createElement('tr');
+          const name = studentName(student) + (student.kamar_status === 'Test' ? ' (test student)' : '');
+          row.append(make('td', name));
+          if (withEmail) row.append(make('td', student.school_email || 'School email not recorded'));
+          body.append(row);
+        }
+        table.append(head, body);
+        output.append(table);
+      };
+      output.append(make('h1', 'International student list'));
+      addTable('KAMAR students', visibleStudents(), true);
+      addTable('Not yet in KAMAR', pendingStudents, false);
+      const originalTitle = document.title;
+      const cleanup = () => {
+        document.body.classList.remove('printing-international-students');
+        document.title = originalTitle;
+        output.remove();
+      };
+      try {
+        document.body.append(output);
+        document.body.classList.add('printing-international-students');
+        document.title = 'International student list';
+        window.addEventListener('afterprint', cleanup, { once: true });
+        window.print();
+      } catch (error) {
+        window.removeEventListener('afterprint', cleanup);
+        cleanup();
+        status.textContent = 'The student list could not be prepared for printing. Please try again.';
       }
     });
     filter.addEventListener('input', render);
