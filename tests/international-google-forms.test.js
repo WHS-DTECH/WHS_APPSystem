@@ -858,3 +858,17 @@ test('staff page offers form creation and an accessible connection panel only wh
   assert.doesNotMatch(ejs.render(template, { ...locals, googleFormsEnabled: false }, { filename: file }),
     /href="https:\/\/docs\.google\.com\/forms\/create"/);
 });
+
+test('previous reporting controls collapse only when Google Forms are enabled', () => {
+  const file = path.join(__dirname, '..', 'views', 'international-school-reports.ejs');
+  const template = fs.readFileSync(file, 'utf8');
+  const locals = { live: true, periodManagementEnabled: true, contentReviewEnabled: false,
+    studentDirectoryEnabled: false, accountReviewEnabled: false, googleFormsEnabled: true };
+  const html = ejs.render(template, locals, { filename: file });
+  assert.match(html, /<details class="previous-report-system">\s*<summary>Previous report system<\/summary>/);
+  assert.match(html, /<details class="previous-report-system">[\s\S]*id="open-period"[\s\S]*id="close-period"[\s\S]*<\/details>/);
+  const withoutForms = ejs.render(template, { ...locals, googleFormsEnabled: false }, { filename: file });
+  assert.doesNotMatch(withoutForms, /class="previous-report-system"/);
+  assert.match(withoutForms, /Admin Control Panel/);
+  assert.match(withoutForms, /id="open-period"/);
+});

@@ -70,8 +70,12 @@
       </section>
     <% } %>
     <% if (periodManagementEnabled) { %>
+      <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>
+      <details class="previous-report-system">
+        <summary>Previous report system</summary>
+      <% } %>
       <section class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-6">
-        <h2 class="font-headline-md text-base md:text-lg font-bold text-primary border-b border-outline-variant pb-2"><%= typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled ? 'Previous report system' : 'Admin Control Panel' %></h2>
+        <% if (typeof googleFormsEnabled === 'undefined' || !googleFormsEnabled) { %><h2 class="font-headline-md text-base md:text-lg font-bold text-primary border-b border-outline-variant pb-2">Admin Control Panel</h2><% } %>
         <p><% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>This controls the previous report system. <% } %>Opening a period does not notify students.</p>
         <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %><p>It does not open or close Google Forms; manage those in Google.</p><% } %>
         <button class="international-control" type="button" id="load-period" data-auto-load="true">Reload reporting period</button>
@@ -90,6 +94,9 @@
         </form>
         <button class="international-control" type="button" id="close-period" hidden>Close <%= live ? '' : 'test ' %>period</button>
       </section>
+      <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>
+      </details>
+      <% } %>
     <% } %>
     <section class="space-y-4">
       <h2 class="font-headline-md text-lg md:text-xl font-bold text-primary">Report Archive</h2>

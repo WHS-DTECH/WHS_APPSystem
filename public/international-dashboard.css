@@ -124,6 +124,11 @@
 .international-reports-page { max-width: 90rem; }
 .international-reports-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 23rem); align-items: start; gap: 1.5rem; }
 .international-reports-main { display: grid; min-width: 0; gap: 1.5rem; }
+.previous-report-system > summary { display: inline-flex; align-items: center; gap: .6rem; padding: .5rem .85rem; border: 1px solid #a9c5b6; border-radius: 999px; background: #f5faf7; color: #003527; font-size: .875rem; font-weight: 600; cursor: pointer; }
+.previous-report-system > summary::after { content: '+'; font-size: 1.1rem; line-height: 1; }
+.previous-report-system[open] > summary::after { content: '-'; }
+.previous-report-system > summary:focus-visible { outline: 3px solid #007557; outline-offset: 2px; }
+.previous-report-system > section { margin-top: .75rem; }
 .report-tracker { min-width: 0; }
 .report-tracker > p { color: #50665a; font-size: .9rem; }
 .report-tracker #tracker-status { color: #003527; font-weight: 600; }
