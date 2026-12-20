@@ -1,5 +1,20 @@
 'use strict';
 
+window.formatInternationalCalendarRange = (start, end) => {
+  const format = value => {
+    if (/(?:Z|[+-]\d\d:\d\d)$/i.test(value)) {
+      return new Intl.DateTimeFormat('en-NZ', {
+        timeZone: 'Pacific/Auckland', day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: 'numeric', minute: '2-digit'
+      }).format(new Date(value));
+    }
+    const date = `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}`;
+    return value.length > 10 ? `${date}, ${value.slice(11, 16)}` : date;
+  };
+  const first = format(start);
+  return end && end !== start ? `${first} - ${format(end)}` : first;
+};
+
 window.createInternationalSharedCalendar = ({ url, authorization, staff = false, targetList }) => {
   const host = document.getElementById('shared-calendar');
   if (!host) return { refresh() {}, clear() {} };
@@ -131,14 +146,11 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
       const date = document.createElement('p');
       const description = document.createElement('pre');
       title.textContent = event.title;
-      const format = value => /(?:Z|[+-]\d\d:\d\d)$/i.test(value)
-        ? new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
-        : `${value.replace('T', ' ')} NZ time`;
-      const dateText = event.allDay ? (start === end ? start : `${start} - ${end}`)
-        : `${format(event.start)} - ${format(event.end)}`;
-      date.textContent = `${dateText} · ${event.source}`;
+      date.textContent = event.allDay
+        ? window.formatInternationalCalendarRange(start, end)
+        : window.formatInternationalCalendarRange(event.start, event.end);
       description.textContent = [event.location, event.description].filter(Boolean).join('\n');
-      article.append(title, date, description);
+      article.append(date, title, description);
       list.append(article);
     }
     if (targetList) {

@@ -72,8 +72,15 @@ test('shared calendar combines and sorts Google, KAMAR and existing events witho
     { document, window, fetch, URL, Intl, Date, MutationObserver: class { observe() {} } });
   const calendar = window.createInternationalSharedCalendar({ url: '/events', targetList: list });
   await calendar.refresh();
-  assert.deepEqual(list.children.map(item => item === legacy ? 'Existing' : item.children[0].textContent),
+  assert.deepEqual(list.children.map(item => item === legacy ? 'Existing' : item.children[1].textContent),
     ['KAMAR', 'Existing', 'Google']);
+  assert.equal(list.children[0].children[0].textContent, `05/${prefix.slice(5, 7)}/${prefix.slice(0, 4)}`);
+  assert.equal(list.children[0].children[1].textContent, 'KAMAR');
+  assert.equal(window.formatInternationalCalendarRange('2026-12-01', '2026-12-02'),
+    '01/12/2026 - 02/12/2026');
+  assert.equal(window.formatInternationalCalendarRange('2026-12-01T04:30:00Z', '2026-12-01T05:30:00Z'),
+    '01/12/2026, 5:30 pm - 01/12/2026, 6:30 pm');
+  assert.equal(window.formatInternationalCalendarRange('2026-12-15T10:00', null), '15/12/2026, 10:00');
   const grid = host.children.find(item => item.className === 'international-combined-calendar')
     .children.find(item => item.className === 'international-combined-days');
   const day = grid.children.find(item => item.attributes['aria-label'] === `${prefix}-05, 1 event`);

@@ -124,7 +124,6 @@
         const text = document.createElement('pre');
         heading.textContent = display.title;
         window.renderInternationalContentText(text, display.text);
-        article.append(heading);
         if (selectedKind === 'calendar') {
           if (typeof entry.start !== 'string' || (entry.end !== null && typeof entry.end !== 'string')) {
             throw new Error('The content response is invalid.');
@@ -132,9 +131,11 @@
           const date = document.createElement('p');
           article.dataset.start = entry.start.slice(0, 10);
           article.dataset.end = (entry.end || entry.start).slice(0, 10);
-          date.textContent = entry.end ? `${entry.start} - ${entry.end}` : entry.start;
+          date.textContent = sharedCalendar ? window.formatInternationalCalendarRange(entry.start, entry.end) :
+            entry.end ? `${entry.start} - ${entry.end}` : entry.start;
           article.append(date);
         }
+        article.append(heading);
         if (selectedLanguage !== 'en' && (!translation || translation.incomplete || (entry.translationsStale && !reviewed))) {
           const note = document.createElement('p');
           note.textContent = entry.translationsStale

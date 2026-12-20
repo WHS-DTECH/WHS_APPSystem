@@ -1622,9 +1622,15 @@ test('International content editing opens the editor only on request, including 
   nodes['shared-calendar'] = element();
   let opened = false;
   const shared = { refresh() {}, clear() {}, render() {}, openNewEvent() { opened = true; } };
-  vm.runInNewContext(script, { document, fetch, window: { createInternationalSharedCalendar: () => shared } });
+  vm.runInNewContext(script, { document, fetch, window: {
+    createInternationalSharedCalendar: () => shared,
+    formatInternationalCalendarRange: () => '15/12/2026, 10:00'
+  } });
   nodes['content-kind'].value = 'calendar';
   await form.events.submit({ preventDefault() {} });
+  const calendarArticle = nodes['content-list'].children[0].children[0];
+  assert.equal(calendarArticle.children[0].textContent, '15/12/2026, 10:00');
+  assert.equal(calendarArticle.children[1].textContent, 'Title');
   nodes['add-content'].events.click();
   assert.equal(opened, true);
   assert.equal(nodes['content-editor-modal'].hidden, true);

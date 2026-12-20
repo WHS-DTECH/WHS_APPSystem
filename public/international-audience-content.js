@@ -83,14 +83,15 @@ window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUr
         const text = document.createElement('pre');
         heading.textContent = entry.title;
         window.renderInternationalContentText(text, entry.text);
-        article.append(heading);
         if (selectedKind === 'calendar') {
           const date = document.createElement('p');
           article.dataset.start = entry.start.slice(0, 10);
           article.dataset.end = (entry.end || entry.start).slice(0, 10);
-          date.textContent = entry.end ? `${entry.start} - ${entry.end}` : entry.start;
+          date.textContent = sharedCalendar ? window.formatInternationalCalendarRange(entry.start, entry.end) :
+            entry.end ? `${entry.start} - ${entry.end}` : entry.start;
           article.append(date);
         }
+        article.append(heading);
         if (selectedLanguage !== 'en' && entry.language === 'en') {
           const fallback = document.createElement('p');
           fallback.textContent = 'A reviewed translation is unavailable; English is shown.';
