@@ -63,10 +63,12 @@ ID, `INTERNATIONAL_PROGRAMME_YEAR` to its source tab's year, and
 year deliberately when moving to a new programme.
 
 Only International teachers, lead teachers and global administrators can
-read the feed. A staff member must type a public title, check the inclusive
-dates and explicitly approve each all-day event. No source activity text,
-student absences or office columns are sent to Google Calendar. AM/PM and
-other session text is for review only; the app does not infer a time.
+read the feed. The source activity is prefilled as an editable public title.
+Staff must review it and remove private notes, check the inclusive dates and
+explicitly approve each all-day event. Titles over 200 characters must be
+shortened before approval. Student absence and office columns are not sent to
+Google Calendar. AM/PM and other session text is for review only; the app does
+not infer a time.
 
 Changes or missing entries are flagged for staff review. The previous calendar
 event remains until staff confirm its removal; approve the new entry separately

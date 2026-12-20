@@ -83,16 +83,29 @@
           article.append(element('p', `Published: ${saved.title}`));
         } else {
           const form = element('form');
-          const title = field(form, 'Public event title', 'text', saved?.title, 200);
+          const title = field(form, 'Public event title', 'text', saved?.title ?? item.activity, 200);
+          const titleWarning = element('p');
+          titleWarning.setAttribute('role', 'status');
+          const updateTitleWarning = () => {
+            titleWarning.textContent = title.value.length > 200 ? 'Shorten the title to 200 characters before approving.' : '';
+          };
+          title.addEventListener('input', updateTitleWarning);
+          updateTitleWarning();
+          form.append(titleWarning);
           const start = field(form, 'First day', 'date', saved?.start_date || item.date);
           const end = field(form, 'Last day (inclusive)', 'date', saved?.end_date || item.date);
           if (saved?.state === 'pending') article.append(element('p', 'A previous approval needs retrying with the same details.'));
-          form.append(element('p', 'This creates an all-day event visible to students and linked parents.'));
+          form.append(element('p', 'Review the title and remove private notes. This creates an all-day event visible to students and linked parents.'));
           const submit = element('button', saved ? 'Retry approval' : 'Approve and add to calendar');
           submit.type = 'submit';
           form.append(submit);
           form.addEventListener('submit', async event => {
             event.preventDefault();
+            if (title.value.length > 200) {
+              updateTitleWarning();
+              title.focus();
+              return;
+            }
             if (!window.confirm(`Publish "${title.value}" to the International calendar?`)) return;
             submit.disabled = true;
             try {

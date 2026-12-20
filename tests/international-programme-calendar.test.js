@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const { candidates, sourceDate, createInternationalProgrammeCalendar } = require('../src/internationalProgrammeCalendar');
 
 test('programme candidates preserve AM/PM context, flag unknown dates, and reject failed imports', () => {
@@ -108,4 +111,49 @@ test('a failed creation retains its event id and reviewed details for a safe ret
   await service.publish(input, 'teacher');
   assert.equal(state.calls[0][1].google_event_id, state.calls[1][1].google_event_id);
   assert.equal(state.records[0].state, 'published');
+});
+
+test('review form prefills editable source titles, preserves retries, and requires long titles to be shortened', async () => {
+  class Element {
+    constructor(tag) { this.tag = tag; this.children = []; this.value = ''; this.listeners = {}; }
+    append(...items) { this.children.push(...items); }
+    replaceChildren(...items) { this.children = items; }
+    addEventListener(name, callback) { this.listeners[name] = callback; }
+    setAttribute() {}
+    focus() { this.focused = true; }
+  }
+  const host = new Element('section');
+  const status = new Element('p');
+  const list = new Element('div');
+  const refresh = new Element('button');
+  const nodes = { 'programme-review': host, 'programme-status': status,
+    'programme-events': list, 'programme-refresh': refresh };
+  const data = { items: [
+    { row: 1, fingerprint: 'a', activity: 'Pounamu Pathway', session: 'AM', date: '2026-11-05' },
+    { row: 2, fingerprint: 'b', activity: 'Original activity', date: '2026-11-06' },
+    { row: 3, fingerprint: 'c', activity: 'x'.repeat(201), date: '2026-11-07' }
+  ], events: [{ source_fingerprint: 'b', state: 'pending', title: 'Reviewed retry',
+    start_date: '2026-11-06', end_date: '2026-11-06' }] };
+  const posts = [];
+  const window = { confirm: () => true, dispatchEvent() {} };
+  const fetch = async (url, options) => {
+    if (options.method === 'POST') posts.push(JSON.parse(options.body));
+    return { ok: true, json: async () => data };
+  };
+  const document = { getElementById: id => nodes[id], createElement: tag => new Element(tag) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-programme-calendar.js'), 'utf8'),
+    { document, window, fetch, Event: class {} });
+  await window.loadInternationalProgramme();
+  const forms = list.children.map(article => article.children.find(child => child.tag === 'form'));
+  const title = form => form.children[0].children[0];
+  assert.equal(title(forms[0]).value, 'Pounamu Pathway');
+  assert.equal(title(forms[1]).value, 'Reviewed retry');
+  assert.equal(title(forms[2]).value.length, 201);
+  assert.match(forms[2].children[1].textContent, /Shorten/);
+  const submit = form => form.listeners.submit({ preventDefault() {} });
+  await submit(forms[2]);
+  assert.equal(posts.length, 0);
+  title(forms[0]).value = 'Edited public title';
+  await submit(forms[0]);
+  assert.equal(posts[0].title, 'Edited public title');
 });
