@@ -4931,8 +4931,12 @@ the corresponding audit records. A fictional French translation was seeded
 directly in test Firestore; after a simulated fresh baseline, an English edit
 preserved it and marked it stale. An edit using the previous document version
 was rejected. This did not test automatic translation or all staff roles.
-The temporary test credential, elevated Firestore role,
-staging settings and synthetic content remain pending separately approved cleanup.
+On 21 December 2026, with explicit approval, the test project's
+`international-parent-reader` principal's Cloud Datastore User role was
+removed; its Cloud Datastore Viewer and Firebase Authentication Viewer roles
+remain. Test writes using that identity require separately approved access.
+The temporary test credential, staging settings and synthetic content remain
+pending separately approved cleanup.
 
 The experimental `/international-school/reports` endpoint is also disabled by
 default and restricted to the test project. With `INTERNATIONAL_SCHOOL_API_ENABLED`
