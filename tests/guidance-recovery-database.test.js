@@ -10,6 +10,7 @@ const session = require('express-session');
 const { createGuidanceRecoveryDatabase } = require('../src/guidanceRecoveryDatabase');
 const { installGuidanceRecoveryGuard } = require('../src/guidanceRecoverySetup');
 const { createGuidanceRecoveryRouter } = require('../src/guidanceRecovery');
+const { createStudentDataCleanupRouter } = require('../src/studentDataCleanup');
 
 const rootUrl = process.env.GUIDANCE_RECOVERY_TEST_DATABASE_URL;
 const pgBinDir = process.env.GUIDANCE_RECOVERY_TEST_PG_BIN;
@@ -75,6 +76,19 @@ test('database backups restore dummy Guidance data only after isolated verificat
     await assert.rejects(recovery.restoreBackup(archive, crypto.randomBytes(32).toString('base64url'), tested.generation, tested.counts),
       /incorrect or the backup has been damaged/);
     await assert.rejects(recovery.restoreBackup(archive, recoveryKey, tested.generation, tested.counts), /changed after the isolated test/);
+    const cleanupTest = await recovery.testBackup(archive, recoveryKey);
+    await assert.rejects(recovery.reviewStudentCleanup(cleanupTest.generation, 2), /differ from the tested backup/);
+    await assert.rejects(recovery.deleteStudents(cleanupTest.generation, 2), /differ from the tested backup/);
+    assert.equal((await source.query('SELECT count(*)::int AS n FROM students')).rows[0].n, 1);
+    assert.equal((await recovery.reviewStudentCleanup(cleanupTest.generation, 1)).count, 1);
+    assert.equal((await recovery.deleteStudents(cleanupTest.generation, 1)).count, 1);
+    assert.equal((await source.query('SELECT count(*)::int AS n FROM students')).rows[0].n, 0);
+    assert.equal((await source.query('SELECT count(*)::int AS n FROM custom_options')).rows[0].n, 1);
+    assert.equal((await source.query('SELECT paused FROM guidance_recovery_control')).rows[0].paused, true);
+    await assert.rejects(recovery.deleteStudents(cleanupTest.generation, 1), /Guidance changed/);
+    const retested = await recovery.testBackup(archive, recoveryKey);
+    await recovery.restoreBackup(archive, recoveryKey, retested.generation, retested.counts);
+    assert.equal((await source.query('SELECT count(*)::int AS n FROM students')).rows[0].n, 1);
     await stage.query('CREATE TABLE must_not_remove (value text)');
     await assert.rejects(recovery.testBackup(archive, recoveryKey), /must be empty/);
     assert.equal((await stage.query("SELECT to_regclass('public.must_not_remove') AS name")).rows[0].name, 'must_not_remove');
@@ -88,6 +102,10 @@ test('database backups restore dummy Guidance data only after isolated verificat
     await recovery.setPaused(true);
     const auditSql = await fs.readFile(path.join(__dirname, '..', 'migrations', '078_guidance_recovery_audit.sql'), 'utf8');
     await core.query(auditSql);
+    await core.query(await fs.readFile(path.join(__dirname, '..', 'migrations', '079_guidance_cleanup_audit.sql'), 'utf8'));
+    await core.query(`INSERT INTO guidance_recovery_audit(actor_id,action,phase)
+      VALUES ('01234567-89ab-cdef-0123-456789abcdef','cleanup','requested')`);
+    await core.query("DELETE FROM guidance_recovery_audit WHERE action='cleanup'");
     const app = express();
     app.set('view engine', 'ejs');
     app.set('views', path.join(__dirname, '..', 'views'));
@@ -103,6 +121,12 @@ test('database backups restore dummy Guidance data only after isolated verificat
       await core.query('INSERT INTO guidance_recovery_audit(actor_id,action,phase,counts) VALUES ($1,$2,$3,$4)',
         [actor, action, phase, counts || null]);
     } }));
+    app.use('/admin/student-data-cleanup', createStudentDataCleanupRouter({ guidanceRecovery: recovery,
+      guidanceAudit: async ({ actor, action, phase, counts }) => {
+        await core.query('INSERT INTO guidance_recovery_audit(actor_id,action,phase,counts) VALUES ($1,$2,$3,$4)',
+          [actor, action, phase, counts || null]);
+      }
+    }));
     const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
     try {
       const base = `http://127.0.0.1:${server.address().port}/admin/guidance-recovery`;
@@ -114,9 +138,9 @@ test('database backups restore dummy Guidance data only after isolated verificat
       }, body: new URLSearchParams({ csrf, recoveryKey, saved: 'yes' }) });
       assert.equal(download.status, 200);
       const realArchive = Buffer.from(await download.arrayBuffer());
-      const upload = (route, fields = {}) => {
+      const upload = (route, fields = {}, contents = realArchive) => {
         const body = new FormData();
-        body.append('backup', new Blob([realArchive]), 'dummy.whsgba');
+        body.append('backup', new Blob([contents]), 'dummy.whsgba');
         for (const [key, value] of Object.entries({ csrf, recoveryKey, ...fields })) body.append(key, value);
         return fetch(base + route, { method: 'POST', redirect: 'manual', headers: { cookie }, body });
       };
@@ -133,6 +157,27 @@ test('database backups restore dummy Guidance data only after isolated verificat
       const events = await core.query('SELECT action,phase FROM guidance_recovery_audit ORDER BY id');
       assert.deepEqual(events.rows.map(item => `${item.action}:${item.phase}`),
         ['backup:requested', 'backup:completed', 'test:requested', 'test:completed', 'restore:requested', 'restore:completed']);
+      const freshDownload = await fetch(base + '/download', { method: 'POST', headers: {
+        cookie, 'content-type': 'application/x-www-form-urlencoded'
+      }, body: new URLSearchParams({ csrf, recoveryKey, saved: 'yes' }) });
+      assert.equal(freshDownload.status, 200);
+      const freshArchive = Buffer.from(await freshDownload.arrayBuffer());
+      assert.equal((await upload('/test', {}, freshArchive)).status, 302);
+      const cleanupBase = `http://127.0.0.1:${server.address().port}/admin/student-data-cleanup`;
+      const cleanupPage = await fetch(cleanupBase + '?module=guidance', { headers: { cookie } });
+      const cleanupCsrf = (await cleanupPage.text()).match(/name="csrf" value="([^"]+)"/)[1];
+      const cleanupPost = (route, fields) => fetch(cleanupBase + route, { method: 'POST', redirect: 'manual',
+        headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ csrf: cleanupCsrf, ...fields }) });
+      assert.equal((await cleanupPost('/guidance-review', {})).status, 302);
+      assert.equal((await cleanupPost('/guidance-delete', { confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 302);
+      assert.equal((await source.query('SELECT count(*)::int AS n FROM students')).rows[0].n, 0);
+      assert.equal((await source.query('SELECT count(*)::int AS n FROM custom_options')).rows[0].n, 1);
+      const cleanupAudit = await core.query("SELECT phase,counts FROM guidance_recovery_audit WHERE action='cleanup' ORDER BY id");
+      assert.deepEqual(cleanupAudit.rows.map(item => item.phase), ['requested', 'completed']);
+      assert.equal(cleanupAudit.rows[1].counts.students, 1);
+      const postCleanupTest = await recovery.testBackup(freshArchive, recoveryKey);
+      await recovery.restoreBackup(freshArchive, recoveryKey, postCleanupTest.generation, postCleanupTest.counts);
     } finally { server.close(); }
     await source.query(`CREATE FUNCTION public.dummy_guard() RETURNS trigger LANGUAGE plpgsql AS
       'BEGIN RETURN NULL; END'`);

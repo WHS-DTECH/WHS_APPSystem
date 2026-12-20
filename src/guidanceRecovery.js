@@ -46,10 +46,12 @@ function createConfiguredRecovery(env = process.env) {
   });
 }
 
-function createGuidanceRecoveryRouter({ recovery: injected, audit = async ({ actor, action, phase, counts }) => {
+async function auditGuidanceRecovery({ actor, action, phase, counts }) {
   await query('INSERT INTO guidance_recovery_audit(actor_id,action,phase,counts) VALUES ($1,$2,$3,$4)',
     [actor, action, phase, counts || null]);
-}, now = Date.now } = {}) {
+}
+
+function createGuidanceRecoveryRouter({ recovery: injected, audit = auditGuidanceRecovery, now = Date.now } = {}) {
   const router = express.Router();
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxUpload, files: 1, fields: 4 } });
   let recovery = injected;
@@ -107,6 +109,8 @@ function createGuidanceRecoveryRouter({ recovery: injected, audit = async ({ act
     router.post(`/${action}`, checkCsrf, async (req, res, next) => {
       try {
         delete req.session.guidanceRecoveryReview;
+        delete req.session.guidanceCleanupBackup;
+        delete req.session.guidanceCleanupReview;
         await save(req);
         await recorded(req, action, () => service().setPaused(paused));
         res.redirect('/admin/guidance-recovery');
@@ -116,7 +120,19 @@ function createGuidanceRecoveryRouter({ recovery: injected, audit = async ({ act
   router.post('/download', checkCsrf, async (req, res, next) => {
     try {
       if (req.body.saved !== 'yes') throw fail('Save the recovery key separately before downloading.');
+      delete req.session.guidanceCleanupBackup;
+      delete req.session.guidanceRecoveryReview;
+      delete req.session.guidanceCleanupReview;
+      await save(req);
+      const before = await service().getStatus();
       const archive = await recorded(req, 'backup', () => service().createBackup(req.body.recoveryKey));
+      const after = await service().getStatus();
+      if (!before.paused || !after.paused || before.generation !== after.generation) {
+        throw fail('Guidance changed during backup. Download a new backup.', 409);
+      }
+      req.session.guidanceCleanupBackup = { actor: req.user.id, generation: after.generation,
+        digest: digest(archive), time: now() };
+      await save(req);
       res.set({ 'Content-Type': 'application/octet-stream',
         'Content-Disposition': 'attachment; filename="guidance-database-backup.whsgba"' });
       res.send(archive);
@@ -126,10 +142,14 @@ function createGuidanceRecoveryRouter({ recovery: injected, audit = async ({ act
     try {
       if (!req.file?.buffer) throw fail('Select a Guidance backup file.');
       delete req.session.guidanceRecoveryReview;
+      delete req.session.guidanceCleanupReview;
       await save(req);
       const result = await recorded(req, 'test', () => service().testBackup(req.file.buffer, req.body.recoveryKey));
+      const backup = req.session.guidanceCleanupBackup;
       req.session.guidanceRecoveryReview = { actor: req.user.id, time: now(), generation: result.generation,
-        counts: result.counts, digest: digest(req.file.buffer) };
+        counts: result.counts, digest: digest(req.file.buffer),
+        cleanupEligible: !!backup && backup.actor === req.user.id && backup.generation === result.generation &&
+          backup.digest === digest(req.file.buffer) && now() - backup.time <= 30 * 60 * 1000 };
       await save(req);
       res.redirect('/admin/guidance-recovery#restore');
     } catch (error) { next(error); }
@@ -143,6 +163,7 @@ function createGuidanceRecoveryRouter({ recovery: injected, audit = async ({ act
         throw fail('Test this same backup, then confirm the replacement wording.', 409);
       }
       delete req.session.guidanceRecoveryReview;
+      delete req.session.guidanceCleanupReview;
       await save(req);
       await recorded(req, 'restore', () => service().restoreBackup(req.file.buffer, req.body.recoveryKey,
         reviewed.generation, reviewed.counts));
@@ -162,4 +183,4 @@ function createGuidanceRecoveryRouter({ recovery: injected, audit = async ({ act
   return router;
 }
 
-module.exports = { createGuidanceRecoveryRouter, createConfiguredRecovery, createProtectedPools, poolOptions };
+module.exports = { createGuidanceRecoveryRouter, createConfiguredRecovery, createProtectedPools, poolOptions, auditGuidanceRecovery };

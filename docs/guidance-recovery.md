@@ -70,3 +70,19 @@ database. If a replacement times out, disconnects, or its audit completion
 fails, its outcome may be uncertain: keep Guidance paused, inspect the database
 and audit records, and do not blindly retry. Audit records contain the actor,
 operation and optional table counts, not counselling content.
+
+## Student data cleanup
+
+Student Data Cleanup offers an all-years Guidance cleanup for active Global
+ADMINs. It removes all student profiles, including their sessions and notes,
+but retains Guidance settings, users, options and spreadsheet upload records.
+Uploaded spreadsheets are separate files and are not removed; handle them
+separately because they may contain student information. Other databases and
+provider-managed backups are not changed.
+
+Pause Guidance and, in the same browser session, download a fresh encrypted
+backup and test that exact file in isolation. Review the student count, confirm
+that the backup and both keys are securely retained, and type the confirmation
+to delete. The review expires after 30 minutes or when Guidance changes.
+Cleanup is audited and leaves Guidance paused. If its result or audit cannot
+be confirmed, keep it paused and check before retrying.

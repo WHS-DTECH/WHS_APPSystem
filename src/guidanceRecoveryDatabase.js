@@ -242,6 +242,57 @@ function createGuidanceRecoveryDatabase({ pool, connectionString, stagingPool, s
     } finally { await endSource(client, committed); }
   }
 
+  async function reviewStudentCleanup(expectedGeneration, expectedCount) {
+    const client = await beginSource();
+    try {
+      if (client.guidanceRecoveryState.generation !== expectedGeneration ||
+          !Number.isSafeInteger(expectedCount) || expectedCount < 0) {
+        throw fail('Download and test a new Guidance backup before cleanup.');
+      }
+      const { rows } = await client.query('SELECT count(*)::text AS count FROM public.students');
+      const count = Number(rows[0].count);
+      if (!Number.isSafeInteger(count) || count !== expectedCount) {
+        throw fail('Guidance students differ from the tested backup. Download and test a new backup.');
+      }
+      return { count };
+    } finally { await endSource(client, false); }
+  }
+
+  async function deleteStudents(expectedGeneration, expectedCount) {
+    const client = await beginSource();
+    let committed = false, commitAttempted = false, discard = false;
+    try {
+      const changed = await client.query(`UPDATE guidance_recovery_control SET generation=generation+1
+        WHERE singleton AND paused AND generation::text=$1 RETURNING generation`, [expectedGeneration]);
+      if (changed.rowCount !== 1 || !Number.isSafeInteger(expectedCount) || expectedCount < 0) {
+        throw fail('Guidance changed after the backup test. Download and test a new backup.');
+      }
+      await client.query('LOCK TABLE public.students IN ACCESS EXCLUSIVE MODE');
+      const { rows } = await client.query('SELECT count(*)::text AS count FROM public.students');
+      if (Number(rows[0].count) !== expectedCount) {
+        throw fail('Guidance students differ from the tested backup. Download and test a new backup.');
+      }
+      await client.query("SELECT set_config('whs.guidance_recovery','enabled',true)");
+      const deleted = await client.query('DELETE FROM public.students');
+      if (deleted.rowCount !== expectedCount) throw fail('Guidance cleanup counts did not match.');
+      commitAttempted = true;
+      await client.query('COMMIT');
+      committed = true;
+      return { count: deleted.rowCount };
+    } catch (error) {
+      if (commitAttempted) {
+        throw fail('Cleanup completion could not be confirmed. Keep Guidance paused and check before retrying.', 503);
+      }
+      throw error;
+    } finally {
+      if (!committed) {
+        try { await client.query('ROLLBACK'); }
+        catch (error) { discard = true; console.error('Guidance cleanup rollback failed:', error.code || error.name); }
+      }
+      client.release(discard);
+    }
+  }
+
   async function testBackup(archive, recoveryKey) {
     if (!stagingPool || !stagingConnectionString || !pythonBin || !verifyScript) {
       throw fail('Configure a separate Guidance recovery test database and verification tool.', 503);
@@ -360,7 +411,7 @@ function createGuidanceRecoveryDatabase({ pool, connectionString, stagingPool, s
     } finally { if (!released) await endSource(client, false); }
   }
 
-  return { getStatus, setPaused, createBackup, testBackup, restoreBackup };
+  return { getStatus, setPaused, createBackup, testBackup, restoreBackup, reviewStudentCleanup, deleteStudents };
 }
 
 module.exports = { createGuidanceRecoveryDatabase, postgresEnvironment, runProcess, DATA_TABLES, requireSeparateProtected };

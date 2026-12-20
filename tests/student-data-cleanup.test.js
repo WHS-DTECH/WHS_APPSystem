@@ -5,6 +5,117 @@ const crypto = require('node:crypto');
 const express = require('express');
 const session = require('express-session');
 const { createStudentDataCleanupRouter, createTrackerCleanupClient } = require('../src/studentDataCleanup');
+const { createGuidanceRecoveryRouter } = require('../src/guidanceRecovery');
+
+test('Guidance cleanup requires the freshly downloaded, tested backup and explicit confirmation', async t => {
+  let paused = true, generation = 0, students = 2, time = 1000000, deleted = 0, auditUnavailable = false;
+  const audits = [];
+  const service = {
+    getStatus: async () => ({ paused, generation: String(generation) }),
+    setPaused: async value => { if (paused !== value) generation++; paused = value; return { paused }; },
+    createBackup: async () => Buffer.from('fresh-backup'),
+    testBackup: async () => ({ generation: String(generation), counts: { students, custom_options: 0,
+      users: 0, user_roles: 0, spreadsheet_sync_config: 0, spreadsheet_uploads: 0 } }),
+    reviewStudentCleanup: async (expected, count) => {
+      if (!paused || expected !== String(generation) || count !== students) {
+        throw Object.assign(new Error('Guidance changed.'), { status: 409 });
+      }
+      return { count };
+    },
+    deleteStudents: async (expected, count) => {
+      if (!paused || expected !== String(generation) || count !== students) {
+        throw Object.assign(new Error('Guidance changed.'), { status: 409 });
+      }
+      deleted += count; students = 0; generation++;
+      return { count };
+    }
+  };
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.urlencoded({ extended: false }));
+  app.use(session({ secret: 'test-secret', resave: false, saveUninitialized: false }));
+  app.use((req, res, next) => {
+    req.isAuthenticated = () => true;
+    req.user = { id: '01234567-89ab-cdef-0123-456789abcdef', roles: [req.get('x-role') || 'ADMIN'],
+      is_active: req.get('x-inactive') !== 'yes' };
+    res.locals.activeRole = 'ADMIN';
+    next();
+  });
+  const audit = async event => {
+    if (auditUnavailable && event.action === 'cleanup') throw new Error('Audit unavailable.');
+    audits.push(event);
+  };
+  app.use('/admin/guidance-recovery', createGuidanceRecoveryRouter({ recovery: service, audit, now: () => time }));
+  app.use('/admin/student-data-cleanup', createStudentDataCleanupRouter({
+    guidanceRecovery: service, guidanceAudit: audit, now: () => time
+  }));
+  const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  t.after(() => server.close());
+  const root = `http://127.0.0.1:${server.address().port}`;
+  const page = await fetch(root + '/admin/student-data-cleanup?module=guidance');
+  const cookie = page.headers.get('set-cookie').split(';')[0];
+  const html = await page.text();
+  assert.match(html, /all Guidance student profiles, including their sessions and notes/);
+  assert.match(html, /Uploaded spreadsheet files and their upload records/);
+  assert.doesNotMatch(html, /Download required review PDF/);
+  const cleanupCsrf = html.match(/name="csrf" value="([^"]+)"/)[1];
+  const recoveryPage = await fetch(root + '/admin/guidance-recovery', { headers: { cookie } });
+  const recoveryCsrf = (await recoveryPage.text()).match(/name="csrf" value="([^"]+)"/)[1];
+  const post = (url, data, headers = {}) => fetch(root + url, { method: 'POST', redirect: 'manual',
+    headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(data) });
+  const review = () => post('/admin/student-data-cleanup/guidance-review', { csrf: cleanupCsrf });
+  const remove = (data = {}, headers = {}) => post('/admin/student-data-cleanup/guidance-delete',
+    { csrf: cleanupCsrf, confirm: 'DELETE STUDENT DATA', reviewed: 'yes', ...data }, headers);
+  const download = () => post('/admin/guidance-recovery/download', { csrf: recoveryCsrf, saved: 'yes', recoveryKey: 'key' });
+  const testBackup = content => {
+    const body = new FormData();
+    body.append('backup', new Blob([content]), 'backup.whsgba');
+    body.append('csrf', recoveryCsrf);
+    body.append('recoveryKey', 'key');
+    return fetch(root + '/admin/guidance-recovery/test', { method: 'POST', redirect: 'manual', headers: { cookie }, body });
+  };
+  assert.equal((await review()).status, 409);
+  assert.equal((await remove()).status, 409);
+  assert.equal((await download()).status, 200);
+  assert.equal((await testBackup('old-backup')).status, 302);
+  assert.equal((await review()).status, 409);
+  assert.equal((await testBackup('fresh-backup')).status, 302);
+  assert.equal((await review()).status, 302);
+  const confirmedPage = await fetch(root + '/admin/student-data-cleanup?module=guidance&continue=1', { headers: { cookie } });
+  assert.match(await confirmedPage.text(), /Student profiles to remove: <strong>2<\/strong>/);
+  assert.equal((await remove({}, { 'x-role': 'Teacher' })).status, 403);
+  assert.equal((await remove({}, { 'x-inactive': 'yes' })).status, 403);
+  assert.equal((await remove({ csrf: 'wrong' })).status, 403);
+  assert.equal((await remove({ confirm: 'wrong' })).status, 409);
+  assert.equal(deleted, 0);
+  assert.equal((await post('/admin/student-data-cleanup/cancel', { csrf: cleanupCsrf, module: 'guidance' })).status, 302);
+  assert.equal((await remove()).status, 409);
+  assert.equal((await review()).status, 302);
+  time += 31 * 60 * 1000;
+  assert.equal((await remove()).status, 409);
+  assert.equal((await download()).status, 200);
+  assert.equal((await testBackup('fresh-backup')).status, 302);
+  assert.equal((await review()).status, 302);
+  await service.setPaused(false);
+  await service.setPaused(true);
+  assert.equal((await remove()).status, 409);
+  assert.equal(deleted, 0);
+  assert.equal((await download()).status, 200);
+  assert.equal((await testBackup('fresh-backup')).status, 302);
+  assert.equal((await review()).status, 302);
+  auditUnavailable = true;
+  assert.equal((await remove()).status, 503);
+  assert.equal(deleted, 0);
+  auditUnavailable = false;
+  assert.equal((await remove()).status, 302);
+  assert.equal(deleted, 2);
+  assert.equal(paused, true);
+  assert.equal((await remove()).status, 409);
+  assert.ok(audits.some(item => item.action === 'cleanup' && item.phase === 'completed' && item.counts.students === 2));
+  const result = await fetch(root + '/admin/student-data-cleanup?module=guidance', { headers: { cookie } });
+  assert.match(await result.text(), /Guidance Counsellor App cleanup completed/);
+});
 
 test('only an active ADMIN can select Tracker, manage sync and confirm a reviewed cleanup', async t => {
   const calls = [];

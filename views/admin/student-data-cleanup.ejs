@@ -23,6 +23,7 @@
       <option value="assessment-manager" <%= selectedModule === 'assessment-manager' ? 'selected' : '' %>>Assessment Manager</option>
       <option value="teacher-planner-attendance" <%= selectedModule === 'teacher-planner-attendance' ? 'selected' : '' %>>Teacher Planner Attendance</option>
       <option value="international" <%= selectedModule === 'international' ? 'selected' : '' %>>International App</option>
+      <option value="guidance" <%= selectedModule === 'guidance' ? 'selected' : '' %>>Guidance Counsellor App</option>
     </select>
     <button class="button" type="submit">Select module</button>
   </form>
@@ -32,7 +33,42 @@
   <p>Guidance uses an encrypted database backup rather than a review PDF. Backup and restore does not delete student records.</p>
   <p><a class="button" href="/admin/guidance-recovery">Guidance Backup and Restore</a></p>
 </section>
-<% if (selectedModule) { const tracker = selectedModule === 'student-tracker'; const planner = selectedModule === 'teacher-planner-attendance'; const international = selectedModule === 'international'; const moduleName = labels[selectedModule]; const syncName = tracker ? 'PDF sync' : planner || international ? 'changes' : 'audit syncs'; %>
+<% if (selectedModule === 'guidance') { %>
+<section class="panel">
+  <h2>Guidance Counsellor App cleanup</h2>
+  <p>This removes <strong>all Guidance student profiles, including their sessions and notes</strong>, for all years. The database, custom options, staff accounts and settings remain.</p>
+  <p>Uploaded spreadsheet files and their upload records, Core accounts, other apps and provider backups are not removed. Uploaded files may still contain student information and must be managed separately.</p>
+  <p>Guidance changes are <strong><%= sync.paused ? 'paused' : 'active' %></strong>. In Guidance Backup and Restore, pause changes, download a fresh encrypted backup and test that same file in isolation. Keep its recovery key separately and retain the protected Guidance app key.</p>
+  <p>The backup and test must be completed in this browser session within 30 minutes. Resuming Guidance, changing its data or replacing the backup invalidates the review.</p>
+  <p><a class="button" href="/admin/guidance-recovery">Guidance Backup and Restore</a></p>
+  <form method="post" action="/admin/student-data-cleanup/guidance-review">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <button class="button button-primary" type="submit" <%= sync.paused ? '' : 'disabled' %>>Review Guidance cleanup</button>
+  </form>
+</section>
+<% if (confirmationRequested && !guidanceReview) { %>
+<section class="panel" id="confirmation" role="status"><h2>No current Guidance review</h2><p>Download and test a fresh encrypted backup, then review cleanup.</p></section>
+<% } %>
+<% if (guidanceReview) { %>
+<section class="panel" id="confirmation">
+  <h2>Confirm Guidance cleanup</h2>
+  <p>Student profiles to remove: <strong><%= guidanceReview.count %></strong>. Each profile includes its sessions and notes.</p>
+  <p>Deletion cannot be undone by this tool. Recovery requires the tested backup and both keys. Guidance remains paused after cleanup.</p>
+  <form method="post" action="/admin/student-data-cleanup/guidance-delete">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <p><label><input type="checkbox" name="reviewed" value="yes" required> I have securely saved and tested the backup and understand all Guidance student profiles, sessions and notes will be deleted.</label></p>
+    <p><label for="guidance-confirm">Type DELETE STUDENT DATA to confirm</label>
+      <input id="guidance-confirm" name="confirm" type="text" required autocomplete="off"></p>
+    <button class="button" type="submit" <%= sync.paused ? '' : 'disabled' %>>Delete all Guidance student data</button>
+  </form>
+  <form method="post" action="/admin/student-data-cleanup/cancel">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <input type="hidden" name="module" value="guidance">
+    <button class="button" type="submit">Cancel review</button>
+  </form>
+</section>
+<% } %>
+<% } else if (selectedModule) { const tracker = selectedModule === 'student-tracker'; const planner = selectedModule === 'teacher-planner-attendance'; const international = selectedModule === 'international'; const moduleName = labels[selectedModule]; const syncName = tracker ? 'PDF sync' : planner || international ? 'changes' : 'audit syncs'; %>
 <section class="panel">
   <h2><%= moduleName %></h2>
   <% if (tracker) { %>

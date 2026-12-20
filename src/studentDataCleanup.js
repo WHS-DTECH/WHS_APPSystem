@@ -4,6 +4,7 @@ const { ensureAuthenticated, ensureRole } = require('./middleware');
 const { createAssessmentCleanupClient } = require('./assessmentManagerCleanup');
 const { createTeacherPlannerCleanupClient } = require('./teacherPlannerCleanup');
 const { createInternationalStudentCleanupClient } = require('./internationalStudentCleanup');
+const { createConfiguredRecovery, auditGuidanceRecovery } = require('./guidanceRecovery');
 
 const PATH = '/integrations/core/student-data-cleanup';
 const validKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -45,12 +46,19 @@ function createTrackerCleanupClient({ env = process.env, fetcher = fetch, now = 
 }
 
 function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClient(), callAssessment = createAssessmentCleanupClient(),
-  callPlanner = createTeacherPlannerCleanupClient(), callInternational = createInternationalStudentCleanupClient(), now = Date.now } = {}) {
+  callPlanner = createTeacherPlannerCleanupClient(), callInternational = createInternationalStudentCleanupClient(),
+  guidanceRecovery: injectedRecovery, guidanceAudit = auditGuidanceRecovery, now = Date.now } = {}) {
   const router = express.Router();
+  let guidanceRecovery = injectedRecovery;
+  const guidance = () => {
+    if (!guidanceRecovery) guidanceRecovery = createConfiguredRecovery();
+    return guidanceRecovery;
+  };
   const modules = { 'student-tracker': callTracker, 'assessment-manager': callAssessment,
     'teacher-planner-attendance': callPlanner, 'international': callInternational };
   const labels = { 'student-tracker': 'Student Tracker', 'assessment-manager': 'Assessment Manager',
-    'teacher-planner-attendance': 'Teacher Planner Attendance', 'international': 'International App' };
+    'teacher-planner-attendance': 'Teacher Planner Attendance', 'international': 'International App',
+    'guidance': 'Guidance Counsellor App' };
   const getModule = value => {
     if (!Object.hasOwn(modules, value)) throw fail('Choose an available module.');
     return modules[value];
@@ -72,20 +80,27 @@ function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClie
   router.get('/', async (req, res, next) => {
     try {
       const selectedModule = req.query.module || '';
-      if (selectedModule !== '') getModule(selectedModule);
+      if (selectedModule !== '' && selectedModule !== 'guidance') getModule(selectedModule);
       const reviewed = req.session.studentCleanupReview;
       if (reviewed && (!Object.hasOwn(modules, reviewed.module) || reviewed.actor !== req.user.id ||
           now() - reviewed.generated > 30 * 60 * 1000)) delete req.session.studentCleanupReview;
       let sync = null;
       if (selectedModule) {
-        sync = await getModule(selectedModule)({ operation: 'sync-status', actor: req.user.id });
+        sync = selectedModule === 'guidance' ? await guidance().getStatus() :
+          await getModule(selectedModule)({ operation: 'sync-status', actor: req.user.id });
         if (typeof sync.paused !== 'boolean') throw fail('The module returned an invalid sync status.', 502);
+      }
+      const guidanceReview = req.session.guidanceCleanupReview;
+      if (guidanceReview && (guidanceReview.actor !== req.user.id || now() - guidanceReview.time > 30 * 60 * 1000 ||
+          now() - guidanceReview.backupTime > 30 * 60 * 1000 || now() - guidanceReview.testTime > 30 * 60 * 1000 ||
+          (selectedModule === 'guidance' && (!sync.paused || sync.generation !== guidanceReview.generation)))) {
+        delete req.session.guidanceCleanupReview;
       }
       const notice = req.session.studentCleanupNotice;
       delete req.session.studentCleanupNotice;
       res.render('admin/student-data-cleanup', { title: 'Student Data Cleanup', selectedModule, sync, labels,
         csrf: req.session.studentCleanupCsrf, reviewed: reviewed?.module === selectedModule ? req.session.studentCleanupReview : null, notice,
-        confirmationRequested: req.query.continue === '1' });
+        confirmationRequested: req.query.continue === '1', guidanceReview: req.session.guidanceCleanupReview });
     } catch (error) { next(error); }
   });
   router.post('/pause-sync', async (req, res, next) => {
@@ -150,10 +165,70 @@ function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClie
   });
   router.post('/cancel', async (req, res, next) => {
     try {
-      const module = req.session.studentCleanupReview?.module || 'student-tracker';
-      delete req.session.studentCleanupReview;
+      const guidanceCancel = req.body.module === 'guidance';
+      const module = guidanceCancel ? 'guidance' : req.session.studentCleanupReview?.module || 'student-tracker';
+      if (guidanceCancel) delete req.session.guidanceCleanupReview;
+      else delete req.session.studentCleanupReview;
       await save(req);
       res.redirect('/admin/student-data-cleanup?module=' + encodeURIComponent(module));
+    } catch (error) { next(error); }
+  });
+  router.post('/guidance-review', async (req, res, next) => {
+    try {
+      delete req.session.guidanceCleanupReview;
+      const backup = req.session.guidanceCleanupBackup;
+      const tested = req.session.guidanceRecoveryReview;
+      if (!backup || !tested || !tested.cleanupEligible || backup.actor !== req.user.id ||
+          tested.actor !== req.user.id || backup.digest !== tested.digest || backup.generation !== tested.generation ||
+          now() - backup.time > 30 * 60 * 1000 || now() - tested.time > 30 * 60 * 1000) {
+        await save(req);
+        throw fail('Download and test a new Guidance backup in this session before cleanup.', 409);
+      }
+      const result = await guidance().reviewStudentCleanup(tested.generation, tested.counts?.students);
+      req.session.guidanceCleanupReview = { actor: req.user.id, generation: tested.generation,
+        count: result.count, time: now(), backupTime: backup.time, testTime: tested.time };
+      await save(req);
+      res.redirect('/admin/student-data-cleanup?module=guidance&continue=1#confirmation');
+    } catch (error) { next(error); }
+  });
+  router.post('/guidance-delete', async (req, res, next) => {
+    try {
+      const reviewed = req.session.guidanceCleanupReview;
+      if (!reviewed || reviewed.actor !== req.user.id || now() - reviewed.time > 30 * 60 * 1000 ||
+          now() - reviewed.backupTime > 30 * 60 * 1000 || now() - reviewed.testTime > 30 * 60 * 1000 ||
+          req.body.reviewed !== 'yes' || req.body.confirm !== 'DELETE STUDENT DATA') {
+        throw fail('Review the tested Guidance backup and confirm the exact deletion wording.', 409);
+      }
+      try { await guidanceAudit({ actor: req.user.id, action: 'cleanup', phase: 'requested' }); }
+      catch (error) {
+        console.error('Guidance cleanup request audit could not be recorded:', error.code || error.name);
+        throw fail('Cleanup could not start because its audit record failed.', 503);
+      }
+      delete req.session.guidanceCleanupReview;
+      delete req.session.guidanceRecoveryReview;
+      delete req.session.guidanceCleanupBackup;
+      await save(req);
+      let result;
+      try { result = await guidance().deleteStudents(reviewed.generation, reviewed.count); }
+      catch (error) {
+        try { await guidanceAudit({ actor: req.user.id, action: 'cleanup', phase: 'failed' }); }
+        catch (auditError) { console.error('Guidance cleanup failure audit could not be recorded:', auditError.code || auditError.name); }
+        throw error;
+      }
+      if (!Number.isSafeInteger(result?.count) || result.count !== reviewed.count) {
+        throw fail('Cleanup completion could not be verified. Check the result before retrying.', 503);
+      }
+      try {
+        await guidanceAudit({ actor: req.user.id, action: 'cleanup', phase: 'completed',
+          counts: { students: result.count } });
+      } catch (error) {
+        console.error('Guidance cleanup completion audit could not be recorded:', error.code || error.name);
+        throw fail('Cleanup finished but its audit record failed. Check the result before retrying.', 503);
+      }
+      req.session.studentCleanupNotice = { module: 'guidance', year: null,
+        deleted: [{ label: 'Student profiles, including sessions and notes', count: result.count }] };
+      await save(req);
+      res.redirect('/admin/student-data-cleanup?module=guidance');
     } catch (error) { next(error); }
   });
   router.use((error, req, res, next) => {
