@@ -249,11 +249,44 @@
   const period = (value) => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   const months = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
+  const filterMonth = document.getElementById('archive-month');
+  const filterYear = document.getElementById('archive-year');
+  const filterStatus = document.getElementById('archive-filter-status');
+  let archiveStudents = [];
+
+  function applyArchiveFilters() {
+    const month = (filterMonth.value || '').toLowerCase();
+    const year = filterYear.value || '';
+    let count = 0;
+    for (const student of archiveStudents) {
+      let visible = false;
+      for (const entry of student.periods) {
+        const matches = (!month || entry.month.toLowerCase() === month) && (!year || entry.year === year);
+        entry.element.hidden = !matches;
+        if (matches) {
+          visible = true;
+          count += entry.count;
+        }
+      }
+      student.element.hidden = !visible;
+    }
+    filterStatus.textContent = !month && !year ? '' :
+      count ? `${count} report(s) shown.` : 'No reports match the selected filters.';
+  }
+  filterMonth.addEventListener('change', applyArchiveFilters);
+  filterYear.addEventListener('change', applyArchiveFilters);
+  document.getElementById('archive-clear-filters').addEventListener('click', () => {
+    filterMonth.value = '';
+    filterYear.value = '';
+    applyArchiveFilters();
+  });
 
   status.textContent = `Load ${scope}reports when ready.`;
   load.addEventListener('click', async () => {
     load.disabled = true;
     list.replaceChildren();
+    archiveStudents = [];
+    filterStatus.textContent = '';
     status.textContent = `Loading ${scope}reports...`;
     try {
       const response = await fetch('/international-school/reports', { credentials: 'same-origin', cache: 'no-store' });
@@ -284,6 +317,7 @@
         const periodKey = JSON.stringify([month.toLowerCase(), year]);
         if (!student.periods.has(periodKey)) student.periods.set(periodKey, {
           label: [monthIndex < 0 ? month : months[monthIndex], year].filter(Boolean).join(' ') || 'Period not recorded',
+          month, year,
           order: monthIndex >= 0 && /^\d{4}$/.test(year) ? Number(year) * 12 + monthIndex : null,
           articles: []
         });
@@ -315,8 +349,10 @@
         student.periods.get(periodKey).articles.push(article);
       }
       const fragment = document.createDocumentFragment();
+      const years = new Set();
       for (const student of [...students.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))) {
         const studentGroup = document.createElement('details');
+        const archiveStudent = { element: studentGroup, periods: [] };
         studentGroup.className = 'archive-student';
         const studentSummary = document.createElement('summary');
         const studentName = document.createElement('span');
@@ -340,10 +376,26 @@
           monthSummary.append(label, count);
           monthGroup.append(monthSummary, ...entry.articles);
           studentGroup.append(monthGroup);
+          archiveStudent.periods.push({ element: monthGroup, month: entry.month, year: entry.year, count: entry.articles.length });
+          if (/^\d{4}$/.test(entry.year)) years.add(entry.year);
         }
+        archiveStudents.push(archiveStudent);
         fragment.append(studentGroup);
       }
       list.append(fragment);
+      const selectedYear = filterYear.value || '';
+      const allYears = document.createElement('option');
+      allYears.value = '';
+      allYears.textContent = 'All years';
+      filterYear.replaceChildren(allYears);
+      for (const year of [...years].sort().reverse()) {
+        const option = document.createElement('option');
+        option.value = year;
+        option.textContent = year;
+        filterYear.append(option);
+      }
+      filterYear.value = years.has(selectedYear) ? selectedYear : '';
+      applyArchiveFilters();
       status.textContent = data.reports.length ? `Loaded ${data.reports.length} ${scope}report(s).` : `No ${scope}reports are available.`;
       if (data.googleError) status.textContent += ` ${data.googleError}`;
     } catch (error) {

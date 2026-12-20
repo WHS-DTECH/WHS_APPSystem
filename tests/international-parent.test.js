@@ -1801,9 +1801,9 @@ test('reporting tracker renders statuses as text and clears them when the period
 test('staff report archive groups students and months without merging unconfirmed identities', async () => {
   const nodes = new Map();
   const element = () => ({
-    children: [], textContent: '', disabled: false,
+    children: [], textContent: '', disabled: false, value: '', hidden: false,
     addEventListener(name, listener) { this[name] = listener; },
-    replaceChildren() { this.children = []; },
+    replaceChildren(...children) { this.children = children; },
     append(...children) { this.children.push(...children.flatMap((child) => child.fragment ? child.children : [child])); }
   });
   const document = {
@@ -1864,6 +1864,32 @@ test('staff report archive groups students and months without merging unconfirme
   assert.equal(groups.filter(group => group.children[0].children[0].textContent === '<Student> (identity not confirmed)' &&
     group.children[0].children.length === 1).length, 2);
   assert.equal(nodes.get('reports-status').textContent, 'Loaded 10 report(s).');
+  assert.deepEqual(nodes.get('archive-year').children.map(option => option.value), ['', '2026', '2025']);
+  const monthFilter = nodes.get('archive-month');
+  const yearFilter = nodes.get('archive-year');
+  monthFilter.value = 'March';
+  yearFilter.value = '2026';
+  monthFilter.change();
+  assert.equal(student.hidden, false);
+  assert.equal(student.children[1].hidden, false);
+  assert.equal(student.children[2].hidden, true);
+  assert.equal(student.children[3].hidden, true);
+  assert.equal(google.hidden, false);
+  assert.equal(groups.filter(group => !group.hidden).length, 3);
+  assert.equal(nodes.get('archive-filter-status').textContent, '6 report(s) shown.');
+  yearFilter.value = '2025';
+  yearFilter.change();
+  assert.equal(groups.filter(group => !group.hidden).length, 0);
+  assert.match(nodes.get('archive-filter-status').textContent, /No reports match/);
+  monthFilter.value = '';
+  monthFilter.change();
+  assert.equal(groups.filter(group => !group.hidden).length, 1);
+  assert.equal(student.children[2].hidden, false);
+  assert.equal(nodes.get('archive-filter-status').textContent, '1 report(s) shown.');
+  nodes.get('archive-clear-filters').click();
+  assert.equal(groups.filter(group => !group.hidden).length, 5);
+  assert.equal(student.children[3].hidden, false);
+  assert.equal(nodes.get('archive-filter-status').textContent, '');
 });
 
 test('student drafts restore saved answers and display separate historical versions', async () => {

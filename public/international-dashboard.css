@@ -118,6 +118,10 @@
 .archive-student[open] > summary::after, .archive-month[open] > summary::after { content: '-'; }
 .archive-student > summary:focus-visible, .archive-month > summary:focus-visible { outline: 3px solid #007557; outline-offset: -3px; }
 .archive-count { color: #50665a; font-size: .85rem; font-weight: 400; }
+.archive-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.archive-filters label { display: grid; gap: .3rem; color: #003527; font-weight: 600; }
+.archive-filters select { min-width: 9rem; max-width: 100%; }
+#archive-filter-status:empty { display: none; }
 .archive-month { margin: .75rem; overflow: hidden; border: 1px solid #d5e2da; border-radius: .6rem; }
 #reports-list .archive-month article { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 #reports-list .archive-month article + article { border-top: 1px solid #d5e2da; }

@@ -81,6 +81,8 @@ upload indicator rather than providing the file itself.
 In the staff archive, a Google response is grouped with a student when its
 verified school email uniquely matches the school email on an International
 student profile. Unmatched or ambiguous addresses remain listed by email.
+The archive's month and year filters narrow the student groups without changing
+or deleting reports; clear the filters to see all periods, including undated records.
 
 The configured administrator test-student account may view Google responses
 submitted with its own matching school email. Earlier test reports and drafts
