@@ -1,6 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
+const { requireAdmin } = require('../middleware/requireAdmin');
+const { requireActiveUser, requireTimetableStaff, requireTimetableStaffOrStudent } = require('../middleware/timetableAccess');
+
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+router.use(requireActiveUser);
 
 const STUDENT_COLUMNS = [
   'student_name', 'id_number', 'form_class', 'year_level',
@@ -138,7 +143,7 @@ function mapRowToRecord(row, headers) {
   return record;
 }
 
-router.get('/all', async (req, res) => {
+router.get('/all', requireAdmin, async (req, res) => {
   try {
     await ensureSchema();
     const result = await pool.query('SELECT * FROM student_timetable ORDER BY student_name, id_number');
@@ -148,7 +153,7 @@ router.get('/all', async (req, res) => {
   }
 });
 
-router.get('/by-class/:ttcode', async (req, res) => {
+router.get('/by-class/:ttcode', requireTimetableStaff, async (req, res) => {
   const ttcode = (req.params.ttcode || '').trim();
   if (!ttcode) return res.json({ students: [] });
 
@@ -255,10 +260,13 @@ router.get('/by-class/:ttcode', async (req, res) => {
   }
 });
 
-router.get('/student-day', async (req, res) => {
+router.get('/student-day', requireTimetableStaffOrStudent, async (req, res) => {
   const idNumber = String(req.query.idNumber || '').trim();
   const date = String(req.query.date || '').trim();
 
+  if (req.foodRoomStudentId && idNumber.toLowerCase() !== req.foodRoomStudentId.toLowerCase()) {
+    return res.status(403).json({ success: false, error: 'You can only view your own timetable.' });
+  }
   if (!idNumber || !date) {
     return res.status(400).json({ success: false, error: 'idNumber and date are required.' });
   }
@@ -291,10 +299,13 @@ router.get('/student-day', async (req, res) => {
        FROM student_timetable
        WHERE COALESCE(status, 'Current') = 'Current'
          AND lower(trim(id_number)) = lower(trim($1))
-       LIMIT 1`,
+       LIMIT 2`,
       [idNumber]
     );
 
+    if (req.foodRoomStudentId && result.rowCount > 1) {
+      return res.status(409).json({ success: false, error: 'Student timetable identity is ambiguous.' });
+    }
     if (!result.rowCount) {
       return res.status(404).json({ success: false, error: 'Student not found.' });
     }
@@ -337,7 +348,7 @@ router.get('/student-day', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', requireAdmin, async (req, res) => {
   const { students, headers = [] } = req.body;
   const uploadYearRaw = Number(req.body.uploadYear);
   const uploadYear = Number.isInteger(uploadYearRaw) ? uploadYearRaw : 2026;

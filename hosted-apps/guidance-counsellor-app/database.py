@@ -5,7 +5,7 @@ import sys
 import hashlib
 import secrets
 from urllib.parse import urlsplit
-from cryptography.fernet import Fernet, MultiFernet
+from cryptography.fernet import Fernet
 from flask import g, has_request_context
 
 try:
@@ -33,27 +33,24 @@ class StudentBackend:
         else:
             self.db_name = test_db_path or self._resolve_db_path(base_dir)
 
-        self.key = b'***REMOVED***'
-        self.cipher = Fernet(self.key)
         configured_key = os.getenv("GUIDANCE_COUNSELLOR_ENCRYPTION_KEY", "").strip()
+        if not configured_key:
+            raise RuntimeError("Configure the protected Guidance encryption key.")
+        self.key = configured_key.encode("ascii")
+        self.cipher = Fernet(self.key)
         guarded = os.getenv("GUIDANCE_COUNSELLOR_RECOVERY_ENABLED") == "true" and not test_db_path
-        if guarded and (not configured_key or not self.use_postgres):
-            raise RuntimeError("Protected Guidance recovery requires PostgreSQL and an encryption key.")
-        if configured_key:
-            configured_cipher = Fernet(configured_key.encode("ascii"))
-            self.cipher = MultiFernet([configured_cipher, self.cipher])
-            if guarded:
-                with psycopg.connect(self.database_url) as connection:
-                    row = connection.execute(
-                        "SELECT paused,encryption_key_fingerprint FROM guidance_recovery_control WHERE singleton"
-                    ).fetchone()
-                if row is None:
-                    raise RuntimeError("Guidance recovery control is unavailable.")
-                expected = hashlib.sha256(configured_key.encode("ascii")).hexdigest()
-                if row[1] == expected:
-                    self.cipher = configured_cipher
-                elif row[1] is not None or not row[0]:
-                    raise RuntimeError("Guidance encryption key rotation is not valid for this database.")
+        if guarded:
+            if not self.use_postgres:
+                raise RuntimeError("Protected Guidance recovery requires PostgreSQL.")
+            with psycopg.connect(self.database_url) as connection:
+                row = connection.execute(
+                    "SELECT encryption_key_fingerprint FROM guidance_recovery_control WHERE singleton"
+                ).fetchone()
+            if row is None:
+                raise RuntimeError("Guidance recovery control is unavailable.")
+            expected = hashlib.sha256(self.key).hexdigest()
+            if row[0] != expected:
+                raise RuntimeError("Guidance encryption key rotation is not valid for this database.")
         self._setup()
 
     def _resolve_database_url(self):

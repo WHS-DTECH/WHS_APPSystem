@@ -36,6 +36,7 @@ class GuidanceRecoveryHostedTests(unittest.TestCase):
             "WHS_ROLE_MANAGEMENT_URL": "/dummy-roles",
             "SCRIPT_NAME": "/apps/guidance-counsellor-app",
             "SECRET_KEY": "dummy-session-secret",
+            "GUIDANCE_COUNSELLOR_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
         })
         os.environ.pop("GUIDANCE_COUNSELLOR_RECOVERY_ENABLED", None)
         old_modules = {name: sys.modules.pop(name, None) for name in ("app", "whs_host")}
@@ -116,6 +117,10 @@ class GuidanceRecoveryHostedTests(unittest.TestCase):
                 "INSERT INTO custom_options (category,encrypted_value) VALUES (%s,%s)",
                 ("type", legacy.encrypt(b"dummy option")),
             )
+        from database import StudentBackend
+        with patch.dict(os.environ, {"GUIDANCE_COUNSELLOR_ENCRYPTION_KEY": new_key.decode("ascii")}):
+            with self.assertRaisesRegex(RuntimeError, "rotation is not valid"):
+                StudentBackend()
         with self.assertRaises(InvalidToken):
             rotate_guidance_data(self.connection, self.guidance.live_backend.key, new_key)
         with psycopg.connect(self.connection) as connection:
@@ -140,7 +145,6 @@ class GuidanceRecoveryHostedTests(unittest.TestCase):
                          {"students": 1, "custom_options": 1})
         with self.assertRaises(InvalidToken):
             verify_recovered_data(self.connection, Fernet.generate_key())
-        from database import StudentBackend
         with patch.dict(os.environ, {"GUIDANCE_COUNSELLOR_ENCRYPTION_KEY": new_key.decode("ascii")}):
             protected = StudentBackend()
             self.assertEqual(protected.get_student("old")["student_id"], "old")
@@ -150,7 +154,7 @@ class GuidanceRecoveryHostedTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "rotation is not valid"):
                 StudentBackend()
         with patch.dict(os.environ, {"GUIDANCE_COUNSELLOR_ENCRYPTION_KEY": ""}):
-            with self.assertRaisesRegex(RuntimeError, "requires PostgreSQL and an encryption key"):
+            with self.assertRaisesRegex(RuntimeError, "encryption key"):
                 StudentBackend()
 
 

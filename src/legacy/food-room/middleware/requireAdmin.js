@@ -119,6 +119,7 @@ async function attachAuthUser(req, res, next) {
   try {
     const roles = await syncRoles(req.user, email);
     req.foodRoomAdmin = roles.includes('admin');
+    req.foodRoomRoles = roles;
   } catch (error) {
     console.error('[FOOD-ROOM] Role sync failed:', error.message);
     return next(error);

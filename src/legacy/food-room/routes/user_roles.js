@@ -2,6 +2,9 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { requireAdmin } = require('../middleware/requireAdmin');
+const { requireActiveUser, requireTimetableStaffOrStudent } = require('../middleware/timetableAccess');
+
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 const DEFAULT_ROLE_OPTIONS = [
   'admin',
@@ -203,7 +206,7 @@ const schemaReady = (async () => {
   }
 })();
 
-router.get('/options', async (req, res) => {
+router.get('/options', requireActiveUser, requireAdmin, async (req, res) => {
   try {
     await schemaReady;
     const userType = normalizeUserType(req.query.userType);
@@ -276,7 +279,7 @@ router.get('/options', async (req, res) => {
   }
 });
 
-router.get('/all', async (req, res) => {
+router.get('/all', requireActiveUser, requireAdmin, async (req, res) => {
   try {
     await schemaReady;
 
@@ -327,18 +330,22 @@ router.get('/all', async (req, res) => {
   }
 });
 
-router.get('/profile', async (req, res) => {
+router.get('/profile', requireActiveUser, requireTimetableStaffOrStudent, async (req, res) => {
   const userType = normalizeUserType(req.query.userType);
   const identifier = String(req.query.identifier || req.query.email || '').trim();
   if (!identifier) {
     return res.status(400).json({ success: false, error: 'User identifier is required.' });
+  }
+  if (req.foodRoomStudentId && (userType !== 'student' ||
+      ![req.foodRoomStudentId.toLowerCase(), req.user.email.trim().toLowerCase()].includes(identifier.toLowerCase()))) {
+    return res.status(403).json({ success: false, error: 'You can only view your own profile.' });
   }
 
   try {
     await schemaReady;
 
     if (userType === 'student') {
-      const emailLocalPart = identifier.includes('@') ? identifier.split('@')[0] : identifier;
+      const emailLocalPart = req.foodRoomStudentId || (identifier.includes('@') ? identifier.split('@')[0] : identifier);
       const normalizedKey = String(emailLocalPart || '')
         .trim()
         .toLowerCase()
@@ -352,8 +359,8 @@ router.get('/profile', async (req, res) => {
                 thu_p1_1, thu_p1_2, thu_p2, thu_p3, thu_p4, thu_p5,
                 fri_p1_1, fri_p1_2, fri_p2, fri_p3, fri_p4, fri_p5
          FROM student_timetable
-         WHERE lower(trim(COALESCE(id_number, ''))) = lower(trim($1))
-            OR regexp_replace(lower(COALESCE(student_name, '')), '[^a-z0-9]', '', 'g') = $2
+         WHERE (lower(trim(COALESCE(id_number, ''))) = lower(trim($1))
+            OR (NOT $3::boolean AND (regexp_replace(lower(COALESCE(student_name, '')), '[^a-z0-9]', '', 'g') = $2
             OR regexp_replace(
                  lower(
                    CASE
@@ -377,11 +384,15 @@ router.get('/profile', async (req, res) => {
                  '[^a-z0-9]',
                  '',
                  'g'
-               ) = $2
-         LIMIT 1`,
-        [emailLocalPart, normalizedKey]
+               ) = $2)))
+           AND (NOT $3::boolean OR COALESCE(status, 'Current') = 'Current')
+         LIMIT 2`,
+        [emailLocalPart, normalizedKey, Boolean(req.foodRoomStudentId)]
       );
 
+      if (req.foodRoomStudentId && studentResult.rows.length > 1) {
+        return res.status(409).json({ success: false, error: 'Student timetable identity is ambiguous.' });
+      }
       if (!studentResult.rows.length) {
         return res.json({
           success: true,

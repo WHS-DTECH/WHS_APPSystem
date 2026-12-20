@@ -5,9 +5,6 @@ import os
 import psycopg
 from cryptography.fernet import Fernet, MultiFernet
 
-from database import StudentBackend
-
-
 def assert_database_separation(target_url, protected_urls):
     def identity(url):
         with psycopg.connect(url, connect_timeout=10) as connection:
@@ -69,6 +66,9 @@ def main():
     new_key = os.getenv("GUIDANCE_COUNSELLOR_ENCRYPTION_KEY", "").strip()
     if not new_key:
         raise RuntimeError("Configure the protected Guidance encryption key before rotation.")
+    legacy_key = os.getenv("GUIDANCE_COUNSELLOR_LEGACY_ENCRYPTION_KEY", "").strip()
+    if not legacy_key:
+        raise RuntimeError("Provide the legacy Guidance key securely for the rotation command.")
     if os.getenv("GUIDANCE_COUNSELLOR_RECOVERY_ENABLED") != "true":
         raise RuntimeError("Enable the Guidance recovery safeguards before key rotation.")
     target_url = os.getenv("GUIDANCE_COUNSELLOR_APP_DATABASE_URL", "").strip()
@@ -85,11 +85,7 @@ def main():
     if not core_url:
         raise RuntimeError("Configure the Core database so separation can be verified.")
     assert_database_separation(target_url, [os.environ[key] for key in protected_keys if os.getenv(key)])
-    os.environ["DATABASE_URL"] = target_url
-    backend = StudentBackend()
-    if not backend.use_postgres:
-        raise RuntimeError("Guidance key rotation requires its separate PostgreSQL database.")
-    counts = rotate_guidance_data(backend.database_url, backend.key, new_key)
+    counts = rotate_guidance_data(target_url, legacy_key, new_key)
     print(f"Rotated {counts['students']} student records and {counts['custom_options']} options.")
 
 

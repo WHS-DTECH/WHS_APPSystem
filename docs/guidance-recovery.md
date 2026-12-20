@@ -12,8 +12,10 @@ The safeguards must be installed before the protected key is enabled. Schedule
 the change when Guidance users can be interrupted. Do not copy database URLs,
 keys or counselling records into chat, source control or logs.
 
-1. Deploy the application with `GUIDANCE_COUNSELLOR_RECOVERY_ENABLED` unset and
-   `GUIDANCE_COUNSELLOR_ENCRYPTION_KEY` unset. Confirm the Core migration ran.
+1. Stop Guidance access for the entire migration window. Deploy the application
+   with `GUIDANCE_COUNSELLOR_RECOVERY_ENABLED` unset and confirm the Core
+   migration ran. The Guidance app requires an explicitly configured key and
+   must not be used against unrotated data.
 2. In the deployed service shell, with its normal Core and separate Guidance
    database settings, run
    `GUIDANCE_RECOVERY_SETUP_CONFIRM='PAUSE GUIDANCE FOR RECOVERY' node src/guidanceRecoverySetup.js`.
@@ -27,11 +29,16 @@ keys or counselling records into chat, source control or logs.
    separately secured PostgreSQL database. The test database must not be used by
    any other service. Free Render test databases expire; check their expiry and
    replace or upgrade them before relying on future tests.
-4. Restart the service with those settings. While Guidance remains paused, run
+4. Restart the service with those settings. Supply the previous key securely to
+   the one-off rotation command as `GUIDANCE_COUNSELLOR_LEGACY_ENCRYPTION_KEY`;
+   do not save it in source, shell history, chat or the service's persistent
+   environment. While Guidance remains paused, run
    `PGSSLMODE=require /opt/pyenv/bin/python hosted-apps/guidance-counsellor-app/key_rotation.py`
-   in the service shell. Confirm it succeeds and all instances run the new code.
+   in the service shell. Remove the temporary legacy-key environment value after
+   the command. Confirm it succeeds and all instances run the new code.
    The command rotates the existing encrypted records and updates the guarded
-   key fingerprint. If it fails, keep Guidance paused and investigate.
+   key fingerprint. The app will not start with the safeguards enabled until
+   the fingerprint matches. If rotation fails, keep Guidance paused and investigate.
 5. Test a backup and isolated restore using dummy data, check the permissions
    and audit records, and only then resume Guidance changes. Do not replace
    production data merely to test the workflow once real data exists.
@@ -39,7 +46,10 @@ keys or counselling records into chat, source control or logs.
 The application key is distinct from each download's recovery key; retain both.
 Old backups require the application key that authenticated them. Losing either
 required key makes a backup unusable. A new application-key rotation requires
-an explicit plan for retaining and recovering old backups.
+an explicit plan for retaining and recovering old backups. Historical backups
+made before the rotation may require the legacy key and a separate, controlled
+migration; removing the key from current source does not remove it from Git
+history or existing clones. Protect those backups accordingly.
 
 ## Regular backup and test
 

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from cryptography.fernet import Fernet
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -19,6 +20,7 @@ os.environ.update(
     WHS_ROLE_MANAGEMENT_URL="/hubs/app-guidance-counsellor-app/roles",
     SCRIPT_NAME="/apps/guidance-counsellor-app",
     SECRET_KEY="test-only",
+    GUIDANCE_COUNSELLOR_ENCRYPTION_KEY=Fernet.generate_key().decode("ascii"),
 )
 sys.path.insert(0, str(ROOT / "hosted-apps" / "guidance-counsellor-app"))
 sys.path.insert(0, str(ROOT / "hosted-apps" / "_host"))
