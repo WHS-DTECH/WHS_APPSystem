@@ -54,6 +54,16 @@
             <option value="da">Danish</option><option value="hi">Hindi</option>
             <option value="ar">Arabic</option>
           </select>
+          <% if (typeof calendarEnabled !== 'undefined' && calendarEnabled) { %>
+            <div id="calendar-filter-control" hidden>
+              <label for="calendar-filter">Calendar</label>
+              <select id="calendar-filter" class="w-full rounded-lg border-outline-variant">
+                <option value="all">All calendars</option>
+                <option value="international">International calendar</option>
+                <option value="kamar">KAMAR calendar</option>
+              </select>
+            </div>
+          <% } %>
           <button class="international-control" type="submit">Load <%= live ? 'live' : 'test' %> content</button>
         </form>
       </div>

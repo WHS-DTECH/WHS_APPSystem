@@ -45,6 +45,8 @@ test('shared calendar combines and sorts Google, KAMAR and existing events witho
   }
   const host = new Element('div');
   const list = new Element('div');
+  const filter = new Element('select');
+  filter.value = 'all';
   const now = new Date();
   const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const legacy = new Element('article');
@@ -64,16 +66,17 @@ test('shared calendar combines and sorts Google, KAMAR and existing events witho
   const requests = [];
   const fetch = async url => { requests.push(url); return ({ ok: true, json: async () => ({
     calendars: [], events: [
-      { title: 'Google', source: 'International', start: `${prefix}-20`, end: `${prefix}-21`, allDay: true },
-      { title: 'KAMAR', source: 'KAMAR', start: `${prefix}-05`, end: `${prefix}-06`, allDay: true }
+      { title: 'Google', source: 'International', calendarType: 'international', start: `${prefix}-20`, end: `${prefix}-21`, allDay: true },
+      { title: 'KAMAR', source: 'KAMAR', calendarType: 'kamar', start: `${prefix}-05`, end: `${prefix}-06`, allDay: true },
+      { title: 'Sports', source: 'Sports', calendarType: 'shared', start: `${prefix}-05`, end: `${prefix}-06`, allDay: true }
     ]
   }) }); };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-shared-calendar.js'), 'utf8'),
     { document, window, fetch, URL, Intl, Date, MutationObserver: class { observe() {} } });
-  const calendar = window.createInternationalSharedCalendar({ url: '/events', targetList: list });
+  const calendar = window.createInternationalSharedCalendar({ url: '/events', targetList: list, filter });
   await calendar.refresh();
   assert.deepEqual(list.children.map(item => item === legacy ? 'Existing' : item.children[1].textContent),
-    ['KAMAR', 'Existing', 'Google']);
+    ['KAMAR', 'Sports', 'Existing', 'Google']);
   assert.equal(list.children[0].children[0].textContent, `05/${prefix.slice(5, 7)}/${prefix.slice(0, 4)}`);
   assert.equal(list.children[0].children[1].textContent, 'KAMAR');
   assert.equal(window.formatInternationalCalendarRange('2026-12-01', '2026-12-02'),
@@ -83,14 +86,30 @@ test('shared calendar combines and sorts Google, KAMAR and existing events witho
   assert.equal(window.formatInternationalCalendarRange('2026-12-15T10:00', null), '15/12/2026, 10:00');
   const grid = host.children.find(item => item.className === 'international-combined-calendar')
     .children.find(item => item.className === 'international-combined-days');
-  const day = grid.children.find(item => item.attributes['aria-label'] === `${prefix}-05, 1 event`);
+  const day = grid.children.find(item => item.attributes['aria-label'] === `${prefix}-05, 2 events`);
   assert.equal(day.children[1].textContent, 'KAMAR');
+  filter.value = 'international';
+  filter.change();
+  assert.deepEqual(list.children.map(item => item.hidden), [true, true, false, false]);
+  assert.ok(grid.children.some(item => item.attributes['aria-label'] === `${prefix}-05, no events`));
+  filter.value = 'kamar';
+  filter.change();
+  assert.deepEqual(list.children.map(item => item.hidden), [false, true, true, true]);
+  assert.ok(grid.children.some(item => item.attributes['aria-label'] === `${prefix}-05, 1 event`));
+  filter.value = 'all';
+  filter.change();
   day.click();
-  assert.deepEqual(list.children.map(item => item.hidden), [false, true, true]);
+  assert.deepEqual(list.children.map(item => item.hidden), [false, false, true, true]);
+  filter.value = 'international';
+  filter.change();
+  assert.deepEqual(list.children.map(item => item.hidden), [true, true, true, true]);
+  filter.value = 'all';
+  filter.change();
+  assert.deepEqual(list.children.map(item => item.hidden), [false, false, true, true]);
   const googleDay = grid.children.find(item => item.attributes['aria-label'] === `${prefix}-20, 1 event`);
   assert.equal(googleDay.children[1].textContent, 'Google');
   calendar.render();
-  assert.equal(list.children.length, 3);
+  assert.equal(list.children.length, 4);
   const toolbar = host.children.find(item => item.className === 'international-combined-calendar').children[0];
   toolbar.children[2].click();
   const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
@@ -134,6 +153,9 @@ function fixture() {
       { id: 'private', summary: 'Private', visibility: 'private',
         start: { date: '2026-09-06' }, end: { date: '2026-09-07' } }
     ] });
+    if (url.pathname.endsWith('/calendars/personal/events')) return Response.json({ items: [
+      { id: 'sports', summary: 'Sports', start: { date: '2026-09-04' }, end: { date: '2026-09-05' } }
+    ] });
     throw new Error(`Unexpected Google URL: ${url.pathname}`);
   };
   const kamar = async () => ({ events: [{ id: 'school', title: 'School', start: '2026-09-02',
@@ -156,10 +178,22 @@ test('calendar reads only explicitly selected Google calendars plus KAMAR and om
   const { service, calls } = fixture();
   const result = await service.events(2026, 9);
   assert.deepEqual(result.events.map(event => event.title), ['School', 'Welcome']);
+  assert.deepEqual(result.events.map(event => event.calendarType), ['kamar', 'international']);
   assert.deepEqual(result.calendars, [{ id: 'shared', title: 'International' }]);
   assert.equal(calls.filter(call => call.url.pathname.includes('/calendars/')).length, 1);
   assert.ok(calls.every(call => !call.url.pathname.includes('personal')));
   await assert.rejects(service.events(2026, 13), /valid month/);
+});
+
+test('calendar classifies other selected Google calendars separately from the International calendar', async () => {
+  const { service } = fixture();
+  await service.select(['shared', 'personal'], 'shared');
+  const result = await service.events(2026, 9);
+  assert.deepEqual(result.events.map(event => [event.title, event.calendarType]),
+    [['School', 'kamar'], ['Welcome', 'international'], ['Sports', 'shared']]);
+  await service.select(['shared'], null);
+  const noTarget = await service.events(2026, 9);
+  assert.equal(noTarget.events[1].calendarType, 'shared');
 });
 
 test('selection must be explicit and events can only be written to the selected editable calendar', async () => {

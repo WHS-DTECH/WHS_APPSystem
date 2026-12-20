@@ -15,7 +15,7 @@ window.formatInternationalCalendarRange = (start, end) => {
   return end && end !== start ? `${first} - ${format(end)}` : first;
 };
 
-window.createInternationalSharedCalendar = ({ url, authorization, staff = false, targetList }) => {
+window.createInternationalSharedCalendar = ({ url, authorization, staff = false, targetList, filter }) => {
   const host = document.getElementById('shared-calendar');
   if (!host) return { refresh() {}, clear() {} };
   let month = new Date();
@@ -66,10 +66,12 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
     if (host.hidden) return;
     const first = iso(new Date(month.getFullYear(), month.getMonth(), 1));
     const last = iso(new Date(month.getFullYear(), month.getMonth() + 1, 0));
-    const articles = [...list.querySelectorAll('article')];
-    for (const article of articles) {
+    const allArticles = [...list.querySelectorAll('article')];
+    const articles = allArticles.filter(article => !filter || filter.value === 'all' ||
+      (article.dataset.calendarType || 'international') === filter.value);
+    for (const article of allArticles) {
       const { start, end } = article.dataset;
-      article.hidden = !start || !end || start > last || end < first ||
+      article.hidden = !articles.includes(article) || !start || !end || start > last || end < first ||
         Boolean(selected && (start > selected || end < selected));
     }
     heading.textContent = month.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' });
@@ -115,6 +117,7 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
   previous.addEventListener('click', () => changeMonth(-1));
   next.addEventListener('click', () => changeMonth(1));
   clearSelection.addEventListener('click', () => { selected = null; updateView(); });
+  if (filter) filter.addEventListener('change', updateView);
   if (targetList) new MutationObserver(updateView).observe(list, { childList: true });
 
   function localDay(value, exclusive, allDay) {
@@ -140,6 +143,7 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
       const article = document.createElement('article');
       article.dataset.internationalShared = 'true';
       article.dataset.internationalSource = event.source;
+      article.dataset.calendarType = event.calendarType;
       article.dataset.start = start;
       article.dataset.end = end;
       const title = document.createElement('h3');
@@ -337,7 +341,8 @@ window.createInternationalSharedCalendar = ({ url, authorization, staff = false,
       const data = await request(`${target}?year=${month.getFullYear()}&month=${month.getMonth() + 1}`);
       if (!Array.isArray(data.events) || !Array.isArray(data.calendars) || data.events.some(event =>
         !event || typeof event.title !== 'string' || typeof event.start !== 'string' ||
-        typeof event.end !== 'string' || typeof event.source !== 'string')) throw new Error('The calendar response is invalid.');
+        typeof event.end !== 'string' || typeof event.source !== 'string' ||
+        !['kamar', 'international', 'shared'].includes(event.calendarType))) throw new Error('The calendar response is invalid.');
       if (current !== version) return;
       entries = data.events.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
       display();

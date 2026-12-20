@@ -235,10 +235,11 @@ function createInternationalCalendarService({ env = process.env, pool, fetchImpl
         timeMin: nzMidnight(start), timeMax: nzMidnight(end), timeZone: 'Pacific/Auckland',
         singleEvents: 'true', orderBy: 'startTime', showDeleted: 'false', maxResults: '2500'
       }, 4);
-      return items.map(item => googleEvent(item, calendar)).filter(Boolean);
+      return items.map(item => googleEvent(item, calendar)).filter(Boolean)
+        .map(event => ({ ...event, calendarType: calendar.id === row.writable_calendar ? 'international' : 'shared' }));
     }))).flat();
     await unchanged(row);
-    return { events: [...school.events.map(event => ({ ...event, source: 'KAMAR' })), ...result],
+    return { events: [...school.events.map(event => ({ ...event, source: 'KAMAR', calendarType: 'kamar' })), ...result],
       calendars: selected.map(item => ({ id: item.id, title: item.summary })) };
   }
   async function createEvent(input) {

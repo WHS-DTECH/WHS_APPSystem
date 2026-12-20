@@ -6,6 +6,12 @@ their original store and remain editable. All three sources appear in one
 app calendar and chronological event list. Google events marked private are
 excluded. Authorised parents do not need Google Calendar access.
 
+On the staff Event Calendar, the Overview calendar selector switches between
+all sources, KAMAR only, and the International calendar only. The latter
+includes the designated writable Google calendar and existing International
+events; other selected shared Google calendars appear under all calendars.
+This only changes the viewer and does not change calendar settings or events.
+
 The KAMAR feed is read-only and loaded independently. Do not select its Google
 subscription as an additional Google source, or it may appear twice. Google
 does not share the system account's subscription with other viewers. The app

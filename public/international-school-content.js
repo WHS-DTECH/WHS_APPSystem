@@ -20,8 +20,10 @@
   let editing = null;
   const sharedHost = document.getElementById('shared-calendar');
   const programmeHost = document.getElementById('programme-review');
+  const calendarFilterControl = document.getElementById('calendar-filter-control');
   const sharedCalendar = sharedHost && window.createInternationalSharedCalendar
-    ? window.createInternationalSharedCalendar({ url: '/international-school/calendar/events', staff: true, targetList: list }) : null;
+    ? window.createInternationalSharedCalendar({ url: '/international-school/calendar/events', staff: true,
+      targetList: list, filter: document.getElementById('calendar-filter') }) : null;
   if (programmeHost) {
     window.addEventListener('programme-calendar-changed', () => { if (sharedCalendar) sharedCalendar.refresh(); });
   }
@@ -81,6 +83,7 @@
   async function load() {
     const selectedKind = kind.value;
     if (sharedHost) sharedHost.hidden = selectedKind !== 'calendar';
+    if (calendarFilterControl) calendarFilterControl.hidden = selectedKind !== 'calendar';
     if (programmeHost) {
       programmeHost.hidden = selectedKind !== 'calendar';
       if (selectedKind === 'calendar' && window.loadInternationalProgramme) window.loadInternationalProgramme();
