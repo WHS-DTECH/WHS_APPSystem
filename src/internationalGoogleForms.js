@@ -343,7 +343,26 @@ function createInternationalGoogleFormsService({ env = process.env, pool, reader
     const entries = await registrations();
     const reports = [];
     for (const entry of entries) reports.push(...await getReader().staffResponses(entry));
-    return reports;
+    const emails = [...new Set(reports.map(report => report.studentName)
+      .filter(email => typeof email === 'string' && schoolEmail.test(email))
+      .map(email => email.toLowerCase()))];
+    if (!emails.length) return reports;
+    const { rows } = await getPool().query(`SELECT id,first_name,last_name,school_email
+      FROM international_students WHERE lower(trim(school_email)) = ANY($1::text[])`, [emails]);
+    const matches = new Map();
+    for (const row of rows) {
+      const email = row.school_email.trim().toLowerCase();
+      if (!matches.has(email)) matches.set(email, []);
+      matches.get(email).push(row);
+    }
+    return reports.map(report => {
+      const students = matches.get(typeof report.studentName === 'string' ? report.studentName.toLowerCase() : '');
+      if (!students || students.length !== 1) return report;
+      const student = students[0];
+      const name = [student.first_name, student.last_name]
+        .filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()).join(' ');
+      return { ...report, studentId: student.id, studentName: name || report.studentName };
+    });
   }
   return { registrations, register, setActive, studentReports, testStudentReports, activeForm, staffReports };
 }

@@ -128,6 +128,40 @@ test('staff can review Google responses without returning another student to a s
   assert.equal((await reader.studentResponses(registration, 'pupil@westlandhigh.school.nz', registration.period)).length, 1);
 });
 
+test('staff archive matches Google responses to unique student profile emails', async () => {
+  const responses = [
+    { studentName: 'pupil@westlandhigh.school.nz', studentId: null, source: 'google', submitted: true },
+    { studentName: 'duplicate@westlandhigh.school.nz', studentId: null, source: 'google', submitted: true },
+    { studentName: 'unknown@westlandhigh.school.nz', studentId: null, source: 'google', submitted: true }
+  ];
+  let failProfiles = false;
+  const service = createInternationalGoogleFormsService({
+    pool: { query: async (sql, params) => {
+      if (sql.includes('FROM international_students')) {
+        assert.deepEqual(params, [[
+          'pupil@westlandhigh.school.nz', 'duplicate@westlandhigh.school.nz', 'unknown@westlandhigh.school.nz'
+        ]]);
+        if (failProfiles) throw new Error('Profiles unavailable');
+        return { rows: [
+          { id: 'student-1', first_name: 'Pupil', last_name: 'One', school_email: ' PUPIL@westlandhigh.school.nz ' },
+          { id: 'student-2', first_name: 'Same', last_name: 'Email', school_email: 'duplicate@westlandhigh.school.nz' },
+          { id: 'student-3', first_name: 'Other', last_name: 'Student', school_email: 'duplicate@westlandhigh.school.nz' }
+        ] };
+      }
+      return { rows: [{ form_id: id, title: 'Monthly', sheet_id: 'sheet', question_fingerprint: 'hash',
+        period_month: null, period_year: null, active: true, registered_at: new Date('2026-01-01') }] };
+    } },
+    reader: { staffResponses: async () => responses }
+  });
+  const reports = await service.staffReports();
+  assert.equal(reports[0].studentId, 'student-1');
+  assert.equal(reports[0].studentName, 'Pupil One');
+  assert.deepEqual(reports.slice(1), responses.slice(1));
+  assert.equal(responses[0].studentId, null);
+  failProfiles = true;
+  await assert.rejects(service.staffReports(), /Profiles unavailable/);
+});
+
 test('form IDs are accepted only from Google edit links or plain IDs', () => {
   assert.equal(parseFormId(`https://docs.google.com/forms/d/${id}/edit`), id);
   assert.equal(parseFormId(id), id);

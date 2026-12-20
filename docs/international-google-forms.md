@@ -68,6 +68,10 @@ when Google responses are excluded. Use Google Forms analysis or the linked
 spreadsheet for Google response tracking. The app displays file-upload answers
 as an upload indicator rather than providing the file itself.
 
+In the staff archive, a Google response is grouped with a student when its
+verified school email uniquely matches the school email on an International
+student profile. Unmatched or ambiguous addresses remain listed by email.
+
 The configured administrator test-student account may view Google responses
 submitted with its own matching school email. Earlier test reports and drafts
 remain labelled as test data and do not count as submitted Google months.
