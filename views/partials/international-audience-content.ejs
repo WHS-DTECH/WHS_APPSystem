@@ -40,5 +40,6 @@
     <button class="button" type="submit">Load content</button>
   </form>
   <p id="audience-content-status" role="status" aria-live="polite">JavaScript is required to load content.</p>
+  <% if (typeof calendarEnabled !== 'undefined' && calendarEnabled) { %><section id="shared-calendar" hidden></section><% } %>
   <div id="audience-content-list"></div>
 </section>

@@ -26,6 +26,7 @@ const { createInternationalStudentsStore } = require('./internationalStudentsSto
 const { createInternationalContentStore } = require('./internationalContentStore');
 const { createInternationalAccountReviewStore } = require('./internationalAccountReviewStore');
 const { createInternationalGoogleFormsService, googleFormsEnabled } = require('./internationalGoogleForms');
+const { registerCalendarStaffRoutes } = require('./internationalCalendarRoutes');
 
 const validUid = (uid) => typeof uid === 'string' && uid.length > 0 && uid.length <= 128 &&
   !/[\/\x00-\x1f\x7f]/.test(uid) && uid !== '.' && uid !== '..' && !/^__.*__$/.test(uid);
@@ -291,7 +292,7 @@ function createLiveAccountReviewService(env) {
 }
 
 function createLiveAccountReviewRouter({ env = process.env, authorise = authorisedModuleUser,
-  service, dbQuery = query, directoryQuery = kamarQuery, googleForms } = {}) {
+  service, dbQuery = query, directoryQuery = kamarQuery, googleForms, calendarService } = {}) {
   const router = express.Router();
   let firebase = service;
   let googleFormsService = googleForms;
@@ -339,11 +340,14 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
   const liveContentOnly = (req, res, next) =>
     env.INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED === 'true' &&
     env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true' ? next() : next('route');
+  registerCalendarStaffRoutes(router, { env, middleware: [liveContentOnly, guard],
+    ...(calendarService ? { service: () => calendarService } : {}) });
   registerContentReviewRoutes(router, {
     enabled: () => env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true',
     writeEnabled: () => env.INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED === 'true',
     translationReviewEnabled: () => env.INTERNATIONAL_CONTENT_WRITE_LIVE_ENABLED === 'true' &&
       env.INTERNATIONAL_CONTENT_TRANSLATION_REVIEW_LIVE_ENABLED === 'true',
+    calendarEnabled: () => env.INTERNATIONAL_GOOGLE_CALENDAR_ENABLED === 'true',
     getFirebase: () => {
       if (!firebase) firebase = createLiveAccountReviewService(env);
       return firebase;

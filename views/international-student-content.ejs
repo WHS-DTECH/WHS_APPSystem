@@ -55,6 +55,7 @@
         <h1 id="audience-content-heading" class="font-headline-md text-2xl md:text-3xl font-bold text-primary"><%= { information: 'Information', activities: 'Activities', calendar: 'Event Calendar', map: 'School Map' }[contentKind] %></h1>
       </div>
       <p id="audience-content-status" role="status" aria-live="polite">JavaScript is required to load content.</p>
+      <% if (typeof calendarEnabled !== 'undefined' && calendarEnabled) { %><section id="shared-calendar" hidden></section><% } %>
       <div id="audience-content-list" class="space-y-6"></div>
     </section>
   </main>
@@ -62,6 +63,7 @@
   <script src="/international-language.js" defer></script>
   <script src="/international-content-text.js" defer></script>
   <script src="/international-map.js" defer></script>
+  <script src="/international-shared-calendar.js" defer></script>
   <script src="<%= typeof sharedContent !== 'undefined' && sharedContent ? '/international-audience-content.js' : '/international-student/content.js' %>" defer></script>
   <script src="/international-calendar.js" defer></script>
   <script src="/international-student-content.js" defer></script>

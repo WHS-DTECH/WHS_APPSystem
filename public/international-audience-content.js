@@ -1,6 +1,6 @@
 'use strict';
 
-window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUrl }) => {
+window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUrl, calendarUrl, embedGoogle = false }) => {
   const form = document.getElementById('audience-content-form');
   const kind = document.getElementById('audience-content-kind');
   const language = document.getElementById('audience-content-language');
@@ -13,12 +13,20 @@ window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUr
   }
   let version = 0;
   let mapUrl = null;
+  const sharedHost = document.getElementById('shared-calendar');
+  const sharedCalendar = sharedHost && window.createInternationalSharedCalendar
+    ? window.createInternationalSharedCalendar({ url: calendarUrl || (() => {
+      const base = typeof baseUrl === 'function' ? baseUrl() : baseUrl;
+      return `${base}/calendar`;
+    }), authorization, embedGoogle, targetList: list }) : null;
 
   function reset() {
     version += 1;
     list.replaceChildren();
     if (mapUrl) URL.revokeObjectURL(mapUrl);
     mapUrl = null;
+    if (sharedHost) sharedHost.hidden = true;
+    if (sharedCalendar) sharedCalendar.clear();
     language.disabled = kind.value === 'map';
     status.textContent = 'Load content when ready.';
     button.disabled = false;
@@ -30,6 +38,8 @@ window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUr
     event.preventDefault();
     const request = ++version;
     const selectedKind = kind.value;
+    if (sharedHost) sharedHost.hidden = selectedKind !== 'calendar';
+    if (sharedCalendar && selectedKind === 'calendar') sharedCalendar.refresh();
     const selectedLanguage = language.value;
     button.disabled = true;
     list.replaceChildren();
@@ -91,6 +101,7 @@ window.createInternationalContentViewer = ({ baseUrl, authorization, sharedMapUr
       }
       if (request !== version) return;
       list.replaceChildren(fragment);
+      if (sharedCalendar && selectedKind === 'calendar') sharedCalendar.render();
       status.textContent = data.entries.length ? 'Content loaded.' : 'No content is available.';
     } catch (error) {
       if (request === version) {

@@ -228,10 +228,19 @@ function createInternationalSchoolLaunch({ dbQuery = query, env = process.env, p
       if (page === 'shared-content') {
         return sendSharedInternationalContent(req, res, () => serviceFactory(env), env);
       }
+      if (page === 'shared-calendar') {
+        const calendar = require('./internationalCalendarRoutes');
+        if (!calendar.enabled(env)) return res.status(503).json({ error: 'International Google Calendar is not available.' });
+        if (!actualStaff && !await serviceFactory(env).audienceAccess('student', req.user.id)) {
+          return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+        }
+        return calendar.sendCalendar(req, res);
+      }
       if (page === 'content-view') {
         if (!internationalSharedContentAvailable(env)) return res.status(503).render('error', { title: 'Content unavailable', message: 'International content is not available.' });
         if (!['information', 'activities', 'calendar'].includes(req.query.kind)) return res.status(400).render('error', { title: 'Invalid content', message: 'Select a valid content type.' });
-        return res.render('international-student-content', { contentKind: req.query.kind, sharedContent: true });
+        return res.render('international-student-content', { contentKind: req.query.kind, sharedContent: true,
+          calendarEnabled: env.INTERNATIONAL_GOOGLE_CALENDAR_ENABLED === 'true' });
       }
       const staffContentAvailable = staff && live && env.INTERNATIONAL_CONTENT_REVIEW_LIVE_ENABLED === 'true';
       return res.render('international-dashboard', {

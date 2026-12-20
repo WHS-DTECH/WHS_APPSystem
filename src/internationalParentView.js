@@ -5,7 +5,7 @@ const { validAudienceContentRequest, internationalParentLiveWebAvailable, parent
   internationalSharedContentAvailable, internationalParentProfilesEnabled, sendSharedInternationalContent } = require('./internationalParent');
 const { createLiveAccountReviewService, validInternationalUid } = require('./internationalAccountReview');
 
-function createInternationalParentViewRouter({ env = process.env, service, serviceFactory = createLiveAccountReviewService,
+function createInternationalParentViewRouter({ env = process.env, service, calendarService, serviceFactory = createLiveAccountReviewService,
   webAvailable = internationalParentLiveWebAvailable } = {}) {
   const router = express.Router();
   let firebase = service;
@@ -29,6 +29,7 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
     return res.render('international-home', {
       schoolUser: req.user, parentAvailable: true, parentPreview: true,
       parentProfilesEnabled: internationalParentProfilesEnabled(env),
+      calendarEnabled: env.INTERNATIONAL_GOOGLE_CALENDAR_ENABLED === 'true',
       contentEnabled: internationalSharedContentAvailable(env)
     });
   });
@@ -136,6 +137,20 @@ function createInternationalParentViewRouter({ env = process.env, service, servi
     } catch (error) {
       console.error('[international-parent-view] Unable to load student profile.');
       return res.status(503).json({ error: 'Student profiles are temporarily unavailable.' });
+    }
+  });
+  router.get('/data/:token/calendar', async (req, res) => {
+    const calendar = require('./internationalCalendarRoutes');
+    if (!calendar.enabled(env)) return res.status(503).json({ error: 'International Google Calendar is not available.' });
+    try {
+      if (!await getService().audienceAccess('parent', req.internationalPreviewUid, req.internationalPreviewEmail)) {
+        return res.status(403).json({ error: 'This account does not have parent access.' });
+      }
+      await getService().auditParentView(req.user.id, req.internationalPreviewUid, 'calendar', req.session.internationalParentView.studentUid);
+      return calendar.sendCalendar(req, res, calendarService);
+    } catch (error) {
+      console.error('[international-parent-view] Unable to verify calendar access.');
+      return res.status(503).json({ error: 'International calendar access is temporarily unavailable.' });
     }
   });
   router.get('/data/:token/content/:kind', async (req, res) => {

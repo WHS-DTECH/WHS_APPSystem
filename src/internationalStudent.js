@@ -9,7 +9,7 @@ const { createInternationalGoogleFormsService, googleFormsEnabled } = require('.
 const relationships = ['Excellent', 'Good', 'Okay', 'Bad', 'Really bad'];
 const happinessValues = ['Really happy', 'Happy', 'Mostly happy', 'Okay', 'Really bad'];
 
-function createInternationalStudentRouter({ env = process.env, dbQuery = query, service, studentEligibility, googleForms } = {}) {
+function createInternationalStudentRouter({ env = process.env, dbQuery = query, service, studentEligibility, googleForms, calendarService } = {}) {
   const router = express.Router();
   let testFirebase = service;
   let liveFirebase = service;
@@ -84,13 +84,15 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
   router.get('/', (req, res) => res.render('international-student-reports', {
     title: liveEnabled() ? 'International student reports' : 'International student reports (test)',
     activeRole: 'Student', live: liveEnabled(), contentEnabled: contentEnabled(),
+    calendarEnabled: liveEnabled() && env.INTERNATIONAL_GOOGLE_CALENDAR_ENABLED === 'true',
     contentKind: ['information', 'activities', 'calendar', 'map'].includes(req.query.kind) ? req.query.kind : 'information'
   }));
   router.get('/content-view', (req, res) => {
     if (!contentEnabled()) return res.status(503).json({ error: 'International content is not available.' });
     const kinds = ['information', 'activities', 'calendar', 'map'];
     if (!kinds.includes(req.query.kind)) return res.status(400).json({ error: 'Select a valid content type.' });
-    return res.render('international-student-content', { contentKind: req.query.kind });
+    return res.render('international-student-content', { contentKind: req.query.kind,
+      calendarEnabled: liveEnabled() && env.INTERNATIONAL_GOOGLE_CALENDAR_ENABLED === 'true' });
   });
   router.get('/reports.js', (req, res) =>
     res.sendFile(path.join(__dirname, '..', 'public', 'international-student-reports.js')));
@@ -99,6 +101,19 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
       return res.status(503).json({ error: 'International content is not available.' });
     }
     return res.sendFile(path.join(__dirname, '..', 'public', 'international-audience-content.js'));
+  });
+  router.get('/calendar', async (req, res) => {
+    const calendar = require('./internationalCalendarRoutes');
+    if (!liveEnabled() || !calendar.enabled(env)) return res.status(503).json({ error: 'International Google Calendar is not available.' });
+    try {
+      if (!await getFirebase().audienceAccess('student', req.user.id)) {
+        return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+      }
+      return calendar.sendCalendar(req, res, calendarService);
+    } catch (error) {
+      console.error('[international-student] Unable to verify calendar access.');
+      return res.status(503).json({ error: 'International calendar access is temporarily unavailable.' });
+    }
   });
   router.get('/content/:kind', async (req, res) => {
     if (!contentEnabled()) {

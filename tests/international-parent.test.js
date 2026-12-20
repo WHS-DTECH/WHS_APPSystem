@@ -554,7 +554,8 @@ test('International calendar filters events by selected date including multi-day
       if (!nodes.has(id)) nodes.set(id, element());
       return nodes.get(id);
     },
-    createElement: element
+    createElement: element,
+    dispatchEvent() {}
   };
   const month = new Date();
   const prefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
@@ -565,7 +566,8 @@ test('International calendar filters events by selected date including multi-day
   document.getElementById('content-list').querySelectorAll = () => [spanning, other];
   document.getElementById('content-kind').value = 'calendar';
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-calendar.js'), 'utf8'), {
-    document, MutationObserver: class { observe() {} }
+    document, MutationObserver: class { observe() {} },
+    CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } }
   });
   const selected = document.getElementById('calendar-days').children.find(child => child.attributes['aria-label'] === `${prefix}-15`);
   selected.click();

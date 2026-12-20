@@ -844,12 +844,13 @@ function createInternationalHome({ env = process.env, webKeyHash = LIVE_WEB_KEY_
       parentPreview: false,
       parentGoogleEnabled: env.INTERNATIONAL_PARENT_GOOGLE_ENABLED === 'true',
       parentProfilesEnabled: internationalParentProfilesEnabled(env),
+      calendarEnabled: env.INTERNATIONAL_GOOGLE_CALENDAR_ENABLED === 'true',
       contentEnabled: internationalSharedContentAvailable(env)
     });
   };
 }
 
-function createInternationalParentRouter({ env = process.env, service, live = false, liveServiceFactory,
+function createInternationalParentRouter({ env = process.env, service, live = false, liveServiceFactory, calendarService,
   webKeyHash = live ? LIVE_WEB_KEY_SHA256 : TEST_WEB_KEY_SHA256 } = {}) {
   const router = express.Router();
   let firebase = service;
@@ -875,7 +876,8 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
     return res.render('international-parent-signin', { title: live ? 'International parent sign-in' : 'International parent sign-in (test)', activeRole: null, live,
       home: false, parentAvailable: true, contentEnabled: contentEnabled(),
       parentGoogleEnabled: env.INTERNATIONAL_PARENT_GOOGLE_ENABLED === 'true',
-      parentProfilesEnabled: live && internationalParentProfilesEnabled(env) });
+      parentProfilesEnabled: live && internationalParentProfilesEnabled(env),
+      calendarEnabled: live && env.INTERNATIONAL_GOOGLE_CALENDAR_ENABLED === 'true' });
   });
   router.get('/content.js', (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
@@ -933,6 +935,19 @@ function createInternationalParentRouter({ env = process.env, service, live = fa
   });
   router.get('/shared-map', (req, res) =>
     res.sendFile(path.join(__dirname, 'international-school-map.jpg'), { cacheControl: false }));
+  router.get('/shared/calendar', async (req, res) => {
+    const calendar = require('./internationalCalendarRoutes');
+    if (!live || !calendar.enabled(env)) return res.status(503).json({ error: 'International Google Calendar is not available.' });
+    try {
+      if (!await firebase.audienceAccess('parent', req.internationalParentUid, req.internationalParentEmail)) {
+        return res.status(403).json({ error: 'This account does not have parent access.' });
+      }
+      return calendar.sendCalendar(req, res, calendarService);
+    } catch (error) {
+      console.error('[international-parent] Unable to verify calendar access.');
+      return res.status(503).json({ error: 'International calendar access is temporarily unavailable.' });
+    }
+  });
   router.get('/shared/content/:kind', (req, res) =>
     sendSharedInternationalContent(req, res, () => firebase, live ? env : {}));
   router.get('/content/:kind', async (req, res) => {

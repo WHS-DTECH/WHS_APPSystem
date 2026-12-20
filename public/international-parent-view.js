@@ -20,7 +20,8 @@
   dashboardStatus.append(output);
   let baseUrl;
   const viewer = content ? window.createInternationalContentViewer({
-    baseUrl: '/international-parent-view/shared', sharedMapUrl: '/international-parent-view/shared-map'
+    baseUrl: '/international-parent-view/shared', sharedMapUrl: '/international-parent-view/shared-map',
+    calendarUrl: () => baseUrl ? `${baseUrl}/calendar` : null
   }) : null;
 
   function option(value, label) {

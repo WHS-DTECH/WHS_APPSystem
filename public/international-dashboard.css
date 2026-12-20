@@ -230,6 +230,20 @@
 #content-list article, #audience-content-list article { overflow-wrap: anywhere; background: white; border: 1px solid #bfc9c3; border-radius: .75rem; padding: 1.5rem; }
 #content-list pre, #audience-content-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 #content-list h2, #audience-content-list h3 { font-size: 1.25rem; font-weight: 700; color: #003527; }
+#shared-calendar:not([hidden]) { display: grid; gap: 1rem; }
+#shared-calendar h2 { color: #003527; font-size: 1.25rem; font-weight: 700; }
+#shared-calendar details, #shared-calendar article { padding: 1rem; border: 1px solid #bfc9c3; border-radius: .75rem; background: white; }
+#shared-calendar summary { color: #003527; cursor: pointer; font-weight: 700; }
+#shared-calendar iframe { border: 1px solid #bfc9c3; border-radius: .75rem; }
+#shared-calendar button { padding: .5rem .75rem; border: 1px solid #8eaa9b; border-radius: .5rem; color: #003527; font-weight: 600; }
+#shared-calendar button:disabled { opacity: .6; }
+#shared-calendar pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.international-shared-events, .international-calendar-settings, .international-calendar-form { display: grid; gap: .75rem; margin-top: .75rem; }
+.international-shared-events h3 { color: #003527; font-weight: 700; }
+.international-calendar-form label:not(.international-calendar-choice) { display: grid; gap: .3rem; }
+.international-calendar-choice { display: flex; align-items: center; gap: .5rem; }
+.international-calendar-form input:not([type=checkbox]), .international-calendar-form select { width: 100%; max-width: 100%; border: 1px solid #8eaa9b; border-radius: .4rem; }
+.international-calendar-form button { justify-self: start; }
 .international-content-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
 .international-content-actions button { padding: .35rem .65rem; border: 1px solid #bfc9c3; border-radius: .4rem; color: #003527; }
 .international-content-actions button:hover:not(:disabled) { background: #e6f0ec; }

@@ -25,7 +25,7 @@
   const months = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
   if (document.getElementById('audience-content')) {
-    window.createInternationalContentViewer({ baseUrl: '/international-student' });
+    window.createInternationalContentViewer({ baseUrl: '/international-student', embedGoogle: true });
   }
 
   async function loadReports() {

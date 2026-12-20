@@ -53,6 +53,9 @@
     }
     filter();
     renderOverview();
+    document.dispatchEvent(new CustomEvent('international-calendar-change', {
+      detail: { year: month.getFullYear(), month: month.getMonth() + 1, selected }
+    }));
   }
   document.getElementById('calendar-prev').addEventListener('click', () => {
     month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render();

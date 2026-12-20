@@ -18,6 +18,9 @@
   }
   let current = null;
   let editing = null;
+  const sharedHost = document.getElementById('shared-calendar');
+  const sharedCalendar = sharedHost && window.createInternationalSharedCalendar
+    ? window.createInternationalSharedCalendar({ url: '/international-school/calendar/events', staff: true, targetList: list }) : null;
 
   function resetEditor() {
     editing = null;
@@ -73,6 +76,10 @@
   }
   async function load() {
     const selectedKind = kind.value;
+    if (sharedHost) sharedHost.hidden = selectedKind !== 'calendar';
+    if (sharedCalendar && selectedKind !== 'calendar') sharedCalendar.clear();
+    else if (sharedCalendar) sharedCalendar.refresh();
+    else if (sharedHost && selectedKind === 'calendar') sharedHost.textContent = 'Shared calendar could not be loaded. Reload the page.';
     const selectedLanguage = language.value;
     const heading = document.getElementById('content-heading');
     if (heading) heading.textContent = selectedKind === 'calendar' ? 'Event Calendar' : selectedKind === 'activities' ? 'Activities' : 'Information';
@@ -208,6 +215,7 @@
         fragment.append(article);
       }
       list.append(fragment);
+      if (sharedCalendar && selectedKind === 'calendar') sharedCalendar.render();
       current = { kind: selectedKind, language: selectedLanguage, revision: data.revision };
       resetEditor();
       if (addContent) addContent.disabled = false;
