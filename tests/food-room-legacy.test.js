@@ -3,18 +3,18 @@ const assert = require('node:assert');
 const express = require('express');
 test.mock.method(require('../src/db').pool, 'query', async () => ({ rows: [], rowCount: 0 }));
 const foodDb = require('../src/legacy/food-room/db');
-test.mock.method(foodDb, 'query', async () => ({ rows: [], rowCount: 0 }));
+const foodQuery = test.mock.method(foodDb, 'query', async () => ({ rows: [], rowCount: 0 }));
 test.mock.method(foodDb, 'connect', async () => ({
   query: async () => ({ rows: [], rowCount: 0 }),
   release() {}
 }));
 const foodRoom = require('../src/modules/foodRoom');
 
-function startApp(roles) {
+function startApp(roles, email = 't@westlandhigh.school.nz') {
   const app = express();
   app.use(express.json());
   app.use((req, res, next) => {
-    req.user = roles ? { id: '00000000-0000-0000-0000-000000000001', roles, display_name: 'Test User', email: 't@westlandhigh.school.nz' } : undefined;
+    req.user = roles ? { id: '00000000-0000-0000-0000-000000000001', roles, display_name: 'Test User', email } : undefined;
     req.logout = (done) => done();
     next();
   });
@@ -71,5 +71,134 @@ test('spoofed identity headers are ignored by the legacy API', async () => {
     assert.strictEqual(response.status, 401);
   } finally {
     server.close();
+  }
+});
+
+test('Food Room write routes enforce sign-in, staff permissions and administration', async () => {
+  let bookingAllowed = true;
+  let deletions = 0;
+  foodQuery.mock.mockImplementation(async (sql, params = []) => {
+    if (sql.includes('FROM staff_upload') && sql.includes('primary_role')) {
+      return params[0] === 'teacher@westlandhigh.school.nz'
+        ? { rows: [{ primary_role: 'teacher' }], rowCount: 1 }
+        : { rows: [], rowCount: 0 };
+    }
+    if (sql.includes('SELECT booking AS allowed')) {
+      return { rows: [{ allowed: bookingAllowed }], rowCount: 1 };
+    }
+    if (sql.includes('DELETE FROM bookings WHERE id=')) {
+      deletions += 1;
+      return { rows: [], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 0 };
+  });
+
+  const anonymous = await startApp(null);
+  const student = await startApp(['Student'], 'student@westlandhigh.school.nz');
+  const teacher = await startApp(['Teacher'], 'teacher@westlandhigh.school.nz');
+  const admin = await startApp(['ADMIN'], 'admin@westlandhigh.school.nz');
+  const request = (base, path, method = 'POST') => fetch(`${base}${path}`, {
+    method, headers: { 'content-type': 'application/json', 'x-user-email': 'admin@westlandhigh.school.nz' },
+    body: method === 'POST' ? '{}' : undefined
+  });
+  try {
+    for (const path of ['/api/recipes/manual', '/api/food_brands', '/api/aisle_keywords/add',
+      '/api/ingredients/aisle_category', '/api/ingredients/inventory/sync',
+      '/api/ingredients-inventory/sync', '/api/booking-slot-lists/1/assign', '/api/department/assign',
+      '/api/uploads', '/api/title-extractor/solution', '/api/ingredients-extractor/solution',
+      '/api/instructions-extractor/solution', '/api/serving-size/solution', '/api/recipe-matching/auto-match']) {
+      assert.strictEqual((await request(anonymous.base, path)).status, 401, path);
+    }
+    assert.strictEqual((await request(student.base, '/api/recipes/manual')).status, 400);
+    assert.strictEqual((await request(student.base, '/api/recipes/1/display')).status, 403);
+    assert.strictEqual((await request(student.base, '/api/recipes/1/food-truck/approve')).status, 403);
+    assert.strictEqual((await request(student.base, '/api/recipes/food-truck/moderation-list', 'GET')).status, 403);
+    assert.strictEqual((await request(student.base, '/api/uploads')).status, 403);
+    assert.strictEqual((await request(student.base, '/api/title-extractor/solution')).status, 403);
+    assert.strictEqual((await request(student.base, '/api/ingredients/inventory/sync')).status, 403);
+    assert.strictEqual((await request(student.base, '/api/bookings/1', 'DELETE')).status, 403);
+    assert.strictEqual((await request(teacher.base, '/api/food_brands')).status, 403);
+    assert.strictEqual((await request(admin.base, '/api/food_brands')).status, 400);
+    assert.strictEqual((await request(teacher.base, '/api/bookings/1', 'DELETE')).status, 200);
+    bookingAllowed = false;
+    assert.strictEqual((await request(teacher.base, '/api/bookings/1', 'DELETE')).status, 403);
+    assert.strictEqual(deletions, 1);
+  } finally {
+    for (const app of [anonymous, student, teacher, admin]) {
+      app.server.closeAllConnections();
+      await new Promise(resolve => app.server.close(resolve));
+    }
+    foodQuery.mock.resetCalls();
+  }
+});
+
+test('raw recipe uploads reject path-like identifiers before writing files', async t => {
+  const fs = require('node:fs');
+  const originalExists = fs.existsSync;
+  let writes = 0;
+  t.mock.method(fs, 'existsSync', path => String(path).endsWith('RawDataTXT') || originalExists(path));
+  t.mock.method(fs, 'writeFile', (path, data, callback) => { writes++; callback(null); });
+  const admin = await startApp(['ADMIN'], 'admin@westlandhigh.school.nz');
+  try {
+    for (const path of ['/api/uploads/%2e%2e%2foutside/raw', '/api/recipes/%2e%2e%2foutside/raw',
+      '/api/_deprecated/uploads/%2e%2e%2foutside/raw']) {
+      const response = await fetch(admin.base + path, { method: 'PUT',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recipe_id: 1, raw_data: 'test' }) });
+      assert.strictEqual(response.status, 400, path);
+    }
+    assert.strictEqual(writes, 0);
+    const response = await fetch(admin.base + '/api/uploads/123/raw', { method: 'PUT',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ raw_data: 'test' }) });
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual(writes, 1);
+  } finally {
+    admin.server.closeAllConnections();
+    await new Promise(resolve => admin.server.close(resolve));
+  }
+});
+
+test('students can change photos only on their own pending Food Truck recipes', {
+  skip: !process.env.FOOD_ROOM_SECURITY_TEST_DATABASE_URL && 'Set an isolated PostgreSQL test database.'
+}, async () => {
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: process.env.FOOD_ROOM_SECURITY_TEST_DATABASE_URL });
+  const client = await pool.connect();
+  let student;
+  try {
+    await client.query(`CREATE TEMP TABLE recipes (
+      id integer PRIMARY KEY, name text, created_by_email text, submitted_channel text,
+      moderation_status text, ft_images text, ft_primary_slot integer)`);
+    await client.query('CREATE TEMP TABLE recipe_display (id integer, recipeid integer, name text, ft_images text, ft_primary_slot integer)');
+    await client.query(`INSERT INTO recipes(id,name,created_by_email,submitted_channel,moderation_status) VALUES
+      (1,'Own pending','student@westlandhigh.school.nz','food_truck','pending'),
+      (2,'Other pending','other@westlandhigh.school.nz','food_truck','pending'),
+      (3,'Own approved','student@westlandhigh.school.nz','food_truck','approved')`);
+    foodQuery.mock.mockImplementation(async (sql, params = []) => {
+      if ((sql.includes('FROM recipe_display') && sql.includes('ft_images')) ||
+          (sql.includes('FROM recipes') && sql.includes('ft_images')) ||
+          sql.includes('UPDATE recipes SET ft_images') ||
+          (sql.includes('UPDATE recipe_display') && sql.includes('ft_images'))) {
+        return client.query(sql, params);
+      }
+      return { rows: [], rowCount: 0 };
+    });
+    student = await startApp(['Student'], 'student@westlandhigh.school.nz');
+    const changePhoto = id => fetch(`${student.base}/api/ft/recipe-images/${id}`, {
+      method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ slot: 1, imageUrl: 'https://example.test/photo.png' })
+    });
+    assert.strictEqual((await changePhoto(1)).status, 200);
+    assert.strictEqual((await changePhoto(2)).status, 403);
+    assert.strictEqual((await changePhoto(3)).status, 403);
+    const result = await client.query('SELECT id FROM recipes WHERE ft_images IS NOT NULL ORDER BY id');
+    assert.deepStrictEqual(result.rows.map(row => row.id), [1]);
+  } finally {
+    if (student) {
+      student.server.closeAllConnections();
+      await new Promise(resolve => student.server.close(resolve));
+    }
+    foodQuery.mock.resetCalls();
+    client.release();
+    await pool.end();
   }
 });

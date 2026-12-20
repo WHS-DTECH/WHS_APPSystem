@@ -35,5 +35,46 @@ test('Core public address uses explicit website, then Render URL, with localhost
   }
 });
 
+test('Core sign-in always has a normalized school-domain restriction', () => {
+  const source = fs.readFileSync(require.resolve('../src/config'), 'utf8');
+  for (const [value, expected] of [
+    [undefined, 'westlandhigh.school.nz'],
+    ['   ', 'westlandhigh.school.nz'],
+    ['  EXAMPLE.SCHOOL.NZ  ', 'example.school.nz']
+  ]) {
+    const context = { process: { env: { GOOGLE_HOSTED_DOMAIN: value } }, module: { exports: {} }, require: () => ({ config() {} }) };
+    vm.runInNewContext(source, context);
+    assert.equal(context.module.exports.google.hostedDomain, expected);
+  }
+});
+
+test('Google callback rejects missing or different hosted domains before creating an account', async () => {
+  const source = fs.readFileSync(authModulePath, 'utf8');
+  let verify;
+  let writes = 0;
+  class Strategy {
+    constructor(options, callback) { verify = callback; }
+  }
+  const fakePassport = { serializeUser() {}, deserializeUser() {}, use() {} };
+  const modules = {
+    passport: fakePassport,
+    'passport-google-oauth20': { Strategy },
+    './config': { google: { isConfigured: true, hostedDomain: 'westlandhigh.school.nz' }, adminEmails: [] },
+    './db': { query: async () => { writes++; return { rows: [{ id: 'test-user' }] }; } },
+    './roleSync': { syncKamarRoles: async () => {} }
+  };
+  vm.runInNewContext(source, { module: { exports: {} }, require: name => modules[name] });
+  const login = profile => new Promise(resolve => verify('', '', profile, (error, user) => resolve({ error, user })));
+  for (const hd of [undefined, 'other.example']) {
+    const result = await login({ emails: [{ value: 'test@example.test' }], _json: { hd } });
+    assert.equal(result.user, false);
+    assert.equal(writes, 0);
+  }
+  const accepted = await login({ id: 'google-id', emails: [{ value: 'test@westlandhigh.school.nz' }],
+    _json: { hd: 'WESTLANDHIGH.SCHOOL.NZ' } });
+  assert.equal(accepted.user.id, 'test-user');
+  assert.equal(writes, 1);
+});
+
 process.env.GOOGLE_CLIENT_ID = originalClientId;
 process.env.GOOGLE_CLIENT_SECRET = originalClientSecret;

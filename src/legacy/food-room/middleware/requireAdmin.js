@@ -131,6 +131,9 @@ async function requireAdmin(req, res, next) {
   if (!req.user) {
     return res.status(401).json({ success: false, error: 'Sign in required.' });
   }
+  if (req.user.is_active === false) {
+    return res.status(403).json({ success: false, error: 'An active account is required.' });
+  }
   try {
     if (isAdminUser(req.user) || await hasFoodRoomHubRole(req.user.id, 'lead-teacher')) return next();
     return res.status(403).json({ success: false, error: 'Food Room administration access required.' });

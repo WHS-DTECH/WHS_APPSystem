@@ -128,6 +128,9 @@ router.get('/', async (req, res) => {
 // PUT /api/uploads/:id/raw
 router.put('/:id/raw', async (req, res) => {
   const { id } = req.params;
+  if (!require('../../paths').isSafeRecordId(id)) {
+    return res.status(400).json({ success: false, error: 'Invalid upload ID.' });
+  }
   const { recipe_id, raw_data } = req.body;
   const rawDataDir = path.join(require('../../paths').publicDir, 'RawDataTXT');
   if (!fs.existsSync(rawDataDir)) {

@@ -3,8 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const pool = require('./db');
 const nodemailer = require('./mailShim');
-const { publicDir } = require('./paths');
+const { publicDir, isSafeRecordId } = require('./paths');
 const { attachAuthUser, requireAdmin } = require('./middleware/requireAdmin');
+const { createWriteAccess } = require('./middleware/writeAccess');
 const { initializeGoogleClient, router: googleRouter } = require('./google_integration');
 
 // Legacy Food Room (recipeCalculator) API, ported from the original backend/server.js.
@@ -830,14 +831,25 @@ async function getFtRecipeImageRecord(recipeId) {
   };
 }
 
-async function writeFtRecipeImages(recipeId, images, primarySlot) {
+async function writeFtRecipeImages(recipeId, images, primarySlot, studentEmail) {
   const imagesJson = JSON.stringify(images);
-  await pool.query(
-    `UPDATE recipes
-     SET ft_images = $1, ft_primary_slot = $2
-     WHERE id = $3`,
-    [imagesJson, primarySlot, recipeId]
-  );
+  const updated = studentEmail
+    ? await pool.query(
+      `UPDATE recipes SET ft_images = $1, ft_primary_slot = $2
+       WHERE id = $3 AND lower(trim(created_by_email)) = $4
+         AND submitted_channel = 'food_truck' AND moderation_status = 'pending'
+       RETURNING id`,
+      [imagesJson, primarySlot, recipeId, studentEmail]
+    )
+    : await pool.query(
+      'UPDATE recipes SET ft_images = $1, ft_primary_slot = $2 WHERE id = $3',
+      [imagesJson, primarySlot, recipeId]
+    );
+  if (studentEmail && updated.rowCount !== 1) {
+    const error = new Error('You can only change photos on your own pending Food Truck recipe.');
+    error.status = 403;
+    throw error;
+  }
   await pool.query(
     `UPDATE recipe_display
      SET ft_images = $1, ft_primary_slot = $2
@@ -865,6 +877,47 @@ function sanitizeImageFileBase(name) {
 
 // Load extracted ingredients utility
 const { loadExtractedIngredients } = require('./lib/load_extracted_ingredients');
+const { requireSignedIn, requireStaff, requireStaffPermission, guardMutations } =
+  createWriteAccess(pool, resolveEffectiveRoleForEmail);
+const requireRecipeEditor = requireStaffPermission('add_recipes');
+const requireInventoryEditor = guardMutations(requireStaffPermission('inventory'));
+const requireBookingEditor = guardMutations(requireStaffPermission('booking'));
+app.use(['/api/aisle_keywords', '/api/aisle_category', '/api/food_brands',
+  '/api/ingredients/aisle_keywords', '/api/ingredients/aisle_category', '/api/ingredients/food_brands'],
+  guardMutations(requireAdmin));
+app.use(['/api/ingredients/inventory', '/api/ingredients-inventory'], requireInventoryEditor);
+app.use('/api/ingredients', (req, res, next) => (
+  /^\/(?:[^/]+\/?)?$/.test(req.path) ? requireInventoryEditor(req, res, next) : next()
+));
+app.use(['/api/bookings', '/api/booking-slot-lists'], requireBookingEditor);
+app.use('/api/department', guardMutations(requireAdmin));
+app.use(['/api/uploads', '/api/_deprecated/uploads', '/api/recipe-matching',
+  '/api/title-extractor/solution', '/api/ingredients-extractor/solution',
+  '/api/instructions-extractor/solution', '/api/serving-size/solution'], guardMutations(requireRecipeEditor));
+app.use('/api/ft/recipe-images', guardMutations((req, res, next) => requireSignedIn(req, res, () => {
+  const roles = Array.isArray(req.user.roles) ? req.user.roles : [];
+  const foodRoles = Array.isArray(req.foodRoomRoles) ? req.foodRoomRoles : [];
+  if (req.foodRoomAdmin || roles.some(role => ['Teacher', 'Staff'].includes(role)) ||
+      foodRoles.some(role => ['teacher', 'technician'].includes(role))) {
+    return requireRecipeEditor(req, res, next);
+  }
+  if (!roles.includes('Student')) return res.status(403).json({ success: false, error: 'Student or staff access required.' });
+  req.foodRoomPhotoStudentEmail = req.authUserEmail;
+  return next();
+})));
+app.use('/api/recipes', (req, res, next) => {
+  if (req.method === 'GET' && req.path === '/food-truck/moderation-list') return requireStaff(req, res, next);
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  if (req.method === 'POST' && (req.path === '/manual' || /^\/[^/]+\/adjust$/.test(req.path))) {
+    return requireSignedIn(req, res, next);
+  }
+  if ((req.method === 'PUT' && /^\/manual\/[^/]+$/.test(req.path)) ||
+      (req.method === 'POST' && (req.path === '/food-truck/admin/reclassify-pending' ||
+        /^\/[^/]+\/food-truck\/(approve|decline|decline-preview)$/.test(req.path)))) {
+    return requireStaff(req, res, next);
+  }
+  return requireRecipeEditor(req, res, next);
+});
 // Mount aisleKeywords router (Postgres)
 const aisleKeywordsRouter = require('./routes/aisleKeywords');
 app.use('/api/aisle_keywords', aisleKeywordsRouter);
@@ -1272,6 +1325,9 @@ const PORT = process.env.PORT || 4000;
 app.put('/api/uploads/:id/raw', async (req, res) => {
   const { id } = req.params;
   let { recipe_id, raw_data } = req.body;
+  if (!isSafeRecordId(id) || (recipe_id != null && recipe_id !== '' && !isSafeRecordId(recipe_id))) {
+    return res.status(400).json({ success: false, error: 'Invalid upload or recipe ID.' });
+  }
   console.log('[DEBUG /api/uploads/:id/raw] Called with:', { id, recipe_id, raw_data_length: raw_data ? raw_data.length : undefined });
   // Fallback: if recipe_id is not provided, use id
   if (!recipe_id) {
@@ -2436,8 +2492,7 @@ app.post('/api/ingredients/inventory/save-parsed', async (req, res) => {
         res.status(500).json({ success: false, error: err.message });
       }
     });
-    // Food Truck recipe image endpoints — no admin auth required (teacher-supervised student activity).
-    // Images 1-5 are stored as a JSON array in recipe_display.ft_images.
+    // Students may update photos only on their own pending Food Truck recipe.
     app.get('/api/ft/recipe-images/:recipeId', async (req, res) => {
       const recipeId = Number(req.params.recipeId);
       if (!Number.isFinite(recipeId)) return res.status(400).json({ success: false, error: 'Invalid recipeId.' });
@@ -2474,10 +2529,10 @@ app.post('/api/ingredients/inventory/save-parsed', async (req, res) => {
         const images = [...record.images];
         images[slot - 1] = imageUrl || null;
         const primarySlot = normalizeFtPrimarySlot(record.primarySlot, images);
-        await writeFtRecipeImages(recipeId, images, primarySlot);
+        await writeFtRecipeImages(recipeId, images, primarySlot, req.foodRoomPhotoStudentEmail);
         res.json({ success: true, images, primarySlot });
       } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+        res.status(err.status || 500).json({ success: false, error: err.message });
       }
     });
 
@@ -2501,10 +2556,10 @@ app.post('/api/ingredients/inventory/save-parsed', async (req, res) => {
         const images = [...record.images];
         images[slot - 1] = String(imageData).trim();
         const primarySlot = normalizeFtPrimarySlot(record.primarySlot, images);
-        await writeFtRecipeImages(recipeId, images, primarySlot);
+        await writeFtRecipeImages(recipeId, images, primarySlot, req.foodRoomPhotoStudentEmail);
         res.json({ success: true, images, primarySlot });
       } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+        res.status(err.status || 500).json({ success: false, error: err.message });
       }
     });
 
@@ -2521,10 +2576,10 @@ app.post('/api/ingredients/inventory/save-parsed', async (req, res) => {
         if (!images[slot - 1]) {
           return res.status(400).json({ success: false, error: 'Upload or save a photo into that slot before starring it.' });
         }
-        await writeFtRecipeImages(recipeId, images, slot);
+        await writeFtRecipeImages(recipeId, images, slot, req.foodRoomPhotoStudentEmail);
         res.json({ success: true, images, primarySlot: slot });
       } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+        res.status(err.status || 500).json({ success: false, error: err.message });
       }
     });
 
@@ -2742,6 +2797,9 @@ app.post('/api/serving-size/solution', (req, res) => {
 app.put('/api/_deprecated/uploads/:id/raw', async (req, res) => {
   const { id } = req.params;
   const { recipe_id, raw_data } = req.body;
+  if (!isSafeRecordId(id)) {
+    return res.status(400).json({ success: false, error: 'Invalid upload ID.' });
+  }
   console.log('[DEBUG /api/uploads/:id/raw] Called with:', { id, recipe_id, raw_data_length: raw_data ? raw_data.length : undefined });
   if (!recipe_id) {
     console.log('[DEBUG /api/uploads/:id/raw] Missing recipe_id');

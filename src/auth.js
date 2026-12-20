@@ -44,7 +44,7 @@ if (config.google.isConfigured) {
         return done(null, false, { message: 'Google account did not provide an email address.' });
       }
 
-      if (config.google.hostedDomain && profile._json?.hd !== config.google.hostedDomain) {
+      if (String(profile._json?.hd || '').trim().toLowerCase() !== config.google.hostedDomain) {
         return done(null, false, { message: 'This Google account is not in the allowed school domain.' });
       }
 

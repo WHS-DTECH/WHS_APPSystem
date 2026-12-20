@@ -9,4 +9,9 @@ function foodRoomSiteUrl() {
   return /\/food-room$/.test(base) ? base : `${base}/food-room`;
 }
 
-module.exports = { publicDir, foodRoomSiteUrl };
+function isSafeRecordId(value) {
+  const id = String(value || '');
+  return /^\d+$/.test(id) && Number.isSafeInteger(Number(id)) && Number(id) > 0;
+}
+
+module.exports = { publicDir, foodRoomSiteUrl, isSafeRecordId };

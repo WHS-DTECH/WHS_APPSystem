@@ -1636,7 +1636,7 @@ Recommended environment values:
 - `INTEGRATION_SEWING_HUB_DATABASE_URL`, `INTEGRATION_WORKSHOP_DATABASE_URL`, `INTEGRATION_FOOD_ROOM_DATABASE_URL`, and `INTEGRATION_LEARNING_SITES_DATABASE_URL`: read-only legacy source connections held in the `LegacyDatabases` environment group.
 - `SESSION_SECRET`: long random value. The app also accepts `SECRET_KEY` if that is already set in the Render Environment Group.
 - `ADMIN_EMAILS`: `vanessapringle@westlandhigh.school.nz,tech@westlandhigh.school.nz`
-- `GOOGLE_HOSTED_DOMAIN`: optional Google Workspace domain restriction
+- `GOOGLE_HOSTED_DOMAIN`: Google Workspace domain for Core sign-in; defaults to `westlandhigh.school.nz` and is enforced server-side.
 
 In Google Cloud Console, add the same callback URL as an authorised redirect URI.
 
@@ -5181,3 +5181,11 @@ primary image and original image data without embedding every image in one
 large JSON response. Full recipe/detail responses are unchanged.
 
 The Food Room is the legacy recipeCalculator site (public/food-room, legacy API in src/legacy/food-room) under /food-room, using the Google login. The legacy tables live in the ood_room schema (migration 014) and existing data is copied once from INTEGRATION_FOOD_ROOM_DATABASE_URL (guarded by food_room_legacy_import); new data goes to DATABASE_URL. The app's roles are mirrored into the legacy role tables on each request: ADMIN -> admin, Food Room Lead Teacher hub role -> lead_teacher, Food Room Technician hub role -> technician, Teacher/Staff -> teacher, Student -> student (assign hub roles at /admin/users). Emails (suggestions, weekly digest, place order, shopping reviews) are sent through the Google Gmail API (GOOGLE_GMAIL_* variables) with a [Food Room Hub] subject prefix. Food Room specific variables: PLACE_ORDER_* (pilot recipient, admin copy, Tuesday cron, Google form/sheet URLs), GOOGLE_CREDENTIALS, GOOGLE_TOKEN_JSON, GOOGLE_OAUTH_REDIRECT_URI and GOOGLE_PLANNER_* (planner sync), WEEKLY_DIGEST_CRON, SUGGESTION_NOTIFY_TO and SITE_URL. The Puppeteer recipe extractor pages need the optional puppeteer package.
+
+Food Room recipe submissions and adjustments require sign-in. Booking and inventory
+changes require a staff role and the corresponding Food Room permission; other
+recipe and upload changes require the add-recipes permission. Raw recipe file
+identifiers must be positive numeric IDs. Students can change photos on their own
+pending Food Truck recipes; staff recipe editors can manage other recipe photos.
+Aisle, brand and department
+administration requires an administrator or Food Room lead teacher.

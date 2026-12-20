@@ -29,7 +29,7 @@ const moduleDocs = {
       { name: 'GOOGLE_CLIENT_SECRET', note: 'Google sign-in client secret.' },
       { name: 'APP_BASE_URL', note: 'Public address of this service.', optional: true },
       { name: 'GOOGLE_REDIRECT_URI', note: 'Overrides the Google sign-in callback address.', optional: true },
-      { name: 'GOOGLE_HOSTED_DOMAIN', note: 'Limits sign-in to the school Google domain.', optional: true },
+      { name: 'GOOGLE_HOSTED_DOMAIN', note: 'Core Google sign-in domain; defaults to westlandhigh.school.nz and is enforced server-side.', optional: true },
       { name: 'ADMIN_EMAILS', note: 'Emails given the ADMIN role.', optional: true },
       ...GMAIL.map((item) => ({ ...item, optional: true })),
       GMAIL_TO

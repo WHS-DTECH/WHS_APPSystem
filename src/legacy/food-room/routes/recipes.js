@@ -567,6 +567,9 @@ function splitExtractedIngredientsPreserveOrder(rawExtractedIngredients) {
 // PUT /api/recipes/:id/raw - Save raw data for a recipe (DB + file)
 router.put('/:id/raw', async (req, res) => {
   const { id } = req.params;
+  if (!require('../paths').isSafeRecordId(id)) {
+    return res.status(400).json({ success: false, error: 'Invalid recipe ID.' });
+  }
   const { raw_data } = req.body;
   if (!raw_data) return res.status(400).json({ success: false, error: 'Missing raw_data' });
 

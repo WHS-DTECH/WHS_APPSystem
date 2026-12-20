@@ -41,7 +41,7 @@ function getConfig() {
       callbackUrl: process.env.GOOGLE_REDIRECT_URI || `${baseUrl.replace(/\/$/, '')}/auth/google/callback`,
       clientId,
       clientSecret,
-      hostedDomain: process.env.GOOGLE_HOSTED_DOMAIN || undefined,
+      hostedDomain: String(process.env.GOOGLE_HOSTED_DOMAIN || '').trim().toLowerCase() || 'westlandhigh.school.nz',
       isConfigured: Boolean(clientId && clientSecret)
     },
     isProduction: process.env.NODE_ENV === 'production',

@@ -50,6 +50,10 @@ an explicit plan for retaining and recovering old backups. Historical backups
 made before the rotation may require the legacy key and a separate, controlled
 migration; removing the key from current source does not remove it from Git
 history or existing clones. Protect those backups accordingly.
+Treat the legacy application key as exposed. Restrict access to historical
+backups and store each archive recovery key separately. Do not discard an old
+backup or its required keys until a replacement has been verified through an
+isolated restore and the retention policy permits removal.
 
 ## Regular backup and test
 
