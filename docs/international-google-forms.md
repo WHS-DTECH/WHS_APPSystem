@@ -68,15 +68,19 @@ when Google responses are excluded. Use Google Forms analysis or the linked
 spreadsheet for Google response tracking. The app displays file-upload answers
 as an upload indicator rather than providing the file itself.
 
-The configured administrator test-student account can preview the current
-form link without accessing Google student responses. Do not submit test
-answers to the live form. This preview does not verify a real student's access.
+The configured administrator test-student account may view Google responses
+submitted with its own matching school email. Earlier test reports and drafts
+remain labelled as test data and do not count as submitted Google months.
+The form link suggests the signed-in school account to Google; Google may
+still require sign-in or account confirmation.
 
 ## Identity and historical questions
 
-Only uniquely eligible current International students whose Core account,
+Uniquely eligible current International students whose Core account,
 school email and current KAMAR record match may see their own Google
-responses. The app checks that each connected form currently collects verified
+responses. The configured, marked administrator test-student account may
+also see responses matching its own verified school account, without access to
+other students' responses. The app checks that each connected form currently collects verified
 Google emails, retains the linked spreadsheet, and has unchanged questions.
 It refuses to display responses if those checks fail or responses predate
 registration. Each form must be empty and unpublished when connected.

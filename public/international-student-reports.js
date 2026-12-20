@@ -11,14 +11,12 @@
   const googleLink = document.getElementById('google-report-link');
   const googleName = document.getElementById('google-report-name');
   const googleClosed = document.getElementById('google-report-closed');
-  const googlePreview = document.getElementById('google-report-preview');
   const googleMonths = document.getElementById('google-report-months');
   const currentMonth = document.getElementById('google-report-current-month');
   const periodNote = document.getElementById('google-report-period-note');
   const submittedMonths = document.getElementById('google-report-submitted-months');
   const noMonths = document.getElementById('google-report-no-months');
   const unknownMonths = document.getElementById('google-report-unknown-months');
-  const monthsPreview = document.getElementById('google-report-months-preview');
   const test = document.getElementById('student-reports').dataset.live === 'true' ? '' : 'test ';
   let period = null;
   let draftRevision = 0;
@@ -42,14 +40,12 @@
       googleLink.href = '';
       googleName.textContent = '';
       googleClosed.hidden = true;
-      googlePreview.hidden = true;
       googleMonths.hidden = true;
       currentMonth.textContent = '';
       periodNote.textContent = '';
       submittedMonths.replaceChildren();
       noMonths.hidden = true;
       unknownMonths.hidden = true;
-      monthsPreview.hidden = true;
     }
     form.reset();
     list.replaceChildren();
@@ -75,7 +71,7 @@
         const key = JSON.stringify([month.toLowerCase(), year]);
         if (!groups.has(key)) groups.set(key, {
           label, order: monthIndex >= 0 && /^\d{4}$/.test(year) ? Number(year) * 12 + monthIndex : null,
-          articles: [], submitted: 0, drafts: 0
+          articles: [], submitted: 0, drafts: 0, testSubmitted: 0, testDrafts: 0
         });
         const group = groups.get(key);
         group.articles.push(article);
@@ -86,11 +82,12 @@
         const article = document.createElement('article');
         const heading = document.createElement('h3');
         const content = document.createElement('pre');
-        heading.textContent = report.source === 'google' ? 'Submitted report - Google Form' : 'Submitted report';
+        heading.textContent = report.source === 'google' ? 'Submitted report - Google Form'
+          : report.source === 'test' ? 'Test report' : 'Submitted report';
         window.renderInternationalContentText(content,
           typeof report.report === 'string' ? report.report : 'Report content is unavailable.', { bold: true });
         article.append(heading, content);
-        addToHistory(report, article, 'submitted');
+        addToHistory(report, article, report.source === 'test' ? 'testSubmitted' : 'submitted');
       }
       period = data.period;
       if (data.draftsEnabled === true) {
@@ -103,7 +100,8 @@
           const article = document.createElement('article');
           const heading = document.createElement('h3');
           const content = document.createElement('pre');
-          heading.textContent = draft.revision ? 'Draft' : 'Historical draft (read-only)';
+          heading.textContent = data.testStudent === true
+            ? 'Test draft' : draft.revision ? 'Draft' : 'Historical draft (read-only)';
           window.renderInternationalContentText(content,
             typeof draft.report === 'string' ? draft.report : 'Draft content is unavailable.', { bold: true });
           article.append(heading, content);
@@ -117,7 +115,7 @@
             details.append(summary, text);
             article.append(details);
           }
-          addToHistory(draft, article, 'drafts');
+          addToHistory(draft, article, data.testStudent === true ? 'testDrafts' : 'drafts');
           if (period && !data.submitted && draft.month === period.month && draft.year === period.year &&
               Number.isSafeInteger(draft.revision) && draft.revision > 0 && draft.fields) {
             draftRevision = draft.revision;
@@ -141,7 +139,9 @@
         count.className = 'student-history-count';
         count.textContent = [
           group.submitted ? `${group.submitted} submitted` : '',
-          group.drafts ? `${group.drafts} ${group.drafts === 1 ? 'draft' : 'drafts'}` : ''
+          group.drafts ? `${group.drafts} ${group.drafts === 1 ? 'draft' : 'drafts'}` : '',
+          group.testSubmitted ? `${group.testSubmitted} ${group.testSubmitted === 1 ? 'test report' : 'test reports'}` : '',
+          group.testDrafts ? `${group.testDrafts} ${group.testDrafts === 1 ? 'test draft' : 'test drafts'}` : ''
         ].filter(Boolean).join(' | ');
         summary.append(label, count);
         details.append(summary, ...group.articles);
@@ -150,7 +150,6 @@
       if (!history.length) list.textContent = `No ${test}reports or drafts yet.`;
       if (data.googleConnected === true) {
         googleSection.hidden = false;
-        googlePreview.hidden = data.googlePreview !== true;
         if (data.googleError) {
           status.textContent = data.googleError;
           googleSection.hidden = true;
@@ -184,11 +183,8 @@
           const unknown = history.some(group => group.submitted > 0 && group.order === null);
           noMonths.hidden = completed.length > 0 || unknown;
           unknownMonths.hidden = !unknown;
-          monthsPreview.hidden = data.googlePreview !== true;
           googleMonths.hidden = false;
-          status.textContent = data.googlePreview === true
-            ? 'You are viewing the form as a test student.'
-            : 'Your report form is ready.';
+          status.textContent = 'Your report form is ready.';
         } else {
           googleClosed.hidden = false;
           status.textContent = 'The Google form is not currently open.';

@@ -162,6 +162,35 @@ test('the service requires the current International profile to match the school
   await assert.rejects(service.studentReports('pupil@westlandhigh.school.nz', 'core-1'), /no longer matches/);
 });
 
+test('test student Google responses require the matching enabled test profile', async () => {
+  let enabled = true;
+  let reads = 0;
+  const env = { INTERNATIONAL_TEST_STUDENT_ENABLED: 'true', INTERNATIONAL_TEST_STUDENT_CORE_ID: 'test-admin' };
+  const service = createInternationalGoogleFormsService({
+    env,
+    pool: { query: async (sql, params) => {
+      if (sql.includes('international_test_students')) {
+        assert.match(sql, /t\.enabled=true/);
+        assert.match(sql, /s\.kamar_status='Test'/);
+        return { rows: enabled && params[0] === 'test-admin' && params[1] === 'own@westlandhigh.school.nz'
+          ? [{ id: 'test-profile' }] : [] };
+      }
+      return { rows: [{ form_id: id, title: 'Monthly', sheet_id: 'sheet', question_fingerprint: 'hash',
+        period_month: null, period_year: null, active: false, registered_at: new Date('2026-01-01') }] };
+    } },
+    reader: { studentResponses: async (entry, email) => { reads++; return [{ report: email }]; } }
+  });
+  const result = await service.testStudentReports('OWN@westlandhigh.school.nz', 'test-admin');
+  assert.equal(result.reports[0].report, 'OWN@westlandhigh.school.nz');
+  await assert.rejects(service.testStudentReports('other@westlandhigh.school.nz', 'test-admin'), /no longer matches/);
+  await assert.rejects(service.testStudentReports('own@westlandhigh.school.nz', 'other-admin'), /not enabled/);
+  enabled = false;
+  await assert.rejects(service.testStudentReports('own@westlandhigh.school.nz', 'test-admin'), /no longer matches/);
+  env.INTERNATIONAL_TEST_STUDENT_ENABLED = 'false';
+  await assert.rejects(service.testStudentReports('own@westlandhigh.school.nz', 'test-admin'), /not enabled/);
+  assert.equal(reads, 1);
+});
+
 test('form preview uses only the active registration and respects a closed form', async () => {
   let active = true;
   let accepting = true;
@@ -283,6 +312,7 @@ test('student route requires current eligibility, blocks legacy writes, and reta
     let data = await response.json();
     assert.deepEqual(data.reports.map(report => report.report), ['Legacy report', 'Own Google report']);
     assert.equal(data.googleForm.title, 'Monthly');
+    assert.equal(new URL(data.googleForm.url).searchParams.get('authuser'), 'pupil@westlandhigh.school.nz');
     assert.equal(data.submissionEnabled, false);
     assert.equal((await post()).status, 409);
     assert.equal(writes, 0);
@@ -361,6 +391,7 @@ test('a student can open their own Google Form answers in report history', async
       fetch: (url, options) => fetch(`${base}${url.replace('/international-student', '/student')}`, options)
     });
     await nodes.get('load-reports').click();
+    assert.equal(new URL(nodes.get('google-report-link').href).searchParams.get('authuser'), 'pupil@westlandhigh.school.nz');
     const month = nodes.get('reports-list').children[0];
     assert.equal(month.children[0].children[0].textContent, 'March 2026');
     assert.equal(month.children.length, 2);
@@ -372,7 +403,7 @@ test('a student can open their own Google Form answers in report history', async
   }
 });
 
-test('configured admin test student can preview the current form without reading Google responses', async () => {
+test('configured admin test student can access only their own Google response', async () => {
   const env = {
     INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED: 'true',
     INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true', INTERNATIONAL_POSTGRES_CONTENT_ENABLED: 'true',
@@ -385,7 +416,8 @@ test('configured admin test student can preview the current form without reading
   app.use((req, res, next) => { req.user = user; next(); });
   app.use('/student', createInternationalStudentRouter({
     env,
-    dbQuery: async sql => ({ rows: sql.includes("r.name='ADMIN'") ? [{ id: 'test-admin' }] : [] }),
+    dbQuery: async sql => ({ rows: sql.includes("r.name='ADMIN'") ? [{ id: 'test-admin' }]
+      : sql.includes('SELECT email') ? [{ email: 'own@westlandhigh.school.nz' }] : [] }),
     studentEligibility: async () => { throw new Error('Test accounts must not bypass student identity checks'); },
     service: {
       isTestStudent: async () => marked,
@@ -393,8 +425,13 @@ test('configured admin test student can preview the current form without reading
     },
     googleForms: {
       registrations: async () => [{ active: true }],
-      activeForm: async () => ({ title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' }),
-      studentReports: async () => { throw new Error('Preview must not read Google responses'); }
+      studentReports: async () => { throw new Error('Test accounts must use their own test identity'); },
+      testStudentReports: async (email, core) => {
+        assert.equal(email, 'own@westlandhigh.school.nz');
+        assert.equal(core, 'test-admin');
+        return { activeForm: { title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' },
+          reports: [{ report: 'Own Google answer', source: 'google' }] };
+      }
     }
   }));
   const { server, base } = await serve(app);
@@ -402,15 +439,73 @@ test('configured admin test student can preview the current form without reading
     let response = await fetch(`${base}/student/reports`);
     const data = await response.json();
     assert.equal(response.status, 200);
-    assert.equal(data.googlePreview, true);
+    assert.equal(data.testStudent, true);
     assert.equal(data.googleForm.title, 'Monthly');
+    assert.equal(new URL(data.googleForm.url).searchParams.get('authuser'), 'own@westlandhigh.school.nz');
     assert.equal(data.submissionEnabled, false);
-    assert.deepEqual(data.reports, [{ report: 'Test archive' }]);
+    assert.deepEqual(data.reports, [
+      { report: 'Test archive', source: 'test' },
+      { report: 'Own Google answer', source: 'google' }
+    ]);
     marked = false;
     assert.equal((await fetch(`${base}/student/reports`)).status, 403);
     marked = true;
     user = { id: 'other-admin', is_active: true, roles: ['ADMIN'] };
     assert.equal((await fetch(`${base}/student/reports`)).status, 403);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('test student Google history filters responses through the verified school identity', async () => {
+  const { form, reader, setPages } = fixture();
+  const registration = await reader.prepare(id);
+  form.publishSettings.publishState = { isPublished: true, isAcceptingResponses: true };
+  form.responderUri = 'https://docs.google.com/forms/d/e/form_123/viewform';
+  setPages([{ responses: [
+    { respondentEmail: 'own@westlandhigh.school.nz', createTime: '2026-03-15T12:00:00Z',
+      answers: { q1: { textAnswers: { answers: [{ value: 'Own response' }] } } } },
+    { respondentEmail: 'other@westlandhigh.school.nz', createTime: '2026-03-15T12:00:00Z',
+      answers: { q1: { textAnswers: { answers: [{ value: 'Other response' }] } } } }
+  ] }]);
+  let matches = true;
+  const googleForms = createInternationalGoogleFormsService({
+    reader,
+    env: { INTERNATIONAL_TEST_STUDENT_ENABLED: 'true', INTERNATIONAL_TEST_STUDENT_CORE_ID: 'test-admin' },
+    pool: { query: async (sql, params) => {
+      if (sql.includes('international_test_students')) {
+        assert.deepEqual(params, ['test-admin', 'own@westlandhigh.school.nz']);
+        return { rows: matches ? [{ id: 'test-profile' }] : [] };
+      }
+      return { rows: [{ form_id: id, title: registration.title, sheet_id: registration.sheetId,
+        question_fingerprint: registration.questionFingerprint, period_month: null, period_year: null,
+        active: true, registered_at: new Date('2026-03-01T00:00:00Z') }] };
+    } }
+  });
+  const app = express();
+  app.use((req, res, next) => { req.user = { id: 'test-admin', is_active: true, roles: ['ADMIN'] }; next(); });
+  app.use('/student', createInternationalStudentRouter({
+    env: { INTERNATIONAL_ACCOUNT_REVIEW_LIVE_ENABLED: 'true', INTERNATIONAL_STUDENT_REPORTS_LIVE_ENABLED: 'true',
+      INTERNATIONAL_POSTGRES_REPORTS_ENABLED: 'true', INTERNATIONAL_POSTGRES_CONTENT_ENABLED: 'true',
+      INTERNATIONAL_GOOGLE_FORMS_ENABLED: 'true', INTERNATIONAL_TEST_STUDENT_ENABLED: 'true',
+      INTERNATIONAL_TEST_STUDENT_CORE_ID: 'test-admin' },
+    dbQuery: async sql => ({ rows: sql.includes('SELECT email') ? [{ email: 'own@westlandhigh.school.nz' }] : [{ id: 'test-admin' }] }),
+    service: { isTestStudent: async () => true,
+      studentReports: async () => ({ period: null, submitted: false, reports: [{ report: 'Test archive' }] }) },
+    googleForms
+  }));
+  const { server, base } = await serve(app);
+  try {
+    let data = await (await fetch(`${base}/student/reports`)).json();
+    assert.equal(data.reports.length, 2);
+    assert.equal(data.reports[0].source, 'test');
+    assert.match(data.reports[1].report, /Own response/);
+    assert.doesNotMatch(JSON.stringify(data), /Other response/);
+    assert.equal(new URL(data.googleForm.url).searchParams.get('authuser'), 'own@westlandhigh.school.nz');
+    matches = false;
+    data = await (await fetch(`${base}/student/reports`)).json();
+    assert.match(data.googleError, /unavailable/);
+    assert.deepEqual(data.reports, [{ report: 'Test archive', source: 'test' }]);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
@@ -509,7 +604,7 @@ test('student report page omits the form instruction boxes and monthly tip', () 
   assert.match(html, /id="google-report-months"/);
 });
 
-test('test student page labels the Google form as a preview', async () => {
+test('test student history separates test records from real Google responses', async () => {
   const nodes = new Map();
   const element = () => ({
     dataset: {}, hidden: false, children: [],
@@ -529,17 +624,23 @@ test('test student page labels the Google form as a preview', async () => {
   };
   const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-student-reports.js'), 'utf8');
   vm.runInNewContext(script, {
-    document, URL, window: {},
+    document, URL, window: { renderInternationalContentText: (node, text) => { node.textContent = text; } },
     fetch: async () => ({ ok: true, json: async () => ({
       period: null, submitted: false, submissionEnabled: false, draftsEnabled: false,
-      googleConnected: true, googlePreview: true,
-      googleForm: { title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' }, reports: []
+      googleConnected: true, testStudent: true,
+      googleForm: { title: 'Monthly', url: 'https://docs.google.com/forms/d/e/form_123/viewform' },
+      reports: [
+        { month: 'March', year: '2026', source: 'test', report: 'Test' },
+        { month: 'February', year: '2026', source: 'google', report: 'Own response' }
+      ]
     }) })
   });
   await nodes.get('load-reports').click();
-  assert.equal(nodes.get('google-report-preview').hidden, false);
   assert.equal(nodes.get('google-report-link').hidden, false);
-  assert.match(nodes.get('reports-status').textContent, /test student/);
+  assert.equal(nodes.get('reports-status').textContent, 'Your report form is ready.');
+  assert.equal(nodes.get('reports-list').children[0].children[1].children[0].textContent, 'Test report');
+  assert.equal(nodes.get('reports-list').children[0].children[0].children[1].textContent, '1 test report');
+  assert.deepEqual(nodes.get('google-report-submitted-months').children.map(item => item.textContent), ['February 2026']);
 });
 
 test('student month summary shows submitted periods, not drafts, and handles unavailable data', async () => {
@@ -583,13 +684,13 @@ test('student month summary shows submitted periods, not drafts, and handles una
   assert.equal(nodes.get('google-report-no-months').hidden, true);
   assert.equal(nodes.get('google-report-unknown-months').hidden, false);
 
-  data.reports = [];
-  data.googlePreview = true;
+  data.reports = [{ month: 'February', year: '2026', source: 'test' }];
+  data.testStudent = true;
   data.googleForm.periodMode = 'fixed';
   await nodes.get('load-reports').click();
   assert.equal(nodes.get('google-report-no-months').hidden, false);
   assert.equal(nodes.get('google-report-unknown-months').hidden, true);
-  assert.equal(nodes.get('google-report-months-preview').hidden, false);
+  assert.equal(nodes.get('reports-list').children[0].children[1].children[0].textContent, 'Test draft');
   assert.match(nodes.get('google-report-period-note').textContent, /set for this month/);
   data.googleForm.period = null;
   await nodes.get('load-reports').click();

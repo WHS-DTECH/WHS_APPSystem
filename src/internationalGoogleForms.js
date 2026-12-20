@@ -299,14 +299,7 @@ function createInternationalGoogleFormsService({ env = process.env, pool, reader
       periodMode: entry.period ? 'fixed' : 'submission'
     };
   }
-  async function studentReports(email, coreUserId) {
-    if (typeof email !== 'string' || !schoolEmail.test(email.trim()) || !coreUserId) {
-      throw new Error('A verified International student is required.');
-    }
-    const profile = await getPool().query(`SELECT id FROM international_students
-      WHERE core_user_id=$1 AND kamar_status='Current' AND lower(trim(school_email))=$2 LIMIT 2`,
-    [coreUserId, email.trim().toLowerCase()]);
-    if (profile.rows.length !== 1) throw new Error('The International student email no longer matches.');
+  async function reportsForEmail(email) {
     const entries = await registrations();
     const reports = [];
     let activeForm = null;
@@ -316,6 +309,31 @@ function createInternationalGoogleFormsService({ env = process.env, pool, reader
       if (entry.active) activeForm = await describeActiveForm(entry);
     }
     return { connected: entries.length > 0, activeForm, reports };
+  }
+  function verifyStudentAccount(email, coreUserId) {
+    if (typeof email !== 'string' || !schoolEmail.test(email.trim()) || !coreUserId) {
+      throw new Error('A verified International student is required.');
+    }
+  }
+  async function studentReports(email, coreUserId) {
+    verifyStudentAccount(email, coreUserId);
+    const profile = await getPool().query(`SELECT id FROM international_students
+      WHERE core_user_id=$1 AND kamar_status='Current' AND lower(trim(school_email))=$2 LIMIT 2`,
+    [coreUserId, email.trim().toLowerCase()]);
+    if (profile.rows.length !== 1) throw new Error('The International student email no longer matches.');
+    return reportsForEmail(email);
+  }
+  async function testStudentReports(email, coreUserId) {
+    verifyStudentAccount(email, coreUserId);
+    if (env.INTERNATIONAL_TEST_STUDENT_ENABLED !== 'true' || coreUserId !== env.INTERNATIONAL_TEST_STUDENT_CORE_ID) {
+      throw new Error('The International test student is not enabled.');
+    }
+    const profile = await getPool().query(`SELECT s.id FROM international_students s
+      JOIN international_test_students t ON t.student_id=s.id AND t.enabled=true
+      WHERE s.core_user_id=$1 AND s.kamar_status='Test' AND lower(trim(s.school_email))=$2 LIMIT 2`,
+    [coreUserId, email.trim().toLowerCase()]);
+    if (profile.rows.length !== 1) throw new Error('The International test student email no longer matches.');
+    return reportsForEmail(email);
   }
   async function activeForm() {
     const entry = (await registrations()).find(form => form.active);
@@ -327,7 +345,7 @@ function createInternationalGoogleFormsService({ env = process.env, pool, reader
     for (const entry of entries) reports.push(...await getReader().staffResponses(entry));
     return reports;
   }
-  return { registrations, register, setActive, studentReports, activeForm, staffReports };
+  return { registrations, register, setActive, studentReports, testStudentReports, activeForm, staffReports };
 }
 
 module.exports = { createInternationalGoogleFormsReader, createInternationalGoogleFormsService, googleFormsEnabled, parseFormId };

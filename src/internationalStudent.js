@@ -134,49 +134,52 @@ function createInternationalStudentRouter({ env = process.env, dbQuery = query, 
     try {
       const result = await getFirebase().studentReports(req.user.id);
       if (!result) return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
+      const testStudent = res.locals.internationalTestStudent === true;
+      const history = testStudent
+        ? { ...result, testStudent: true, reports: result.reports.map(report => ({ ...report, source: 'test' })) }
+        : result;
       if (googleEnabled() && (await getGoogleForms().registrations()).length) {
-        if (res.locals.internationalTestStudent) {
-          try {
-            const googleForm = await getGoogleForms().activeForm();
-            return res.json({
-              ...result, submissionEnabled: false, draftsEnabled: draftsEnabled(),
-              googleForm, googleConnected: true, googlePreview: true
-            });
-          } catch (error) {
-            console.error('[international-student] Unable to load the Google form preview.');
-            return res.json({
-              ...result, submissionEnabled: false, draftsEnabled: draftsEnabled(),
-              googleForm: null, googleConnected: true, googlePreview: true,
-              googleError: 'The Google form is temporarily unavailable. Contact International staff.'
-            });
+        if (!testStudent) {
+          const eligible = studentEligibility || require('./internationalStudentAccess').approvedInternationalStudent;
+          if (!await eligible(req.user.id)) {
+            return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
           }
         }
-        const eligible = studentEligibility || require('./internationalStudentAccess').approvedInternationalStudent;
-        if (!await eligible(req.user.id)) {
-          return res.status(403).json({ error: 'Your International student identity is not linked or is inactive.' });
-        }
         const account = await dbQuery('SELECT email FROM users WHERE id=$1 AND is_active=true', [req.user.id]);
-        if (account.rows.length !== 1 || typeof account.rows[0].email !== 'string') {
+        if (account.rows.length !== 1 || typeof account.rows[0].email !== 'string' ||
+            !/^[^\s@]+@westlandhigh\.school\.nz$/i.test(account.rows[0].email.trim())) {
           return res.status(403).json({ error: 'Your school account cannot access student reports.' });
         }
         let google;
         try {
-          google = await getGoogleForms().studentReports(account.rows[0].email, req.user.id);
+          const email = account.rows[0].email.trim().toLowerCase();
+          google = testStudent
+            ? await getGoogleForms().testStudentReports(email, req.user.id)
+            : await getGoogleForms().studentReports(email, req.user.id);
+          if (google.activeForm) {
+            const url = new URL(google.activeForm.url);
+            if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' ||
+                !/^\/forms\/d\/e\/[a-zA-Z0-9_-]+\/viewform$/.test(url.pathname)) {
+              throw new Error('The Google form link is invalid.');
+            }
+            url.searchParams.set('authuser', email);
+            google.activeForm = { ...google.activeForm, url: url.href };
+          }
         } catch (error) {
           console.error('[international-student] Unable to load Google form reports.');
           return res.json({
-            ...result, submissionEnabled: false, draftsEnabled: draftsEnabled(),
+            ...history, submissionEnabled: false, draftsEnabled: draftsEnabled(),
             googleForm: null, googleConnected: true,
             googleError: 'Google Form reports are temporarily unavailable. Contact International staff.'
           });
         }
         return res.json({
-          ...result, reports: [...result.reports, ...google.reports],
+          ...history, reports: [...history.reports, ...google.reports],
           submissionEnabled: false, draftsEnabled: draftsEnabled(),
           googleForm: google.activeForm, googleConnected: true
         });
       }
-      return res.json({ ...result, submissionEnabled: submissionEnabled(), draftsEnabled: draftsEnabled() });
+      return res.json({ ...history, submissionEnabled: submissionEnabled(), draftsEnabled: draftsEnabled() });
     } catch (error) {
       console.error('[international-student] Unable to load reports.');
       return res.status(503).json({ error: 'International student reports are temporarily unavailable.' });
