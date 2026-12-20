@@ -275,7 +275,7 @@
         if (!students.has(key)) students.set(key, {
           name: studentId || (report.source === 'google' && name) ? name || '(not recorded)'
             : `${name || 'Unknown student'} (identity not confirmed)`,
-          studentId, periods: new Map()
+          periods: new Map()
         });
         const student = students.get(key);
         const month = period(report.month).trim();
@@ -294,10 +294,10 @@
         title.textContent = shown(report.studentName);
         details.textContent = [
           report.source === 'google' ? 'Google Form response' :
-            report.studentId ? `Student UID: ${shown(report.studentId)}` : 'Unassigned - identity not confirmed',
+            studentId ? '' : 'Unassigned - identity not confirmed',
           [period(report.month), period(report.year)].filter(Boolean).join(' ') || 'Period not recorded',
           report.submitted === true ? 'Submitted' : 'Draft'
-        ].join(' | ');
+        ].filter(Boolean).join(' | ');
         window.renderInternationalContentText(content,
           typeof report.report === 'string' ? report.report : 'Report content is unavailable.', { bold: true });
         article.append(title, details, content);
@@ -322,12 +322,6 @@
         const studentName = document.createElement('span');
         studentName.textContent = student.name;
         studentSummary.append(studentName);
-        if (student.studentId) {
-          const identity = document.createElement('span');
-          identity.className = 'archive-identity';
-          identity.textContent = `Student UID: ${student.studentId}`;
-          studentSummary.append(identity);
-        }
         studentGroup.append(studentSummary);
         const periods = [...student.periods.values()].sort((a, b) => {
           if (a.order === null) return b.order === null ? 0 : 1;

@@ -117,7 +117,7 @@
 .archive-student[open] > summary, .archive-month[open] > summary { background: #f0faf4; }
 .archive-student[open] > summary::after, .archive-month[open] > summary::after { content: '-'; }
 .archive-student > summary:focus-visible, .archive-month > summary:focus-visible { outline: 3px solid #007557; outline-offset: -3px; }
-.archive-identity, .archive-count { color: #50665a; font-size: .85rem; font-weight: 400; }
+.archive-count { color: #50665a; font-size: .85rem; font-weight: 400; }
 .archive-month { margin: .75rem; overflow: hidden; border: 1px solid #d5e2da; border-radius: .6rem; }
 #reports-list .archive-month article { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 #reports-list .archive-month article + article { border-top: 1px solid #d5e2da; }

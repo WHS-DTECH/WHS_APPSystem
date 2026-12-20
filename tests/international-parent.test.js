@@ -1843,10 +1843,13 @@ test('staff report archive groups students and months without merging unconfirme
   await nodes.get('load-reports').click();
   const groups = nodes.get('reports-list').children;
   assert.equal(groups.length, 5);
-  const student = groups.find(group => group.children[0].children[1]?.textContent === 'Student UID: student-a');
+  const sameNamedStudents = groups.filter(group => group.children[0].children[0].textContent === '<Student>');
+  assert.equal(sameNamedStudents.length, 2);
+  const student = sameNamedStudents.find(group => group.children.length === 4);
   assert.equal(student.tagName, 'details');
   assert.equal(student.open, false);
   assert.equal(student.children[0].children[0].textContent, '<Student>');
+  assert.equal(student.children[0].children.length, 1);
   assert.equal(student.children[1].children[0].children[0].textContent, 'March 2026');
   assert.equal(student.children[1].children[0].children[1].textContent, '3 records');
   assert.equal(student.children[2].children[0].children[0].textContent, 'January 2025');
@@ -1854,7 +1857,7 @@ test('staff report archive groups students and months without merging unconfirme
   const report = student.children[1].children[1];
   assert.equal(report.children[2].textContent, '<Draft>');
   assert.equal(report.children[3].children[1].textContent, '<Earlier draft>');
-  assert.match(report.children[1].textContent, /Draft/);
+  assert.equal(report.children[1].textContent, 'March 2026 | Draft');
   assert.equal(student.children[1].children[3].children[2].textContent, 'Matched Google response');
   const google = groups.find(group => group.children[0].children[0].textContent === 'STUDENT@example.test');
   assert.equal(google.children[1].children[0].children[1].textContent, '2 records');
