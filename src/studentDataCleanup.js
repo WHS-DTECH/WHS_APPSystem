@@ -3,6 +3,7 @@ const express = require('express');
 const { ensureAuthenticated, ensureRole } = require('./middleware');
 const { createAssessmentCleanupClient } = require('./assessmentManagerCleanup');
 const { createTeacherPlannerCleanupClient } = require('./teacherPlannerCleanup');
+const { createInternationalStudentCleanupClient } = require('./internationalStudentCleanup');
 
 const PATH = '/integrations/core/student-data-cleanup';
 const validKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -44,11 +45,12 @@ function createTrackerCleanupClient({ env = process.env, fetcher = fetch, now = 
 }
 
 function createStudentDataCleanupRouter({ callTracker = createTrackerCleanupClient(), callAssessment = createAssessmentCleanupClient(),
-  callPlanner = createTeacherPlannerCleanupClient(), now = Date.now } = {}) {
+  callPlanner = createTeacherPlannerCleanupClient(), callInternational = createInternationalStudentCleanupClient(), now = Date.now } = {}) {
   const router = express.Router();
-  const modules = { 'student-tracker': callTracker, 'assessment-manager': callAssessment, 'teacher-planner-attendance': callPlanner };
+  const modules = { 'student-tracker': callTracker, 'assessment-manager': callAssessment,
+    'teacher-planner-attendance': callPlanner, 'international': callInternational };
   const labels = { 'student-tracker': 'Student Tracker', 'assessment-manager': 'Assessment Manager',
-    'teacher-planner-attendance': 'Teacher Planner Attendance' };
+    'teacher-planner-attendance': 'Teacher Planner Attendance', 'international': 'International App' };
   const getModule = value => {
     if (!Object.hasOwn(modules, value)) throw fail('Choose an available module.');
     return modules[value];

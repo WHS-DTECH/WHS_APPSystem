@@ -174,6 +174,57 @@ test('Assessment Manager cleanup is selected, paused, reviewed and confirmed ind
   assert.match(await result.text(), /Assessment Manager cleanup completed/);
 });
 
+test('International cleanup requires a paused all-years review and explicit confirmation', async t => {
+  let paused = false;
+  const calls = [];
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(express.urlencoded({ extended: false }));
+  app.use(session({ secret: 'test-secret', resave: false, saveUninitialized: false }));
+  app.use((req, res, next) => {
+    req.isAuthenticated = () => true;
+    req.user = { id: '01234567-89ab-cdef-0123-456789abcdef', roles: ['ADMIN'], is_active: true };
+    res.locals.activeRole = 'ADMIN';
+    next();
+  });
+  app.use('/admin/student-data-cleanup', createStudentDataCleanupRouter({
+    callInternational: async body => {
+      calls.push(body);
+      if (body.operation === 'sync-status') return { paused };
+      if (body.operation === 'pause-sync') return { paused: paused = true };
+      if (body.operation === 'resume-sync') return { paused: paused = false };
+      if (body.year !== null) throw Object.assign(new Error('International cleanup is available for all years only.'), { status: 400 });
+      if (!paused) throw Object.assign(new Error('Pause International student changes first.'), { status: 409 });
+      if (body.operation === 'prepare') return { report: Buffer.from('%PDF-fixture').toString('base64'),
+        token: 'international-token', counts: [] };
+      return { deleted: [{ label: 'Student profiles', count: 1 }] };
+    }
+  }));
+  const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/admin/student-data-cleanup`;
+  const page = await fetch(base + '?module=international');
+  const cookie = page.headers.get('set-cookie').split(';')[0];
+  const html = await page.text();
+  const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
+  assert.match(html, /all International student profiles and waiting students/);
+  assert.match(html, /including students without dates/);
+  assert.match(html, /name="year" value="all"/);
+  assert.doesNotMatch(html, /<select id="year"/);
+  assert.match(html, /Google Forms, response spreadsheets/);
+  const post = (route, data = {}) => fetch(base + route, { method: 'POST', redirect: 'manual',
+    headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, module: 'international', ...data }) });
+  assert.equal((await post('/review', { year: 'all' })).status, 409);
+  assert.equal((await post('/pause-sync')).status, 302);
+  assert.equal((await post('/review', { year: '2026' })).status, 400);
+  assert.equal((await post('/review', { year: 'all' })).status, 200);
+  assert.equal((await post('/delete', { confirm: 'DELETE STUDENT DATA' })).status, 409);
+  assert.equal((await post('/delete', { confirm: 'DELETE STUDENT DATA', reviewed: 'yes' })).status, 302);
+  assert.equal(calls.find(call => call.operation === 'delete').token, 'international-token');
+});
+
 test('Teacher Planner Attendance offers the approved all-teacher cleanup and pause', async t => {
   let paused = false;
   const calls = [];

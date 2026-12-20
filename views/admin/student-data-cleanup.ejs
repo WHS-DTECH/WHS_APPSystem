@@ -22,11 +22,12 @@
       <option value="student-tracker" <%= selectedModule === 'student-tracker' ? 'selected' : '' %>>Student Tracker</option>
       <option value="assessment-manager" <%= selectedModule === 'assessment-manager' ? 'selected' : '' %>>Assessment Manager</option>
       <option value="teacher-planner-attendance" <%= selectedModule === 'teacher-planner-attendance' ? 'selected' : '' %>>Teacher Planner Attendance</option>
+      <option value="international" <%= selectedModule === 'international' ? 'selected' : '' %>>International App</option>
     </select>
     <button class="button" type="submit">Select module</button>
   </form>
 </section>
-<% if (selectedModule) { const tracker = selectedModule === 'student-tracker'; const planner = selectedModule === 'teacher-planner-attendance'; const moduleName = labels[selectedModule]; const syncName = tracker ? 'PDF sync' : planner ? 'changes' : 'audit syncs'; %>
+<% if (selectedModule) { const tracker = selectedModule === 'student-tracker'; const planner = selectedModule === 'teacher-planner-attendance'; const international = selectedModule === 'international'; const moduleName = labels[selectedModule]; const syncName = tracker ? 'PDF sync' : planner || international ? 'changes' : 'audit syncs'; %>
 <section class="panel">
   <h2><%= moduleName %></h2>
   <% if (tracker) { %>
@@ -35,16 +36,20 @@
   <% } else if (planner) { %>
   <p>For all teachers, this removes Attendance marks, saved class student lists, import history and Drive checkpoints for the selected year or all years. Class tabs, their configuration and Drive folder settings remain.</p>
   <p>Other Planner modules, KAMAR, original Drive PDFs and provider-managed backups are not changed. Reporting and other systems that read Planner Attendance will no longer see the removed marks. After resuming, imports, class refreshes or edits can recreate student data.</p>
+  <% } else if (international) { %>
+  <p>This removes <strong>all International student profiles and waiting students, regardless of dates or year</strong>, including linked reports, drafts, parent access and identifiable historical student records. Students who are still attending or arriving next year are included.</p>
+  <p>KAMAR, Core accounts, Firebase, Google Forms, response spreadsheets, calendar events and provider-managed backups are not changed. Data may be recreated by later imports or linking. Other historical records and general audit entries are retained for separate review and may still contain student information.</p>
   <% } else { %>
   <p>This removes individual student marking records, audit snapshots and enrolment decisions for the selected year or all years. Parent moderation records and non-student moderation checks remain, but their marking documents, evaluations, student details, instructions and criteria are cleared. Database tables remain intact.</p>
   <p>Selected standards and the shared Resource Library are retained. Original Drive files, KAMAR data and provider-managed backups are not changed; later imports, syncs or edits can recreate student data.</p>
   <% } %>
   <p><strong>The summary PDF is not a restorable backup and cannot establish completeness of individual student information.</strong> Cleanup cannot be undone through this tool.</p>
   <fieldset>
-    <legend><strong><%= moduleName %> <%= planner ? 'pause' : 'sync lock' %></strong></legend>
+    <legend><strong><%= moduleName %> <%= planner || international ? 'pause' : 'sync lock' %></strong></legend>
     <% if (sync.paused) { %>
-      <p role="status"><strong><%= tracker ? 'PDF sync is' : planner ? 'Attendance changes are' : 'Both audit syncs are' %> paused for all users.</strong> The cleanup safeguard is active.</p>
+      <p role="status"><strong><%= tracker ? 'PDF sync is' : planner ? 'Attendance changes are' : international ? 'International student changes are' : 'Both audit syncs are' %> paused for all users.</strong> The cleanup safeguard is active.</p>
       <% if (planner) { %><p>Attendance class edits, marks, roster refresh and PDF imports are paused for all years until resumed. Other Planner modules remain available.</p><% } %>
+      <% if (international) { %><p>Student, report and parent-link changes are paused. Content and form settings changes are also paused. Audited administrator Parent View and Student View previews are unavailable until resumed.</p><% } %>
       <p>Resuming allows <%= syncName %> for all users and may allow deleted data to be recreated. Any current cleanup review will need a new PDF.</p>
       <form method="post" action="/admin/student-data-cleanup/resume-sync">
         <input type="hidden" name="csrf" value="<%= csrf %>">
@@ -52,8 +57,9 @@
         <button class="button button-primary" type="submit">Resume <%= moduleName %> <%= syncName %></button>
       </form>
     <% } else { %>
-      <p role="status"><strong><%= tracker ? 'PDF sync is' : planner ? 'Attendance changes are' : 'Audit syncs are' %> active.</strong> Pause <%= tracker ? 'it' : 'them' %> before generating a review. The pause does not affect other modules<%= tracker ? ' or manual CSV imports' : '' %>.</p>
+      <p role="status"><strong><%= tracker ? 'PDF sync is' : planner ? 'Attendance changes are' : international ? 'International student changes are' : 'Audit syncs are' %> active.</strong> Pause <%= tracker ? 'it' : 'them' %> before generating a review. The pause does not affect other modules<%= tracker ? ' or manual CSV imports' : '' %>.</p>
       <% if (planner) { %><p>Pausing stops Attendance class edits, marks, roster refresh and PDF imports for all users and years until resumed.</p><% } %>
+      <% if (international) { %><p>Pausing also blocks International content and form settings changes and audited administrator Parent View and Student View previews. It does not pause Google Forms or external systems.</p><% } %>
       <form method="post" action="/admin/student-data-cleanup/pause-sync">
         <input type="hidden" name="csrf" value="<%= csrf %>">
         <input type="hidden" name="module" value="<%= selectedModule %>">
@@ -64,12 +70,17 @@
   <form method="post" action="/admin/student-data-cleanup/review">
     <input type="hidden" name="csrf" value="<%= csrf %>">
     <input type="hidden" name="module" value="<%= selectedModule %>">
+    <% if (international) { %>
+    <input type="hidden" name="year" value="all">
+    <p>Scope: all years, including students without dates.</p>
+    <% } else { %>
     <label for="year">School year</label>
     <select id="year" name="year" required>
       <option value="">Choose a year or all years</option>
       <option value="all">All years</option>
       <% for (let year = new Date().getFullYear() + 1; year >= 2000; year--) { %><option value="<%= year %>"><%= year %></option><% } %>
     </select>
+    <% } %>
     <button class="button" type="submit" <%= sync.paused ? '' : 'disabled' %>>Download required review PDF</button>
   </form>
   <p>After downloading and reviewing the PDF, continue to the confirmation step. A review expires after 30 minutes.</p>
@@ -87,7 +98,7 @@
     <ul><% reviewed.counts.forEach(item => { %><li><%= item.label %>:
       <%= item.years.length ? item.years.map(entry => entry.year + ': ' + entry.count).join(', ') : 'None' %></li><% }) %></ul>
     <p>If any selected record or the <%= syncName %> setting changes after the PDF is generated, cleanup is blocked until a new PDF is reviewed.</p>
-    <% if (!sync.paused) { %><p role="alert"><%= tracker ? 'PDF sync is' : planner ? 'Attendance changes are' : 'Audit syncs are' %> active. Pause <%= tracker ? 'it' : 'them' %> and download a new review PDF before cleanup.</p><% } %>
+    <% if (!sync.paused) { %><p role="alert"><%= tracker ? 'PDF sync is' : planner ? 'Attendance changes are' : international ? 'International student changes are' : 'Audit syncs are' %> active. Pause <%= tracker ? 'it' : 'them' %> and download a new review PDF before cleanup.</p><% } %>
     <form method="post" action="/admin/student-data-cleanup/delete">
       <input type="hidden" name="csrf" value="<%= csrf %>">
       <input type="hidden" name="module" value="<%= selectedModule %>">
