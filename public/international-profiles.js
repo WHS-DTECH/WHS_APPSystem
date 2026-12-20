@@ -34,6 +34,13 @@
     return `${month} ${match[1]}`;
   }
 
+  function attendancePeriod(student) {
+    const arrival = attendanceMonth(student.arrival_date);
+    const leaving = attendanceMonth(student.leaving_date);
+    return arrival || leaving
+      ? `${arrival || 'Arrival not set'} to ${leaving || 'Leaving not set'}` : 'Dates not set';
+  }
+
   if (root.dataset.profile !== 'true') {
     const list = document.getElementById('profile-students-list');
     const filter = document.getElementById('profile-student-filter');
@@ -70,14 +77,11 @@
         const heading = document.createElement('h2');
         const details = document.createElement('p');
         const dates = document.createElement('span');
-        const arrival = attendanceMonth(student.arrival_date);
-        const leaving = attendanceMonth(student.leaving_date);
         link.href = profileLink(student.id);
         heading.textContent = studentName(student) + (student.kamar_status === 'Test' ? ' (test student)' : '');
         details.textContent = student.school_email || 'School email not recorded';
         dates.className = 'profile-student-dates';
-        dates.textContent = arrival || leaving
-          ? `${arrival || 'Arrival not set'} to ${leaving || 'Leaving not set'}` : 'Dates not set';
+        dates.textContent = attendancePeriod(student);
         link.append(heading, details, dates);
         article.append(link);
         fragment.append(article);
@@ -203,22 +207,20 @@
         const head = document.createElement('thead');
         const headRow = document.createElement('tr');
         headRow.append(make('th', 'Name'));
-        if (withEmail) headRow.append(make('th', 'School email'));
+        if (withEmail) headRow.append(make('th', 'School email'), make('th', 'Arrival to leaving'));
         head.append(headRow);
         const body = document.createElement('tbody');
         for (const student of rows) {
           const row = document.createElement('tr');
           const name = studentName(student) + (student.kamar_status === 'Test' ? ' (test student)' : '');
           row.append(make('td', name));
-          if (withEmail) row.append(make('td', student.school_email || 'School email not recorded'));
+          if (withEmail) row.append(make('td', student.school_email || 'School email not recorded'),
+            make('td', attendancePeriod(student)));
           body.append(row);
         }
         table.append(head, body);
         output.append(table);
       };
-      output.append(make('h1', 'International student list'));
-      addTable('KAMAR students', visibleStudents(), true);
-      addTable('Not yet in KAMAR', pendingStudents, false);
       const originalTitle = document.title;
       const cleanup = () => {
         document.body.classList.remove('printing-international-students');
@@ -226,6 +228,9 @@
         output.remove();
       };
       try {
+        output.append(make('h1', 'International student list'));
+        addTable('KAMAR students', visibleStudents(), true);
+        addTable('Not yet in KAMAR', pendingStudents, false);
         document.body.append(output);
         document.body.classList.add('printing-international-students');
         document.title = 'International student list';

@@ -207,7 +207,7 @@ test('Student cards hide KAMAR IDs while retaining ID filtering', async () => {
     'Dates not set');
 });
 
-test('student printout includes filtered names and school emails plus the separate waiting list', async () => {
+test('student printout includes filtered names, emails and dates plus the separate waiting list', async () => {
   function element(tag = '') {
     return {
       tag, dataset: {}, children: [], events: {}, textContent: '', value: '', disabled: false,
@@ -227,7 +227,8 @@ test('student printout includes filtered names and school emails plus the separa
   const document = { getElementById: id => nodes[id], createElement: element,
     createDocumentFragment: () => element('fragment'), body: element('body'), title: 'Student Management' };
   const students = [
-    { id: 'one', first_name: 'Sample', last_name: 'Student', school_email: 'sample@example.test', kamar_id: '123' },
+    { id: 'one', first_name: 'Sample', last_name: 'Student', school_email: 'sample@example.test', kamar_id: '123',
+      arrival_date: '2026-09-01', leaving_date: '2027-04-30' },
     { id: 'two', first_name: 'Other', last_name: 'Student', school_email: 'other@example.test', kamar_id: '456' }
   ];
   const waiting = [{ id: 'waiting', first_name: 'Waiting', last_name: 'Student', personal_email: 'private@example.test' }];
@@ -253,10 +254,15 @@ test('student printout includes filtered names and school emails plus the separa
   nodes['profile-student-filter'].events.input();
   nodes['print-students'].events.click();
   const text = node => [node.textContent, ...node.children.flatMap(child => text(child))].filter(Boolean);
-  assert.deepEqual(text(printed), ['International student list', 'KAMAR students', 'Name', 'School email',
-    'Sample Student', 'sample@example.test', 'Not yet in KAMAR', 'Name', 'Waiting Student']);
+  assert.deepEqual(text(printed), ['International student list', 'KAMAR students', 'Name', 'School email', 'Arrival to leaving',
+    'Sample Student', 'sample@example.test', 'Sept 2026 to Apr 2027', 'Not yet in KAMAR', 'Name', 'Waiting Student']);
   assert.equal(document.body.children.length, 0);
   assert.equal(document.title, 'Student Management');
+  nodes['profile-student-filter'].value = '456';
+  nodes['profile-student-filter'].events.input();
+  nodes['print-students'].events.click();
+  assert.deepEqual(text(printed), ['International student list', 'KAMAR students', 'Name', 'School email', 'Arrival to leaving',
+    'Other Student', 'other@example.test', 'Dates not set', 'Not yet in KAMAR', 'Name', 'Waiting Student']);
   nodes['profile-student-filter'].value = 'no matching student';
   nodes['profile-student-filter'].events.input();
   nodes['print-students'].events.click();
