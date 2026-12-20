@@ -1,9 +1,44 @@
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { google } = require('googleapis');
 const { validReportingPeriod } = require('./internationalParent');
 const { createInternationalPool, requireCutover, withTransaction } = require('./internationalDatabase');
 
 const schoolEmail = /^[^\s@]+@westlandhigh\.school\.nz$/i;
+const accountReviewEmail = 'international-account-review@whsinternational.iam.gserviceaccount.com';
+const formsScopes = [
+  'https://www.googleapis.com/auth/forms.body.readonly',
+  'https://www.googleapis.com/auth/forms.responses.readonly'
+];
+
+function separateFormsCredentials(env) {
+  const email = env.INTERNATIONAL_GOOGLE_FORMS_SERVICE_ACCOUNT_EMAIL;
+  if (typeof email !== 'string' ||
+      !/^[a-z][a-z0-9-]{4,28}[a-z0-9]@whsinternational\.iam\.gserviceaccount\.com$/.test(email) ||
+      email === accountReviewEmail) {
+    throw new Error('The separate International Google Forms identity is not configured.');
+  }
+  const config = JSON.parse(fs.readFileSync(env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
+  const source = config.credential_source;
+  const impersonationBase = 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/';
+  if (config.type !== 'external_account' ||
+      config.audience !== `//iam.googleapis.com/${env.GCP_WORKLOAD_IDENTITY_PROVIDER}` ||
+      config.subject_token_type !== 'urn:ietf:params:oauth:token-type:jwt' ||
+      config.token_url !== 'https://sts.googleapis.com/v1/token' ||
+      config.service_account_impersonation_url !== `${impersonationBase}${accountReviewEmail}:generateAccessToken` ||
+      typeof source?.file !== 'string' || !path.isAbsolute(source.file) || source.format?.type !== 'text') {
+    throw new Error('The International workload identity credential configuration is invalid.');
+  }
+  return {
+    type: config.type,
+    audience: config.audience,
+    subject_token_type: config.subject_token_type,
+    token_url: config.token_url,
+    credential_source: { file: source.file, format: { type: 'text' } },
+    service_account_impersonation_url: `${impersonationBase}${email}:generateAccessToken`
+  };
+}
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -227,15 +262,16 @@ function createInternationalGoogleFormsService({ env = process.env, pool, reader
   const getReader = () => {
     if (!api) {
       if (!env.GOOGLE_APPLICATION_CREDENTIALS || env.GOOGLE_CLOUD_PROJECT !== 'whsinternational' ||
-          env.GCP_SERVICE_ACCOUNT_EMAIL !== 'international-account-review@whsinternational.iam.gserviceaccount.com' ||
+          env.GCP_SERVICE_ACCOUNT_EMAIL !== accountReviewEmail ||
           !/^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(
             env.GCP_WORKLOAD_IDENTITY_PROVIDER || '')) {
         throw new Error('The International Google Forms service identity is not configured.');
       }
-      const auth = new google.auth.GoogleAuth({ scopes: [
-        'https://www.googleapis.com/auth/forms.body.readonly',
-        'https://www.googleapis.com/auth/forms.responses.readonly'
-      ] });
+      const options = { scopes: formsScopes };
+      if (env.INTERNATIONAL_GOOGLE_FORMS_SEPARATE_IDENTITY_ENABLED === 'true') {
+        options.credentials = separateFormsCredentials(env);
+      }
+      const auth = new google.auth.GoogleAuth(options);
       api = createInternationalGoogleFormsReader(google.forms({ version: 'v1', auth }));
     }
     return api;

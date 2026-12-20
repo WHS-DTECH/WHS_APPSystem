@@ -24,10 +24,32 @@ credentials must be configured as described in the International account
 review setup. Enable the Google Forms API in the `whsinternational` project.
 The app requests only the `forms.body.readonly` and `forms.responses.readonly`
 OAuth scopes. A form must be shared with
-`international-account-review@whsinternational.iam.gserviceaccount.com`.
+`international-account-review@whsinternational.iam.gserviceaccount.com` by
+default, or the approved separate Forms account if that option is enabled.
 Google's form editor permission can also change the form and delete responses,
 even though the app requests read-only scopes. Share the linked spreadsheet
 separately with staff who need it.
+
+An optional separate Forms identity is prepared but disabled by default.
+Before enabling it, separately approve the account, its workload identity
+grant, sharing every current and archived form with it, and the Render
+configuration. Set `INTERNATIONAL_GOOGLE_FORMS_SEPARATE_IDENTITY_ENABLED=true`
+and `INTERNATIONAL_GOOGLE_FORMS_SERVICE_ACCOUNT_EMAIL` to the approved service
+account in `whsinternational`. The app derives a separate credential in memory
+from Render's existing file-based workload identity configuration; it does not
+change the process-wide account-review credential. Invalid configuration fails
+closed instead of falling back to the account-review identity. Roll back by
+disabling the separate identity flag, while retaining the existing account's
+form access.
+
+On 20 December 2026 a dedicated test service account successfully read a
+synthetic form and response using only the two Forms read-only token scopes.
+The existing account was denied access to that test form. The test form is
+closed to responses and is not connected to the app. Google gave the test
+account Editor access to that form, which also permits changes and deletion
+when using broader tokens. Project-level permissions are inherited by the
+test account, and the same Render service can use both identities: this is
+token separation, not isolation from a fully compromised service.
 
 Test with an unpublished, empty test form and synthetic information before
 connecting any real student form. Do not register the test form in the live

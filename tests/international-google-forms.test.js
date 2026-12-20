@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ejs = require('ejs');
+const { google } = require('googleapis');
 const { createInternationalGoogleFormsReader, createInternationalGoogleFormsService, parseFormId } = require('../src/internationalGoogleForms');
 const { createInternationalStudentRouter } = require('../src/internationalStudent');
 const { createLiveAccountReviewRouter } = require('../src/internationalAccountReview');
@@ -33,6 +34,85 @@ function fixture() {
   });
   return { form, reader, setPages: value => { pages = value; } };
 }
+
+test('separate Forms identity is opt-in and rejects invalid workload credentials without fallback', async t => {
+  const { form, reader } = fixture();
+  const registration = await reader.prepare(id);
+  const provider = 'projects/123/locations/global/workloadIdentityPools/test/providers/render';
+  const existing = 'international-account-review@whsinternational.iam.gserviceaccount.com';
+  const separate = 'intl-forms-reader-test@whsinternational.iam.gserviceaccount.com';
+  const base = 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/';
+  const credentialsPath = path.resolve('test-render-credentials.json');
+  const sourceFile = path.resolve('test-render-token');
+  const config = {
+    type: 'external_account',
+    audience: `//iam.googleapis.com/${provider}`,
+    subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+    token_url: 'https://sts.googleapis.com/v1/token',
+    credential_source: { file: sourceFile, format: { type: 'text' } },
+    service_account_impersonation_url: `${base}${existing}:generateAccessToken`
+  };
+  const env = {
+    GOOGLE_APPLICATION_CREDENTIALS: credentialsPath,
+    GOOGLE_CLOUD_PROJECT: 'whsinternational',
+    GCP_SERVICE_ACCOUNT_EMAIL: existing,
+    GCP_WORKLOAD_IDENTITY_PROVIDER: provider
+  };
+  const pool = { query: async () => ({ rows: [{
+    form_id: id, title: form.info.title, sheet_id: form.linkedSheetId,
+    question_fingerprint: registration.questionFingerprint, period_month: null,
+    period_year: null, active: true, registered_at: null
+  }] }) };
+  let contents = JSON.stringify(config);
+  let reads = 0;
+  let clientCalls = 0;
+  let auth;
+  const readFileSync = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (file, ...args) => {
+    if (file !== credentialsPath) return readFileSync(file, ...args);
+    reads++;
+    if (contents === null) throw new Error('Credential file unavailable');
+    return contents;
+  });
+  t.mock.method(google, 'forms', options => {
+    clientCalls++;
+    auth = options.auth;
+    return { forms: { get: async () => ({ data: form }), responses: { list: async () => ({ data: {} }) } } };
+  });
+
+  assert.deepEqual(await createInternationalGoogleFormsService({ env, pool }).staffReports(), []);
+  assert.equal(reads, 0);
+  assert.equal(auth.jsonContent, null);
+
+  env.INTERNATIONAL_GOOGLE_FORMS_SEPARATE_IDENTITY_ENABLED = 'true';
+  env.INTERNATIONAL_GOOGLE_FORMS_SERVICE_ACCOUNT_EMAIL = separate;
+  assert.deepEqual(await createInternationalGoogleFormsService({ env, pool }).staffReports(), []);
+  assert.deepEqual(auth.scopes, [
+    'https://www.googleapis.com/auth/forms.body.readonly',
+    'https://www.googleapis.com/auth/forms.responses.readonly'
+  ]);
+  assert.deepEqual(auth.jsonContent, {
+    ...config, service_account_impersonation_url: `${base}${separate}:generateAccessToken`
+  });
+  assert.equal(config.service_account_impersonation_url, `${base}${existing}:generateAccessToken`);
+
+  const before = clientCalls;
+  for (const invalid of [
+    { ...config, audience: '//iam.googleapis.com/other' },
+    { ...config, token_url: 'https://example.test/token' },
+    { ...config, subject_token_type: 'other' },
+    { ...config, service_account_impersonation_url: `${base}${separate}:generateAccessToken` },
+    { ...config, credential_source: { url: 'https://example.test', format: { type: 'text' } } }
+  ]) {
+    contents = JSON.stringify(invalid);
+    await assert.rejects(createInternationalGoogleFormsService({ env, pool }).staffReports(), /credential configuration is invalid/);
+  }
+  contents = null;
+  await assert.rejects(createInternationalGoogleFormsService({ env, pool }).staffReports(), /Credential file unavailable/);
+  env.INTERNATIONAL_GOOGLE_FORMS_SERVICE_ACCOUNT_EMAIL = existing;
+  await assert.rejects(createInternationalGoogleFormsService({ env, pool }).staffReports(), /identity is not configured/);
+  assert.equal(clientCalls, before);
+});
 
 test('only an empty, unpublished form collecting verified email can be connected', async () => {
   const { form, reader, setPages } = fixture();
