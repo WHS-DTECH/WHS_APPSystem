@@ -233,7 +233,12 @@ function createLiveAccountReviewService(env) {
     staffReports: () => postgresReports ? getReporting().staffReports() : readStaffReports(getFirestore(app)),
     students: () => postgresReports ? getStudents().students() : readInternationalStudents(getFirestore(app)),
     studentPreview: (uid) => postgresReports ? getStudents().studentPreview(uid) : readStudentPreviewRecord(getFirestore(app), uid),
-    reportingTracker: () => postgresReports ? getReporting().reportingTracker() : readReportingTracker(getFirestore(app)),
+    reportingTracker: period => {
+      if (postgresReports) return getReporting().reportingTracker(period,
+        period && env.INTERNATIONAL_TEST_STUDENT_ENABLED === 'true' ? env.INTERNATIONAL_TEST_STUDENT_CORE_ID : null);
+      if (period) throw new Error('Current-month tracking requires International PostgreSQL.');
+      return readReportingTracker(getFirestore(app));
+    },
     content: (kind) => postgresContent ? getContent().content(kind) : readInternationalContent(getFirestore(app), kind),
     sharedContent: (kind, language) => postgresContent
       ? getContent().sharedContent(kind, language) : readSharedContent(getFirestore(app), kind, language),
@@ -383,6 +388,23 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
     router.get(route, liveStaffOnly, guard, async (req, res) => {
       try {
         if (!firebase) firebase = createLiveAccountReviewService(env);
+        if (googleFormsEnabled(env) && route === '/reporting-tracker' &&
+            (await getGoogleForms().registrations()).length > 0) {
+          const period = getGoogleForms().currentPeriod();
+          const tracker = await firebase.reportingTracker(period);
+          const googleReports = (await getGoogleForms().staffReports()).filter(report =>
+            report.month === period.month && String(report.year) === period.year);
+          const matched = new Set(googleReports.map(report => report.studentId).filter(Boolean));
+          const unmatched = googleReports.some(report => !report.studentId);
+          return res.json({
+            ...tracker, googleFormsConnected: true, googleUnmatched: unmatched,
+            students: tracker.students.map(student => ({
+              ...student, status: student.status === 'needs-review' ? 'needs-review'
+                : matched.has(student.uid) ? 'submitted'
+                  : unmatched && student.status === 'not-submitted' ? 'needs-review' : student.status
+            }))
+          });
+        }
         const result = await firebase[method]();
         if (googleFormsEnabled(env) && route === '/reports') {
           try {
@@ -394,9 +416,7 @@ function createLiveAccountReviewRouter({ env = process.env, authorise = authoris
               googleError: 'Google Form reports are unavailable. Check the form settings and service access.' });
           }
         }
-        if (googleFormsEnabled(env) && route === '/reporting-tracker') {
-          return res.json({ ...result, googleFormsConnected: (await getGoogleForms().registrations()).length > 0 });
-        }
+        if (googleFormsEnabled(env) && route === '/reporting-tracker') return res.json({ ...result, googleFormsConnected: false });
         return res.json(field ? { [field]: result } : result);
       } catch (error) {
         console.error('[international-account-review] Unable to load International staff data.');

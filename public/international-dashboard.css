@@ -121,6 +121,18 @@
 .archive-month { margin: .75rem; overflow: hidden; border: 1px solid #d5e2da; border-radius: .6rem; }
 #reports-list .archive-month article { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 #reports-list .archive-month article + article { border-top: 1px solid #d5e2da; }
+.international-reports-page { max-width: 90rem; }
+.international-reports-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 23rem); align-items: start; gap: 1.5rem; }
+.international-reports-main { display: grid; min-width: 0; gap: 1.5rem; }
+.report-tracker { min-width: 0; }
+.report-tracker > p { color: #50665a; font-size: .9rem; }
+.report-tracker #tracker-status { color: #003527; font-weight: 600; }
+.report-tracker #tracker-list { display: grid; gap: .5rem; }
+.tracker-student { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; overflow-wrap: anywhere; }
+.tracker-badge { border-radius: 999px; padding: .2rem .55rem; background: #f3e7d0; color: #704300; font-size: .75rem; font-weight: 600; }
+.tracker-submitted .tracker-badge { background: #dff3e7; color: #005b40; }
+.tracker-not-submitted .tracker-badge { background: #f3e7d0; color: #704300; }
+@media (max-width: 900px) { .international-reports-layout { grid-template-columns: minmax(0, 1fr); } }
 .international-profile { max-width: 76rem; }
 .profile-heading { margin-bottom: 2rem; }
 .profile-heading h1 { margin: .35rem 0; }

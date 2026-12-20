@@ -63,10 +63,15 @@ Forms** on the International reports page:
    in Google as well: someone with an existing form link could otherwise still
    submit it.
 
-The existing submission tracker shows legacy records only; it explicitly says
-when Google responses are excluded. Use Google Forms analysis or the linked
-spreadsheet for Google response tracking. The app displays file-upload answers
-as an upload indicator rather than providing the file itself.
+When a Google form is connected, the submission tracker shows the current New
+Zealand month for current KAMAR students and any enabled test student. It
+includes submitted Google and previous-system reports, but not drafts. If a
+Google response cannot be matched, students without a known submission are
+marked for review rather than assumed not to have submitted. If Google
+responses cannot be read, the tracker reports an error instead of showing
+incomplete statuses. Use Google Forms analysis or the linked spreadsheet for
+more detailed response tracking. The app displays file-upload answers as an
+upload indicator rather than providing the file itself.
 
 In the staff archive, a Google response is grouped with a student when its
 verified school email uniquely matches the school email on an International

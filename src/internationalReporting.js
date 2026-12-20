@@ -59,23 +59,26 @@ function createInternationalReportingService(pool, { blockGoogleForms = false } 
     return result.rows.map(row => ({ ...reportFields(row), submitted: row.submitted, versions: row.versions }));
   }
 
-  async function reportingTracker() {
+  async function reportingTracker(periodOverride = null, testCoreUserId = null) {
+    if (periodOverride && !validReportingPeriod(periodOverride)) throw new Error('Invalid International reporting period.');
     return withTransaction(pool, async client => {
-      const state = periodState((await client.query(
-        'SELECT month,year,revision FROM international_reporting_period WHERE singleton=true FOR SHARE')).rows[0]);
-      if (!state.period) return { period: null, students: [] };
-      const { rows } = await client.query(`SELECT s.id,s.first_name,s.last_name,
+      const period = periodOverride || periodState((await client.query(
+        'SELECT month,year,revision FROM international_reporting_period WHERE singleton=true FOR SHARE')).rows[0]).period;
+      if (!period) return { period: null, students: [] };
+      const { rows } = await client.query(`SELECT s.id,s.first_name,s.last_name,s.kamar_status,
           count(r.id) FILTER (WHERE r.submitted=true)::int AS submitted_count
         FROM international_students s LEFT JOIN international_reports r ON r.student_id=s.id
           AND r.month=$1 AND r.year=$2
-        WHERE s.kamar_status='Current'
+        WHERE s.kamar_status='Current' ${testCoreUserId ? `OR (s.kamar_status='Test' AND s.core_user_id::text=$3
+          AND EXISTS (SELECT 1 FROM international_test_students t WHERE t.student_id=s.id AND t.enabled=true))` : ''}
         GROUP BY s.id ORDER BY lower(s.last_name),lower(s.first_name),s.id`,
-      [state.period.month, state.period.year]);
+      testCoreUserId ? [period.month, period.year, testCoreUserId] : [period.month, period.year]);
       return {
-        period: state.period,
+        period,
         students: rows.map(row => ({
           uid: row.id,
           name: [row.first_name, row.last_name].filter(Boolean).join(' '),
+          ...(row.kamar_status === 'Test' ? { test: true } : {}),
           status: row.submitted_count > 1 ? 'needs-review' : row.submitted_count === 1 ? 'submitted' : 'not-submitted'
         }))
       };

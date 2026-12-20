@@ -339,6 +339,9 @@ function createInternationalGoogleFormsService({ env = process.env, pool, reader
     const entry = (await registrations()).find(form => form.active);
     return entry ? describeActiveForm(entry) : null;
   }
+  function currentPeriod() {
+    return responsePeriod({ createTime: now().toISOString() }, null);
+  }
   async function staffReports() {
     const entries = await registrations();
     const reports = [];
@@ -364,7 +367,7 @@ function createInternationalGoogleFormsService({ env = process.env, pool, reader
       return { ...report, studentId: student.id, studentName: name || report.studentName };
     });
   }
-  return { registrations, register, setActive, studentReports, testStudentReports, activeForm, staffReports };
+  return { registrations, register, setActive, studentReports, testStudentReports, activeForm, currentPeriod, staffReports };
 }
 
 module.exports = { createInternationalGoogleFormsReader, createInternationalGoogleFormsService, googleFormsEnabled, parseFormId };

@@ -162,6 +162,37 @@ test('staff archive matches Google responses to unique student profile emails', 
   await assert.rejects(service.staffReports(), /Profiles unavailable/);
 });
 
+test('current reporting month uses the New Zealand calendar', () => {
+  const service = createInternationalGoogleFormsService({ now: () => new Date('2026-03-31T11:30:00Z') });
+  assert.deepEqual(service.currentPeriod(), { month: 'April', year: '2026' });
+});
+
+test('current-month tracker uses submitted legacy reports even when the previous period is closed', async () => {
+  let includeTest = false;
+  const client = {
+    query: async (sql, params) => {
+      if (['BEGIN', 'COMMIT'].includes(sql)) return {};
+      assert.match(sql, /FROM international_students/);
+      assert.deepEqual(params, includeTest ? ['April', '2026', 'test-core'] : ['April', '2026']);
+      if (includeTest) assert.match(sql, /international_test_students t WHERE t\.student_id=s\.id AND t\.enabled=true/);
+      const rows = [
+        { id: 'a', first_name: 'Alpha', last_name: 'Student', submitted_count: 1 },
+        { id: 'b', first_name: 'Beta', last_name: 'Student', submitted_count: 0 }
+      ];
+      if (includeTest) rows.push({ id: 't', first_name: 'Test', last_name: 'Student',
+        kamar_status: 'Test', submitted_count: 0 });
+      return { rows };
+    },
+    release() {}
+  };
+  const service = createInternationalReportingService({ connect: async () => client });
+  const tracker = await service.reportingTracker({ month: 'April', year: '2026' });
+  assert.deepEqual(tracker.students.map(student => student.status), ['submitted', 'not-submitted']);
+  includeTest = true;
+  const withTest = await service.reportingTracker({ month: 'April', year: '2026' }, 'test-core');
+  assert.equal(withTest.students[2].test, true);
+});
+
 test('form IDs are accepted only from Google edit links or plain IDs', () => {
   assert.equal(parseFormId(`https://docs.google.com/forms/d/${id}/edit`), id);
   assert.equal(parseFormId(id), id);
@@ -550,11 +581,18 @@ test('Google Forms administration is gated, staff-only, same-origin, and explici
     INTERNATIONAL_GOOGLE_FORMS_ENABLED: 'true', APP_BASE_URL: 'https://school.example' };
   let role = { roles: [], module_roles: ['teacher'] };
   let registered = 0;
+  let googleReports = [{ studentName: 'pupil@westlandhigh.school.nz', studentId: 'pupil', source: 'google',
+    submitted: true, month: 'March', year: '2026' }];
+  let googleUnavailable = false;
   const googleForms = {
     registrations: async () => [{ formId: id, title: 'Monthly', sheetId: 'sheet', active: true, period: null }],
     register: async (form, period, actor) => { assert.equal(actor, 'staff'); registered++; },
     setActive: async () => {},
-    staffReports: async () => [{ studentName: 'pupil@westlandhigh.school.nz', source: 'google', submitted: true }]
+    currentPeriod: () => ({ month: 'March', year: '2026' }),
+    staffReports: async () => {
+      if (googleUnavailable) throw new Error('Google unavailable');
+      return googleReports;
+    }
   };
   const app = express();
   app.use(express.json());
@@ -562,7 +600,11 @@ test('Google Forms administration is gated, staff-only, same-origin, and explici
   app.use('/staff', createLiveAccountReviewRouter({
     env, authorise: async () => role, googleForms,
     service: { staffReports: async () => [{ report: 'Legacy', submitted: true }],
-      reportingTracker: async () => ({ period: null, students: [] }) }
+      reportingTracker: async period => ({ period, students: [
+        { uid: 'pupil', name: 'Pupil', status: 'not-submitted' },
+        { uid: 'other', name: 'Other', status: 'not-submitted' },
+        { uid: 'legacy', name: 'Legacy', status: 'submitted' }
+      ] }) }
   }));
   const { server, base } = await serve(app);
   const post = (body, origin = 'https://school.example') => fetch(`${base}/staff/google-forms`, {
@@ -572,7 +614,19 @@ test('Google Forms administration is gated, staff-only, same-origin, and explici
     assert.equal((await fetch(`${base}/staff/google-forms`)).status, 200);
     const reports = await (await fetch(`${base}/staff/reports`)).json();
     assert.equal(reports.reports.length, 2);
-    assert.equal((await (await fetch(`${base}/staff/reporting-tracker`)).json()).googleFormsConnected, true);
+    let tracker = await (await fetch(`${base}/staff/reporting-tracker`)).json();
+    assert.equal(tracker.googleFormsConnected, true);
+    assert.deepEqual(tracker.students.map(student => student.status), ['submitted', 'not-submitted', 'submitted']);
+    googleReports.push({ studentId: null, month: 'February', year: '2026' });
+    tracker = await (await fetch(`${base}/staff/reporting-tracker`)).json();
+    assert.equal(tracker.googleUnmatched, false);
+    googleReports.push({ studentId: null, month: 'March', year: '2026' });
+    tracker = await (await fetch(`${base}/staff/reporting-tracker`)).json();
+    assert.deepEqual(tracker.students.map(student => student.status), ['submitted', 'needs-review', 'submitted']);
+    assert.equal(tracker.googleUnmatched, true);
+    googleUnavailable = true;
+    assert.equal((await fetch(`${base}/staff/reporting-tracker`)).status, 503);
+    googleUnavailable = false;
     assert.equal((await post({ form: id, period: null, confirmed: true }, 'https://evil.example')).status, 403);
     assert.equal((await post({ form: id, period: null })).status, 400);
     assert.equal((await post({ form: id, period: null, confirmed: true })).status, 200);

@@ -210,8 +210,7 @@
         throw new Error('The reporting tracker response is invalid.');
       }
       if (!data.period) {
-        trackerStatus.textContent = `No ${scope}reporting period is open.` +
-          (data.googleFormsConnected ? ' Google Form submissions are not included in this tracker.' : '');
+        trackerStatus.textContent = `No ${scope}reporting period is open.`;
         return;
       }
       const labels = { submitted: 'Submitted', 'not-submitted': 'Not submitted', 'needs-review': 'Needs review' };
@@ -221,12 +220,20 @@
           throw new Error('The reporting tracker response is invalid.');
         }
         const item = document.createElement('li');
-        item.textContent = `${student.name || 'Unknown student'} (${student.uid}): ${labels[student.status]}`;
+        item.className = `tracker-student tracker-${student.status}`;
+        const name = document.createElement('span');
+        const badge = document.createElement('span');
+        name.textContent = (student.name || 'Unknown student') + (student.test === true ? ' (test)' : '');
+        badge.className = 'tracker-badge';
+        badge.textContent = labels[student.status];
+        item.append(name, badge);
         fragment.append(item);
       }
       trackerList.append(fragment);
-      trackerStatus.textContent = `${data.period.month} ${data.period.year}: ${data.students.length} active student(s).` +
-        (data.googleFormsConnected ? ' Google Form submissions are not included in this tracker; use Google Forms analysis.' : '');
+      const testCount = data.students.filter(student => student.test === true).length;
+      trackerStatus.textContent = `${data.period.month} ${data.period.year}: ${data.students.length - testCount} current student(s).` +
+        (testCount ? ` ${testCount} test student(s).` : '') +
+        (data.googleUnmatched ? ' Some Google responses could not be matched; check students marked Needs review.' : '');
     } catch (error) {
       trackerStatus.textContent = error.message || 'The reporting tracker could not be loaded.';
     } finally {

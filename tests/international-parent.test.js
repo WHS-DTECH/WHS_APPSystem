@@ -1774,7 +1774,7 @@ test('reporting tracker renders statuses as text and clears them when the period
     children: [], textContent: '', disabled: false,
     addEventListener(name, listener) { this[name] = listener; },
     replaceChildren() { this.children = []; },
-    append(child) { this.children.push(...(child.fragment ? child.children : [child])); }
+    append(...children) { this.children.push(...children.flatMap(child => child.fragment ? child.children : [child])); }
   });
   const document = {
     getElementById(id) {
@@ -1790,7 +1790,8 @@ test('reporting tracker renders statuses as text and clears them when the period
   const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
   vm.runInNewContext(script, { document, fetch: async () => ({ ok: true, json: async () => result }) });
   await nodes.get('load-tracker').click();
-  assert.equal(nodes.get('tracker-list').children[0].textContent, '<Student> (a): Needs review');
+  assert.equal(nodes.get('tracker-list').children[0].children[0].textContent, '<Student>');
+  assert.equal(nodes.get('tracker-list').children[0].children[1].textContent, 'Needs review');
   result = { period: null, students: [] };
   await nodes.get('load-tracker').click();
   assert.deepEqual(nodes.get('tracker-list').children, []);

@@ -12,7 +12,7 @@
     <span class="font-headline-md text-lg md:text-xl font-bold text-primary">International Student App</span>
     <a href="/international/dashboard" class="text-xs md:text-sm text-on-surface-variant">Back to Dashboard</a>
   </header>
-  <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 space-y-6 md:space-y-8">
+  <main class="international-reports-page flex-1 w-full mx-auto px-4 md:px-6 pt-6 md:pt-12 space-y-6 md:space-y-8">
     <div class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm">
       <h1 class="font-headline-md text-xl md:text-2xl font-bold text-primary">Monthly Reports</h1>
       <p class="text-xs md:text-sm text-on-surface-variant mt-1"><% if (live) { %>This <%= periodManagementEnabled || (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) ? 'page' : 'read-only page' %> shows International reports, including drafts.<% } else { %>This page shows test reports, including drafts. It does not connect to the live International database.<% } %></p>
@@ -20,6 +20,8 @@
       <% if (studentDirectoryEnabled) { %><p><a href="/international-school/students-view">View International students</a></p><% } %>
       <% if (accountReviewEnabled) { %><p><a href="/international-school/account-reviews">Review accounts needing teacher review</a></p><% } %>
     </div>
+    <div class="international-reports-layout">
+    <div class="international-reports-main">
     <% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>
       <section id="google-forms-management" data-enabled="true" class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
         <div class="report-forms-heading">
@@ -89,13 +91,6 @@
         <button class="international-control" type="button" id="close-period" hidden>Close <%= live ? '' : 'test ' %>period</button>
       </section>
     <% } %>
-    <section class="bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
-      <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Submission Tracker</h2>
-      <p><% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>Shows reporting status for the previous report system only. Check Google Forms or the spreadsheet for Google submissions.<% } else { %>Shows active historical students and their current reporting status. Conflicting or invalid records need review.<% } %></p>
-      <button class="international-control" type="button" id="load-tracker" data-auto-load="true">Reload reporting tracker</button>
-      <p id="tracker-status" role="status" aria-live="polite">JavaScript is required to load the tracker.</p>
-      <ul id="tracker-list"></ul>
-    </section>
     <section class="space-y-4">
       <h2 class="font-headline-md text-lg md:text-xl font-bold text-primary">Report Archive</h2>
       <button class="international-control" type="button" id="load-reports" data-auto-load="true" data-live="<%= live ? 'true' : 'false' %>">Reload<% if (!live) { %> test<% } %> reports</button>
@@ -103,6 +98,15 @@
       <p>Choose a student, then a month to view reports and drafts. Unmatched Google responses are listed by email.</p>
       <div id="reports-list"></div>
     </section>
+    </div>
+    <aside class="report-tracker bg-white border border-outline-variant rounded-xl p-4 md:p-6 shadow-sm space-y-4">
+      <h2 class="font-headline-md text-base md:text-lg font-bold text-primary">Submission Tracker</h2>
+      <p><% if (typeof googleFormsEnabled !== 'undefined' && googleFormsEnabled) { %>Current KAMAR students and any enabled test student. Google Form responses and submitted previous reports are included.<% } else { %>Shows active students and their reporting status. Conflicting records need review.<% } %></p>
+      <button class="international-control" type="button" id="load-tracker" data-auto-load="true">Refresh tracker</button>
+      <p id="tracker-status" role="status" aria-live="polite">JavaScript is required to load the tracker.</p>
+      <ul id="tracker-list"></ul>
+    </aside>
+    </div>
   </main>
   <footer class="w-full py-6 text-center text-xs text-on-surface-variant">© 2026 Westland High School · Hokitika, New Zealand</footer>
   <script src="/international-content-text.js" defer></script>
