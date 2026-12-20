@@ -1827,8 +1827,11 @@ test('staff report archive groups students and months without merging unconfirme
   };
   document.getElementById('monthly-print-logo').decode = async () => {};
   const script = contentTextScript + fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8');
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2026-12-31T11:30:00Z'])); }
+  }
   vm.runInNewContext(script, {
-    document, window, fetch: async () => ({ ok: true, json: async () => ({
+    document, window, Date: FixedDate, fetch: async () => ({ ok: true, json: async () => ({
       googleError,
       reports: [
         { studentId: 'student-a', studentName: '<Student>', month: 'March', year: '2026',
@@ -1853,6 +1856,14 @@ test('staff report archive groups students and months without merging unconfirme
   });
   await nodes.get('load-reports').click();
   const groups = nodes.get('reports-list').children;
+  const monthFilter = nodes.get('archive-month');
+  const yearFilter = nodes.get('archive-year');
+  assert.equal(yearFilter.value, '2027');
+  assert.deepEqual(yearFilter.children.map(option => option.value), ['', '2027', '2026', '2025']);
+  assert.equal(groups.filter(group => !group.hidden).length, 0);
+  assert.match(nodes.get('archive-filter-status').textContent, /No reports match/);
+  yearFilter.value = '';
+  yearFilter.change();
   assert.equal(groups.length, 5);
   const sameNamedStudents = groups.filter(group => group.children[0].children[0].textContent === '<Student>');
   assert.equal(sameNamedStudents.length, 2);
@@ -1875,9 +1886,6 @@ test('staff report archive groups students and months without merging unconfirme
   assert.equal(groups.filter(group => group.children[0].children[0].textContent === '<Student> (identity not confirmed)' &&
     group.children[0].children.length === 1).length, 2);
   assert.equal(nodes.get('reports-status').textContent, 'Loaded 10 report(s).');
-  assert.deepEqual(nodes.get('archive-year').children.map(option => option.value), ['', '2026', '2025']);
-  const monthFilter = nodes.get('archive-month');
-  const yearFilter = nodes.get('archive-year');
   monthFilter.value = 'March';
   yearFilter.value = '2026';
   monthFilter.change();
@@ -1931,6 +1939,12 @@ test('staff report archive groups students and months without merging unconfirme
   assert.equal(student.children[3].hidden, false);
   assert.equal(nodes.get('archive-filter-status').textContent, '');
   assert.equal(nodes.get('archive-print').disabled, true);
+  await nodes.get('load-reports').click();
+  assert.equal(yearFilter.value, '');
+  yearFilter.value = '2025';
+  yearFilter.change();
+  await nodes.get('load-reports').click();
+  assert.equal(yearFilter.value, '2025');
   monthFilter.value = 'March';
   yearFilter.value = '2026';
   googleError = 'Google reports unavailable.';
@@ -1938,6 +1952,45 @@ test('staff report archive groups students and months without merging unconfirme
   assert.equal(nodes.get('archive-print').disabled, true);
   assert.match(nodes.get('archive-print-status').textContent, /unavailable/);
   assert.match(nodes.get('reports-status').textContent, /Google reports unavailable/);
+});
+
+test('archive defaults to the New Zealand year and preserves an explicitly cleared year', async () => {
+  const nodes = new Map();
+  const element = () => ({
+    dataset: {}, children: [], textContent: '', value: '', hidden: false,
+    addEventListener(name, callback) { this[name] = callback; },
+    replaceChildren(...children) { this.children = children; },
+    append(...children) { this.children.push(...children.flatMap(child => child.fragment ? child.children : [child])); }
+  });
+  const document = {
+    getElementById(id) {
+      if (id === 'load-period') return null;
+      if (!nodes.has(id)) nodes.set(id, element());
+      return nodes.get(id);
+    },
+    createElement: element,
+    createDocumentFragment: () => ({ ...element(), fragment: true })
+  };
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2025-12-31T11:30:00Z'])); }
+  }
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'international-school-reports.js'), 'utf8'), {
+    document, Date: FixedDate,
+    window: { renderInternationalContentText(node, text) { node.textContent = text; } },
+    fetch: async () => ({ ok: true, json: async () => ({ reports: [
+      { studentId: 'student', studentName: 'Student', month: 'September', year: '2026', submitted: true, report: 'Report' }
+    ] }) })
+  });
+  assert.equal(nodes.get('archive-year').value, '2026');
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('archive-year').value, '2026');
+  nodes.get('archive-month').value = 'September';
+  nodes.get('archive-month').change();
+  assert.equal(nodes.get('archive-print').disabled, false);
+  nodes.get('archive-clear-filters').click();
+  assert.equal(nodes.get('archive-year').value, '');
+  await nodes.get('load-reports').click();
+  assert.equal(nodes.get('archive-year').value, '');
 });
 
 test('student drafts restore saved answers and display separate historical versions', async () => {

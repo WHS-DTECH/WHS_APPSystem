@@ -82,7 +82,8 @@ In the staff archive, a Google response is grouped with a student when its
 verified school email uniquely matches the school email on an International
 student profile. Unmatched or ambiguous addresses remain listed by email.
 The archive's month and year filters narrow the student groups without changing
-or deleting reports; clear the filters to see all periods, including undated records.
+or deleting reports. The year defaults to the current New Zealand year; clear
+the filters to see all periods, including undated records.
 Select one month and year to print or save a confidential PDF containing an
 entry overview and report answers, including clearly marked drafts and unmatched
 responses. It is not a complete historical roll; students without entries are

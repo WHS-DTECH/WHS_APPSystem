@@ -254,6 +254,14 @@
   const filterStatus = document.getElementById('archive-filter-status');
   const printButton = document.getElementById('archive-print');
   const printStatus = document.getElementById('archive-print-status');
+  const currentYear = () => new Intl.DateTimeFormat('en-NZ', {
+    timeZone: 'Pacific/Auckland', year: 'numeric'
+  }).format(new Date());
+  const initialYear = document.createElement('option');
+  initialYear.value = currentYear();
+  initialYear.textContent = initialYear.value;
+  filterYear.append(initialYear);
+  filterYear.value = initialYear.value;
   let archiveStudents = [];
   let printable = false;
   let archiveRevision = 0;
@@ -486,6 +494,7 @@
       }
       list.append(fragment);
       const selectedYear = filterYear.value || '';
+      years.add(currentYear());
       const allYears = document.createElement('option');
       allYears.value = '';
       allYears.textContent = 'All years';
