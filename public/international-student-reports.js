@@ -77,8 +77,17 @@
         group.articles.push(article);
         group[kind]++;
       };
-      for (const report of data.reports) {
+      const reports = data.reports.map(report => {
         if (!report || typeof report !== 'object' || Array.isArray(report)) throw new Error('The report response is invalid.');
+        return report;
+      }).sort((a, b) => {
+        const aTime = Number.isFinite(a.timestamp) ? a.timestamp : null;
+        const bTime = Number.isFinite(b.timestamp) ? b.timestamp : null;
+        if (aTime === null) return bTime === null ? 0 : 1;
+        if (bTime === null) return -1;
+        return bTime - aTime;
+      });
+      for (const report of reports) {
         const article = document.createElement('article');
         const heading = document.createElement('h3');
         const content = document.createElement('pre');

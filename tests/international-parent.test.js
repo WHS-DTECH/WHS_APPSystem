@@ -1857,8 +1857,9 @@ test('student drafts restore saved answers and display separate historical versi
     { month: 'March', year: '2026', report: 'Historical', revision: null, versions: [] }
   ];
   let reports = [
-    { month: 'March', year: '2026', report: 'First submission' },
-    { month: 'march', year: 2026, report: 'Second submission', source: 'google' },
+    { month: 'March', year: '2026', report: 'First submission', source: 'test', timestamp: 100 },
+    { month: 'march', year: 2026, report: 'Second submission', source: 'google', timestamp: 200 },
+    { month: 'March', year: '2026', report: 'Submission without timestamp', timestamp: null },
     { month: 'April', year: '2026', report: 'Newer submission' },
     { month: null, year: null, report: 'Undated submission' }
   ];
@@ -1881,11 +1882,12 @@ test('student drafts restore saved answers and display separate historical versi
   assert.equal(groups[1].open, false);
   assert.equal(groups[0].children[0].children[0].textContent, 'April 2026');
   assert.equal(groups[1].children[0].children[0].textContent, 'March 2026');
-  assert.equal(groups[1].children[0].children[1].textContent, '2 submitted | 2 drafts');
-  assert.equal(groups[1].children[1].children[1].textContent, 'First submission');
-  assert.equal(groups[1].children[2].children[1].textContent, 'Second submission');
-  assert.equal(groups[1].children[3].children[2].children[1].textContent, 'Earlier draft');
-  assert.match(groups[1].children[4].children[0].textContent, /read-only/);
+  assert.equal(groups[1].children[0].children[1].textContent, '2 submitted | 2 drafts | 1 test report');
+  assert.equal(groups[1].children[1].children[1].textContent, 'Second submission');
+  assert.equal(groups[1].children[2].children[1].textContent, 'First submission');
+  assert.equal(groups[1].children[3].children[1].textContent, 'Submission without timestamp');
+  assert.equal(groups[1].children[4].children[2].children[1].textContent, 'Earlier draft');
+  assert.match(groups[1].children[5].children[0].textContent, /read-only/);
   assert.equal(groups[2].children[0].children[0].textContent, 'Period not recorded');
   assert.equal(nodes.get('save-draft').hidden, false);
   reports = [];
