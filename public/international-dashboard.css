@@ -72,10 +72,6 @@
 .student-checkin-button:hover { background: #003d2e; }
 .student-checkin-button:focus-visible, .student-reports-refresh:focus-visible { outline: 3px solid #007557; outline-offset: 3px; }
 .student-checkin-notice { margin-top: 1rem; padding: .8rem 1rem; border-left: 3px solid #a36900; border-radius: .35rem; background: #fff4d8; color: #613f00; }
-.student-checkin-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-top: 1.5rem; }
-.student-checkin-steps > div { display: flex; align-items: flex-start; gap: .65rem; padding: .85rem; border: 1px solid #d5e9db; border-radius: .75rem; background: #fff; color: #30483d; font-size: .9rem; }
-.student-checkin-steps span { display: grid; flex: 0 0 1.6rem; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #e3f3e8; color: #005b40; font-weight: 700; }
-.student-checkin-tip { margin-top: 1rem; color: #50665a; font-size: .85rem; }
 .student-report-history { display: grid; gap: .65rem; }
 .student-history-heading { display: flex; align-items: center; gap: .65rem; color: #003527; }
 .student-history-heading > span { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: .65rem; background: #e3f3e8; }
@@ -95,7 +91,6 @@
 #student-reports .student-history-version summary { color: #005b40; cursor: pointer; font-weight: 600; }
 @media (max-width: 640px) {
   .student-reports-welcome .student-reports-welcome-icon { display: none; }
-  .student-checkin-steps { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) { .student-checkin-layout { grid-template-columns: minmax(0, 1fr); } }
 .student-management-page { max-width: 76rem; }

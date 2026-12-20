@@ -10,7 +10,6 @@
   const googleSection = document.getElementById('google-report');
   const googleLink = document.getElementById('google-report-link');
   const googleName = document.getElementById('google-report-name');
-  const googleGuidance = document.getElementById('google-report-guidance');
   const googleClosed = document.getElementById('google-report-closed');
   const googlePreview = document.getElementById('google-report-preview');
   const googleMonths = document.getElementById('google-report-months');
@@ -42,7 +41,6 @@
       googleLink.hidden = true;
       googleLink.href = '';
       googleName.textContent = '';
-      googleGuidance.hidden = true;
       googleClosed.hidden = true;
       googlePreview.hidden = true;
       googleMonths.hidden = true;
@@ -167,7 +165,6 @@
             ? data.googleForm.title : 'Monthly report';
           googleLink.textContent = 'Open my report (opens in a new tab)';
           googleLink.hidden = false;
-          googleGuidance.hidden = false;
           const current = data.googleForm.period;
           if (current && months.includes(current.month) && typeof current.year === 'string' && /^\d{4}$/.test(current.year) &&
               ['fixed', 'submission'].includes(data.googleForm.periodMode)) {

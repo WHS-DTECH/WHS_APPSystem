@@ -423,15 +423,21 @@ test('student page presents the Google form and archived reports without showing
   assert.equal(nodes.get('google-report').hidden, false);
   assert.equal(nodes.get('google-report-link').href, 'https://docs.google.com/forms/d/e/form_123/viewform');
   assert.equal(nodes.get('google-report-name').textContent, 'Monthly');
-  assert.equal(nodes.get('google-report-guidance').hidden, false);
   assert.equal(nodes.get('reports-list').children[0].children[0].children[0].textContent, 'March 2026');
   assert.match(nodes.get('reports-list').children[0].children[1].children[0].textContent, /Google Form/);
   googleForm = null;
   await nodes.get('load-reports').click();
   assert.equal(nodes.get('google-report-link').hidden, true);
-  assert.equal(nodes.get('google-report-guidance').hidden, true);
   assert.equal(nodes.get('google-report-name').textContent, '');
   assert.equal(nodes.get('google-report-closed').hidden, false);
+});
+
+test('student report page omits the form instruction boxes and monthly tip', () => {
+  const file = path.join(__dirname, '..', 'views', 'international-student-reports.ejs');
+  const html = ejs.render(fs.readFileSync(file, 'utf8'), { live: true, contentEnabled: false }, { filename: file });
+  assert.doesNotMatch(html, /student-checkin-steps|student-checkin-tip/);
+  assert.match(html, /id="google-report-link"/);
+  assert.match(html, /id="google-report-months"/);
 });
 
 test('test student page labels the Google form as a preview', async () => {
