@@ -5215,3 +5215,53 @@ identifiers must be positive numeric IDs. Students can change photos on their ow
 pending Food Truck recipes; staff recipe editors can manage other recipe photos.
 Aisle, brand and department
 administration requires an administrator or Food Room lead teacher.
+
+### Food Room Google permissions review
+
+**Pending an isolated Google test user.** Do not use either operational school
+account for OAuth testing or change or revoke its existing Google grants,
+credentials or connections. Do not create another permanent Google project.
+The current planner connection requests full `drive` and `documents` scopes.
+Google documents `drive.readonly` as sufficient for both the Docs
+[`documents.get`](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get)
+and Drive [`files.export`](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export)
+operations used by planner sync. This scope permits reading all files accessible
+to the consenting user, not just the planner, and is a restricted scope; it is
+a candidate, not an approved or tested production replacement.
+`drive.file` limits access to files explicitly opened or shared with the app,
+but also permits modifications to those files and may require a file-selection
+workflow; it has not been tested for this integration.
+
+An earlier synthetic service-account test using both `drive.readonly` and
+`documents.readonly` read and exported a test document and was denied a Docs
+write. It did **not** test a user OAuth flow, the single-scope candidate,
+refresh-token handling, or complete Food Room sync. The temporary test account
+sharing was removed. The test did not change production Food Room tokens.
+
+Before any production change:
+
+1. Use an isolated Google user without an existing WHSAPPSystem authorization,
+   with access only to synthetic documents and no Cloud IAM role. Obtain any
+   required Workspace consent approval. If needed, use a temporary OAuth
+   client in the existing WHSAPPSystem project and isolated token storage; do
+   not use live Food Room tokens, data, or the International test project.
+2. Verify consent and the actual granted scopes, document read, DOCX export,
+   complete planner parsing/sync against synthetic data, denied write access,
+   and access-token refresh using the new refresh token. Verify behavior after
+   restart and test failures and recovery. Remove the temporary client's
+   credentials and the test user's grants and tokens after testing; verify
+   cleanup. Never revoke an operational user's grants as test cleanup.
+3. Inventory the production account's other authorizations and dependencies,
+   and agree a maintenance window, rollback and explicit approval. Google
+   warns that [token revocation](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke)
+   can invalidate that user's grants and tokens for all clients in a project.
+   Do not assume a separate client isolates a shared user's existing grants.
+4. First fix and test the connection transition: `GOOGLE_TOKEN_JSON` takes
+   precedence over the local token file and database, and the callback merges
+   newly returned tokens with existing ones. A missing new refresh token can
+   therefore retain the old broad token. Fail closed unless a new refresh token
+   and its effective scopes are verified; never silently reuse the broad token.
+   Protect any rollback credentials and do not assume revoked tokens can be
+   restored. Deploy and reconnect only after separate production approval,
+   verify sync and refresh, and remove old access only under the approved,
+   dependency-aware plan. Until then the existing connection remains unchanged.
