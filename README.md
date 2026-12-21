@@ -5265,3 +5265,31 @@ Before any production change:
    restored. Deploy and reconnect only after separate production approval,
    verify sync and refresh, and remove old access only under the approved,
    dependency-aware plan. Until then the existing connection remains unchanged.
+
+### Security & Disaster Recovery
+
+Global ADMINs can open **Security & Disaster Recovery** from the Administrator
+Dashboard. It uses the existing Core ADMIN session and does not add an
+independent DTECH-HUB connection. Google-account 2FA enforcement for every
+Global ADMIN has not been independently established by this module.
+
+The checklist adapts the 83 supplied controls to WHS_APPSystem. Initial
+assessment context is separate from recorded reviews: it may be reported,
+historical or incomplete and must not be mistaken for current verification.
+Reviews capture status, evidence level, dates, findings, remediation, testing,
+deployment progress and justification; successive versions are retained.
+Recurring monthly, termly and annual controls require a next review date.
+The recovery register identifies potential unique records and supports additional
+items. Classify them only after checking their actual source and recovery options.
+The existing Security Vulnerability Notices remain the vulnerability register.
+Historical findings are imported with their prior test/deployment evidence;
+Google permission items remain in progress. Existing notices with the same
+reference are preserved. The import date is shown as the received date for
+historical entries, not the original discovery date.
+
+Never enter credentials, keys, recovery codes, tokens or student details.
+The form requires confirmation and rejects some recognizable secret patterns,
+but cannot detect every secret; administrators must check their entries.
+These records do not themselves perform backups or verify a deployment, 2FA,
+effective Google permissions or a restoration. Record evidence without secrets
+and recheck overdue or unverified controls.

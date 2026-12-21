@@ -1,0 +1,45 @@
+<form method="post" action="/admin/security-recovery/<%= kind %><%= item.id ? '/' + item.id : '' %>">
+  <input type="hidden" name="csrf" value="<%= csrf %>">
+  <input type="hidden" name="version" value="<%= record ? record.version : 0 %>">
+  <p>Never enter passwords, API keys, encryption keys, recovery codes, tokens, student details or private credentials.</p>
+  <% if (kind === 'recovery' && !item.id) { %>
+    <label>Record title <input type="text" name="title" maxlength="200" required></label>
+  <% } %>
+  <label>Status
+    <select name="status"><% statuses.forEach(value => { %><option value="<%= value %>" <%= (details.status || 'not-reviewed') === value ? 'selected' : '' %>><%= value %></option><% }) %></select>
+  </label>
+  <label>Evidence level
+    <select name="verification"><% verificationLevels.forEach(value => { %><option value="<%= value %>" <%= (details.verification || 'unknown') === value ? 'selected' : '' %>><%= value %></option><% }) %></select>
+  </label>
+  <% if (kind === 'recovery') { %>
+    <label>Information classification
+      <select name="classification"><% recoveryClasses.forEach(value => { %><option value="<%= value %>" <%= (details.classification || 'unknown') === value ? 'selected' : '' %>><%= value %></option><% }) %></select>
+    </label>
+  <% } %>
+  <label>Review date <input type="date" name="reviewDate" value="<%= details.reviewDate || '' %>" required></label>
+  <label>Next review date <input type="date" name="nextReview" value="<%= details.nextReview || '' %>"></label>
+  <label>Evidence and source (no secrets)
+    <textarea name="evidence" maxlength="4000" rows="3"><%= details.evidence || '' %></textarea>
+  </label>
+  <label>Findings and limitations
+    <textarea name="findings" maxlength="4000" rows="3"><%= details.findings || '' %></textarea>
+  </label>
+  <label>Remediation and deployment evidence
+    <textarea name="remediation" maxlength="4000" rows="3"><%= details.remediation || '' %></textarea>
+  </label>
+  <label>Testing evidence
+    <textarea name="testing" maxlength="4000" rows="3"><%= details.testing || '' %></textarea>
+  </label>
+  <label>Reason for deferral, accepted risk or non-applicability
+    <textarea name="justification" maxlength="4000" rows="3"><%= details.justification || '' %></textarea>
+  </label>
+  <label>Remediation progress
+    <select name="progress">
+      <% ['unknown', 'not-implemented', 'implemented', 'tested', 'deployed'].forEach(value => { %>
+        <option value="<%= value %>" <%= (details.progress || 'unknown') === value ? 'selected' : '' %>><%= value %></option>
+      <% }) %>
+    </select>
+  </label>
+  <label><input type="checkbox" name="noSecrets" value="yes" required> I have checked that this review contains no secrets or student details.</label>
+  <button type="submit">Save review</button>
+</form>

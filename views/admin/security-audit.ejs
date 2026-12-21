@@ -1,0 +1,93 @@
+<%- include('../partials/header') %>
+<section class="page-title">
+  <p class="eyebrow">Global Control · Administration</p>
+  <h1>Security &amp; Disaster Recovery</h1>
+  <p>Review WHS_APPSystem controls, recovery and evidence. This does not assess the independent DTECH-HUB.</p>
+  <a href="/admin">Administrator Dashboard</a>
+</section>
+<% if (saved) { %><p role="status">Review saved.</p><% } %>
+<nav aria-label="Security sections">
+  <a href="#overview">Security Overview</a> · <a href="#checklist">Audit Checklist</a> ·
+  <a href="/admin/security-notices">Vulnerability Register</a> · <a href="#recovery">Disaster Recovery Register</a> ·
+  <a href="#history">Audit History</a>
+</nav>
+<section class="panel" id="overview">
+  <h2>Security Overview</h2>
+  <% const reviews = controls.map(item => records['control:' + item.id]).filter(Boolean); %>
+  <p><%= reviews.length %> of <%= controls.length %> controls have a recorded review. A review is not a guarantee of security.</p>
+  <ul>
+    <% statuses.forEach(status => { %><li><%= status %>: <%= reviews.filter(record => record.details.status === status).length %></li><% }) %>
+    <li>Not yet reviewed: <%= controls.length - reviews.length %></li>
+  </ul>
+  <p>Prior assessment context is labelled separately and is not automatically treated as an independently verified review.
+    The Google permissions assessment remains open; Food Room OAuth remediation awaits an isolated test account.
+    International full test-project regression remains unverified.</p>
+  <p>Google-account 2FA was reported, but independent verification of enforcement for every Global ADMIN is outstanding.
+    Do not place credentials or student information in this module.</p>
+  <p>Review dependencies monthly; access, privileged permissions, Google permissions and essential recovery arrangements
+    termly; new functionality before deployment; overall security and privacy annually; and significant advisories as required.</p>
+  <p><a href="/admin/security-notices">Open the existing Vulnerability Register</a> ·
+    <a href="/admin/guidance-recovery">Guidance Backup and Restore</a></p>
+  <details>
+    <summary>Prior assessment summary and limitations</summary>
+    <p>These are historical results, not a new verification or an exhaustive security assessment.</p>
+    <ul>
+      <li>High: Food Room timetable authentication and access controls were fixed, tested and deployed.</li>
+      <li>High: Guidance's embedded encryption-key fallback was removed; its application key was rotated and backup restoration tested. The fix was deployed.</li>
+      <li>Medium: Food Room raw-upload validation, Food Room recipe-write authorisation and server-side Google hosted-domain checking were fixed and deployed; 102 targeted tests passed for that group.</li>
+      <li>Dependency updates were tested and deployed; earlier production npm audits reported no findings at the time. This does not establish current advisory status or the independently hosted DTECH-HUB's status.</li>
+      <li>International's production identity retains broad permissions which may support legacy paths; reducing them needs further testing and approval. The synthetic identities were removed after testing.</li>
+      <li>Food Room still requests broad Google permissions; a narrower alternative is not yet validated with user OAuth. The existing operational grants have not been changed.</li>
+      <li>The old Guidance key was removed from GitHub branch histories, but older clones, reflogs or cached references may still retain it. Guidance was last confirmed paused; its current state needs checking.</li>
+    </ul>
+    <p>Source references include <code>src/auth.js</code>, <code>src/legacy/food-room/middleware/timetableAccess.js</code>,
+      <code>src/legacy/food-room/middleware/writeAccess.js</code>, <code>src/legacy/food-room/google_integration.js</code>,
+      <code>docs/guidance-recovery.md</code>, and the related regression tests. Historical results require revalidation after changes.</p>
+  </details>
+</section>
+<section class="panel" id="checklist">
+  <h2>Audit Checklist</h2>
+  <p>Record the next review date for monthly, termly and annual controls. Accepted risks, deferrals and non-applicable controls require a reason.</p>
+  <% let lastCategory = ''; controls.forEach(item => { const record = records['control:' + item.id]; const details = record?.details || {}; %>
+    <% if (lastCategory !== item.category) { lastCategory = item.category; %><h3><%= item.category %></h3><% } %>
+    <details>
+      <summary><strong><%= item.id %></strong> <%= item.title %> · <%= details.status || 'not-reviewed' %> · <%= details.verification || 'unknown' %><%= item.frequency ? ' · ' + item.frequency : '' %><%= details.nextReview ? ' · next review ' + details.nextReview : '' %></summary>
+      <% if (baseline[item.id]) { %><p><strong>Initial context, not a completed review:</strong> <%= baseline[item.id] %></p><% } %>
+      <% if (record) { %><p>Version <%= record.version %> · <%= record.updated_by %> · <%= new Date(record.updated_at).toISOString() %></p><% } %>
+      <%- include('security-audit-form', { kind: 'control', item, record, details, csrf, statuses, verificationLevels, recoveryClasses }) %>
+    </details>
+  <% }) %>
+</section>
+<section class="panel" id="recovery">
+  <h2>Disaster Recovery Register</h2>
+  <p>Identify what is reconstructable, irreplaceable or deliberately expendable. Avoid additional backups unless a specific recovery weakness is identified. Required official school records belong in appropriate authorised systems.</p>
+  <% recoveryItems.forEach(item => { const record = records['recovery:' + item.id]; const details = record?.details || {}; %>
+    <details>
+      <summary><%= item.title %> · <%= details.classification || 'unknown' %> · <%= details.status || 'not-reviewed' %><%= details.nextReview ? ' · next review ' + details.nextReview : '' %></summary>
+      <% if (recoveryContext[item.id]) { %><p><strong>Initial context, not a completed review:</strong> <%= recoveryContext[item.id] %></p><% } %>
+      <% if (record) { %><p>Version <%= record.version %> · <%= record.updated_by %> · <%= new Date(record.updated_at).toISOString() %></p><% } %>
+      <%- include('security-audit-form', { kind: 'recovery', item, record, details, csrf, statuses, verificationLevels, recoveryClasses }) %>
+    </details>
+  <% }) %>
+  <details>
+    <summary>Add another recovery item</summary>
+    <%- include('security-audit-form', { kind: 'recovery', item: {}, record: null, details: {}, csrf, statuses, verificationLevels, recoveryClasses }) %>
+  </details>
+</section>
+<section class="panel" id="history">
+  <h2>Audit History</h2>
+  <% if (!history.length) { %><p>No reviews have been recorded yet.</p><% } %>
+  <% history.forEach(record => { %>
+    <details>
+      <summary><%= record.record_key %> · current version <%= record.version %> · <%= record.updated_by %> · <%= new Date(record.updated_at).toISOString() %></summary>
+      <% record.history.slice().reverse().forEach(previous => { %>
+        <article>
+          <h3>Version <%= previous.version %> · <%= previous.updated_by %> · <%= previous.updated_at %></h3>
+          <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%= JSON.stringify(previous.details, null, 2) %></pre>
+        </article>
+      <% }) %>
+      <% if (!record.history.length) { %><p>No previous version.</p><% } %>
+    </details>
+  <% }) %>
+</section>
+<%- include('../partials/footer') %>
