@@ -94,12 +94,15 @@ function createSecurityAuditRouter({ dbQuery = query } = {}) {
   });
   router.get('/', async (req, res, next) => {
     try {
-      const result = await dbQuery('SELECT * FROM security_audit_records ORDER BY updated_at DESC, record_key');
+      const [result, notices] = await Promise.all([
+        dbQuery('SELECT * FROM security_audit_records ORDER BY updated_at DESC, record_key'),
+        dbQuery("SELECT COUNT(*)::int AS open_count FROM security_vulnerability_notices WHERE details->>'status' IN ('verification-required', 'in-progress')")
+      ]);
       const records = Object.fromEntries(result.rows.map(row => [row.record_key, row]));
       const customItems = result.rows.filter(row => row.kind === 'recovery' && row.record_key.startsWith('recovery:custom-'))
         .map(row => ({ id: row.record_key.slice('recovery:'.length), title: row.details.title }));
       res.render('admin/security-audit', { title: 'Security & Disaster Recovery', controls, recoveryItems: [...recoveryItems, ...customItems], baseline, recoveryContext,
-        records, history: result.rows, statuses, verificationLevels, recoveryClasses,
+        records, history: result.rows, openVulnerabilities: notices.rows[0].open_count, statuses, verificationLevels, recoveryClasses,
         csrf: req.session.securityAuditCsrf, saved: req.query.saved === '1' });
     } catch (error) { next(error); }
   });

@@ -27,6 +27,7 @@ test('audit routes require active ADMIN, protect writes and retain previous revi
   const rows = new Map();
   const dbQuery = async (sql, params = []) => {
     if (sql.startsWith('SELECT *')) return { rows: [...rows.values()] };
+    if (sql.startsWith('SELECT COUNT(*)')) return { rows: [{ open_count: 3 }] };
     if (sql.startsWith('SELECT details')) {
       const row = rows.get(params[0]);
       return { rows: row ? [{ details: row.details }] : [] };
@@ -80,6 +81,14 @@ test('audit routes require active ADMIN, protect writes and retain previous revi
     assert.deepEqual(links.map(link => link.attribs.href), ['#overview', '#checklist', '/admin/security-notices', '#recovery', '#history']);
     assert.ok(links.every(link => link.attribs.class === 'button button-primary'));
     assert.ok(DomUtils.findOne(node => node.name === 'a' && node.attribs?.href === '/admin' && node.attribs?.class === 'button button-primary', document.children, true));
+    const metric = (doc, name) => DomUtils.textContent(DomUtils.findOne(node => node.attribs?.['data-metric'] === name, doc.children, true));
+    assert.match(metric(document, 'verified'), /0\s*Verified controls/);
+    assert.match(metric(document, 'outstanding'), /83\s*Outstanding controls/);
+    assert.match(metric(document, 'vulnerabilities'), /3\s*Open vulnerability notices/);
+    const categories = DomUtils.findOne(node => node.attribs?.class === 'security-category-list', document.children, true);
+    const categoryLinks = DomUtils.findAll(node => node.name === 'a', categories.children);
+    assert.equal(categoryLinks.length, 8);
+    assert.ok(categoryLinks.every(link => DomUtils.findOne(node => node.attribs?.id === link.attribs.href.slice(1), document.children, true)));
     const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
     const post = (route, body, role = 'ADMIN') => fetch(base + route, { method: 'POST', redirect: 'manual',
       headers: { cookie, 'x-test-role': role, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
@@ -92,6 +101,15 @@ test('audit routes require active ADMIN, protect writes and retain previous revi
     const updated = await (await fetch(base, { headers: { cookie, 'x-test-role': 'ADMIN' } })).text();
     assert.match(updated, /&lt;script&gt;test&lt;\/script&gt;/);
     assert.doesNotMatch(updated, /<script>test<\/script>/);
+    const updatedDoc = parseDocument(updated);
+    assert.match(metric(updatedDoc, 'verified'), /1\s*Verified controls/);
+    assert.match(metric(updatedDoc, 'outstanding'), /82\s*Outstanding controls/);
+    assert.equal((await post('/control/AUTH-04', { ...review, status: 'accepted-risk', justification: 'Risk recorded.', version: '0', csrf })).status, 302);
+    assert.equal((await post('/control/AUTH-05', { ...review, verification: 'reported', version: '0', csrf })).status, 302);
+    assert.equal((await post('/control/AUTH-06', { ...review, status: 'not-applicable', justification: 'Not applicable.', version: '0', csrf })).status, 302);
+    const reviewedDoc = parseDocument(await (await fetch(base, { headers: { cookie, 'x-test-role': 'ADMIN' } })).text());
+    assert.match(metric(reviewedDoc, 'accepted'), /1\s*Accepted risks/);
+    assert.match(metric(reviewedDoc, 'outstanding'), /80\s*Outstanding controls/);
     assert.equal((await post('/recovery', { ...review, csrf, title: 'Additional resource', classification: 'irreplaceable' })).status, 302);
     const custom = [...rows.values()].find(row => row.record_key.startsWith('recovery:custom-'));
     assert.ok(custom);
@@ -111,6 +129,8 @@ test('real PostgreSQL preserves review history and rejects stale updates', {
   const pool = new Pool({ connectionString: url.toString() });
   const client = await pool.connect();
   await client.query('BEGIN');
+  await client.query('CREATE TEMP TABLE security_vulnerability_notices (details jsonb NOT NULL)');
+  await client.query("INSERT INTO security_vulnerability_notices (details) VALUES ('{\"status\":\"in-progress\"}'), ('{\"status\":\"verification-required\"}'), ('{\"status\":\"resolved\"}')");
   await client.query("DELETE FROM security_audit_records WHERE record_key = 'control:AUTH-03'");
   const app = express();
   app.set('view engine', 'ejs');
@@ -129,7 +149,10 @@ test('real PostgreSQL preserves review history and rejects stale updates', {
     const base = `http://127.0.0.1:${server.address().port}/admin/security-recovery`;
     const get = await fetch(base);
     const cookie = get.headers.get('set-cookie').split(';')[0];
-    const csrf = (await get.text()).match(/name="csrf" value="([^"]+)"/)[1];
+    const html = await get.text();
+    const vulnerabilityCard = DomUtils.findOne(node => node.attribs?.['data-metric'] === 'vulnerabilities', parseDocument(html).children, true);
+    assert.match(DomUtils.textContent(vulnerabilityCard), /2\s*Open vulnerability notices/);
+    const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
     const post = body => fetch(base + '/control/AUTH-03', { method: 'POST', redirect: 'manual',
       headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
     assert.equal((await post({ ...review, csrf, version: '0' })).status, 302);

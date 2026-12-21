@@ -5287,6 +5287,12 @@ Google permission items remain in progress. Existing notices with the same
 reference are preserved. The import date is shown as the received date for
 historical entries, not the original discovery date.
 
+The overview counts a control as verified only when it is marked satisfied and
+independently verified. Outstanding includes all other controls except accepted
+risks and those marked not applicable. Open vulnerability notices include
+in-progress and verification-required notices; they are not all confirmed
+vulnerabilities. Recent activity shows control and recovery reviews.
+
 Never enter credentials, keys, recovery codes, tokens or student details.
 The form requires confirmation and rejects some recognizable secret patterns,
 but cannot detect every secret; administrators must check their entries.

@@ -56,3 +56,209 @@
 .admin-steps .module-card + .module-card {
   margin-top: 12px;
 }
+
+.security-overview-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.security-overview-heading h2 {
+  margin: 0;
+}
+
+.security-overview-heading > p,
+.security-overview-note {
+  color: var(--muted);
+}
+
+.security-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0 12px;
+}
+
+.security-metric {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f9faf8;
+  font-family: Verdana, sans-serif;
+}
+
+.security-metric strong {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.security-metric > span:not(.security-metric-icon) {
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+.security-metric small,
+.security-category-list small,
+.security-activity-list small {
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1.45;
+}
+
+.security-metric-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.security-metric-verified .security-metric-icon {
+  background: #dcefe5;
+  color: #155c3c;
+}
+
+.security-metric-outstanding .security-metric-icon {
+  background: #fff0cf;
+  color: #79500a;
+}
+
+.security-metric-vulnerabilities .security-metric-icon {
+  background: #fae3e1;
+  color: #a33029;
+}
+
+.security-metric-accepted .security-metric-icon {
+  background: #e6ecf1;
+  color: #344f68;
+}
+
+.security-metric-vulnerabilities:hover {
+  border-color: var(--accent);
+}
+
+.security-overview-details {
+  margin: 16px 0;
+}
+
+.security-dashboard-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 28px;
+  margin: 24px 0;
+}
+
+.security-dashboard-section + .security-dashboard-section {
+  margin-top: 28px;
+}
+
+.security-dashboard-section h3 {
+  margin: 0 0 8px;
+}
+
+.security-dashboard-section p {
+  line-height: 1.45;
+}
+
+.security-category-list,
+.security-activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.security-category-list li,
+.security-activity-list li {
+  border-top: 1px solid var(--line);
+}
+
+.security-category-list a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 4px;
+}
+
+.security-category-list a:hover {
+  background: #f3f8f5;
+}
+
+.security-category-number {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--badge);
+  color: var(--accent-strong);
+  font: 700 .75rem Verdana, sans-serif;
+}
+
+.security-category-list strong,
+.security-category-list small,
+.security-activity-list strong,
+.security-activity-list small {
+  display: block;
+}
+
+.security-category-list small,
+.security-activity-list small {
+  margin-top: 4px;
+}
+
+.security-category-arrow {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 1.2rem;
+}
+
+.security-attention {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--gold);
+  border-radius: 4px;
+  background: #fff9eb;
+}
+
+.security-attention p {
+  margin: 6px 0 0;
+}
+
+.security-activity-list li {
+  padding: 10px 0;
+}
+
+.security-text-link {
+  color: var(--accent-strong);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.security-metric:focus-visible,
+.security-category-list a:focus-visible,
+.security-text-link:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 850px) {
+  .security-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .security-dashboard-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 430px) {
+  .security-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

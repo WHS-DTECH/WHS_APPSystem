@@ -14,22 +14,109 @@
   <a class="button button-primary" href="#history">Audit History</a>
 </nav>
 <section class="panel" id="overview">
-  <h2>Security Overview</h2>
-  <% const reviews = controls.map(item => records['control:' + item.id]).filter(Boolean); %>
-  <p><%= reviews.length %> of <%= controls.length %> controls have a recorded review. A review is not a guarantee of security.</p>
-  <ul>
-    <% statuses.forEach(status => { %><li><%= status %>: <%= reviews.filter(record => record.details.status === status).length %></li><% }) %>
-    <li>Not yet reviewed: <%= controls.length - reviews.length %></li>
-  </ul>
-  <p>Prior assessment context is labelled separately and is not automatically treated as an independently verified review.
-    The Google permissions assessment remains open; Food Room OAuth remediation awaits an isolated test account.
-    International full test-project regression remains unverified.</p>
-  <p>Google-account 2FA was reported, but independent verification of enforcement for every Global ADMIN is outstanding.
-    Do not place credentials or student information in this module.</p>
-  <p>Review dependencies monthly; access, privileged permissions, Google permissions and essential recovery arrangements
-    termly; new functionality before deployment; overall security and privacy annually; and significant advisories as required.</p>
-  <p><a href="/admin/security-notices">Open the existing Vulnerability Register</a> ·
-    <a href="/admin/guidance-recovery">Guidance Backup and Restore</a></p>
+  <div class="security-overview-heading">
+    <div><p class="eyebrow">At a glance</p><h2>Security Overview</h2></div>
+    <p><strong><%= controls.length %></strong> audit controls</p>
+  </div>
+  <%
+    const reviews = controls.map(item => records['control:' + item.id]).filter(Boolean);
+    const verified = reviews.filter(record => record.details.status === 'satisfied' && record.details.verification === 'independently-verified').length;
+    const accepted = reviews.filter(record => record.details.status === 'accepted-risk').length;
+    const notApplicable = reviews.filter(record => record.details.status === 'not-applicable').length;
+    const outstanding = controls.length - verified - accepted - notApplicable;
+    const categories = [];
+    controls.forEach(item => {
+      let category = categories.find(group => group.name === item.category);
+      if (!category) {
+        category = { name: item.category, id: 'category-' + item.id.split('-')[0].toLowerCase(), count: 0 };
+        categories.push(category);
+      }
+      category.count++;
+    });
+  %>
+  <div class="security-metrics">
+    <article class="security-metric security-metric-verified" data-metric="verified">
+      <span class="security-metric-icon" aria-hidden="true">&#10003;</span>
+      <strong><%= verified %></strong><span>Verified controls</span>
+      <small>Satisfied and independently verified</small>
+    </article>
+    <article class="security-metric security-metric-outstanding" data-metric="outstanding">
+      <span class="security-metric-icon" aria-hidden="true">&#9719;</span>
+      <strong><%= outstanding %></strong><span>Outstanding controls</span>
+      <small>Including unreviewed and reported-only</small>
+    </article>
+    <a class="security-metric security-metric-vulnerabilities" data-metric="vulnerabilities" href="/admin/security-notices">
+      <span class="security-metric-icon" aria-hidden="true">!</span>
+      <strong><%= openVulnerabilities %></strong><span>Open vulnerability notices</span>
+      <small>In progress or requiring verification</small>
+    </a>
+    <article class="security-metric security-metric-accepted" data-metric="accepted">
+      <span class="security-metric-icon" aria-hidden="true">&#10003;</span>
+      <strong><%= accepted %></strong><span>Accepted risks</span>
+      <small>Recorded control decisions</small>
+    </article>
+  </div>
+  <p class="security-overview-note"><%= reviews.length %> of <%= controls.length %> controls have a recorded review.
+    <%= notApplicable %> marked not applicable. A review is not a guarantee of security.</p>
+  <details class="security-overview-details">
+    <summary>Show control status breakdown</summary>
+    <ul>
+      <% statuses.forEach(status => { %><li><%= status %>: <%= reviews.filter(record => record.details.status === status).length %></li><% }) %>
+      <li>Not yet reviewed: <%= controls.length - reviews.length %></li>
+    </ul>
+  </details>
+  <div class="security-dashboard-columns">
+    <section class="security-dashboard-section" aria-labelledby="security-categories-heading">
+      <h3 id="security-categories-heading">Security audit categories</h3>
+      <p>Choose a category to review its controls.</p>
+      <ul class="security-category-list">
+        <% categories.forEach((category, index) => { %>
+          <li><a href="#<%= category.id %>">
+            <span class="security-category-number" aria-hidden="true"><%= String(index + 1).padStart(2, '0') %></span>
+            <span><strong><%= category.name %></strong><small><%= category.count %> controls</small></span>
+            <span class="security-category-arrow" aria-hidden="true">&#8594;</span>
+          </a></li>
+        <% }) %>
+      </ul>
+    </section>
+    <div>
+      <section class="security-dashboard-section" aria-labelledby="security-attention-heading">
+        <h3 id="security-attention-heading">What needs attention</h3>
+        <div class="security-attention">
+          <strong>Google permissions</strong>
+          <p>Food Room OAuth testing awaits an isolated account. International full test-project regression remains unverified.</p>
+        </div>
+        <div class="security-attention">
+          <strong>Administrator 2FA</strong>
+          <p>Google-account 2FA was reported, but enforcement for every Global ADMIN has not been independently verified.</p>
+        </div>
+        <p>Prior assessment context is separate from completed reviews. Never record credentials or student information here.</p>
+      </section>
+      <section class="security-dashboard-section" aria-labelledby="security-activity-heading">
+        <h3 id="security-activity-heading">Recent audit activity</h3>
+        <% if (!history.length) { %>
+          <p>No control or recovery reviews recorded yet.</p>
+        <% } else { %>
+          <ul class="security-activity-list">
+            <% history.slice(0, 5).forEach(record => {
+              const id = record.record_key.split(':').slice(1).join(':');
+              const item = record.kind === 'control' ? controls.find(control => control.id === id) : recoveryItems.find(entry => entry.id === id);
+            %>
+              <li><strong><%= item ? item.title : record.record_key %></strong>
+                <small><%= record.details.status %> · <%= new Date(record.updated_at).toISOString().slice(0, 10) %></small></li>
+            <% }) %>
+          </ul>
+        <% } %>
+        <a class="security-text-link" href="#history">View audit history &#8594;</a>
+      </section>
+      <section class="security-dashboard-section" aria-labelledby="security-maintenance-heading">
+        <h3 id="security-maintenance-heading">Maintenance schedule</h3>
+        <p>Review dependencies monthly; access, privileged permissions, Google permissions and essential recovery arrangements
+          termly; new functionality before deployment; overall security and privacy annually; and significant advisories as required.</p>
+        <a class="security-text-link" href="/admin/guidance-recovery">Guidance Backup and Restore &#8594;</a>
+      </section>
+    </div>
+  </div>
   <details>
     <summary>Prior assessment summary and limitations</summary>
     <p>These are historical results, not a new verification or an exhaustive security assessment.</p>
@@ -51,7 +138,7 @@
   <h2>Audit Checklist</h2>
   <p>Record the next review date for monthly, termly and annual controls. Accepted risks, deferrals and non-applicable controls require a reason.</p>
   <% let lastCategory = ''; controls.forEach(item => { const record = records['control:' + item.id]; const details = record?.details || {}; %>
-    <% if (lastCategory !== item.category) { lastCategory = item.category; %><h3><%= item.category %></h3><% } %>
+    <% if (lastCategory !== item.category) { lastCategory = item.category; %><h3 id="category-<%= item.id.split('-')[0].toLowerCase() %>"><%= item.category %></h3><% } %>
     <details>
       <summary><strong><%= item.id %></strong> <%= item.title %> · <%= details.status || 'not-reviewed' %> · <%= details.verification || 'unknown' %><%= item.frequency ? ' · ' + item.frequency : '' %><%= details.nextReview ? ' · next review ' + details.nextReview : '' %></summary>
       <% if (baseline[item.id]) { %><p><strong>Initial context, not a completed review:</strong> <%= baseline[item.id] %></p><% } %>
