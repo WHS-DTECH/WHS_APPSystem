@@ -18,6 +18,19 @@
     <div><p class="eyebrow">At a glance</p><h2>Security Overview</h2></div>
     <p><strong><%= controls.length %></strong> audit controls</p>
   </div>
+  <section class="security-audit-request" aria-labelledby="security-audit-request-heading">
+    <div>
+      <h3 id="security-audit-request-heading">Run an audit with Copilot</h3>
+      <p>Copy the request and paste it into your Copilot conversation. This does not start or send an audit automatically.</p>
+      <button class="button button-primary" type="button" id="copy-audit-request" hidden>Run Audit &mdash; copy request</button>
+      <p id="audit-request-status" role="status" aria-live="polite"></p>
+    </div>
+    <details id="audit-request-details">
+      <summary>View or manually copy the request</summary>
+      <label for="audit-request-text">Audit request</label>
+      <textarea id="audit-request-text" rows="5" readonly>Please run the WHS_APPSystem security audit, reuse existing evidence, and record the results in the checklist. Distinguish verified findings from reported or unverified ones. Except for recording audit results, do not change code, configuration, application data, environment variables, or permissions without my explicit approval.</textarea>
+    </details>
+  </section>
   <%
     const reviews = controls.map(item => records['control:' + item.id]).filter(Boolean);
     const verified = reviews.filter(record => record.details.status === 'satisfied' && record.details.verification === 'independently-verified').length;
@@ -179,4 +192,5 @@
     </details>
   <% }) %>
 </section>
+<script src="/security-audit-request.js" defer></script>
 <%- include('../partials/footer') %>

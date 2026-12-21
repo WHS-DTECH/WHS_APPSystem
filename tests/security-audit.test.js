@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const express = require('express');
 const session = require('express-session');
 const { parseDocument, DomUtils } = require('htmlparser2');
@@ -10,6 +12,35 @@ const { createSecurityAuditRouter, validateReview } = require('../src/securityAu
 const review = { status: 'satisfied', verification: 'independently-verified', progress: 'tested',
   reviewDate: '2026-12-21', nextReview: '2027-01-21', evidence: 'Reviewed test report.',
   findings: '', remediation: 'Updated and tested.', testing: 'Regression tests passed.', justification: '', noSecrets: 'yes' };
+
+test('audit request copies for Copilot and offers manual copy when clipboard access fails', async () => {
+  const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'security-audit-request.js'), 'utf8');
+  for (const mode of ['success', 'denied', 'unavailable']) {
+    let handler, copied, focused = false, selected = false;
+    const elements = {
+      'copy-audit-request': { hidden: true, addEventListener: (event, callback) => { assert.equal(event, 'click'); handler = callback; } },
+      'audit-request-text': { value: 'Synthetic audit request', focus: () => { focused = true; }, select: () => { selected = true; } },
+      'audit-request-details': { open: false },
+      'audit-request-status': { textContent: '' }
+    };
+    const navigator = mode === 'unavailable' ? {} : { clipboard: { writeText: async text => {
+      if (mode === 'denied') throw new Error('Permission denied');
+      copied = text;
+    } } };
+    vm.runInNewContext(script, { document: { getElementById: id => elements[id] }, navigator });
+    assert.equal(elements['copy-audit-request'].hidden, false);
+    await handler();
+    assert.match(elements['audit-request-status'].textContent, /audit has not started yet/);
+    if (mode === 'success') {
+      assert.equal(copied, 'Synthetic audit request');
+      assert.equal(elements['audit-request-details'].open, false);
+    } else {
+      assert.equal(elements['audit-request-details'].open, true);
+      assert.equal(focused && selected, true);
+      assert.match(elements['audit-request-status'].textContent, /Could not copy automatically/);
+    }
+  }
+});
 
 test('checklist preserves all 83 distinct controls and recurring reviews require a next date', () => {
   assert.equal(controls.length, 83);
@@ -76,6 +107,9 @@ test('audit routes require active ADMIN, protect writes and retain previous revi
     const html = await get.text(), cookie = get.headers.get('set-cookie').split(';')[0];
     assert.match(html, /83 controls/);
     const document = parseDocument(html);
+    const request = DomUtils.findOne(node => node.attribs?.id === 'audit-request-text', document.children, true);
+    assert.match(DomUtils.textContent(request), /reuse existing evidence.*record the results in the checklist/i);
+    assert.match(DomUtils.textContent(request), /do not change code, configuration, application data, environment variables, or permissions without my explicit approval/i);
     const nav = DomUtils.findOne(node => node.name === 'nav' && node.attribs?.['aria-label'] === 'Security sections', document.children, true);
     const links = DomUtils.findAll(node => node.name === 'a', nav.children);
     assert.deepEqual(links.map(link => link.attribs.href), ['#overview', '#checklist', '/admin/security-notices', '#recovery', '#history']);

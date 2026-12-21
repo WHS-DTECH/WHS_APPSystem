@@ -5292,6 +5292,9 @@ independently verified. Outstanding includes all other controls except accepted
 risks and those marked not applicable. Open vulnerability notices include
 in-progress and verification-required notices; they are not all confirmed
 vulnerabilities. Recent activity shows control and recovery reviews.
+**Run Audit** copies a read-only audit request for an administrator to paste
+into Copilot. It does not send the request or start an audit; the request can
+also be selected and copied manually if clipboard access is unavailable.
 
 Never enter credentials, keys, recovery codes, tokens or student details.
 The form requires confirmation and rejects some recognizable secret patterns,

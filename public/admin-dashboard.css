@@ -74,6 +74,44 @@
   color: var(--muted);
 }
 
+.security-audit-request {
+  margin: 20px 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f3f8f5;
+}
+
+.security-audit-request h3 {
+  margin: 0;
+}
+
+.security-audit-request p {
+  line-height: 1.45;
+}
+
+.security-audit-request [role="status"]:empty {
+  display: none;
+}
+
+.security-audit-request details {
+  margin-top: 12px;
+}
+
+.security-audit-request label {
+  display: block;
+  margin-top: 12px;
+  font-weight: 700;
+}
+
+.security-audit-request textarea {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  resize: vertical;
+  font: inherit;
+}
+
 .security-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
