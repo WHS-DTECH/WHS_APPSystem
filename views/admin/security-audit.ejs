@@ -36,7 +36,7 @@
     const verified = reviews.filter(record => record.details.status === 'satisfied' && record.details.verification === 'independently-verified').length;
     const accepted = reviews.filter(record => record.details.status === 'accepted-risk').length;
     const notApplicable = reviews.filter(record => record.details.status === 'not-applicable').length;
-    const outstanding = controls.length - verified - accepted - notApplicable;
+    const notReviewed = controls.length - reviews.length + reviews.filter(record => record.details.status === 'not-reviewed').length;
     const categories = [];
     controls.forEach(item => {
       let category = categories.find(group => group.name === item.category);
@@ -53,15 +53,15 @@
       <strong><%= verified %></strong><span>Verified controls</span>
       <small>Satisfied and independently verified</small>
     </article>
-    <article class="security-metric security-metric-outstanding" data-metric="outstanding">
+    <article class="security-metric security-metric-review" data-metric="not-reviewed">
       <span class="security-metric-icon" aria-hidden="true">&#9719;</span>
-      <strong><%= outstanding %></strong><span>Outstanding controls</span>
-      <small>Including unreviewed and reported-only</small>
+      <strong><%= notReviewed %></strong><span>Controls not yet reviewed</span>
+      <small>No saved review or marked not-reviewed</small>
     </article>
     <a class="security-metric security-metric-vulnerabilities" data-metric="vulnerabilities" href="/admin/security-notices">
       <span class="security-metric-icon" aria-hidden="true">!</span>
-      <strong><%= openVulnerabilities %></strong><span>Open vulnerability notices</span>
-      <small>In progress or requiring verification</small>
+      <strong><%= openVulnerabilities %></strong><span>Notices needing attention</span>
+      <small>In progress or requiring verification; not all are confirmed vulnerabilities</small>
     </a>
     <article class="security-metric security-metric-accepted" data-metric="accepted">
       <span class="security-metric-icon" aria-hidden="true">&#10003;</span>
@@ -69,8 +69,9 @@
       <small>Recorded control decisions</small>
     </article>
   </div>
-  <p class="security-overview-note"><%= reviews.length %> of <%= controls.length %> controls have a recorded review.
-    <%= notApplicable %> marked not applicable. A review is not a guarantee of security.</p>
+  <p class="security-overview-note"><%= reviews.length %> of <%= controls.length %> controls have a saved record.
+    <%= notApplicable %> marked not applicable. These counts describe audit progress, not the number of security problems.
+    A saved record may be incomplete, and a review is not a guarantee of security.</p>
   <details class="security-overview-details">
     <summary>Show control status breakdown</summary>
     <ul>

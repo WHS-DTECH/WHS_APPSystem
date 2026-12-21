@@ -117,8 +117,10 @@ test('audit routes require active ADMIN, protect writes and retain previous revi
     assert.ok(DomUtils.findOne(node => node.name === 'a' && node.attribs?.href === '/admin' && node.attribs?.class === 'button button-primary', document.children, true));
     const metric = (doc, name) => DomUtils.textContent(DomUtils.findOne(node => node.attribs?.['data-metric'] === name, doc.children, true));
     assert.match(metric(document, 'verified'), /0\s*Verified controls/);
-    assert.match(metric(document, 'outstanding'), /83\s*Outstanding controls/);
-    assert.match(metric(document, 'vulnerabilities'), /3\s*Open vulnerability notices/);
+    assert.match(metric(document, 'not-reviewed'), /83\s*Controls not yet reviewed/);
+    assert.match(metric(document, 'vulnerabilities'), /3\s*Notices needing attention/);
+    assert.match(metric(document, 'vulnerabilities'), /not all are confirmed vulnerabilities/);
+    assert.match(html, /counts describe audit progress, not the number of security problems/);
     const categories = DomUtils.findOne(node => node.attribs?.class === 'security-category-list', document.children, true);
     const categoryLinks = DomUtils.findAll(node => node.name === 'a', categories.children);
     assert.equal(categoryLinks.length, 8);
@@ -137,13 +139,18 @@ test('audit routes require active ADMIN, protect writes and retain previous revi
     assert.doesNotMatch(updated, /<script>test<\/script>/);
     const updatedDoc = parseDocument(updated);
     assert.match(metric(updatedDoc, 'verified'), /1\s*Verified controls/);
-    assert.match(metric(updatedDoc, 'outstanding'), /82\s*Outstanding controls/);
+    assert.match(metric(updatedDoc, 'not-reviewed'), /82\s*Controls not yet reviewed/);
     assert.equal((await post('/control/AUTH-04', { ...review, status: 'accepted-risk', justification: 'Risk recorded.', version: '0', csrf })).status, 302);
     assert.equal((await post('/control/AUTH-05', { ...review, verification: 'reported', version: '0', csrf })).status, 302);
     assert.equal((await post('/control/AUTH-06', { ...review, status: 'not-applicable', justification: 'Not applicable.', version: '0', csrf })).status, 302);
     const reviewedDoc = parseDocument(await (await fetch(base, { headers: { cookie, 'x-test-role': 'ADMIN' } })).text());
     assert.match(metric(reviewedDoc, 'accepted'), /1\s*Accepted risks/);
-    assert.match(metric(reviewedDoc, 'outstanding'), /80\s*Outstanding controls/);
+    assert.match(metric(reviewedDoc, 'not-reviewed'), /79\s*Controls not yet reviewed/);
+    assert.equal((await post('/control/AUTH-07', { ...review, status: 'not-reviewed', version: '0', csrf })).status, 302);
+    assert.equal((await post('/control/AUTH-08', { ...review, status: 'in-progress', version: '0', csrf })).status, 302);
+    const partialDoc = parseDocument(await (await fetch(base, { headers: { cookie, 'x-test-role': 'ADMIN' } })).text());
+    assert.match(metric(partialDoc, 'not-reviewed'), /78\s*Controls not yet reviewed/);
+    assert.match(DomUtils.textContent(partialDoc), /6 of 83 controls have a saved record/);
     assert.equal((await post('/recovery', { ...review, csrf, title: 'Additional resource', classification: 'irreplaceable' })).status, 302);
     const custom = [...rows.values()].find(row => row.record_key.startsWith('recovery:custom-'));
     assert.ok(custom);
@@ -185,7 +192,7 @@ test('real PostgreSQL preserves review history and rejects stale updates', {
     const cookie = get.headers.get('set-cookie').split(';')[0];
     const html = await get.text();
     const vulnerabilityCard = DomUtils.findOne(node => node.attribs?.['data-metric'] === 'vulnerabilities', parseDocument(html).children, true);
-    assert.match(DomUtils.textContent(vulnerabilityCard), /2\s*Open vulnerability notices/);
+    assert.match(DomUtils.textContent(vulnerabilityCard), /2\s*Notices needing attention/);
     const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
     const post = body => fetch(base + '/control/AUTH-03', { method: 'POST', redirect: 'manual',
       headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });

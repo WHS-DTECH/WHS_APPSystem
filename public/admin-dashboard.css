@@ -163,9 +163,9 @@
   color: #155c3c;
 }
 
-.security-metric-outstanding .security-metric-icon {
-  background: #fff0cf;
-  color: #79500a;
+.security-metric-review .security-metric-icon {
+  background: #e6ecf1;
+  color: #344f68;
 }
 
 .security-metric-vulnerabilities .security-metric-icon {
