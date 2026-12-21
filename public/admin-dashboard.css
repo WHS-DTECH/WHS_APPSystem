@@ -13,6 +13,11 @@
   color: var(--accent-strong);
 }
 
+.admin-sections a.button-primary {
+  background: var(--accent);
+  color: white;
+}
+
 .admin-sections a:focus-visible,
 .admin-lifecycle a:focus-visible {
   outline: 3px solid var(--accent);

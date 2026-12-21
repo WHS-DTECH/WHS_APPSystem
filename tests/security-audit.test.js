@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
+const { parseDocument, DomUtils } = require('htmlparser2');
 const { controls } = require('../src/securityAuditControls');
 const { createSecurityAuditRouter, validateReview } = require('../src/securityAudit');
 
@@ -73,7 +74,12 @@ test('audit routes require active ADMIN, protect writes and retain previous revi
     assert.match(get.headers.get('cache-control'), /no-store/);
     const html = await get.text(), cookie = get.headers.get('set-cookie').split(';')[0];
     assert.match(html, /83 controls/);
-    assert.match(html, /\/admin\/security-notices/);
+    const document = parseDocument(html);
+    const nav = DomUtils.findOne(node => node.name === 'nav' && node.attribs?.['aria-label'] === 'Security sections', document.children, true);
+    const links = DomUtils.findAll(node => node.name === 'a', nav.children);
+    assert.deepEqual(links.map(link => link.attribs.href), ['#overview', '#checklist', '/admin/security-notices', '#recovery', '#history']);
+    assert.ok(links.every(link => link.attribs.class === 'button button-primary'));
+    assert.ok(DomUtils.findOne(node => node.name === 'a' && node.attribs?.href === '/admin' && node.attribs?.class === 'button button-primary', document.children, true));
     const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
     const post = (route, body, role = 'ADMIN') => fetch(base + route, { method: 'POST', redirect: 'manual',
       headers: { cookie, 'x-test-role': role, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });

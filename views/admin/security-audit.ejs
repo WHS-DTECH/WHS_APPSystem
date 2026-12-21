@@ -1,15 +1,17 @@
-<%- include('../partials/header') %>
+<%- include('../partials/header', { pageStylesheet: '/admin-dashboard.css' }) %>
 <section class="page-title">
   <p class="eyebrow">Global Control · Administration</p>
   <h1>Security &amp; Disaster Recovery</h1>
   <p>Review WHS_APPSystem controls, recovery and evidence. This does not assess the independent DTECH-HUB.</p>
-  <a href="/admin">Administrator Dashboard</a>
+  <a class="button button-primary" href="/admin">Administrator Dashboard</a>
 </section>
 <% if (saved) { %><p role="status">Review saved.</p><% } %>
-<nav aria-label="Security sections">
-  <a href="#overview">Security Overview</a> · <a href="#checklist">Audit Checklist</a> ·
-  <a href="/admin/security-notices">Vulnerability Register</a> · <a href="#recovery">Disaster Recovery Register</a> ·
-  <a href="#history">Audit History</a>
+<nav class="admin-sections" aria-label="Security sections">
+  <a class="button button-primary" href="#overview">Security Overview</a>
+  <a class="button button-primary" href="#checklist">Audit Checklist</a>
+  <a class="button button-primary" href="/admin/security-notices">Vulnerability Register</a>
+  <a class="button button-primary" href="#recovery">Disaster Recovery Register</a>
+  <a class="button button-primary" href="#history">Audit History</a>
 </nav>
 <section class="panel" id="overview">
   <h2>Security Overview</h2>
