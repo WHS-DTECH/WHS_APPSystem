@@ -60,8 +60,9 @@
     </article>
     <a class="security-metric security-metric-vulnerabilities" data-metric="vulnerabilities" href="/admin/security-notices">
       <span class="security-metric-icon" aria-hidden="true">!</span>
-      <strong><%= openVulnerabilities %></strong><span>Notices needing attention</span>
-      <small>In progress or requiring verification; not all are confirmed vulnerabilities</small>
+      <strong><%= noticeCounts.open_count %></strong><span>Notices needing attention</span>
+      <small><%= noticeCounts.total_count %> total · <%= noticeCounts.resolved_count %> resolved · <%= noticeCounts.not_affected_count %> not affected</small>
+      <small>Not all notices needing attention are confirmed vulnerabilities</small>
     </a>
     <article class="security-metric security-metric-accepted" data-metric="accepted">
       <span class="security-metric-icon" aria-hidden="true">&#10003;</span>

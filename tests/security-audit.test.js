@@ -58,7 +58,7 @@ test('audit routes require active ADMIN, protect writes and retain previous revi
   const rows = new Map();
   const dbQuery = async (sql, params = []) => {
     if (sql.startsWith('SELECT *')) return { rows: [...rows.values()] };
-    if (sql.startsWith('SELECT COUNT(*)')) return { rows: [{ open_count: 3 }] };
+    if (sql.startsWith('SELECT COUNT(*)')) return { rows: [{ total_count: 9, open_count: 3, resolved_count: 5, not_affected_count: 1 }] };
     if (sql.startsWith('SELECT details')) {
       const row = rows.get(params[0]);
       return { rows: row ? [{ details: row.details }] : [] };
@@ -119,7 +119,8 @@ test('audit routes require active ADMIN, protect writes and retain previous revi
     assert.match(metric(document, 'verified'), /0\s*Verified controls/);
     assert.match(metric(document, 'not-reviewed'), /83\s*Controls not yet reviewed/);
     assert.match(metric(document, 'vulnerabilities'), /3\s*Notices needing attention/);
-    assert.match(metric(document, 'vulnerabilities'), /not all are confirmed vulnerabilities/);
+    assert.match(metric(document, 'vulnerabilities'), /9 total · 5 resolved · 1 not affected/);
+    assert.match(metric(document, 'vulnerabilities'), /not all notices needing attention are confirmed vulnerabilities/i);
     assert.match(html, /counts describe audit progress, not the number of security problems/);
     const categories = DomUtils.findOne(node => node.attribs?.class === 'security-category-list', document.children, true);
     const categoryLinks = DomUtils.findAll(node => node.name === 'a', categories.children);
@@ -171,7 +172,7 @@ test('real PostgreSQL preserves review history and rejects stale updates', {
   const client = await pool.connect();
   await client.query('BEGIN');
   await client.query('CREATE TEMP TABLE security_vulnerability_notices (details jsonb NOT NULL)');
-  await client.query("INSERT INTO security_vulnerability_notices (details) VALUES ('{\"status\":\"in-progress\"}'), ('{\"status\":\"verification-required\"}'), ('{\"status\":\"resolved\"}')");
+  await client.query("INSERT INTO security_vulnerability_notices (details) VALUES ('{\"status\":\"in-progress\"}'), ('{\"status\":\"verification-required\"}'), ('{\"status\":\"resolved\"}'), ('{\"status\":\"not-affected\"}'), ('{}')");
   await client.query("DELETE FROM security_audit_records WHERE record_key = 'control:AUTH-03'");
   const app = express();
   app.set('view engine', 'ejs');
@@ -192,7 +193,8 @@ test('real PostgreSQL preserves review history and rejects stale updates', {
     const cookie = get.headers.get('set-cookie').split(';')[0];
     const html = await get.text();
     const vulnerabilityCard = DomUtils.findOne(node => node.attribs?.['data-metric'] === 'vulnerabilities', parseDocument(html).children, true);
-    assert.match(DomUtils.textContent(vulnerabilityCard), /2\s*Notices needing attention/);
+    assert.match(DomUtils.textContent(vulnerabilityCard), /3\s*Notices needing attention/);
+    assert.match(DomUtils.textContent(vulnerabilityCard), /5 total · 1 resolved · 1 not affected/);
     const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
     const post = body => fetch(base + '/control/AUTH-03', { method: 'POST', redirect: 'manual',
       headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });

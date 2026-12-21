@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
+const { parseDocument, DomUtils } = require('htmlparser2');
 const { createSecurityNoticesRouter, validateNotice } = require('../src/securityNotices');
 
 const notice = { title: 'Example', reference: 'CVE-example', receivedOn: '2026-11-26', severity: 'high',
@@ -35,8 +36,18 @@ test('admin notice forms enforce authorization, CSRF, conflict checks and escape
   });
   app.use('/admin/security-notices', createSecurityNoticesRouter({ dbQuery: async (sql, params) => {
     calls.push({ sql, params });
-    if (sql.startsWith('SELECT')) return { rows: [{ id: 1, version: 1, details: { ...notice, title: '<script>bad</script>' },
-      history: [], updated_at: new Date('2026-11-26T00:00:00Z'), updated_by: 'system' }] };
+    if (sql.startsWith('SELECT')) return { rows: [
+      { id: 2, version: 1, details: { ...notice, title: 'Resolved issue', status: 'resolved' },
+        history: [], updated_at: new Date('2026-11-26T00:00:00Z'), updated_by: 'system' },
+      { id: 3, version: 1, details: { ...notice, title: 'Not affected', status: 'not-affected' },
+        history: [], updated_at: new Date('2026-11-26T00:00:00Z'), updated_by: 'system' },
+      { id: 1, version: 1, details: { ...notice, title: '<script>bad</script>' },
+        history: [], updated_at: new Date('2026-11-26T00:00:00Z'), updated_by: 'system' },
+      { id: 4, version: 1, details: { ...notice, title: 'In progress', status: 'in-progress' },
+        history: [], updated_at: new Date('2026-11-26T00:00:00Z'), updated_by: 'system' },
+      { id: 5, version: 1, details: { ...notice, title: 'Unknown status', status: 'unexpected' },
+        history: [], updated_at: new Date('2026-11-26T00:00:00Z'), updated_by: 'system' }
+    ] };
     if (sql.startsWith('UPDATE')) return { rows: [] };
     return { rows: [] };
   } }));
@@ -53,6 +64,19 @@ test('admin notice forms enforce authorization, CSRF, conflict checks and escape
     const html = await get.text(), cookie = get.headers.get('set-cookie').split(';')[0];
     assert.match(html, /&lt;script&gt;bad&lt;\/script&gt;/);
     assert.doesNotMatch(html, /<script>bad<\/script>/);
+    const doc = parseDocument(html);
+    const attention = DomUtils.findOne(node => node.attribs?.id === 'notices-attention', doc.children, true);
+    const closed = DomUtils.findOne(node => node.attribs?.id === 'closed-notices', doc.children, true);
+    assert.match(DomUtils.textContent(attention), /Notices needing attention \(3\)/);
+    assert.match(DomUtils.textContent(attention), /In progress/);
+    assert.match(DomUtils.textContent(attention), /Unknown status/);
+    assert.doesNotMatch(DomUtils.textContent(attention), /Resolved issue/);
+    assert.equal(closed.name, 'details');
+    assert.equal(closed.attribs.open, undefined);
+    assert.match(DomUtils.textContent(closed), /Resolved and not affected \(2\)/);
+    assert.ok(DomUtils.findOne(node => node.name === 'form' && node.attribs?.action === '/admin/security-notices/2', closed.children, true));
+    assert.ok(DomUtils.findOne(node => node.name === 'form' && node.attribs?.action === '/admin/security-notices/3', closed.children, true));
+    assert.ok(html.indexOf('id="notices-attention"') < html.indexOf('id="closed-notices"'));
     const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
     const image = await fetch(base + '/render-notice', { headers: { cookie, 'x-test-role': 'ADMIN' } });
     assert.equal(image.status, 200);

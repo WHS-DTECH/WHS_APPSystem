@@ -96,13 +96,17 @@ function createSecurityAuditRouter({ dbQuery = query } = {}) {
     try {
       const [result, notices] = await Promise.all([
         dbQuery('SELECT * FROM security_audit_records ORDER BY updated_at DESC, record_key'),
-        dbQuery("SELECT COUNT(*)::int AS open_count FROM security_vulnerability_notices WHERE details->>'status' IN ('verification-required', 'in-progress')")
+        dbQuery(`SELECT COUNT(*)::int AS total_count,
+          (COUNT(*) FILTER (WHERE COALESCE(details->>'status', '') NOT IN ('resolved', 'not-affected')))::int AS open_count,
+          (COUNT(*) FILTER (WHERE details->>'status' = 'resolved'))::int AS resolved_count,
+          (COUNT(*) FILTER (WHERE details->>'status' = 'not-affected'))::int AS not_affected_count
+          FROM security_vulnerability_notices`)
       ]);
       const records = Object.fromEntries(result.rows.map(row => [row.record_key, row]));
       const customItems = result.rows.filter(row => row.kind === 'recovery' && row.record_key.startsWith('recovery:custom-'))
         .map(row => ({ id: row.record_key.slice('recovery:'.length), title: row.details.title }));
       res.render('admin/security-audit', { title: 'Security & Disaster Recovery', controls, recoveryItems: [...recoveryItems, ...customItems], baseline, recoveryContext,
-        records, history: result.rows, openVulnerabilities: notices.rows[0].open_count, statuses, verificationLevels, recoveryClasses,
+        records, history: result.rows, noticeCounts: notices.rows[0], statuses, verificationLevels, recoveryClasses,
         csrf: req.session.securityAuditCsrf, saved: req.query.saved === '1' });
     } catch (error) { next(error); }
   });

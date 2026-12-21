@@ -5291,8 +5291,12 @@ The overview counts a control as verified only when it is marked satisfied and
 independently verified. Controls not yet reviewed have no saved record or are
 marked not-reviewed. Saved records may be incomplete, reported or in progress;
 these audit progress counts are not counts of security problems. Notices needing
-attention include in-progress and verification-required notices; they are not
-all confirmed vulnerabilities. Recent activity shows control and recovery reviews.
+attention include in-progress, verification-required and any unrecognised
+statuses; they are not all confirmed vulnerabilities. The overview also shows
+total, resolved and not-affected notice counts. The register shows notices
+needing attention first; resolved and not-affected notices are collapsed but
+remain editable.
+Recent activity shows control and recovery reviews.
 **Run Audit** copies a read-only audit request for an administrator to paste
 into Copilot. It does not send the request or start an audit; the request can
 also be selected and copied manually if clipboard access is unavailable.
