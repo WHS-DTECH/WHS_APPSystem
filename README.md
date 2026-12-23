@@ -3914,7 +3914,25 @@ Unrecorded marks remain blank, and opening Attendance never overwrites marks.
 
 ### WHS Unit Library profiles
 
-The independent `whs-unit-library` homepage provides a staff-only Learning Area
+The original Unit Library web service (source `50c196779e69214a3e8bc6db34a11c0c72a25269`)
+is embedded at `/whs-unit-library/`.
+It requires `UNIT_LIBRARY_DATABASE_URL` pointing to its existing separate
+database, never Core or KAMAR. Existing migrations must already be applied;
+the embedded service checks them and does not migrate or copy data. Core user
+IDs, assigned access and the existing spreadsheet snapshot remain unchanged.
+
+Automatic spreadsheet sync requires the original Unit Library Google OAuth
+client in `UNIT_LIBRARY_GOOGLE_CLIENT_ID` and
+`UNIT_LIBRARY_GOOGLE_CLIENT_SECRET`, and its original standalone
+`SESSION_SECRET` in `UNIT_LIBRARY_SPREADSHEET_TOKEN_KEY`. This preserves the
+existing encrypted connection; do not substitute the Core session secret.
+Authorise the Core origin and
+`/whs-unit-library/api/unit-index/automatic/callback` in that Google client.
+Both services use the database's existing advisory sync lock while the
+development service remains available. The Production Integration Builder
+performs navigation cutover only after deployment and acceptance checks.
+
+The Unit Library homepage provides a staff-only Learning Area
 Profile through `POST /module-auth/learning-area-profiles`. The bridge requires
 a live grant for the registered Library client, rechecks Core module access,
 and verifies a unique current non-student KAMAR staff identity for non-ADMIN

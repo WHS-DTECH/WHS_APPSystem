@@ -72,6 +72,17 @@ const moduleDocs = {
       { name: 'GOOGLE_DRIVE_APP_ID', note: 'Original Google Picker numeric project ID.', optional: true }
     ]
   },
+  'whs-unit-library': {
+    summary: 'WHS Unit Library embedded at /whs-unit-library/ with shared school sign-in and navigation.',
+    legacyDatabase: { used: true, how: 'The existing Unit Library database remains separate and authoritative. No records are copied into Core, and existing owner IDs and spreadsheet connection are preserved.' },
+    env: [
+      { name: 'UNIT_LIBRARY_DATABASE_URL', note: 'Existing separate Unit Library database connection; never the Core or KAMAR database.', legacy: true },
+      { name: 'UNIT_LIBRARY_DATABASE_SSL', note: 'Set false only for local PostgreSQL without TLS.', optional: true },
+      { name: 'UNIT_LIBRARY_GOOGLE_CLIENT_ID', note: 'Existing Unit Library spreadsheet OAuth client. Authorise the Core origin and /whs-unit-library/api/unit-index/automatic/callback.', optional: true },
+      { name: 'UNIT_LIBRARY_GOOGLE_CLIENT_SECRET', note: 'Existing Unit Library spreadsheet OAuth client secret.', optional: true },
+      { name: 'UNIT_LIBRARY_SPREADSHEET_TOKEN_KEY', note: 'The original standalone Unit Library SESSION_SECRET, required to retain its encrypted spreadsheet connection.', optional: true }
+    ]
+  },
   'whs-assessment-manager': {
     summary: 'Assessment Manager embedded at /whs-assessment-manager/ with shared school sign-in.',
     legacyDatabase: { used: true, how: 'The existing Assessment Manager database remains authoritative. No records are copied into Core and owner UUIDs are preserved. Schema migrations are run explicitly.' },

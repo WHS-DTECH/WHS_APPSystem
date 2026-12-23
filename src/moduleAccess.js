@@ -65,12 +65,13 @@ function createModuleAccessGuard({ dbQuery = query } = {}) {
         return next();
       }
       res.set('Cache-Control', 'no-store');
-      const embeddedApi = /^\/(?:teacher-planner|whs-assessment-manager|relief-plan)\/api(?:\/|$)/.test(requestPath);
+      const embeddedApi = /^\/(?:teacher-planner|whs-assessment-manager|relief-plan|whs-unit-library)\/api(?:\/|$)/.test(requestPath);
       if (!req.user && embeddedApi) return res.status(401).json({ error: 'School sign-in required. Copy unsaved work before signing in again.' });
       if (!req.user) return res.redirect('/auth/google?next=' + encodeURIComponent(req.originalUrl));
       if ((!module.is_active && module.module_key !== 'core') || !module.has_access || req.user.is_active === false) {
         if (embeddedApi) {
-          const name = requestPath.startsWith('/teacher-planner/') ? 'Teacher Planner'
+          const name = requestPath.startsWith('/whs-unit-library/') ? 'Unit Library'
+            : requestPath.startsWith('/teacher-planner/') ? 'Teacher Planner'
             : requestPath.startsWith('/relief-plan/') ? 'Relief Library' : 'Assessment Manager';
           return res.status(403).json({ error: `${name} is inactive or has not been assigned to your active school account.` });
         }

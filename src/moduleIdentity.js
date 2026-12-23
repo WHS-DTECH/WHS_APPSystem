@@ -43,6 +43,31 @@ async function authorisedModuleUser(userId, moduleKey, dbQuery = query) {
     await require('./studentTracker').approvedTrackerUser(userId, dbQuery) : undefined);
 }
 
+function createLearningAreaSync({ dbQuery = query, loadMyStandards, learningSitesSyncService } = {}) {
+  const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+  return async (user, body) => {
+    const canSync = await userHasHubPermission(user, 'learning-sites', 'admin.manage', dbQuery);
+    if (body.action === 'access') return { canSync };
+    if (!canSync) throw fail('Learning Sites administrator access is required to manage or sync course content.', 403);
+    if (body.action === 'standards') {
+      if (!Number.isInteger(body.year) || body.year < 2000 || body.year > 2100) {
+        throw fail('Choose a valid school year.');
+      }
+      if (!await authorisedModuleUser(user.id, 'teacher-planner', dbQuery)) {
+        throw fail('Teacher Planner access is required to use My Standards.', 403);
+      }
+      if (typeof loadMyStandards !== 'function') throw fail('Teacher Planner My Standards are unavailable.', 503);
+      return { standards: await loadMyStandards(user.id, body.year) };
+    }
+    if (!['preview', 'apply'].includes(body.action)) throw fail('Choose a valid Learning Sites sync action.');
+    const store = learningSitesSyncService || require('./legacy/learning-sites/adminStore');
+    await store.initAdminSchema();
+    return body.action === 'preview'
+      ? store.previewCourseAssessmentsMerge(body.entries)
+      : store.mergeCourseAssessments(body.entries, user.display_name || user.email);
+  };
+}
+
 function createModuleIdentityRouter({
   dbQuery = query,
   directoryQuery = kamarQuery,
@@ -53,6 +78,7 @@ function createModuleIdentityRouter({
 } = {}) {
   const router = express.Router();
   const tracker = trackerService || require('./studentTracker').createStudentTrackerService({ dbQuery, directoryQuery });
+  const learningAreaSync = createLearningAreaSync({ dbQuery, loadMyStandards, learningSitesSyncService });
   let courseEvidence;
   const search = createModuleSearch({ dbQuery });
   router.use((req, res, next) => {
@@ -349,36 +375,7 @@ function createModuleIdentityRouter({
     }
 
     try {
-        const canSync = await userHasHubPermission(user, 'learning-sites', 'admin.manage', dbQuery);
-        if (req.body.action === 'access') {
-          return res.json({ canSync });
-        }
-        if (!canSync) {
-          return deny(res, 'Learning Sites administrator access is required to manage or sync course content.');
-        }
-        if (req.body.action === 'standards') {
-          const year = req.body.year;
-          if (!Number.isInteger(year) || year < 2000 || year > 2100) {
-            return deny(res, 'Choose a valid school year.', 400);
-          }
-          if (!await authorisedModuleUser(user.id, 'teacher-planner', dbQuery)) {
-            return deny(res, 'Teacher Planner access is required to use My Standards.', 403);
-          }
-          if (typeof loadMyStandards !== 'function') {
-            return res.status(503).json({ error: 'Teacher Planner My Standards are unavailable.' });
-          }
-          return res.json({ standards: await loadMyStandards(user.id, year) });
-        }
-
-        if (!['preview', 'apply'].includes(req.body.action)) {
-          return deny(res, 'Choose a valid Learning Sites sync action.', 400);
-        }
-        const store = learningSitesSyncService || require('./legacy/learning-sites/adminStore');
-        await store.initAdminSchema();
-        const result = req.body.action === 'preview'
-          ? await store.previewCourseAssessmentsMerge(req.body.entries)
-          : await store.mergeCourseAssessments(req.body.entries, user.display_name || user.email);
-        return res.json(result);
+        return res.json(await learningAreaSync(user, req.body));
     } catch (error) {
         console.error('Learning Sites sync request failed:', error.status ? error.message : 'A required data source is unavailable.');
         return res.status(error.status || 502).json({
@@ -389,4 +386,4 @@ function createModuleIdentityRouter({
   return router;
 }
 
-module.exports = { createModuleIdentityRouter, authorisedModuleUser };
+module.exports = { createModuleIdentityRouter, authorisedModuleUser, createLearningAreaSync };

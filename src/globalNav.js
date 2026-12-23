@@ -144,6 +144,8 @@ function navData(query, canManageHubRoles, datasetManagerUrl, canManageCourses =
         if (await canManageHubRoles(user, 'teacher-planner')) assignRolesUrl = '/hubs/teacher-planner/roles';
       } else if (user && /^\/whs-assessment-manager(?:\/|$)/.test(currentPath)) {
         if (await canManageHubRoles(user, 'whs-assessment-manager')) assignRolesUrl = '/hubs/whs-assessment-manager/roles';
+      } else if (user && /^\/whs-unit-library(?:\/|$)/.test(currentPath)) {
+        if (await canManageHubRoles(user, 'whs-unit-library')) assignRolesUrl = '/hubs/whs-unit-library/roles';
       } else if (user && /^\/relief-plan(?:\/|$)/.test(currentPath)) {
         if (await canManageHubRoles(user, 'whs-relief-library')) assignRolesUrl = '/hubs/whs-relief-library/roles';
       } else if (user?.roles?.includes('ADMIN') && /^\/apps\/guidance-counsellor-app(?:\/|$)/.test(currentPath)) {

@@ -49,6 +49,7 @@ const { createTeacherPlannerRouter } = require('./modules/teacherPlanner');
 const { createAssessmentManagerRouter } = require('./modules/assessmentManager');
 const { createReliefLibraryRouter } = require('./modules/reliefLibrary');
 const { createLearningAreaManagerRouter } = require('./modules/learningAreaManager');
+const { createUnitLibraryRouter } = require('./modules/unitLibrary');
 const { createTypingAttendanceRouter } = require('./modules/typingAttendance');
 const { createBusControllerRouter, renderFirebaseUsers } = require('./busController');
 const { createInternationalHome, createInternationalParentRouter } = require('./internationalParent');
@@ -81,10 +82,10 @@ app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, '..', 'p
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use('/integrations/typing-attendance', rateLimit({ windowMs: 60000, limit: 120 }), createTypingAttendanceRouter());
 // Interactive legacy apps make frequent API calls and use their own access/form guards.
-app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, skip: (req) => req.path.startsWith('/food-room/') || req.path.startsWith('/dtech-hub/') || req.path.startsWith('/teacher-planner/') || req.path.startsWith('/whs-assessment-manager/') || req.path === '/nav-data' }));
+app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, skip: (req) => req.path.startsWith('/food-room/') || req.path.startsWith('/dtech-hub/') || req.path.startsWith('/teacher-planner/') || req.path.startsWith('/whs-assessment-manager/') || req.path.startsWith('/whs-unit-library/') || req.path === '/nav-data' }));
 // Hosted Flask apps receive their request bodies untouched, including training uploads.
 const parseBodies = [express.urlencoded({ extended: false }), express.json({ limit: '25mb' })];
-app.use((req, res, next) => (req.path.startsWith('/apps/') || req.path.startsWith('/dtech-hub/class-training/') || req.path.startsWith('/teacher-planner/') || req.path.startsWith('/whs-assessment-manager/') || req.path.startsWith('/integrations/teacher-planner/') || req.path.startsWith('/integrations/student-tracker/') || req.path.startsWith('/integrations/dtech-catalogue/') || req.path.startsWith('/integrations/learning-area-manager/')
+app.use((req, res, next) => (req.path.startsWith('/apps/') || req.path.startsWith('/dtech-hub/class-training/') || req.path.startsWith('/teacher-planner/') || req.path.startsWith('/whs-assessment-manager/') || req.path.startsWith('/whs-unit-library/') || req.path.startsWith('/integrations/teacher-planner/') || req.path.startsWith('/integrations/student-tracker/') || req.path.startsWith('/integrations/dtech-catalogue/') || req.path.startsWith('/integrations/learning-area-manager/')
   ? next()
   : parseBodies[0](req, res, (error) => (error ? next(error) : parseBodies[1](req, res, next)))));
 app.use(session({
@@ -154,6 +155,8 @@ app.use('/teacher-planner', teacherPlanner);
 app.use('/whs-assessment-manager', createAssessmentManagerRouter({ env: moduleEnv }));
 app.use('/relief-plan', createReliefLibraryRouter());
 app.use('/whs-learning-area-manager', createLearningAreaManagerRouter({ env: moduleEnv }));
+app.use('/whs-unit-library', createUnitLibraryRouter({ env: moduleEnv,
+  loadMyStandards: (userId, year) => teacherPlanner.loadMyStandards(userId, year) }));
 
 app.get('/healthz', (req, res) => {
   res.status(200).json({ ok: true });
