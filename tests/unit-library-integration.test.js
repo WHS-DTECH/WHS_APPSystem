@@ -30,9 +30,11 @@ test('embedded Unit Library rechecks access and routes data to its existing scop
     }
   };
   const app = express();
-  app.use((req, res, next) => { req.user = user; next(); });
+  app.use((req, res, next) => { req.user = user; req.session = { save: callback => callback() }; next(); });
   app.use('/whs-unit-library', createUnitLibraryRouter({
-    env: { APP_BASE_URL: 'https://core.example.test' }, modulePool: pool, schedule: false,
+    env: { APP_BASE_URL: 'https://core.example.test', GOOGLE_DRIVE_CLIENT_ID: 'library-client',
+      GOOGLE_DRIVE_CLIENT_SECRET: 'library-secret', UNIT_LIBRARY_SPREADSHEET_TOKEN_KEY: 'library-key' },
+    modulePool: pool, schedule: false,
     authorizeUser: async (id, key) => {
       assert.equal(key, 'whs-unit-library');
       return permitted && id === teacher.id ? teacher : null;
@@ -72,6 +74,11 @@ test('embedded Unit Library rechecks access and routes data to its existing scop
     'Content-Type': 'application/json', Origin: 'https://core.example.test'
   }, body: JSON.stringify({ year: 2026 }) });
   assert.deepEqual(await evidence.json(), { actor: 'teacher', year: 2026 });
+  teacher.roles = ['ADMIN'];
+  const connect = await fetch(base + '/api/unit-index/automatic/connect', { redirect: 'manual' });
+  const google = new URL(connect.headers.get('location'));
+  assert.equal(google.searchParams.get('client_id'), 'library-client');
+  assert.equal(google.searchParams.get('redirect_uri'), 'https://core.example.test/whs-unit-library/api/unit-index/automatic/callback');
   permitted = false;
   assert.equal((await fetch(base + '/api/lesson-activities')).status, 403);
 });

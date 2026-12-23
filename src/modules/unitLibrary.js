@@ -80,15 +80,15 @@ function createUnitLibraryRouter({ env = process.env, dbQuery = coreQuery, direc
       const origin = env.APP_BASE_URL || env.RENDER_EXTERNAL_URL;
       const store = createUnitIndexStore(pool);
       automatic = createAutomaticSpreadsheet({ pool, store,
-        clientId: env.UNIT_LIBRARY_GOOGLE_CLIENT_ID, clientSecret: env.UNIT_LIBRARY_GOOGLE_CLIENT_SECRET,
+        clientId: env.GOOGLE_DRIVE_CLIENT_ID, clientSecret: env.GOOGLE_DRIVE_CLIENT_SECRET,
         sessionSecret: env.UNIT_LIBRARY_SPREADSHEET_TOKEN_KEY, baseUrl: origin, basePath: PREFIX });
       embedded = createModuleRouter({ profileRequest, courseEvidenceRequest, syncRequest, sourceStore: createSyncStore(pool),
-        unitIndexStore: store, googleClientId: env.UNIT_LIBRARY_GOOGLE_CLIENT_ID, automaticSpreadsheet: automatic });
+        unitIndexStore: store, googleClientId: env.GOOGLE_DRIVE_CLIENT_ID, automaticSpreadsheet: automatic });
     }).catch(error => { ready = null; throw error; });
     return ready;
   }
   if (schedule && env.UNIT_LIBRARY_DATABASE_URL && env.UNIT_LIBRARY_SPREADSHEET_TOKEN_KEY &&
-      env.UNIT_LIBRARY_GOOGLE_CLIENT_ID && env.UNIT_LIBRARY_GOOGLE_CLIENT_SECRET && (env.APP_BASE_URL || env.RENDER_EXTERNAL_URL)) {
+      env.GOOGLE_DRIVE_CLIENT_ID && env.GOOGLE_DRIVE_CLIENT_SECRET && (env.APP_BASE_URL || env.RENDER_EXTERNAL_URL)) {
     const tick = () => initialize().then(() => automatic.run()).catch(() => console.error('Unit Library automatic sync could not start.'));
     const timer = setInterval(tick, 5 * 60 * 1000);
     timer.unref();

@@ -78,8 +78,8 @@ const moduleDocs = {
     env: [
       { name: 'UNIT_LIBRARY_DATABASE_URL', note: 'Existing separate Unit Library database connection; never the Core or KAMAR database.', legacy: true },
       { name: 'UNIT_LIBRARY_DATABASE_SSL', note: 'Set false only for local PostgreSQL without TLS.', optional: true },
-      { name: 'UNIT_LIBRARY_GOOGLE_CLIENT_ID', note: 'Existing Unit Library spreadsheet OAuth client. Authorise the Core origin and /whs-unit-library/api/unit-index/automatic/callback.', optional: true },
-      { name: 'UNIT_LIBRARY_GOOGLE_CLIENT_SECRET', note: 'Existing Unit Library spreadsheet OAuth client secret.', optional: true },
+      { name: 'GOOGLE_DRIVE_CLIENT_ID', note: 'Existing Unit Library spreadsheet OAuth client from the Google_Drive group. Authorise the Core origin and /whs-unit-library/api/unit-index/automatic/callback.', optional: true },
+      { name: 'GOOGLE_DRIVE_CLIENT_SECRET', note: 'Existing spreadsheet OAuth client secret from the Google_Drive group.', optional: true },
       { name: 'UNIT_LIBRARY_SPREADSHEET_TOKEN_KEY', note: 'The original standalone Unit Library SESSION_SECRET, required to retain its encrypted spreadsheet connection.', optional: true }
     ]
   },

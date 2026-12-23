@@ -3922,8 +3922,8 @@ the embedded service checks them and does not migrate or copy data. Core user
 IDs, assigned access and the existing spreadsheet snapshot remain unchanged.
 
 Automatic spreadsheet sync requires the original Unit Library Google OAuth
-client in `UNIT_LIBRARY_GOOGLE_CLIENT_ID` and
-`UNIT_LIBRARY_GOOGLE_CLIENT_SECRET`, and its original standalone
+client in the existing `GOOGLE_DRIVE_CLIENT_ID` and
+`GOOGLE_DRIVE_CLIENT_SECRET` settings, and its original standalone
 `SESSION_SECRET` in `UNIT_LIBRARY_SPREADSHEET_TOKEN_KEY`. This preserves the
 existing encrypted connection; do not substitute the Core session secret.
 Authorise the Core origin and
