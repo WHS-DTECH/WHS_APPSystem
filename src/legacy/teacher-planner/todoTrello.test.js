@@ -318,6 +318,39 @@ test('APP BUILD and its filed list are read without requiring a label', async t 
   assert.equal(active.idList, done);
 });
 
+test('curriculum lists are discovered by name, support task operations, and exclude planning references', async t => {
+  const { state, call, request, complete } = await fixture(t);
+  const curriculum = '7'.repeat(24), reference = '8'.repeat(24);
+  state.env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN = '9'.repeat(64);
+  state.lists.push({ id: curriculum, name: 'Curriculum Development', closed: false },
+    { id: reference, name: 'PLANNING REFERENCE', closed: false });
+  const active = makeCard('a'.repeat(24), curriculum, 'Curriculum task');
+  const completed = { ...makeCard('b'.repeat(24), curriculum, 'Completed curriculum'), dueComplete: true };
+  const referenceCard = makeCard('4'.repeat(24), reference, 'Reference');
+  state.cards.push(active, completed, referenceCard,
+    { ...makeCard('5'.repeat(24), reference, 'Completed reference'), dueComplete: true });
+  const checklistId = '6'.repeat(24), itemId = '0'.repeat(24);
+  state.checklists.push({ id: checklistId, idCard: active.id, name: 'Steps',
+    checkItems: [{ id: itemId, name: 'Review', state: 'incomplete' }] });
+  const lists = (await (await call()).json()).lists;
+  assert.deepEqual(lists.find(list => list.id === curriculum).cards.map(card => card.dueComplete), [false, true]);
+  assert.equal(lists.find(list => list.id === curriculum).role, 'curriculum');
+  assert.ok(!lists.some(list => list.id === reference));
+  assert.ok(!state.calls.some(call => new URL(call.url).pathname === '/1/lists/' + reference + '/cards'));
+  assert.equal((await request('/cards/' + referenceCard.id + '/details', 'GET')).status, 409);
+  assert.equal((await request('/cards/' + active.id + '/details', 'GET')).status, 200);
+  assert.equal((await request('/cards/' + active.id + '/checklists/' + checklistId + '/items/' + itemId, 'PUT',
+    { state: 'complete', expectedState: 'incomplete' })).status, 200);
+  assert.equal((await complete(active.id, curriculum)).status, 200);
+  assert.equal(active.idList, done);
+  assert.equal(active.dueComplete, true);
+  state.actions = [{ type: 'updateCard', data: { card: { id: active.id },
+    listBefore: { id: curriculum }, listAfter: { id: done } } }];
+  assert.equal((await request('/cards/' + active.id + '/undo', 'POST', { listId: done })).status, 200);
+  assert.equal(active.idList, curriculum);
+  assert.equal(active.dueComplete, false);
+});
+
 test('MINED reference cards are returned only through the authorised read-only board reader', async t => {
   const { state, call } = await fixture(t);
   const mined = '7'.repeat(24), reference = makeCard('8'.repeat(24), mined, 'Consultation');
@@ -546,12 +579,14 @@ test('completion activity follows pages until it finds a verified transition', a
   assert.equal(result.completionActivity, 'verified');
 });
 
-test('a same-day move from APP BUILD to DONE retains its verified responsibility', async () => {
+test('same-day moves from project lists to DONE retain their verified responsibility', async () => {
   const id = '1'.repeat(24), date = '2026-11-26T04:00:00Z';
-  const actions = [
-    { type: 'updateCard', date, data: { card: { id }, listBefore: { name: 'APP BUILD' }, listAfter: { name: 'DONE' } } },
-    { type: 'updateCard', date, data: { card: { id, dueComplete: true }, old: { dueComplete: false } } }
-  ];
-  assert.deepEqual(await completionToday(async () => actions, { id, dueComplete: true }, new Date(date)),
-    { completedAt: date, completionActivity: 'verified', originResponsibility: 'APP BUILD' });
+  for (const origin of ['APP BUILD', 'CURRICULUM DEVELOPMENT']) {
+    const actions = [
+      { type: 'updateCard', date, data: { card: { id }, listBefore: { name: origin }, listAfter: { name: 'DONE' } } },
+      { type: 'updateCard', date, data: { card: { id, dueComplete: true }, old: { dueComplete: false } } }
+    ];
+    assert.deepEqual(await completionToday(async () => actions, { id, dueComplete: true }, new Date(date)),
+      { completedAt: date, completionActivity: 'verified', originResponsibility: origin });
+  }
 });

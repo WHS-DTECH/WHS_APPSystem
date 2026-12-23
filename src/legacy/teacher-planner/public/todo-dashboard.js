@@ -22,23 +22,27 @@
     const description = card.description || '';
     const source = /^Source:\s*Google Tasks\s*\/\s*(.+?)\s*$/im.exec(description);
     const explicit = /^Project:\s*(.+?)\s*$/im.exec(description);
-    const appBuilding = card.role === 'appbuild' || labelKey(card.listName) === 'DONE - APP BUILD' ||
+    const curriculum = card.role === 'curriculum' || card.originResponsibility === 'CURRICULUM DEVELOPMENT';
+    const appBuilding = !curriculum && (card.role === 'appbuild' || labelKey(card.listName) === 'DONE - APP BUILD' ||
       card.originResponsibility === 'APP BUILD' || /^\s*responsibility:\s*APP BUILD\s*$/im.test(description) ||
-      (card.labels || []).some(label => labelKey(label.name) === 'APP BUILD');
+      (card.labels || []).some(label => labelKey(label.name) === 'APP BUILD'));
+    const permitted = match => match && (!appBuilding || match[0] === 'appbuilding') &&
+      (!curriculum || match[0] === 'curriculum');
     for (const candidate of [source?.[1], explicit?.[1]]) {
       const match = candidate && lookup(candidate);
-      if (match && (!appBuilding || match[0] === 'appbuilding')) return { category: match[0], name: match[1] };
+      if (permitted(match)) return { category: match[0], name: match[1] };
     }
     const labels = new Map((card.labels || []).map(label => lookup(label.name))
-      .filter(match => match && (!appBuilding || match[0] === 'appbuilding'))
+      .filter(permitted)
       .map(match => [match[0] + ':' + match[1], match]));
     if (labels.size === 1) {
       const match = labels.values().next().value;
       return { category: match[0], name: match[1] };
     }
-    if (labels.size > 1) return appBuilding ? { category: 'appbuilding', name: 'Other app-building tasks' } : null;
+    if (labels.size > 1) return curriculum ? { category: 'curriculum', name: 'Other curriculum tasks' } :
+      appBuilding ? { category: 'appbuilding', name: 'Other app-building tasks' } : null;
     const appTitle = /^(WHS_APPSystem|DTECH-HUB|Food-HUB)\s*(?::|[–—]|\s-\s)/i.exec(card.title || '');
-    if (appTitle) {
+    if (appTitle && !curriculum) {
       const match = lookup(appTitle[1]);
       return { category: match[0], name: match[1] };
     }
@@ -47,6 +51,7 @@
         /^DTECH\s*[-–—]\s*WHS Board Game resource:/i.test(card.title || ''))) {
       return { category: 'curriculum', name: 'TH – WHS Board Game' };
     }
+    if (curriculum) return { category: 'curriculum', name: 'Other curriculum tasks' };
     if (appBuilding) {
       return { category: 'appbuilding', name: 'Other app-building tasks' };
     }
@@ -71,7 +76,10 @@
       if (match && responsibilityNames.includes(match[1])) keys.add(match[1]);
     }
     const project = projectFor(card);
-    if (project?.category === 'curriculum') keys.add('CURRICULUM DEVELOPMENT');
+    if (project?.category === 'curriculum') {
+      keys.add('CURRICULUM DEVELOPMENT');
+      if (card.role === 'curriculum' || card.originResponsibility === 'CURRICULUM DEVELOPMENT') keys.delete('APP BUILD');
+    }
     if (project?.category === 'appbuilding') {
       keys.add('APP BUILD');
       keys.delete('DTECH');
@@ -146,7 +154,7 @@
       currentData = data;
       const today = dateKey(Date.now()), result = model(data || { lists: [] }, today);
       const hasMeetings = !!data?.lists.some(list => list.role === 'meetings');
-      const missingLists = data ? ['APP BUILD', ...staff.map(name => 'PGC - ' + name)]
+      const missingLists = data ? ['APP BUILD', 'CURRICULUM DEVELOPMENT', ...staff.map(name => 'PGC - ' + name)]
         .filter(name => !data.lists.some(list => labelKey(list.name) === name)) : [];
       const allCards = (data?.lists || []).flatMap(list => list.cards.map(card => ({
         ...card, dueDate: card.due ? dateKey(card.due) : '', role: list.role, listId: list.id, listName: list.name
@@ -417,7 +425,7 @@
             shared.writeConnectionMessage(current.data) : 'Connecting to Trello…';
       }
       if (current.data) {
-        const missing = ['APP BUILD', ...staff.map(name => 'PGC - ' + name)]
+        const missing = ['APP BUILD', 'CURRICULUM DEVELOPMENT', ...staff.map(name => 'PGC - ' + name)]
           .filter(name => !current.data.lists.some(list => labelKey(list.name) === name));
         if (missing.length) {
           status.setAttribute('role', 'alert');

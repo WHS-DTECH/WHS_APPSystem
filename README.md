@@ -3121,7 +3121,11 @@ metadata also identify application work. MINED references can be browsed without
 entering task counts or deadline alerts in the dashboard. The sidebar retains
 its independent presentation.
 
-The dashboard separates ordinary outstanding tasks from Curriculum Development
+The dashboard discovers operational lists by name rather than fixed list IDs.
+All actionable cards in CURRICULUM DEVELOPMENT are classified as curriculum;
+cards without an identifiable project appear under Other curriculum tasks.
+PLANNING REFERENCE is not retrieved and contributes to no task or completion
+counts. The dashboard separates ordinary outstanding tasks from Curriculum Development
 and App Building. Recognised Trello source-list metadata, project labels and
 specific existing Board Game and Licence Kit task formats determine project
 groups; ambiguous cards are not guessed. Each non-empty project group starts

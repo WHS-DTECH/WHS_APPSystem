@@ -136,3 +136,26 @@ test('project classification uses existing source and explicit project evidence 
   assert.equal(project('A game lesson with Python'), null);
   assert.equal(projectFor({ role: 'pgc', title: 'Licence Kit: Python' }), null);
 });
+
+test('curriculum-list tasks retain projects and count only actionable cards', () => {
+  const result = model({ lists: [{ id: 'curriculum', name: 'CURRICULUM DEVELOPMENT', role: 'curriculum', cards: [
+    card('project', null, [], { description: 'Source: Google Tasks / TH -WHS Board Game' }),
+    card('unknown', null, [{ name: 'APP BUILD' }]),
+    card('today', '2026-11-26T01:00:00Z', [], { title: 'Licence Kit: Python' }),
+    card('week', '2026-11-28T01:00:00Z'),
+    card('completed', null, [], { dueComplete: true })
+  ] }] }, '2026-11-26');
+  assert.deepEqual(result.summary, { attention: 0, outstanding: 4, today: 1, week: 1 });
+  assert.equal(result.labels.find(label => label.name === 'CURRICULUM DEVELOPMENT').count, 4);
+  assert.equal(result.labels.find(label => label.name === 'APP BUILD').count, 0);
+  assert.deepEqual(projectFor(result.active.find(item => item.id === 'project')),
+    { category: 'curriculum', name: 'TH – WHS Board Game' });
+  assert.deepEqual(projectFor(result.active.find(item => item.id === 'unknown')),
+    { category: 'curriculum', name: 'Other curriculum tasks' });
+  assert.equal(matchesResponsibility(result.groups.completedActive[0], 'CURRICULUM DEVELOPMENT'), true);
+  assert.equal(matchesResponsibility({ role: 'done', labels: [], originResponsibility: 'CURRICULUM DEVELOPMENT' },
+    'CURRICULUM DEVELOPMENT'), true);
+  assert.deepEqual(projectFor({ role: 'curriculum', title: 'DTECH-HUB: Task',
+    description: 'Source: Google Tasks / WHSAPPs', labels: [] }),
+  { category: 'curriculum', name: 'Other curriculum tasks' });
+});

@@ -12,11 +12,12 @@ const roles = new Map([
   ['URGENT', 'urgent'], ['TO DO', 'todo'], ['DOING', 'doing'],
   ['WAITING / FOLLOW-UP', 'waiting'], ['MEETINGS / APPOINTMENTS', 'meetings'],
   ['MINED - CURRICULUM UPDATES', 'mined'], ['DONE', 'done'], ['APP BUILD', 'appbuild'],
+  ['CURRICULUM DEVELOPMENT', 'curriculum'],
   ...['RR', 'RS', 'DK', 'NJ', 'EP', 'MR', 'VP'].map(name => ['PGC - ' + name, 'pgc']),
   ...['HOLA', 'TIMETABLE', 'DTECH', 'WHĀNAU', 'PPTA', 'MODERATION', 'MISCELLANEOUS', 'APP BUILD', 'ADMINISTRATION']
     .map(name => ['DONE - ' + name, 'filed'])
 ]);
-const activeRoles = new Set(['urgent', 'todo', 'doing', 'waiting', 'meetings', 'appbuild', 'pgc']);
+const activeRoles = new Set(['urgent', 'todo', 'doing', 'waiting', 'meetings', 'appbuild', 'curriculum', 'pgc']);
 
 function writeCredentials(env) {
   const key = env.TEACHER_PLANNER_TRELLO_API_KEY, token = env.TEACHER_PLANNER_TRELLO_WRITE_TOKEN;
@@ -128,8 +129,9 @@ async function completionToday(read, card, now = new Date()) {
       if (!observedMove && action.data.listBefore && action.data.listAfter &&
           typeof action.data.listBefore.name === 'string' && typeof action.data.listAfter.name === 'string') {
         observedMove = true;
-        if (normalize(action.data.listBefore.name) === 'APP BUILD' && normalize(action.data.listAfter.name) === 'DONE') {
-          originResponsibility = 'APP BUILD';
+        const origin = normalize(action.data.listBefore.name);
+        if (['APP BUILD', 'CURRICULUM DEVELOPMENT'].includes(origin) && normalize(action.data.listAfter.name) === 'DONE') {
+          originResponsibility = origin;
         }
       }
       if (completion.completionActivity === 'unknown' && action.data.old && Object.hasOwn(action.data.old, 'dueComplete')) {

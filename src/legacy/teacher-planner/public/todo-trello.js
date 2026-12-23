@@ -308,7 +308,7 @@
         card.role === 'urgent' || card.dueDate && card.dueDate < today ? ' todo-card-urgent' :
           card.dueDate ? ' todo-card-due' : '') });
     const row = make('div', '', { class: 'todo-card-heading' });
-    const active = ['urgent', 'todo', 'doing', 'waiting', 'meetings', 'appbuild', 'pgc'].includes(card.role) ||
+    const active = ['urgent', 'todo', 'doing', 'waiting', 'meetings', 'appbuild', 'curriculum', 'pgc'].includes(card.role) ||
       card.role === 'done' && !card.dueComplete;
     const completed = Boolean(card.dueComplete || card.role === 'filed');
     const processing = state.completing.has(card.id);
@@ -524,7 +524,7 @@
         else {
           outstanding++;
           const group = list.role === 'urgent' ? 'urgent' : dueDate === today ? 'today' :
-            dueDate && dueDate > today ? 'upcoming' : ['appbuild', 'pgc'].includes(list.role) ? 'todo' : list.role;
+            dueDate && dueDate > today ? 'upcoming' : ['appbuild', 'curriculum', 'pgc'].includes(list.role) ? 'todo' : list.role;
           if (!Object.hasOwn(groups, group)) throw new Error('Trello returned an unrecognised task list.');
           groups[group].push(entry);
         }

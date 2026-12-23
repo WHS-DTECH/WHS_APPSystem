@@ -897,8 +897,8 @@ test('paper planner shell retains nested assets, private identity escaping and a
   assert.match(embedded, /href="\/launchpad\/apps\/whs-assessment-manager"/);
   assert.match(html, /planner\.css\?v=todo-project-groups-1/);
   const plannerScript = html.indexOf('src="/planner/framework/planner.js?v=teaching-day-expand-1"');
-  const todoScript = html.indexOf('src="/planner/framework/todo-trello.js?v=todo-auto-checklist-1"');
-  const dashboardScript = html.indexOf('src="/planner/framework/todo-dashboard.js?v=todo-project-groups-1"');
+  const todoScript = html.indexOf('src="/planner/framework/todo-trello.js?v=todo-curriculum-list-1"');
+  const dashboardScript = html.indexOf('src="/planner/framework/todo-dashboard.js?v=todo-curriculum-list-1"');
   assert.ok(plannerScript >= 0 && todoScript >= 0 && dashboardScript >= 0);
   assert.ok(html.indexOf('src="/planner/framework/planner-reference.js"') < plannerScript);
   assert.ok(html.indexOf('src="/planner/framework/opening-dates-2026.js"') < plannerScript);

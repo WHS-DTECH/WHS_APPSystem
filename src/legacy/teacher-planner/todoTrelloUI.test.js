@@ -256,7 +256,7 @@ test('dashboard groups project tasks once while surfacing urgent and dated tasks
   await flush(); await flush();
   assert.equal(checklistReads, 1);
   assert.ok(descendants(project).some(node => node.textContent === 'Board lesson'));
-  const filter = descendants(host).find(node => node.tag === 'button' && node.textContent === 'CURRICULUM DEVELOPMENT (5)');
+  const filter = descendants(host).find(node => node.tag === 'button' && node.textContent === 'CURRICULUM DEVELOPMENT (5+?)');
   assert.ok(filter);
   filter.events.click({ stopPropagation() {} });
   assert.equal(section('TH – WHS Board Game').open, true, 'project expansion survives filtering');
@@ -267,6 +267,34 @@ test('dashboard groups project tasks once while surfacing urgent and dated tasks
   assert.equal(section('Licence Kits').children[0].textContent, 'Licence Kits (1+?)');
   assert.equal(section('TH – WHS Board Game'), undefined);
   assert.equal(f.writes, 0);
+  dispose();
+});
+
+test('curriculum-list projects are collapsed and dated tasks appear only in priority sections', async () => {
+  const task = (id, description, due = null) => ({ id, title: id, description, labels: [], due,
+    dueComplete: false, position: 1, url: 'https://trello.com/c/AbCd1234' });
+  const f = sidebarFixture(new Map(), [
+    { id: 'curriculum', name: 'CURRICULUM DEVELOPMENT', role: 'curriculum', cards: [
+      task('Board lesson', 'Source: Google Tasks / TH -WHS Board Game'),
+      task('Unmapped curriculum', ''),
+      task('Due today', '', '2026-11-26T01:00:00Z')
+    ] },
+    { id: 'done', name: 'DONE', role: 'done', cards: [] }
+  ]);
+  f.context.Date = class extends Date { static now() { return Date.parse('2026-11-26T00:00:00Z'); } };
+  const host = f.make('section');
+  const dispose = f.context.plannerTodoDashboard.mount(host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  const section = name => descendants(host).find(node => node.tag === 'details' &&
+    node.children[0]?.tag === 'summary' && node.children[0].textContent.startsWith(name + ' ('));
+  assert.equal(section('TH – WHS Board Game').open, false);
+  assert.equal(section('Other curriculum tasks').open, false);
+  assert.ok(descendants(section('Today')).some(node => node.textContent === 'Due today'));
+  assert.ok(!descendants(section('Curriculum Development')).some(node => node.textContent === 'Due today'));
+  assert.ok(descendants(host).find(node => node.tag === 'button' && node.textContent === 'CURRICULUM DEVELOPMENT (3)'));
+  const project = section('Other curriculum tasks');
+  project.open = true; project.events.toggle();
+  assert.ok(descendants(project).find(node => node.attrs['aria-label'] === 'Complete: Unmapped curriculum'));
   dispose();
 });
 
