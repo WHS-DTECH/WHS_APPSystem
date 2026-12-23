@@ -3121,6 +3121,14 @@ metadata also identify application work. MINED references can be browsed without
 entering task counts or deadline alerts in the dashboard. The sidebar retains
 its independent presentation.
 
+The dashboard separates ordinary outstanding tasks from Curriculum Development
+and App Building. Recognised Trello source-list metadata, project labels and
+specific existing Board Game and Licence Kit task formats determine project
+groups; ambiguous cards are not guessed. Each non-empty project group starts
+collapsed. Urgent and current-week tasks appear in their priority section instead
+of being repeated in the project group, and counts reflect the live Trello data.
+This changes the display only; no Trello lists or cards are reorganised.
+
 Cards with native Trello checklists open them automatically when their section
 is visible. Select a task card, its title or **Hide checklist** to collapse it;
 cards without checklists remain collapsed. Ticking an item updates the existing card and verifies

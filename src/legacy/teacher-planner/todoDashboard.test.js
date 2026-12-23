@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.plannerTodoTrello = require('./public/todo-trello');
-const { model, responsibilities, matchesResponsibility, matchesCompletionDate, allFilter, unclassifiedFilter } = require('./public/todo-dashboard');
+const { model, projectFor, responsibilities, matchesResponsibility, matchesCompletionDate, allFilter, unclassifiedFilter } = require('./public/todo-dashboard');
 
 const card = (id, due, labels = [], extra = {}) => ({
   id, due, labels, dueComplete: false, position: 100, title: id, description: '', ...extra
@@ -111,4 +111,28 @@ test('a card in DONE without its completion flag remains actionable', () => {
   ] }] }, '2026-11-26');
   assert.deepEqual(result.summary, { attention: 1, today: 0, week: 0, outstanding: 1 });
   assert.equal(result.active[0].id, 'incomplete');
+});
+
+test('project classification uses existing source and explicit project evidence without guessing', () => {
+  const project = (title, description = '', labels = [], role = 'todo') =>
+    projectFor({ title, description, labels: labels.map(name => ({ name })), role });
+  assert.deepEqual(project('Activity', 'Source: Google Tasks / TH -WHS Board Game'),
+    { category: 'curriculum', name: 'TH – WHS Board Game' });
+  assert.deepEqual(project('Activity', 'WHS Board Game | LP1 — Paper Prototype | Years 9–10'),
+    { category: 'curriculum', name: 'TH – WHS Board Game' });
+  assert.deepEqual(project('DTECH — WHS Board Game resource: Teaching material'),
+    { category: 'curriculum', name: 'TH – WHS Board Game' });
+  assert.deepEqual(project('Licence Kit: Python'), { category: 'curriculum', name: 'Licence Kits' });
+  assert.deepEqual(project('Task', 'Source: Google Tasks / WHSAPPs'),
+    { category: 'appbuilding', name: 'WHS_APPSystem' });
+  assert.deepEqual(project('Task', '', ['Food-HUB']), { category: 'appbuilding', name: 'Food-HUB' });
+  assert.deepEqual(project('DTECH-HUB: Fix navigation', '', [], 'appbuild'),
+    { category: 'appbuilding', name: 'DTECH-HUB' });
+  assert.deepEqual(project('Task', 'Source: Google Tasks / TH -WHS Board Game', [], 'appbuild'),
+    { category: 'appbuilding', name: 'Other app-building tasks' });
+  assert.deepEqual(project('Task', 'Source: Google Tasks / TH -WHS Board Game', ['APP BUILD']),
+    { category: 'appbuilding', name: 'Other app-building tasks' });
+  assert.equal(project('Task', '', ['TH -WHS Board Game', 'Licence Kits']), null);
+  assert.equal(project('A game lesson with Python'), null);
+  assert.equal(projectFor({ role: 'pgc', title: 'Licence Kit: Python' }), null);
 });

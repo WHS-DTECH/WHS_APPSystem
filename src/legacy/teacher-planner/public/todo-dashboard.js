@@ -1,9 +1,57 @@
 ((root) => {
   'use strict';
-  const responsibilityNames = ['HOLA', 'TIMETABLE', 'DTECH', 'APP BUILD', 'WHĀNAU', 'PPTA', 'MODERATION', 'ADMINISTRATION', 'MISCELLANEOUS'];
+  const responsibilityNames = ['HOLA', 'TIMETABLE', 'DTECH', 'CURRICULUM DEVELOPMENT', 'APP BUILD', 'WHĀNAU', 'PPTA', 'MODERATION', 'ADMINISTRATION', 'MISCELLANEOUS'];
   const staff = ['RR', 'RS', 'DK', 'NJ', 'EP', 'MR', 'VP'];
   const labelKey = name => String(name || '').normalize('NFKC').trim().replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').toLocaleUpperCase('en-NZ');
   const allFilter = '@all', unclassifiedFilter = '@unclassified', departmentFilter = '@department', pgcFilter = '@pgc', minedFilter = '@mined';
+  const projectMappings = new Map([
+    ['TH - WHS BOARD GAME', ['curriculum', 'TH – WHS Board Game']],
+    ['TH - SPACE/ASTRONOMY', ['curriculum', 'TH – Space/Astronomy']],
+    ['UNIT PLANNING', ['curriculum', 'Unit Planning']],
+    ['LICENCE KITS', ['curriculum', 'Licence Kits']],
+    ['LEARNING RESOURCES', ['curriculum', 'Learning Resources']],
+    ['WHSAPPS', ['appbuilding', 'WHS_APPSystem']],
+    ['WHS_APPSYSTEM', ['appbuilding', 'WHS_APPSystem']],
+    ['DTECH - HUB', ['appbuilding', 'DTECH-HUB']],
+    ['FOOD - HUB', ['appbuilding', 'Food-HUB']]
+  ]);
+
+  function projectFor(card) {
+    if (!card || ['pgc', 'meetings', 'mined'].includes(card.role)) return null;
+    const lookup = value => projectMappings.get(labelKey(value).replace(/\s*-\s*/g, ' - '));
+    const description = card.description || '';
+    const source = /^Source:\s*Google Tasks\s*\/\s*(.+?)\s*$/im.exec(description);
+    const explicit = /^Project:\s*(.+?)\s*$/im.exec(description);
+    const appBuilding = card.role === 'appbuild' || labelKey(card.listName) === 'DONE - APP BUILD' ||
+      card.originResponsibility === 'APP BUILD' || /^\s*responsibility:\s*APP BUILD\s*$/im.test(description) ||
+      (card.labels || []).some(label => labelKey(label.name) === 'APP BUILD');
+    for (const candidate of [source?.[1], explicit?.[1]]) {
+      const match = candidate && lookup(candidate);
+      if (match && (!appBuilding || match[0] === 'appbuilding')) return { category: match[0], name: match[1] };
+    }
+    const labels = new Map((card.labels || []).map(label => lookup(label.name))
+      .filter(match => match && (!appBuilding || match[0] === 'appbuilding'))
+      .map(match => [match[0] + ':' + match[1], match]));
+    if (labels.size === 1) {
+      const match = labels.values().next().value;
+      return { category: match[0], name: match[1] };
+    }
+    if (labels.size > 1) return appBuilding ? { category: 'appbuilding', name: 'Other app-building tasks' } : null;
+    const appTitle = /^(WHS_APPSystem|DTECH-HUB|Food-HUB)\s*(?::|[–—]|\s-\s)/i.exec(card.title || '');
+    if (appTitle) {
+      const match = lookup(appTitle[1]);
+      return { category: match[0], name: match[1] };
+    }
+    if (!appBuilding && /^Licence Kit:/i.test(card.title || '')) return { category: 'curriculum', name: 'Licence Kits' };
+    if (!appBuilding && (/^WHS Board Game\s*\|\s*LP\d+\s*[-–—]/i.test(description) ||
+        /^DTECH\s*[-–—]\s*WHS Board Game resource:/i.test(card.title || ''))) {
+      return { category: 'curriculum', name: 'TH – WHS Board Game' };
+    }
+    if (appBuilding) {
+      return { category: 'appbuilding', name: 'Other app-building tasks' };
+    }
+    return null;
+  }
 
   function responsibilities(card) {
     if (!card) return new Set();
@@ -22,8 +70,9 @@
       const match = /^DONE - (.+)$/.exec(labelKey(card.listName));
       if (match && responsibilityNames.includes(match[1])) keys.add(match[1]);
     }
-    const explicit = card.originResponsibility === 'APP BUILD' || /^\s*responsibility:\s*APP BUILD\s*$/im.test(card.description || '');
-    if (card.role === 'appbuild' || labelKey(card.listName) === 'DONE - APP BUILD' || keys.has('APP BUILD') || explicit) {
+    const project = projectFor(card);
+    if (project?.category === 'curriculum') keys.add('CURRICULUM DEVELOPMENT');
+    if (project?.category === 'appbuilding') {
       keys.add('APP BUILD');
       keys.delete('DTECH');
     }
@@ -90,8 +139,8 @@
     host.append(body);
     let selected = allFilter, summaryFilter = '', search = '', sort = 'priority', currentData, disposed = false;
     let completedFrom = '', completedTo = '', selectedItem = null;
-    const expandedFiled = new Set(), expandedFolders = new Set();
-    const expandedGroups = new Set(['attention', 'today']);
+    const expandedFiled = new Set(), expandedFolders = new Set(), expandedProjects = new Set();
+    const expandedGroups = new Set(['attention', 'today', 'curriculum', 'appbuilding']);
 
     function render(data, current) {
       currentData = data;
@@ -118,8 +167,8 @@
         button.addEventListener('click', () => {
           summaryFilter = summaryFilter === key ? '' : key;
           expandedGroups.clear();
-          if (!summaryFilter) { expandedGroups.add('attention'); expandedGroups.add('today'); }
-          else if (summaryFilter === 'outstanding') ['attention', 'today', 'week', 'other', 'waiting'].forEach(value => expandedGroups.add(value));
+          if (!summaryFilter) ['attention', 'today', 'curriculum', 'appbuilding'].forEach(value => expandedGroups.add(value));
+          else if (summaryFilter === 'outstanding') ['attention', 'today', 'week', 'other', 'curriculum', 'appbuilding', 'waiting'].forEach(value => expandedGroups.add(value));
           else expandedGroups.add(summaryFilter);
           render(currentData, current);
           host.querySelector('.todo-dashboard-summary button[aria-pressed="true"]')?.focus();
@@ -148,7 +197,7 @@
           selected = key; selectedItem = null;
           expandedGroups.clear();
           if (selected === allFilter && !summaryFilter) {
-            expandedGroups.add('attention'); expandedGroups.add('today');
+            ['attention', 'today', 'curriculum', 'appbuilding'].forEach(value => expandedGroups.add(value));
           } else {
             for (const card of result.active) if (cardVisible(card) && matches(card)) expandedGroups.add(cardCategory(card));
             for (const meeting of result.meetings.all) if (eventVisible(meeting) && meetingMatches(meeting)) {
@@ -233,7 +282,7 @@
         return trelloOrder(a, b);
       };
       const detail = make('section', '', { class: 'todo-detail', hidden: '', 'aria-label': 'Task and meeting details' });
-      function group(parent, key, title, cards, openSet, emptyText, events = []) {
+      function group(parent, key, title, cards, openSet, emptyText, events = [], projects = null) {
         const box = make('details', '', { class: 'todo-group' });
         box.open = openSet.has(key);
         box.addEventListener('toggle', () => {
@@ -244,13 +293,19 @@
         const partial = missingLists.length || !hasMeetings && ['today', 'week'].includes(key);
         const size = !data ? '?' : cards.length + events.length + (partial ? '+?' : '');
         box.append(make('summary', title + ' (' + size + ')'));
-        const list = make('ul', '', { class: 'todo-cards' });
-        for (const card of cards) list.append(cardNode(card, today, detail,
-          value => { selectedItem = { kind: 'card', id: value.id }; }, () => { selectedItem = null; }));
-        for (const event of events) list.append(shared.meetingNode(event, today, detail,
-          value => { selectedItem = { kind: 'meeting', id: value.id }; }, () => { selectedItem = null; }));
-        if (list.childNodes.length) box.append(list);
-        else box.append(make('p', data ? emptyText || 'No items.' : 'Trello data unavailable.'));
+        if (projects?.size) {
+          for (const [name, entries] of projects) {
+            group(box, key + ':' + name, name, entries, expandedProjects);
+          }
+        } else {
+          const list = make('ul', '', { class: 'todo-cards' });
+          for (const card of cards) list.append(cardNode(card, today, detail,
+            value => { selectedItem = { kind: 'card', id: value.id }; }, () => { selectedItem = null; }));
+          for (const event of events) list.append(shared.meetingNode(event, today, detail,
+            value => { selectedItem = { kind: 'meeting', id: value.id }; }, () => { selectedItem = null; }));
+          if (list.childNodes.length) box.append(list);
+          else box.append(make('p', data ? emptyText || 'No items.' : 'Trello data unavailable.'));
+        }
         if (!hasMeetings && ['today', 'week'].includes(key)) box.append(make('p', 'Meeting list unavailable in Trello.'));
         parent.append(box);
       }
@@ -263,7 +318,8 @@
         if (result.attention(card)) return 'attention';
         if (card.dueDate === today) return 'today';
         if (card.dueDate > today && card.dueDate <= result.weekEnd) return 'week';
-        return card.role === 'waiting' ? 'waiting' : 'other';
+        if (card.role === 'waiting') return 'waiting';
+        return projectFor(card)?.category || 'other';
       };
       const cardVisible = card => !summaryFilter || summaryFilter === 'outstanding' ||
         summaryFilter === 'attention' && result.attention(card) ||
@@ -274,10 +330,17 @@
       const eventVisible = event => !summaryFilter || summaryFilter === 'today' && event.date === today ||
         summaryFilter === 'week' && event.date > today && event.date <= result.weekEnd;
       for (const [key, title] of [['attention', 'Needs attention'], ['today', 'Today'], ['week', 'This week'],
-        ['other', 'Other outstanding tasks'], ['waiting', 'Waiting / follow-up']]) {
+        ['other', 'Other outstanding tasks'], ['curriculum', 'Curriculum Development'],
+        ['appbuilding', 'App Building'], ['waiting', 'Waiting / follow-up']]) {
         const cards = result.active.filter(card => cardCategory(card) === key && cardVisible(card) && matches(card)).sort(compare);
         const events = result.meetings.all.filter(event => eventCategory(event) === key && eventVisible(event) && meetingMatches(event));
-        group(middle, key, title, cards, expandedGroups, undefined, events);
+        const projects = ['curriculum', 'appbuilding'].includes(key) ? new Map() : null;
+        if (projects) for (const card of cards) {
+          const name = projectFor(card).name;
+          if (!projects.has(name)) projects.set(name, []);
+          projects.get(name).push(card);
+        }
+        group(middle, key, title, cards, expandedGroups, undefined, events, projects);
       }
       if (!summaryFilter && (selected === pgcFilter || selected.startsWith('PGC - '))) {
         const cards = result.groups.completedActive.filter(card => card.role === 'pgc' && matches(card) &&
@@ -369,7 +432,7 @@
     document.addEventListener('visibilitychange', onVisible);
     return dispose;
   }
-  const api = { mount, model, responsibilities, matchesResponsibility, matchesCompletionDate, allFilter, unclassifiedFilter };
+  const api = { mount, model, projectFor, responsibilities, matchesResponsibility, matchesCompletionDate, allFilter, unclassifiedFilter };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.plannerTodoDashboard = api;
 })(globalThis);

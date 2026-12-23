@@ -206,6 +206,70 @@ test('dashboard opens checklist cards when the outstanding section becomes visib
   dispose();
 });
 
+test('dashboard groups project tasks once while surfacing urgent and dated tasks', async () => {
+  const today = '2026-11-26T01:00:00Z';
+  const task = (id, title, description, extra = {}) => ({ id, title, description, labels: [], due: null,
+    dueComplete: false, position: 1, url: 'https://trello.com/c/AbCd1234', ...extra });
+  const lists = [
+    { id: 'todo', name: 'TO DO', role: 'todo', cards: [
+      task('ordinary', 'Ordinary task', ''),
+      task('board', 'Board lesson', 'WHS Board Game | LP1 — Paper Prototype', { hasChecklists: true }),
+      task('kit', 'Licence Kit: Python', ''),
+      task('dated', 'Dated project', 'Source: Google Tasks / TH -WHS Board Game', { due: today }),
+      task('week', 'This week project', 'Source: Google Tasks / TH - Space/Astronomy', { due: '2026-11-28T01:00:00Z' }),
+      task('app', 'App task', 'Source: Google Tasks / WHSAPPs')
+    ] },
+    { id: 'urgent', name: 'URGENT', role: 'urgent', cards: [
+      task('urgent-project', 'Urgent project', 'Source: Google Tasks / TH -WHS Board Game')
+    ] },
+    { id: 'done', name: 'DONE', role: 'done', cards: [] }
+  ];
+  const f = sidebarFixture(new Map(), lists), previousFetch = f.context.fetch;
+  f.context.Date = class extends Date { static now() { return Date.parse('2026-11-26T00:00:00Z'); } };
+  let checklistReads = 0;
+  f.context.fetch = async (url, options) => {
+    if (url.endsWith('/details')) {
+      checklistReads++;
+      return { ok: true, json: async () => ({ checklists: [] }) };
+    }
+    return previousFetch(url, options);
+  };
+  const host = f.make('section');
+  const dispose = f.context.plannerTodoDashboard.mount(host, { api: '/api/', getCsrf: () => 'fixture' });
+  await flush();
+  const section = name => descendants(host).find(node => node.tag === 'details' &&
+    node.children[0]?.tag === 'summary' && node.children[0].textContent.startsWith(name + ' ('));
+  assert.equal(section('Curriculum Development').children[0].textContent, 'Curriculum Development (2+?)');
+  assert.equal(section('App Building').children[0].textContent, 'App Building (1+?)');
+  assert.equal(section('TH – WHS Board Game').open, false);
+  assert.equal(section('Licence Kits').open, false);
+  assert.equal(section('WHS_APPSystem').open, false);
+  assert.equal(checklistReads, 0);
+  assert.ok(descendants(section('Needs attention')).some(node => node.textContent === 'Urgent project'));
+  assert.ok(descendants(section('Today')).some(node => node.textContent === 'Dated project'));
+  assert.ok(descendants(section('This week')).some(node => node.textContent === 'This week project'));
+  assert.ok(!descendants(section('Curriculum Development')).some(node =>
+    ['Urgent project', 'Dated project', 'This week project'].includes(node.textContent)));
+  assert.ok(descendants(section('Other outstanding tasks')).some(node => node.textContent === 'Ordinary task'));
+  const project = section('TH – WHS Board Game');
+  project.open = true; project.events.toggle();
+  await flush(); await flush();
+  assert.equal(checklistReads, 1);
+  assert.ok(descendants(project).some(node => node.textContent === 'Board lesson'));
+  const filter = descendants(host).find(node => node.tag === 'button' && node.textContent === 'CURRICULUM DEVELOPMENT (5)');
+  assert.ok(filter);
+  filter.events.click({ stopPropagation() {} });
+  assert.equal(section('TH – WHS Board Game').open, true, 'project expansion survives filtering');
+  assert.equal(section('App Building').children[0].textContent, 'App Building (0+?)');
+  const search = descendants(host).find(node => node.attrs['aria-label'] === 'Search task titles and descriptions');
+  search.value = 'Python'; search.selectionStart = null; search.events.input();
+  assert.equal(section('Curriculum Development').children[0].textContent, 'Curriculum Development (1+?)');
+  assert.equal(section('Licence Kits').children[0].textContent, 'Licence Kits (1+?)');
+  assert.equal(section('TH – WHS Board Game'), undefined);
+  assert.equal(f.writes, 0);
+  dispose();
+});
+
 test('meeting cards with checklists retain meeting details and show their checklist', async () => {
   const meeting = { id: 'a'.repeat(24), title: 'Meeting', labels: [], description: '',
     hasChecklists: true, due: null, dueComplete: false, position: 1, url: 'https://trello.com/c/AbCd1234' };

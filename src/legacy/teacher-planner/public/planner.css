@@ -330,6 +330,7 @@
 .todo-group summary { cursor: pointer; color: #31586c; font-weight: 700; font-size: 13px; }
 .todo-group:first-child summary { color: #a32019; }
 .todo-group > p { font-size: 12px; }
+.todo-dashboard .todo-group > .todo-group { margin-left: 12px; }
 .todo-cards { list-style: none; margin: 0; padding: 0; }
 .todo-card { background: white; border: 1px solid #c8d8df; border-radius: 5px; padding: 9px; margin: 8px 0; overflow-wrap: anywhere; }
 .todo-card-meeting { border-left: 4px solid #7845a5; }
